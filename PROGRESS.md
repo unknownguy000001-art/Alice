@@ -5,7 +5,12 @@
 **Phase 0 (feasibility spike): done and accepted.** Merged into `main`. Stack (b): GTK4 + gtk4-layer-shell
 host (Python/PyGObject) running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase0-report.md`.
 
-**Phase 1 (Body): built on branch `phase-1-body`, waiting for the user's hands-on test.** Not merged yet.
+**Phase 1 (Body): done, tested by the user (2026-12-18) and merged into `main`.**
+User test: tray PASS (icon, left-click hide/show, menu), click-through PASS (typed next to her), live settings PASS
+(height). Window tops work (lands, rides, falls when closed). **Not good enough yet: how she moves.** Standing pose
+looks weird; floating/falling/walking and the throw look stiff (head, arms, legs). Seen in the user's recording:
+rigid arms-down stance, legs locked together, arms-out held/fall poses, and she stays rigid while the window she
+rides wobbles (the user's Hyprland wobble effect). → real animation clips are the Phase 2 top priority.
 
 Done in Phase 1:
 - The real app in `app/` (the spike stays in `spike/` as reference/regression code).
@@ -70,8 +75,7 @@ Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_
 
 ## Known issues / notes
 
-1. Animations are procedural. Real clips (VRMA via `@pixiv/three-vrm-animation`, retargeted Mixamo) are not
-   wired in yet; `motion.js` is built so a clip can replace a procedural state.
+1. Animations are procedural and look stiff (user test). Real clips are the Phase 2 top priority (below).
 2. Riding an *animated* window move: `j/clients` reports the target position immediately, so she arrives a bit
    before the window. Mouse-dragged windows are fine (polled at 10 Hz while she stands on a floating window,
    eased over ~80 ms; latency ~0.35 s in the test).
@@ -83,11 +87,36 @@ Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_
 8. Timers in WebKit fire ~10–20 ms late; compensated, so idle runs at ~10 fps, rest at ~2.
 9. No autostart yet. A systemd user service in `~/.config/systemd/user/` would need the user's OK.
 
-## Next: Phase 2 (Movement)
+## Next: Phase 2 (Movement): TOP PRIORITY = real animation clips
 
-Jump between windows, climb window sides, hang from ledges, fly/float, sit on edges with legs over the front,
-sleep, the body-brain behaviour system (replaces `behavior.js`), hide on fullscreen apps (`world.fullscreen`,
-plus `fullscreen>>` events). Keep each new movement inside the frame policy (`fps_active` only while moving).
+**1. Replace the code-generated poses with real clips** for idle, walk, fall, held, land, sit and float
+(then the rest of Phase 2 uses clips too). The user downloads the clips (Mixamo FBX, list given in the session
+on 2026-12-18) into `assets/animations/mixamo/` (`*.fbx` is git-ignored; record each clip in
+`assets/animations/CREDITS.md`). Plan:
+- Loader: port pixiv's three-vrm example `examples/humanoidAnimation/loadMixamoAnimation.js` + `mixamoVRMRigMap.js`
+  (MIT): `FBXLoader` (already in `three/examples/jsm`, no new deps), clip named `mixamo.com`, `mixamorig*` bones →
+  VRM humanoid bones, hips translation scaled by hip height, x/z negated for VRM 0.x. Optionally `.vrma` via
+  `@pixiv/three-vrm-animation` later.
+- Play with `THREE.AnimationMixer` on the normalized bones; cross-fade (`crossFadeTo`) between states; keep
+  one-shots (land, poke) as additive or short clips; mapping state → clip file(s) in a JSON file
+  (later per character: `characters/<id>/animations.json`). Several idle clips → random variants.
+- Root motion: use "In Place" clips; physics owns her position. Walk speed must match the clip's stride.
+- Keep the procedural code only as a fallback when a clip file is missing.
+- **Mind the idle cost:** a real idle clip moves continuously. Keep the frame policy: play idle at `fps_idle`,
+  and for `rest` either play a very subtle breathing idle at 2–4 fps or hold a frame and play short clip bursts
+  (look-around, stretch) at full rate. Re-measure rest cost after (target stays < 10% CPU).
+- Test with VRM 0.x models too (the user is adding some to `models/`).
+- Check with screenshots/recordings (`ffmpeg -i rec.mp4 -vf fps=2,tile=…`) that poses read from the front camera.
+
+**2. Then the rest of Phase 2:** jump between windows, climb window sides, hang from ledges, fly/float, sit on
+edges with legs over the front, sleep, the body-brain behaviour system (replaces `behavior.js`), hide on fullscreen
+apps (`world.fullscreen`, plus `fullscreen>>` events). Possibly follow the riding window's wobble. Keep each new
+movement inside the frame policy (`fps_active` only while moving).
+
+## Switching her model
+
+Set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
+and save: she reloads live. A missing file is logged (`./alice log`) and she keeps the current model.
 
 ## Hyprland 0.57.2 facts (verified on this machine; don't re-derive)
 
