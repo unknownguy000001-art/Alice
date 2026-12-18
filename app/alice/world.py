@@ -2,7 +2,11 @@
 
 A platform is the visible part of a window's top edge on the monitor's active workspace (plus its
 special workspace and pinned windows), in monitor-local logical px. Parts of an edge covered by a
-window stacked above it are cut out. The page adds the screen bottom as the floor."""
+window stacked above it are cut out. The page adds the screen bottom as the floor.
+Each platform also carries its window's sides and bottom (wx1, wx2, wy2: she climbs the sides) and
+whether it is the focused window (active).
+
+Hyprland 0.57 `fullscreen`: 0 = no, 1 = maximized, 2 = fullscreen. Only 2 hides her."""
 
 
 def stacking(clients):
@@ -55,6 +59,8 @@ def build(clients, monitor, settings, height):
                 segs = _subtract(segs, ox, ox + ow)
         for n, (a, b) in enumerate(s for s in segs if s[1] - s[0] >= 30):
             platforms.append({'id': f"{c['address']}#{n}" if n else c['address'], 'x1': a, 'x2': b, 'y': y,
-                              'floating': bool(c.get('floating')), 'cls': c.get('class', '')})
-    fullscreen = any(c.get('fullscreen') for c in vis if c['workspace']['id'] in ws)
+                              'wx1': max(0, x), 'wx2': min(w, x + cw), 'wy2': min(h, y + ch),
+                              'floating': bool(c.get('floating')), 'cls': c.get('class', ''),
+                              'active': c.get('focusHistoryID') == 0})
+    fullscreen = any(c.get('fullscreen') == 2 for c in vis if c['workspace']['id'] in ws)
     return {'w': w, 'h': h, 'top': top, 'platforms': platforms, 'fullscreen': fullscreen}

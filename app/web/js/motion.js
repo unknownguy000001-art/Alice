@@ -1,258 +1,298 @@
-// Procedural animation with smooth cross-fades (no snapping between clips).
+// Her animation: Mixamo clips (or code-generated fallbacks) on one AnimationMixer, cross-faded.
 //
-// Each clip writes Euler rotations (radians, VRM normalized bones, T-pose = all zero) into a pose.
-// Layers fade in/out over `fade` seconds and are blended by weight; one-shot reactions (land, poke)
-// are added on top. Real clips (.vrma / retargeted Mixamo) can replace these later per state.
-//
-// Axes (normalized humanoid, model facing +Z toward the camera):
-//   upperArm z: left -1.2 / right +1.2 = arms down; x + = swing back
-//   lowerArm y: left - / right + = elbow bends forward
-//   upperLeg x: - = leg forward, + = back;  lowerLeg x + = knee bends;  spine/chest/head x + = lean/nod forward
+// - A *loop* state (idle, walk, sit, ...) plays continuously; play(name) cross-fades to another.
+// - A *one-shot* (land, poke, sit_down, gesture, ...) plays once over the loop and fades back out;
+//   `then` switches the loop underneath it, so e.g. sit_down ends in the sit loop.
+// - Weights are normalized every frame, so a fade never blends toward the T-pose.
+// - rest(true) slows the loop to a stop (a held frame) for the cheap low-fps rest mode, with a little
+//   breathing added on top; rest(false) lets it run again.
+// - Small additive layers after the mixer: breathing at rest, the held swing, a sleepy head.
+// - Expressions, blinks and her body yaw (side-on while walking or climbing) are handled here too.
+import * as THREE from 'three';
+import { loadSource, retarget } from './clips.js';
+import { bake, POSES } from './procedural.js';
 
-export const BONES = ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head',
-  'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm',
-  'leftHand', 'rightHand', 'leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg', 'leftFoot', 'rightFoot'];
-
-const TAU = Math.PI * 2;
 const smooth = (t) => t * t * (3 - 2 * t);
+const LOOPS = new Set(['idle', 'walk', 'fall', 'held', 'float', 'hang', 'sit', 'sit_floor', 'climb', 'jump']);
+// fallback when a state has neither a clip nor a pose of its own
+const FALLBACK = { land_hard: 'land', gesture: null, sit_down: null, stand_up: null, floor_stand_up: null, floor_sit_down: null };
 
-function newPose() {
-  const p = { hips: [0, 0, 0] };
-  for (const b of BONES) p[b] = [0, 0, 0];
-  return p;
-}
-function clear(p) { for (const k in p) { const v = p[k]; v[0] = v[1] = v[2] = 0; } }
-function add(p, bone, x, y, z) { const v = p[bone]; v[0] += x; v[1] += y; v[2] += z; }
-
-// --- clips: (pose, ctx) -> void. ctx: { t, walkPhase, vx, vy, swing, held } ---
-
-function base(p, ctx, armDown = 1.22) {
-  const br = Math.sin(ctx.t * TAU / 4.2);              // breathing
-  add(p, 'spine', 0.015 * br, 0, 0);
-  add(p, 'chest', -0.02 * br, 0, 0);
-  add(p, 'leftUpperArm', 0.04, 0, -armDown + 0.02 * br);
-  add(p, 'rightUpperArm', 0.04, 0, armDown - 0.02 * br);
-  add(p, 'leftShoulder', 0, 0, 0.012 * br);
-  add(p, 'rightShoulder', 0, 0, -0.012 * br);
-  add(p, 'leftLowerArm', 0, -0.28, 0);
-  add(p, 'rightLowerArm', 0, 0.28, 0);
-  add(p, 'leftHand', 0, 0, -0.12);
-  add(p, 'rightHand', 0, 0, 0.12);
-}
-
-const clips = {
-  idle(p, ctx) {
-    base(p, ctx);
-    const t = ctx.t;
-    // slow weight shift between the feet
-    const ws = Math.sin(t * TAU / 9) * 0.6 + Math.sin(t * TAU / 23) * 0.4;
-    p.hips[0] += 0.012 * ws;
-    add(p, 'hips', 0, 0, -0.025 * ws);
-    add(p, 'spine', 0, 0, 0.02 * ws);
-    add(p, 'chest', 0, 0, 0.012 * ws);
-    add(p, 'leftUpperLeg', 0, 0, 0.025 * ws + 0.03);
-    add(p, 'rightUpperLeg', 0, 0, 0.025 * ws - 0.03);
-    add(p, 'leftLowerLeg', 0.02 + Math.max(0, -ws) * 0.06, 0, 0);
-    add(p, 'rightLowerLeg', 0.02 + Math.max(0, ws) * 0.06, 0, 0);
-    // idle look-around
-    add(p, 'neck', 0.03 * Math.sin(t * 0.31), 0.05 * Math.sin(t * 0.23), 0);
-    add(p, 'head', 0.04 * Math.sin(t * 0.7 + 1), 0.12 * Math.sin(t * 0.43), 0.03 * Math.sin(t * 0.37));
-  },
-
-  walk(p, ctx) {
-    base(p, ctx, 1.25);
-    const ph = ctx.walkPhase, s = Math.sin(ph), c = Math.cos(ph);
-    const A = 0.42;                                       // thigh swing
-    add(p, 'leftUpperLeg', -A * s, 0, 0.02);
-    add(p, 'rightUpperLeg', A * s, 0, -0.02);
-    // knee folds while the leg swings forward, nearly straight at heel strike
-    add(p, 'leftLowerLeg', 0.12 + 0.75 * Math.max(0, c) ** 1.5, 0, 0);
-    add(p, 'rightLowerLeg', 0.12 + 0.75 * Math.max(0, -c) ** 1.5, 0, 0);
-    add(p, 'leftFoot', 0.25 * s - 0.1, 0, 0);
-    add(p, 'rightFoot', -0.25 * s - 0.1, 0, 0);
-    // arms opposite to legs
-    add(p, 'leftUpperArm', 0.38 * s, 0, 0);
-    add(p, 'rightUpperArm', -0.38 * s, 0, 0);
-    add(p, 'leftLowerArm', 0, -0.15 - 0.15 * Math.max(0, -s), 0);
-    add(p, 'rightLowerArm', 0, 0.15 + 0.15 * Math.max(0, s), 0);
-    // pelvis twist + bob (lowest at heel strike), torso counter-twist, slight forward lean
-    add(p, 'hips', 0, 0.09 * s, 0.03 * c);
-    p.hips[1] += -0.022 * Math.abs(s);
-    add(p, 'spine', 0.05, -0.06 * s, -0.02 * c);
-    add(p, 'chest', 0.02, -0.04 * s, 0);
-    add(p, 'head', -0.02, 0.05 * s, 0);
-  },
-
-  fall(p, ctx) {
-    // The camera looks at her from the front, so the pose has to read in the screen plane:
-    // arms up and flailing, forearms bent, legs apart, knees kicking (she is turned a little, see yaw).
-    const t = ctx.t, up = ctx.vy < -150;                    // rising after a throw vs falling
-    const fl = Math.sin(t * 10), fl2 = Math.sin(t * 8.3 + 1.3), fl3 = Math.sin(t * 6.1 + 0.4);
-    const armUp = up ? 1.25 : 0.95;
-    add(p, 'leftUpperArm', -0.15, 0.1 * fl3, armUp + 0.28 * fl);
-    add(p, 'rightUpperArm', -0.15, -0.1 * fl3, -armUp - 0.28 * fl2);
-    add(p, 'leftLowerArm', 0, -0.35, 0.45 + 0.25 * fl2);
-    add(p, 'rightLowerArm', 0, 0.35, -0.45 - 0.25 * fl);
-    add(p, 'leftHand', 0, 0, 0.3 * fl);
-    add(p, 'rightHand', 0, 0, -0.3 * fl2);
-    add(p, 'leftUpperLeg', -0.45 + 0.3 * fl2, 0, 0.22 + 0.06 * fl);
-    add(p, 'rightUpperLeg', -0.05 - 0.3 * fl2, 0, -0.18 - 0.06 * fl3);
-    add(p, 'leftLowerLeg', 0.75 + 0.3 * fl, 0, 0);
-    add(p, 'rightLowerLeg', 0.45 - 0.3 * fl, 0, 0);
-    add(p, 'leftFoot', 0.3, 0, 0);
-    add(p, 'rightFoot', 0.3, 0, 0);
-    add(p, 'spine', up ? -0.15 : 0.05, 0, 0.06 * fl3);
-    add(p, 'chest', 0, 0, 0.04 * fl);
-    add(p, 'head', up ? -0.12 : 0.25, 0, -0.08 * fl3);   // looks down at the ground when falling
-  },
-
-  held(p, ctx) {
-    // Picked up: "paws" up by the shoulders, legs dangling and a little apart, the body swinging
-    // against the drag direction like a pendulum.
-    const sw = ctx.swing, t = ctx.t, k = Math.sin(t * 2.4), k2 = Math.sin(t * 2.4 + 2.1);
-    add(p, 'leftUpperArm', 0.1, 0, -0.75 + 0.05 * k);
-    add(p, 'rightUpperArm', 0.1, 0, 0.75 - 0.05 * k2);
-    add(p, 'leftLowerArm', 0, -0.4, 1.25);
-    add(p, 'rightLowerArm', 0, 0.4, -1.25);
-    add(p, 'leftHand', 0, 0, 0.35);
-    add(p, 'rightHand', 0, 0, -0.35);
-    add(p, 'hips', 0, 0, sw * 0.5);
-    add(p, 'spine', 0.08, 0, -sw * 0.2);
-    add(p, 'chest', 0.04, 0, -sw * 0.1);
-    // legs dangle: thighs slightly forward and apart, shins hanging, small kicks
-    add(p, 'leftUpperLeg', -0.25 + 0.12 * k, 0, 0.12 - sw * 0.25);
-    add(p, 'rightUpperLeg', -0.15 + 0.12 * k2, 0, -0.12 - sw * 0.25);
-    add(p, 'leftLowerLeg', 0.55 - 0.15 * k, 0, -0.08);
-    add(p, 'rightLowerLeg', 0.45 - 0.15 * k2, 0, 0.08);
-    add(p, 'leftFoot', 0.45, 0, 0);
-    add(p, 'rightFoot', 0.45, 0, 0);
-    add(p, 'neck', 0.05, 0, -sw * 0.15);
-    add(p, 'head', 0.12, 0, -sw * 0.25 + 0.05 * k);
-  },
-};
-
-// --- one-shot additive reactions: (pose, k = 0..1 envelope, strength) ---
-const oneshots = {
-  land: { dur: 0.5, attack: 0.07, fn(p, k, s) {
-    add(p, 'leftUpperLeg', -0.55 * k * s, 0, 0);
-    add(p, 'rightUpperLeg', -0.55 * k * s, 0, 0);
-    add(p, 'leftLowerLeg', 1.05 * k * s, 0, 0);
-    add(p, 'rightLowerLeg', 1.05 * k * s, 0, 0);
-    add(p, 'leftFoot', -0.5 * k * s, 0, 0);
-    add(p, 'rightFoot', -0.5 * k * s, 0, 0);
-    p.hips[1] -= 0.11 * k * s;
-    add(p, 'spine', 0.3 * k * s, 0, 0);
-    add(p, 'leftUpperArm', -0.3 * k * s, 0, 0.35 * k * s);
-    add(p, 'rightUpperArm', -0.3 * k * s, 0, -0.35 * k * s);
-    add(p, 'head', -0.15 * k * s, 0, 0);
-  } },
-  poke: { dur: 0.6, attack: 0.06, fn(p, k, s) {
-    add(p, 'spine', -0.18 * k * s, 0, 0.05 * k * s);
-    add(p, 'chest', -0.1 * k * s, 0, 0);
-    add(p, 'head', -0.18 * k * s, 0, 0.12 * k * s);
-    add(p, 'leftUpperArm', -0.4 * k * s, 0, 0.5 * k * s);
-    add(p, 'rightUpperArm', -0.4 * k * s, 0, -0.5 * k * s);
-    add(p, 'leftLowerArm', 0, -0.6 * k * s, 0);
-    add(p, 'rightLowerArm', 0, 0.6 * k * s, 0);
-  } },
-};
+const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 export class Animator {
-  constructor(vrm) {
+  constructor(vrm, log = () => {}) {
     this.vrm = vrm;
-    this.nodes = {};
-    for (const b of BONES) this.nodes[b] = vrm.humanoid.getNormalizedBoneNode(b);
-    this.hipsRest = this.nodes.hips.position.clone();         // pose hips as rest + offset, never absolute
-    this.layers = [{ name: 'idle', w: 1 }];
-    this.current = 'idle';
-    this.fade = 0.25;
-    this.shots = [];
-    this.out = newPose(); this.tmp = newPose();
-    this.expr = { happy: [0, 0], surprised: [0, 0], blink: [0, 0] };   // [current, target]
+    this.log = log;
+    this.mixer = new THREE.AnimationMixer(vrm.scene);
+    this.node = (b) => vrm.humanoid.getNormalizedBoneNode(b);
+    this.variants = new Map();        // state -> [{clip, weight, real, speed, reverse}]
+    for (const name of Object.keys(POSES)) this.variants.set(name, [{ clip: bake(name, vrm), weight: 1, real: false }]);
+    this.layers = [];                 // {name, action, w, target, fade, once, def}
+    this.loopName = null;
+    this.shot = null;                 // the one-shot layer, if any
+    this.timeScale = 1; this.scaleTarget = 1;
+    this.walkPace = 1;
+    this.t = 0;
+    this.extra = { swing: 0, sleepy: 0, breath: 0 };
+    this.metrics = {};
+    this.expr = { happy: [0, 0], surprised: [0, 0], relaxed: [0, 0], blink: [0, 0] };   // [current, target]
     this.blinkAt = 2; this.blinkT = -1;
-    this.yaw = 0; this.yawTarget = 0;
+    this.eyesClosed = 0;             // 0..1 target, eased (sleep)
+    this.eyes = 0;
+    this.yaw = 0;
+    this.measure();
+    this.play('idle', 0);
   }
 
-  play(name, fade = 0.25) {
-    if (name === this.current) return;
-    this.current = name; this.fade = fade;
-    if (!this.layers.find((l) => l.name === name)) this.layers.push({ name, w: 0 });
+  // Load the clips listed in animations.json (`defs.states`), relative to `root` (URL ending in /).
+  async load(defs, root) {
+    const missing = [], loaded = [];
+    await Promise.all(Object.entries(defs.states || {}).map(async ([state, list]) => {
+      const out = [];
+      for (const d of list || []) {
+        try {
+          const src = await loadSource(new URL(d.file, root).href);
+          out.push({ clip: retarget(src, this.vrm, { from: d.from, to: d.to, name: `${state}:${d.file}` }),
+            weight: d.weight ?? 1, speed: d.speed ?? 1, reverse: !!d.reverse, real: true, file: d.file });
+        } catch (e) { missing.push(`${state}: ${d.file} (${String(e?.message || e).slice(0, 80)})`); }
+      }
+      if (out.length) { this.variants.set(state, out); loaded.push(state); }
+    }));
+    this.measure();
+    // restart whatever is playing with the real clip
+    const loop = this.loopName; this.loopName = null; this.play(loop, 0.3);
+    return { loaded: loaded.sort(), missing };
   }
 
-  trigger(name, strength = 1) { this.shots.push({ name, t: 0, s: Math.min(1, strength) }); }
+  has(state) { return (this.variants.get(state) || []).some((v) => v.real); }
 
+  pick(state) {
+    let list = this.variants.get(state);
+    if (!list?.length) {
+      const fb = FALLBACK[state];
+      if (fb === undefined || fb === null) return null;
+      list = this.variants.get(fb);
+      if (!list?.length) return null;
+    }
+    let r = Math.random() * list.reduce((s, v) => s + v.weight, 0);
+    for (const v of list) { r -= v.weight; if (r <= 0) return v; }
+    return list[list.length - 1];
+  }
+
+  duration(state) { const v = this.variants.get(state)?.[0]; return v ? v.clip.duration / (v.speed || 1) : 0; }
+
+  _layer(name, v, once, fade) {
+    const action = this.mixer.clipAction(v.clip);   // one action per clip: a layer may already have it
+    const old = this.layers.find((l) => l.action === action);
+    if (old && !once && !old.once) {
+      // the same loop again while it is still fading out: fade it back in where it is (no jump)
+      old.target = 1; old.fade = fade; old.name = name;
+      return old;
+    }
+    let w0 = 0;
+    if (old) {                                      // restart: take over its weight, so nothing pops
+      this.layers.splice(this.layers.indexOf(old), 1);
+      if (old === this.shot) this.shot = null;
+      w0 = old.w;
+    }
+    action.reset();
+    action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    action.clampWhenFinished = true;
+    action.timeScale = (v.reverse ? -1 : 1) * (v.speed || 1);
+    if (v.reverse) action.time = v.clip.duration;
+    else if (!once) action.time = Math.random() * v.clip.duration * 0.5;   // variety between loops
+    action.setEffectiveWeight(0);
+    action.play();
+    const layer = { name, action, v, w: fade > 0 ? w0 : 1, target: 1, fade, once };
+    this.layers.push(layer);
+    return layer;
+  }
+
+  // Cross-fade to a looping state.
+  play(name, fade = 0.3) {
+    if (!name || name === this.loopName) return;
+    const v = this.pick(name) || this.pick('idle');
+    this.loopName = name;
+    for (const l of this.layers) if (!l.once) { l.target = 0; l.fade = fade; }
+    this.loop = this._layer(name, v, false, fade);   // stays hidden under a one-shot until it ends (update)
+    this.scaleTarget = 1;
+  }
+
+  // Play a one-shot over the loop. opts: { fade, fadeOut, then (loop to switch to underneath) }
+  // Returns its duration in seconds (0 if there is nothing to play).
+  once(name, opts = {}) {
+    const v = this.pick(name);
+    if (opts.then) this.play(opts.then, opts.fade ?? 0.2);
+    if (!v) return 0;
+    if (this.shot && this.shot.action.getClip() !== v.clip) { this.shot.target = 0; this.shot.fade = 0.15; }
+    const fade = opts.fade ?? 0.2;
+    this.shot = this._layer(name, v, true, fade);
+    this.shot.fadeOut = opts.fadeOut ?? 0.35;
+    this.scaleTarget = 1; this.timeScale = 1;
+    return v.clip.duration / (v.speed || 1);
+  }
+
+  get shotName() { return this.shot?.name ?? null; }
+
+  // Stop the loop on its current frame (rest) or let it run again.
+  rest(on) { this.scaleTarget = on ? 0 : 1; }
+  get resting() { return this.scaleTarget === 0; }
+
+  trigger(name) { return this.once(name); }
   setExpression(name, v) { if (this.expr[name]) this.expr[name][1] = v; }
+  closeEyes(v) { this.eyesClosed = v; }
 
-  // true while something is changing that needs smooth frames (fades, reactions, expressions)
+  // true while something is changing that needs smooth frames (the rest slow-down doesn't count:
+  // it must not count as activity, or rest would undo itself)
   get busy() {
-    return this.layers.length > 1 || this.shots.length > 0 || this.yaw !== this.yawTarget ||
+    return this.layers.length > 1 || !!this.shot || Math.abs(this.eyes - this.eyesClosed) > 0.01 ||
       Object.entries(this.expr).some(([n, [c, t]]) => n !== 'blink' && Math.abs(c - t) > 0.01);
   }
-
+  get fading() { return this.layers.length > 1; }
   get blinking() { return this.blinkT >= 0; }
-
-  // seconds until the next blink starts (the scheduler wakes for it when resting)
-  get nextBlinkIn() { return this.blinkT >= 0 ? 0 : this.blinkAt; }
+  get nextBlinkIn() { return this.eyesClosed > 0.5 ? Infinity : this.blinkT >= 0 ? 0 : this.blinkAt; }
 
   update(dt, ctx) {
-    // fades
-    const rate = dt / Math.max(0.01, this.fade);
-    for (const l of this.layers) l.w = l.name === this.current ? Math.min(1, l.w + rate) : Math.max(0, l.w - rate);
-    this.layers = this.layers.filter((l) => l.w > 0 || l.name === this.current);
+    this.t += dt;
+    // one-shot ending: fade it out over its last `fadeOut` seconds
+    const s = this.shot;
+    if (s && s.target > 0) {
+      const a = s.action, dur = s.v.clip.duration, left = s.v.reverse ? a.time : dur - a.time;
+      if (left / Math.abs(a.timeScale) <= s.fadeOut || !a.isRunning()) { s.target = 0; s.fade = s.fadeOut; }
+    }
+    if (this.loop && this.shot) this.loop.target = this.shot.target > 0 ? 0 : 1;
+    if (this.loop && this.shot) this.loop.fade = this.shot.target > 0 ? this.shot.fade : this.shot.fadeOut;
 
-    // blend clips
-    const out = this.out; clear(out);
-    let total = 0;
+    // weights
     for (const l of this.layers) {
-      const w = smooth(l.w);
-      if (w <= 0) continue;
-      clear(this.tmp); clips[l.name](this.tmp, ctx);
-      for (const k in out) { const o = out[k], v = this.tmp[k]; o[0] += v[0] * w; o[1] += v[1] * w; o[2] += v[2] * w; }
-      total += w;
+      const step = l.fade > 0 ? dt / l.fade : 1;
+      l.w = l.target > l.w ? Math.min(l.target, l.w + step) : Math.max(l.target, l.w - step);
     }
-    if (total > 0 && total !== 1) for (const k in out) { const o = out[k]; o[0] /= total; o[1] /= total; o[2] /= total; }
+    this.layers = this.layers.filter((l) => {
+      if (l.w > 0 || l.target > 0 || l === this.loop) return true;   // the loop waits (weight 0) under a one-shot
+      l.action.stop();
+      if (l === this.shot) this.shot = null;
+      return false;
+    });
+    const total = this.layers.reduce((sum, l) => sum + smooth(l.w), 0);
+    for (const l of this.layers) l.action.setEffectiveWeight(total > 0 ? smooth(l.w) / total : 0);
 
-    // one-shots
-    for (const s of this.shots) {
-      const def = oneshots[s.name]; s.t += dt;
-      const k = s.t < def.attack ? s.t / def.attack : Math.max(0, 1 - (s.t - def.attack) / (def.dur - def.attack));
-      def.fn(out, smooth(k), s.s);
+    // rest: the loop slows to a stop; one-shots always run at full speed
+    this.timeScale += (this.scaleTarget - this.timeScale) * Math.min(1, dt * (this.scaleTarget ? 6 : 2.5));
+    if (Math.abs(this.timeScale - this.scaleTarget) < 0.01) this.timeScale = this.scaleTarget;
+    for (const l of this.layers) {
+      if (l.once) continue;
+      const base = l.name === 'walk' ? this.walkPace : (l.v.speed || 1);
+      l.action.timeScale = (l.v.reverse ? -1 : 1) * base * this.timeScale;
     }
-    this.shots = this.shots.filter((s) => s.t < oneshots[s.name].dur);
+    this.mixer.update(dt);
 
-    // apply
-    for (const b of BONES) {
-      const n = this.nodes[b]; if (!n) continue;
-      const v = out[b]; n.rotation.set(v[0], v[1], v[2]);
+    // additive layers
+    const ex = this.extra;
+    ex.breath = (1 - this.timeScale) * (ctx.breathe ? 1 : 0);
+    if (ex.breath > 0.01) {
+      const br = Math.sin(this.t * Math.PI * 2 / 4.2) * ex.breath;
+      this._rot('spine', 0.015 * br, 0, 0); this._rot('chest', -0.02 * br, 0, 0);
     }
-    this.nodes.hips.position.set(this.hipsRest.x + out.hips[0], this.hipsRest.y + out.hips[1], this.hipsRest.z + out.hips[2]);
+    ex.swing = ctx.swing || 0;
+    if (ex.swing) { this._rot('hips', 0, 0, ex.swing * 0.5); this._rot('spine', 0, 0, -ex.swing * 0.2); this._rot('head', 0, 0, -ex.swing * 0.25); }
+    ex.sleepy += ((ctx.sleepy ? 1 : 0) - ex.sleepy) * Math.min(1, dt * 1.5);
+    if (ex.sleepy > 0.01) { this._rot('neck', 0.25 * ex.sleepy, 0, 0.05 * ex.sleepy); this._rot('head', 0.35 * ex.sleepy, 0, 0.12 * ex.sleepy); }
 
-    // body yaw: side-on while walking, a little turned in the air (so bent knees read), else facing the user
-    const yawFor = { fall: 0.35, held: 0.25 };
-    const targetYaw = this.yawTarget = (ctx.walking ? 1.05 : yawFor[this.current] || 0) * ctx.facing;
-    this.yaw += (targetYaw - this.yaw) * Math.min(1, dt * 7);
-    if (Math.abs(targetYaw - this.yaw) < 0.002) this.yaw = targetYaw;
-    this.vrm.scene.rotation.y = this.yaw;
+    // body yaw
+    const target = ctx.yaw ?? 0;
+    this.yaw += (target - this.yaw) * Math.min(1, dt * 7);
+    if (Math.abs(target - this.yaw) < 0.002) this.yaw = target;
+    this.yawTarget = target;
 
-    // blink
-    if (this.blinkT < 0) {
-      this.blinkAt -= dt;
-      if (this.blinkAt <= 0) this.blinkT = 0;
-    }
-    if (this.blinkT >= 0) {
-      this.blinkT += dt;
-      const b = Math.max(0, 1 - Math.abs(this.blinkT - 0.055) / 0.055);   // 0.11 s: ~4 frames at 30 fps
-      this.expr.blink[0] = this.expr.blink[1] = b;
-      if (this.blinkT > 0.115) {
-        this.blinkT = -1; this.expr.blink[0] = this.expr.blink[1] = 0;
-        this.blinkAt = 2.5 + Math.random() * 4 - (Math.random() < 0.15 ? 2.3 : 0);   // sometimes a double blink
+    this.updateFace(dt);
+  }
+
+  // multiply a small extra rotation onto a normalized bone (in its local frame)
+  _rot(bone, x, y, z) {
+    const n = this.node(bone); if (!n) return;
+    const s = this.vrm.meta?.metaVersion === '0' ? -1 : 1;
+    n.quaternion.multiply(_q.setFromEuler(_e.set(s * x, y, s * z)));
+  }
+
+  updateFace(dt) {
+    // eyes closed for sleep: eased, blinks off
+    this.eyes += (this.eyesClosed - this.eyes) * Math.min(1, dt * 2);
+    if (Math.abs(this.eyes - this.eyesClosed) < 0.01) this.eyes = this.eyesClosed;
+    if (this.eyesClosed > 0.5) { this.blinkT = -1; }
+    else {
+      if (this.blinkT < 0) { this.blinkAt -= dt; if (this.blinkAt <= 0) this.blinkT = 0; }
+      if (this.blinkT >= 0) {
+        this.blinkT += dt;
+        if (this.blinkT > 0.115) {
+          this.blinkT = -1;
+          this.blinkAt = 2.5 + Math.random() * 4 - (Math.random() < 0.15 ? 2.3 : 0);   // sometimes a double blink
+        }
       }
     }
-    // expressions ease toward their targets
+    const b = this.blinkT >= 0 ? Math.max(0, 1 - Math.abs(this.blinkT - 0.055) / 0.055) : 0;   // 0.11 s
+    this.expr.blink[0] = this.expr.blink[1] = Math.max(b, this.eyes);
     const em = this.vrm.expressionManager;
     for (const [name, v] of Object.entries(this.expr)) {
       if (name !== 'blink') { v[0] += (v[1] - v[0]) * Math.min(1, dt * 8); if (Math.abs(v[1] - v[0]) < 0.01) v[0] = v[1]; }
       em?.setValue(name, v[0]);
     }
   }
+
+  // Measure the loaded clips on this model (metres, model space):
+  //   walkSpeed: how fast the planted foot slides back in the walk clip (so the body moves at that speed)
+  //   standHips / sitHips: hips height standing and sitting; seat: hips above the seat when sitting
+  //   hangReach: hands above the feet origin in the hang clip; hangHips
+  measure() {
+    const m = new THREE.AnimationMixer(this.vrm.scene), scene = this.vrm.scene;
+    const pos = (b) => { const n = this.node(b); return n ? scene.worldToLocal(n.getWorldPosition(_v)).clone() : null; };
+    const sample = (state, times, fn) => {
+      const v = this.variants.get(state)?.[0]; if (!v) return;
+      const a = m.clipAction(v.clip); a.play();
+      for (const t of times) { m.setTime(Math.min(t * v.clip.duration, v.clip.duration - 1e-3)); scene.updateMatrixWorld(true); fn(); }
+      a.stop(); m.uncacheClip(v.clip);
+    };
+    const r = {};
+    // walk: median forward speed of the lower foot
+    const steps = 36, sp = [];
+    let prev = null;
+    sample('walk', Array.from({ length: steps + 1 }, (_, i) => i / steps), () => {
+      const l = pos('leftFoot'), rr = pos('rightFoot'); if (!l || !rr) return;
+      const low = l.y < rr.y ? 'l' : 'r', f = low === 'l' ? l : rr;
+      if (prev && prev.low === low) sp.push(Math.abs(f.z - prev.z));
+      prev = { low, z: f.z };
+    });
+    const wd = this.variants.get('walk')?.[0]?.clip.duration || 1;
+    sp.sort((a, b) => a - b);
+    r.walkSpeed = sp.length ? sp[Math.floor(sp.length / 2)] * steps / wd : 0.8;
+    const hips = () => pos('hips').y;
+    let a = [];
+    sample('idle', [0, 0.5], () => a.push(hips())); r.standHips = a.length ? Math.max(...a) : 0.9;
+    a = []; sample('sit', [0.2, 0.6], () => a.push(hips())); r.sitHips = a.length ? a[0] : r.standHips * 0.6;
+    a = []; sample('sit_floor', [0.3], () => a.push(hips())); r.floorHips = a.length ? a[0] : r.standHips * 0.15;
+    a = []; const hh = [];
+    sample('hang', [0.25, 0.75], () => {
+      const l = pos('leftHand'), rr = pos('rightHand');
+      if (l && rr) a.push(Math.max(l.y, rr.y)); hh.push(hips());
+    });
+    r.hangReach = a.length ? a.reduce((x, y) => x + y) / a.length : r.standHips * 2.1;
+    r.hangHips = hh.length ? hh[0] : r.standHips;
+    // the hips sit ~14% of the stand height above the seat (Mixamo: ~14 cm of 104)
+    r.seat = r.sitHips - r.standHips * 0.14;
+    // put the normalized rig back in its rest pose (the next mixer update poses it properly)
+    this.vrm.humanoid.resetNormalizedPose();
+    this.metrics = r;
+  }
+
+  // How far to lower her model (metres) so she sits *on* the edge she stands on: follows the hips
+  // down while she sits, so sit_down/stand_up stay continuous.
+  seatDrop() {
+    const r = this.metrics, n = this.node('hips'); if (!n || !r.seat) return 0;
+    const y = n.position.y, span = r.standHips - r.sitHips;
+    if (span <= 0.01) return 0;
+    const k = Math.max(0, Math.min(1.25, (r.standHips - y) / span));
+    return k * r.seat;
+  }
+
+  dispose() { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.vrm.scene); }
 }

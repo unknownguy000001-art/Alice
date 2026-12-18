@@ -3,3 +3,6 @@ canvas { position: fixed; left: 0; top: 0; display: block; will-change: transfor
 #hud { position: fixed; left: 0; top: 0; font: 11px monospace; color: #fff; background: #000a; padding: 2px 5px;
        border-radius: 4px; pointer-events: none; white-space: pre; will-change: transform; }
 #hud[hidden] { display: none; }
+#bubble { position: fixed; left: 0; top: 0; font: italic 600 15px sans-serif; color: #fff; pointer-events: none;
+          text-shadow: 0 0 3px #000, 0 0 6px #0008; white-space: pre; will-change: transform; }
+#bubble[hidden] { display: none; }

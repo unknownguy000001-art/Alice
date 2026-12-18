@@ -13,10 +13,12 @@ start_x = 0.25        # where she appears, as a fraction of the screen width
 # Frame rates. Every frame costs CPU in WebKit and in Hyprland whatever is drawn, so she draws only
 # what changes: full rate while moving, low rates while standing still. On a 144 Hz panel use rates
 # that divide 144 evenly (72, 48, 36, 24, ...); in the power-saver profile WebKit runs at 72.
-fps_active = 72       # dragged, thrown, falling, riding a window
-fps_walk = 36         # walking
+fps_active = 72       # dragged, thrown, falling, jumping, riding a window, landing and poke reactions
+fps_walk = 36         # walking, climbing, flying, sitting down / standing up
+fps_gesture = 24      # idle gestures (looking around, ...) and hanging
 fps_idle = 10         # standing, for `rest_after` seconds after something happened
-fps_rest = 2          # standing still for longer: breathing only (it moves < 2 px; blinks still play smoothly)
+fps_rest = 2          # standing still for longer: the clip stops on a frame, breathing only (blinks still play smoothly)
+fps_sleep = 1         # asleep
 rest_after = 4        # seconds before idle becomes rest
 settle = 1.0          # seconds of 30 fps after a movement ends (hair and skirt settle)
 fps_screencast = 36   # cap while the screen is recorded or shared (recording halves her rate otherwise)
@@ -38,12 +40,30 @@ min_headroom = 1.0    # a window top is a platform only if this much of her heig
 top_reserved = -1     # px reserved at the top (the Noctalia bar); -1 = ask Hyprland
 
 [behavior]
-wander = true         # take short walks on her own (Phase 2 replaces this with the body brain)
-walk_speed = 55       # px/s
-idle_min = 8          # seconds standing between walks
+# The body brain: she picks what to do from her energy and boredom (Phase 2).
+wander = true         # do things on her own (false: she stays put until you move her)
+activity = 1.0        # how lively she is: 0.3 = calm, 1 = normal, 2 = restless (more movement costs more CPU)
+walk_speed = 0        # px/s; 0 = the walk clip's own speed for her size (no foot sliding)
+idle_min = 8          # seconds of standing around between activities
 idle_max = 25
-walk_min = 2          # seconds per walk
+walk_min = 2          # (unused since Phase 2; kept so older settings files stay valid)
 walk_max = 5
+jump = true           # jump between windows
+jump_height = 1.2     # highest jump, in her heights
+climb = true          # climb window sides
+climb_speed = 45      # px/s
+hang = true           # hang from window edges
+fly = true            # fly around when bored
+fly_speed = 170       # px/s
+sleep = true          # nap when tired, sleep at night
+night_start = 23      # hours (local time) when she goes to sleep...
+night_end = 7         # ...and wakes up
+nap_min = 4           # minutes of a daytime nap
+nap_max = 10
+awake_minutes = 90    # roughly how long she stays up before she is tired
+sleep_minutes = 20    # how long a full recharge takes
+bored_seconds = 180   # standing around this long makes her fully bored
+hide_on_fullscreen = true   # hide (and draw nothing) while a fullscreen app or video runs
 
 [tray]
 enabled = true

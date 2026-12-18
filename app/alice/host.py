@@ -54,7 +54,8 @@ class Alice:
         self.settings, errors = cfg.load()
         for e in errors:
             self.log('error', where='settings', msg=e)
-        self.visible = True
+        self.visible = True                # the user's choice (tray)
+        self.auto_hidden = False           # hidden by her while a fullscreen app runs
         self.paused = False
         self.page_ready = False
         self.standing = 'floor'            # platform id she stands on, None in the air
@@ -195,7 +196,7 @@ class Alice:
         surf = self.win.get_surface()
         if not surf:
             return
-        if r is None or not self.visible:
+        if r is None or not self.shown:
             surf.set_input_region(cairo.Region())
             return
         surf.set_input_region(cairo.Region(cairo.RectangleInt(
@@ -257,6 +258,7 @@ class Alice:
         self.clients_raw = raw
         w = world.build(json.loads(raw), self.monitor, self.settings, self.settings['avatar']['height'])
         key = json.dumps(w, sort_keys=True)
+        self.set_auto_hidden(bool(w['fullscreen']) and self.settings['behavior']['hide_on_fullscreen'])
         if key != self.world_key:
             self.world_key = key
             self.floating = {p['id'] for p in w['platforms'] if p['floating']}
@@ -267,8 +269,8 @@ class Alice:
     def set_poll(self):
         """Poll fast only while she stands on a floating window (it can be dragged without events)."""
         st = self.standing
-        if not self.visible or self.paused:
-            ms = 0
+        if not self.shown or self.paused:
+            ms = 0                       # events alone bring her back (fullscreen>>, workspace>>, closewindow>>)
         elif st and st != 'floor' and st in getattr(self, 'floating', ()):
             ms = 100
         elif st and st != 'floor':
@@ -309,16 +311,38 @@ class Alice:
         self.send('settings', settings=self.settings, model=self.model)
         self.refresh_world()
 
-    # --- tray actions ---
-    def toggle_visible(self):
-        self.visible = not self.visible
-        self.send('command', name='shown' if self.visible else 'hidden')
-        self.win.set_visible(self.visible)
-        if self.visible:
+    # --- visibility: the user's tray choice, and hiding while a fullscreen app runs ---
+    @property
+    def shown(self):
+        return self.visible and not self.auto_hidden
+
+    def apply_visibility(self, refresh=True):
+        self.send('command', name='shown' if self.shown else 'hidden')
+        self.win.set_visible(self.shown)        # unmapped: Hyprland and the GPU do no work for her
+        if self.shown and refresh:
             self.refresh_world()
         self.set_poll()
         if self.tray:
             self.tray.changed()
+
+    def set_auto_hidden(self, on):
+        if on == self.auto_hidden:
+            return
+        self.auto_hidden = on
+        self.log('evt', kind='fullscreen-hide', hidden=on)
+        GLib.idle_add(lambda: (self.apply_visibility(), False)[1])
+
+    # --- tray actions ---
+    def toggle_visible(self):
+        self.visible = not self.visible
+        self.apply_visibility()
+
+    def do(self, what):
+        """Ask her to do something now (tray "Do" menu)."""
+        if not self.visible:
+            self.toggle_visible()
+        self.log('evt', kind='do', what=what)
+        self.send('command', name='do', what=what)
 
     def toggle_pause(self):
         self.paused = not self.paused

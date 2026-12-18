@@ -1,0 +1,114 @@
+// Mixamo FBX clips retargeted onto a VRM's normalized humanoid bones.
+//
+// Ported from pixiv/three-vrm's example `examples/humanoidAnimation/loadMixamoAnimation.js` and
+// `mixamoVRMRigMap.js` (MIT, Copyright (c) 2019-2024 pixiv Inc.), with additions:
+// - an FBX is parsed once and can be retargeted onto any number of models (hot-swap, tests);
+// - sub-ranges (`from`/`to` seconds), so one file gives several clips (e.g. a landing without the fall);
+// - `inPlace`: hips x/z drift removed (physics owns her position on screen);
+// - normalized bone nodes are addressed by our own names (`avatar.js` names them `N_<bone>`), because
+//   raw bone names with dots or spaces would break three's track-name parsing.
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+
+export const MIXAMO_RIG = {
+  mixamorigHips: 'hips', mixamorigSpine: 'spine', mixamorigSpine1: 'chest', mixamorigSpine2: 'upperChest',
+  mixamorigNeck: 'neck', mixamorigHead: 'head',
+  mixamorigLeftShoulder: 'leftShoulder', mixamorigLeftArm: 'leftUpperArm', mixamorigLeftForeArm: 'leftLowerArm', mixamorigLeftHand: 'leftHand',
+  mixamorigLeftHandThumb1: 'leftThumbMetacarpal', mixamorigLeftHandThumb2: 'leftThumbProximal', mixamorigLeftHandThumb3: 'leftThumbDistal',
+  mixamorigLeftHandIndex1: 'leftIndexProximal', mixamorigLeftHandIndex2: 'leftIndexIntermediate', mixamorigLeftHandIndex3: 'leftIndexDistal',
+  mixamorigLeftHandMiddle1: 'leftMiddleProximal', mixamorigLeftHandMiddle2: 'leftMiddleIntermediate', mixamorigLeftHandMiddle3: 'leftMiddleDistal',
+  mixamorigLeftHandRing1: 'leftRingProximal', mixamorigLeftHandRing2: 'leftRingIntermediate', mixamorigLeftHandRing3: 'leftRingDistal',
+  mixamorigLeftHandPinky1: 'leftLittleProximal', mixamorigLeftHandPinky2: 'leftLittleIntermediate', mixamorigLeftHandPinky3: 'leftLittleDistal',
+  mixamorigRightShoulder: 'rightShoulder', mixamorigRightArm: 'rightUpperArm', mixamorigRightForeArm: 'rightLowerArm', mixamorigRightHand: 'rightHand',
+  mixamorigRightHandThumb1: 'rightThumbMetacarpal', mixamorigRightHandThumb2: 'rightThumbProximal', mixamorigRightHandThumb3: 'rightThumbDistal',
+  mixamorigRightHandIndex1: 'rightIndexProximal', mixamorigRightHandIndex2: 'rightIndexIntermediate', mixamorigRightHandIndex3: 'rightIndexDistal',
+  mixamorigRightHandMiddle1: 'rightMiddleProximal', mixamorigRightHandMiddle2: 'rightMiddleIntermediate', mixamorigRightHandMiddle3: 'rightMiddleDistal',
+  mixamorigRightHandRing1: 'rightRingProximal', mixamorigRightHandRing2: 'rightRingIntermediate', mixamorigRightHandRing3: 'rightRingDistal',
+  mixamorigRightHandPinky1: 'rightLittleProximal', mixamorigRightHandPinky2: 'rightLittleIntermediate', mixamorigRightHandPinky3: 'rightLittleDistal',
+  mixamorigLeftUpLeg: 'leftUpperLeg', mixamorigLeftLeg: 'leftLowerLeg', mixamorigLeftFoot: 'leftFoot', mixamorigLeftToeBase: 'leftToes',
+  mixamorigRightUpLeg: 'rightUpperLeg', mixamorigRightLeg: 'rightLowerLeg', mixamorigRightFoot: 'rightFoot', mixamorigRightToeBase: 'rightToes',
+};
+
+export const nodeName = (bone) => `N_${bone}`;
+
+const sources = new Map();          // url -> Promise<source>
+
+// Parse an FBX once; keep only the clip and the rest rotations the retarget needs.
+export function loadSource(url) {
+  if (!sources.has(url)) {
+    const p = new FBXLoader().loadAsync(url).then((asset) => {
+      const clip = THREE.AnimationClip.findByName(asset.animations, 'mixamo.com') || asset.animations[0];
+      if (!clip) throw new Error(`no animation in ${url}`);
+      asset.updateMatrixWorld(true);
+      const rest = {};
+      for (const track of clip.tracks) {
+        const rig = track.name.split('.')[0];
+        const node = asset.getObjectByName(rig);
+        if (!node || rest[rig]) continue;
+        rest[rig] = {
+          restInv: node.getWorldQuaternion(new THREE.Quaternion()).invert(),
+          parentWorld: node.parent.getWorldQuaternion(new THREE.Quaternion()),
+        };
+      }
+      const hips = asset.getObjectByName('mixamorigHips');
+      return { url, clip, rest, hipsHeight: hips ? hips.position.y : 100, fps: 30 };
+    });
+    p.catch(() => sources.delete(url));       // let a later attempt retry (file added afterwards)
+    sources.set(url, p);
+  }
+  return sources.get(url);
+}
+
+const _q = new THREE.Quaternion();
+
+/**
+ * Retarget a loaded source onto a VRM.
+ * opts: { name, from = 0, to = end (seconds), inPlace = true }
+ */
+export function retarget(src, vrm, opts = {}) {
+  const vrm0 = vrm.meta?.metaVersion === '0';
+  const hp = vrm.humanoid.normalizedRestPose.hips?.position || [0, 1, 0];
+  const scale = hp[1] / src.hipsHeight;
+  const dur = src.clip.duration;
+  const from = Math.max(0, opts.from ?? 0), to = Math.min(dur, opts.to ?? dur);
+  const tracks = [];
+  for (const track of src.clip.tracks) {
+    const [rig, prop] = track.name.split('.');
+    const bone = MIXAMO_RIG[rig];
+    if (!bone || !vrm.humanoid.getNormalizedBoneNode(bone)) continue;
+    // keyframes inside [from, to] (plus the boundary frames), times shifted to start at 0
+    const n = track.getValueSize(), T = track.times;
+    let i0 = 0, i1 = T.length - 1;
+    while (i0 < i1 && T[i0 + 1] <= from + 1e-4) i0++;
+    while (i1 > i0 && T[i1 - 1] >= to - 1e-4) i1--;
+    const times = new Float32Array(i1 - i0 + 1), values = new Float32Array((i1 - i0 + 1) * n);
+    for (let i = i0; i <= i1; i++) {
+      times[i - i0] = Math.max(0, T[i] - T[i0]);
+      for (let k = 0; k < n; k++) values[(i - i0) * n + k] = track.values[i * n + k];
+    }
+    const name = `${nodeName(bone)}.${prop}`;
+    if (prop === 'quaternion') {
+      const r = src.rest[rig];
+      for (let i = 0; i < values.length; i += 4) {
+        // parent's rest world rotation * track rotation * inverse rest world rotation
+        _q.fromArray(values, i).premultiply(r.parentWorld).multiply(r.restInv).toArray(values, i);
+        if (vrm0) { values[i] = -values[i]; values[i + 2] = -values[i + 2]; }
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(name, times, values));
+    } else if (prop === 'position' && bone === 'hips') {
+      const m = times.length;
+      const x0 = values[0], z0 = values[2], dx = values[(m - 1) * 3] - x0, dz = values[(m - 1) * 3 + 2] - z0;
+      for (let i = 0; i < m; i++) {
+        const f = m > 1 ? i / (m - 1) : 0;
+        let x = values[i * 3], y = values[i * 3 + 1], z = values[i * 3 + 2];
+        if (opts.inPlace !== false) { x -= x0 + dx * f; z -= z0 + dz * f; }
+        if (vrm0) { x = -x; z = -z; }
+        values[i * 3] = x * scale + (opts.inPlace !== false ? hp[0] : 0);
+        values[i * 3 + 1] = y * scale;
+        values[i * 3 + 2] = z * scale + (opts.inPlace !== false ? hp[2] : 0);
+      }
+      tracks.push(new THREE.VectorKeyframeTrack(name, times, values));
+    }
+  }
+  return new THREE.AnimationClip(opts.name || src.url, to - from, tracks);
+}
