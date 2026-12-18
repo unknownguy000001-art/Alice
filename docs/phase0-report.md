@@ -4,7 +4,7 @@ Goal: prove a transparent, always-on-top overlay on this machine that is click-t
 body and runs at 60+ fps. Compare (a) Electron, (b) GTK4 + layer-shell + WebKit and (c) Godot 4,
 then recommend one with evidence.
 
-## Recommendation: stack (b), a GTK4 layer-shell host running the three.js / three-vrm page in WebKitGTK
+## Recommendation (accepted 2026-12-18): stack (b), a GTK4 layer-shell host running the three.js / three-vrm page in WebKitGTK
 
 It is the only stack where click-through works **the way Hyprland is designed to support it**. Her
 body rect is the layer surface's input region, so there is no polling, no race at her edges, nothing
