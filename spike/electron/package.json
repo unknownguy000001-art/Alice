@@ -1,0 +1,8 @@
+{
+  "name": "alice-spike",
+  "productName": "alice-spike",
+  "desktopName": "alice-spike.desktop",
+  "version": "0.0.0",
+  "private": true,
+  "main": "main.js"
+}

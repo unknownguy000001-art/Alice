@@ -1,0 +1,10 @@
+{
+  "name": "alice-spike-web",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Phase 0: shared three.js + three-vrm scene used by the Electron and WebKitGTK candidates",
+  "dependencies": {
+    "three": "0.187.0",
+    "@pixiv/three-vrm": "3.6.1"
+  }
+}
