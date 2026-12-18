@@ -1,6 +1,9 @@
 // Phase 0 spike, stack (a): Electron overlay on Hyprland.
 // Env knobs:
-//   SPIKE_CLICK   = shape | poll | none   (how click-through is done; default shape)
+//   SPIKE_CLICK   = shape | poll | none | nofocus   (how click-through is done; default shape)
+//                   nofocus: poll the cursor and toggle Hyprland's no_focus window prop. Hyprland
+//                   hit-tests normal windows by bounding box (input regions ignored), but skips
+//                   no_focus windows entirely, so this is the working method for xdg windows.
 //   SPIKE_FPS     = 60 | 72 | 144 | 0     (render cap; 0 = every vsync; default 60)
 //   SPIKE_SECONDS = N                     (auto-quit after N s; default 0 = run until killed)
 //   SPIKE_LOG     = path                  (JSON-lines log; default ../results/electron-<ts>.jsonl)
@@ -55,6 +58,15 @@ let bodyRect = null;   // {x,y,width,height} in window (= logical desktop) coord
 let ignoring = null;
 let dragging = false;
 
+let noFocus = null;
+const CLASS_SEL = 'class:^(alice-spike)$';
+async function setNoFocus(v) {
+  if (noFocus === v) return;
+  noFocus = v;
+  const r = await hypr(`/dispatch hl.dsp.window.set_prop({ prop = "no_focus", value = "${v ? 1 : 0}", window = "${CLASS_SEL}" })`);
+  if (!r.startsWith('ok')) log('error', { where: 'set_prop', msg: r.slice(0, 200) });
+}
+
 function setIgnore(v) {
   if (ignoring === v) return;
   ignoring = v;
@@ -73,7 +85,7 @@ function applyShape() {
 async function pollLoop() {
   // Poll the cursor and only accept mouse input while it is over the body.
   let n = 0, totalMs = 0;
-  for (;;) {
+  while (!win.isDestroyed()) {
     const a = performance.now();
     try {
       const pos = JSON.parse(await hypr('j/cursorpos'));
@@ -81,8 +93,9 @@ async function pollLoop() {
       const x = pos.x - b.x, y = pos.y - b.y;
       const r = bodyRect;
       const inside = r && x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
-      setIgnore(!(inside || dragging));
-    } catch (e) { log('error', { where: 'poll', msg: String(e) }); }
+      if (CLICK === 'nofocus') await setNoFocus(!(inside || dragging));
+      else setIgnore(!(inside || dragging));
+    } catch (e) { if (win.isDestroyed()) return; log('error', { where: 'poll', msg: String(e) }); }
     totalMs += performance.now() - a; n++;
     if (n === 600) { log('poll', { avgRoundTripMs: +(totalMs / n).toFixed(3) }); n = 0; totalMs = 0; }
     await new Promise((r) => setTimeout(r, 16));
@@ -131,6 +144,7 @@ app.whenReady().then(async () => {
   await win.loadFile(PAGE);
 
   if (CLICK === 'poll') { setIgnore(true); pollLoop(); }
+  if (CLICK === 'nofocus') { await setNoFocus(true); pollLoop(); }
   if (CLICK === 'none') setIgnore(true);
 
   app.getGPUInfo('complete').then((g) => {

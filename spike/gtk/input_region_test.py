@@ -34,6 +34,10 @@ def activate(app):
     mc.connect('motion', lambda c, x, y: log(kind='mousemove', x=round(x), y=round(y),
                                               inBody=abs(x - CX) <= R and abs(y - CY) <= R))
     da.add_controller(mc)
+    gc = Gtk.GestureClick(button=0)
+    gc.connect('pressed', lambda g, n, x, y: log(kind='mousedown', x=round(x), y=round(y),
+                                                 inBody=abs(x - CX) <= R and abs(y - CY) <= R))
+    da.add_controller(gc)
     win.set_child(da)
 
     def on_map(w):
