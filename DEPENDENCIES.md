@@ -19,8 +19,8 @@ fetches the project-local pieces; it never installs system packages itself, it p
 | `mesa`, `vulkan-intel` | iGPU rendering (default) | all |
 | `nvidia-utils`, `nvidia-prime` | dGPU for AI work | 4+ |
 
-Already present on the dev machine: hyprland, electron, nodejs/npm, python-gobject, gtk4,
-grim, mesa, vulkan-intel, nvidia, nvidia-prime.
+All of the above are installed on the dev machine (gtk4-layer-shell, webkitgtk-6.0 and godot added in Phase 0).
+Phase 0 recommends stack (b), so after the stack decision `electron` and `godot` become optional.
 
 ## Project-local (fetched by `setup.sh`, git-ignored)
 
@@ -30,6 +30,6 @@ grim, mesa, vulkan-intel, nvidia, nvidia-prime.
 | godot-vrm addon (V-Sekai, master) | `spike/godot/_vendor/godot-vrm` | MIT |
 | Sample avatar `VRM1_Constraint_Twist_Sample.vrm` (pixiv Inc.) | `models/samples/` | VRM Public License 1.0: everyone may use, redistribution and modification allowed, no credit required |
 
-## Not needed (yet)
+## Not needed
 
-- `ydotool`: would allow automated click tests, but needs root/uinput access. Phase 0 uses a manual test instead.
+- `ydotool`/`wlrctl`: automated input uses `spike/tools/vpointer.py` (Wayland virtual pointer, stdlib only, no root).

@@ -28,6 +28,15 @@ PROBE_RULE = ('hl.window_rule({ name = "alice-spike-probe", match = { class = "^
               f'float = true, move = {{ {PROBE["x"]}, {PROBE["y"]} }}, size = {{ {PROBE["w"]}, {PROBE["h"]} }} }})')
 
 
+LAYER_PRELOAD = ['--setenv=LD_PRELOAD=/usr/lib/liblayer-shell-preload.so', '--setenv=LAYER_LAYER=overlay',
+                 '--setenv=LAYER_ANCHOR=lrtb', '--setenv=LAYER_KEYBOARD=none', '--setenv=LAYER_NAMESPACE=alice-spike',
+                 '--setenv=LAYER_EXCLUSIVE=0']
+
+
+GODOT = ['godot', '--path', os.path.join(HERE, 'godot'), '--display-driver', 'wayland',
+         '--rendering-method', 'mobile', '--rendering-driver', 'vulkan']
+
+
 def candidates(log):
     """name -> (systemd-run args, command, fixed body rect or None = read from log)."""
     el = os.path.join(HERE, 'electron')
@@ -38,13 +47,16 @@ def candidates(log):
                         dict(x=100, y=519, width=200, height=200)),
         'electron-wayland': (env + ['--setenv=SPIKE_CLICK=shape'], ['electron', el], None),
         'electron-nofocus': (env + ['--setenv=SPIKE_CLICK=nofocus'], ['electron', el], None),
+        # liblayer-shell-preload turns Electron's xdg window into an overlay-layer surface.
+        'electron-layer': (env + ['--setenv=SPIKE_CLICK=shape'] + LAYER_PRELOAD, ['electron', el], None),
         'electron-x11': (env + ['--setenv=SPIKE_CLICK=shape', '--setenv=SPIKE_HEIGHT=450'],
                          ['electron', el, '--ozone-platform=x11'], None),
         'layershell-gtk': ([f'-pStandardOutput=file:{log}'],
                            ['python3', os.path.join(HERE, 'gtk', 'layershell_control.py'), '60'],
                            dict(x=100, y=519, width=200, height=200)),
         'webkit': (env, ['python3', os.path.join(HERE, 'webkit', 'host.py')], None),
-        'godot': (env, ['godot', '--path', os.path.join(HERE, 'godot'), '--display-driver', 'wayland'], None),
+        'godot': (env + ['--setenv=SPIKE_CLICK=nofocus'], GODOT, None),
+        'godot-layer': (env + ['--setenv=SPIKE_CLICK=region'] + LAYER_PRELOAD, GODOT, None),
     }
 
 

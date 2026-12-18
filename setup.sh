@@ -24,11 +24,22 @@ if [[ ! -d spike/godot/_vendor/godot-vrm ]]; then
   git clone -q --depth 1 https://github.com/V-Sekai/godot-vrm.git spike/godot/_vendor/godot-vrm
 fi
 
+echo "== Godot project links (stack c)"
+mkdir -p spike/godot/addons spike/godot/models
+ln -sfn ../_vendor/godot-vrm/addons/vrm spike/godot/addons/vrm
+ln -sfn ../_vendor/godot-vrm/addons/Godot-MToon-Shader spike/godot/addons/Godot-MToon-Shader
+ln -sfn ../../../models/samples/VRM1_Constraint_Twist_Sample.vrm spike/godot/models/sample.vrm
+
 echo "== sample VRM (pixiv Inc., VRM Public License 1.0, redistribution allowed)"
 mkdir -p models/samples
 if [[ ! -s models/samples/VRM1_Constraint_Twist_Sample.vrm ]]; then
   curl -fsSL -o models/samples/VRM1_Constraint_Twist_Sample.vrm \
     https://raw.githubusercontent.com/pixiv/three-vrm/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm
+fi
+
+if command -v godot >/dev/null && [[ ! -d spike/godot/.godot ]]; then
+  echo "== importing Godot project (first run only)"
+  godot --headless --path spike/godot --import >/dev/null 2>&1 || echo "godot import failed (only needed for stack c)"
 fi
 
 echo "Done."

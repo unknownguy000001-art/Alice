@@ -11,7 +11,7 @@ window.spikeHost = window.spike ? {
   const post = (type, data) => window.webkit?.messageHandlers?.spike?.postMessage(JSON.stringify({ type, ...data }));
   return {
     config: async () => ({ fps: Number(q.get('fps') ?? 60), still: q.get('still') === '1', heightPx: Number(q.get('h') || 300),
-      surface: q.get('surface') || 'full', screenW: Number(q.get('sw') || 0), screenH: Number(q.get('sh') || 0) }),
+      surface: q.get('surface') || 'full', pixelRatio: Number(q.get('pr') || 0), screenW: Number(q.get('sw') || 0), screenH: Number(q.get('sh') || 0) }),
     modelBytes: async () => new Uint8Array(await (await fetch(q.get('model'))).arrayBuffer()),
     bodyRect: (r) => post('rect', r),
     stats: (s) => post('stats', s),

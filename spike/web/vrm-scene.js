@@ -20,7 +20,7 @@ canvas.style.width = CW + 'px'; canvas.style.height = CH + 'px';
 
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, premultipliedAlpha: true, antialias: true,
   powerPreference: 'low-power' });
-renderer.setPixelRatio(devicePixelRatio);
+renderer.setPixelRatio(cfg.pixelRatio || devicePixelRatio);   // WebKit reports 2 at a 1.5 output scale
 renderer.setSize(CW, CH, false);
 renderer.setClearColor(0x000000, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;

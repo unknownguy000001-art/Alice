@@ -93,6 +93,7 @@ class Overlay:
         q = urllib.parse.urlencode({
             'fps': os.environ.get('SPIKE_FPS', '72'), 'still': os.environ.get('SPIKE_STILL', '0'),
             'h': os.environ.get('SPIKE_HEIGHT', '300'), 'model': 'file://' + MODEL,
+            'pr': os.environ.get('SPIKE_PR', '0'),
             'surface': 'body' if self.body_mode else 'full', 'sw': self.screen[0], 'sh': self.screen[1]})
         page = 'raf.html' if os.environ.get('SPIKE_PAGE') == 'raf' else 'index.html'
         self.web.load_uri('file://' + os.path.join(WEB, page) + '?' + q)
