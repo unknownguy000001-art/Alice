@@ -14,7 +14,9 @@ Notes and measurements: `docs/phase2-notes.md`.
   jump take-off/air, which have no clip yet). Tested on all four models (VRM 1.0 sample + three VRM 0.x).
 - Jump between windows, climb window sides, hang from edges (pull up or drop), fly, sit on window edges with
   legs over the front, sleep (eyes closed, head drooping, "z z Z"), body brain (energy/boredom/attention).
-- Hides while a real fullscreen app runs (0 frames).
+- Hides while a fullscreen *video or game* runs (0 frames); a fullscreen browser that plays nothing does not
+  hide her. Rules and app lists in settings `[hide]`; hotkey SUPER+ALT+A (runtime Hyprland bind) hides/shows.
+- New settings are added to an existing user settings file automatically (values kept, backup kept).
 - Tray → Do submenu to make her do any activity now.
 - Idle cost: standing 3.4% CPU, asleep 2.0%, brain on ~11% average (Phase 1 limits kept).
 - Fixed on the way: VRM 0.x models faced away once the body turned (Phase 1 bug); Phase 1 counted
@@ -87,6 +89,16 @@ Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_
 10. WebKit frame pacing p99 at 72 fps is ~25 ms; timers fire ~10–20 ms late (compensated).
 11. No autostart yet (a systemd user service would need the user's OK).
 12. The RTX was seen awake twice during one perf run; not reproduced, probably not her (see phase2 notes).
+
+## User test round 1 (2026-12-19) and what followed
+
+Feedback: sleep head spun (fixed: additive rotations compounded while the clip was stopped); animations not
+alive enough (Mate Engine feels better); fullscreen hid nothing / must not hide for an always-fullscreen
+browser (fixed, see `[hide]`); old settings file lacked new keys (fixed: auto-upgrade).
+**Now:** waiting for the user's downloads from `docs/animation-sources.md` (research + list). Then: render every
+candidate on all models, pick per job, add `.vrma` loading (`@pixiv/three-vrm-animation`), and build the life
+layer (non-freezing idle with clip cycling, cursor following, fidgets, sway spring, face layer). Phase 2 is not
+merged yet.
 
 ## Next: Phase 3 (Awareness)
 
