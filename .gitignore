@@ -10,7 +10,8 @@ secrets*
 *.db
 *.sqlite
 *.sqlite3
-memory/
+# Anchored to the repo root so code folders with the same name (e.g. src/memory/) are not ignored.
+/memory/
 logs/
 *.log
 screenshots/
@@ -26,11 +27,28 @@ characters/*/*.vrm
 *.onnx
 *.bin
 *.pth
-models/
-voices/
+*.pt
+*.ckpt
+*.wav
+*.mp3
+*.ogg
+*.flac
+# Data folders, anchored to the repo root (code folders named models/ or voices/ elsewhere stay tracked)
+/models/
+/voices/
+characters/*/voices/
 
-# Keep the example character pack text files
+# Keep the example character pack's text files...
 !characters/example/**
+# ...but never its model, motion or voice files (later rules win over the ! above)
+characters/example/**/*.vrm
+characters/example/**/*.vrma
+characters/example/**/*.fbx
+characters/example/**/*.glb
+characters/example/**/*.wav
+characters/example/**/*.mp3
+characters/example/**/*.ogg
+characters/example/voices/
 
 # --- Build / dependencies ---
 node_modules/
