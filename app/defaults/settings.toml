@@ -1,0 +1,53 @@
+# Alice settings.
+# On first start this file is copied to ~/.config/alice/settings.toml: edit that copy.
+# Changes apply live when you save, except the ones marked "restart".
+# Sizes and positions are logical px (the desktop is 1280x720 at scale 1.5).
+
+[avatar]
+# Path to a .vrm (VRM 0.x or 1.0). Relative paths start at the repo root; ~ is allowed.
+model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"
+height = 220          # her on-screen height
+start_x = 0.25        # where she appears, as a fraction of the screen width
+
+[render]
+# Frame rates. Every frame costs CPU in WebKit and in Hyprland whatever is drawn, so she draws only
+# what changes: full rate while moving, low rates while standing still. On a 144 Hz panel use rates
+# that divide 144 evenly (72, 48, 36, 24, ...); in the power-saver profile WebKit runs at 72.
+fps_active = 72       # dragged, thrown, falling, riding a window
+fps_walk = 36         # walking
+fps_idle = 10         # standing, for `rest_after` seconds after something happened
+fps_rest = 2          # standing still for longer: breathing only (it moves < 2 px; blinks still play smoothly)
+rest_after = 4        # seconds before idle becomes rest
+settle = 1.0          # seconds of 30 fps after a movement ends (hair and skirt settle)
+fps_screencast = 36   # cap while the screen is recorded or shared (recording halves her rate otherwise)
+gpu = "igpu"          # "igpu" keeps the NVIDIA GPU asleep for AI work; "default" lets the driver pick (restart)
+pixel_ratio = 0       # 0 = WebKit's own (2 at scale 1.5: sharp); 1.5 matches the panel exactly
+antialias = true      # (restart)
+
+[physics]
+gravity = 2200        # px/s^2
+air_drag = 0.6        # horizontal slow-down in the air, 1/s
+ground_friction = 7.0 # how fast a slide stops after landing, 1/s
+throw_scale = 0.8     # release speed = cursor speed x this
+max_throw_speed = 2000
+bounce_floor = 0.12   # restitution when landing hard (0 = never bounces)
+bounce_min_speed = 1300  # landings slower than this never bounce
+bounce_wall = 0.2     # screen sides
+bounce_ceiling = 0.05 # the bar at the top: she stops there instead of bouncing back down
+min_headroom = 1.0    # a window top is a platform only if this much of her height fits between it and the bar
+top_reserved = -1     # px reserved at the top (the Noctalia bar); -1 = ask Hyprland
+
+[behavior]
+wander = true         # take short walks on her own (Phase 2 replaces this with the body brain)
+walk_speed = 55       # px/s
+idle_min = 8          # seconds standing between walks
+idle_max = 25
+walk_min = 2          # seconds per walk
+walk_max = 5
+
+[tray]
+enabled = true
+
+[debug]
+hud = false           # frame-rate readout above her
+log_mouse = false     # log every mouse move over her (tests only; noisy)

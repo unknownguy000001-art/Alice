@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Automated click-through test with real (virtual-pointer) input.
 
-    clicktest.py CANDIDATE [--keep]
+    clicktest.py CANDIDATE [--keep]       (CANDIDATE 'alice' = the Phase 1 app)
 
 Opens the click probe (an ordinary window), puts the overlay candidate on top, then:
   1. clicks the probe through the overlay      -> PASS if the probe got the press
@@ -41,7 +41,15 @@ def candidates(log):
     """name -> (systemd-run args, command, fixed body rect or None = read from log)."""
     el = os.path.join(HERE, 'electron')
     env = [f'--setenv=SPIKE_LOG={log}', '--setenv=SPIKE_STILL=1', '--setenv=SPIKE_FPS=72', '--setenv=SPIKE_PAGE=vrm']
+    # Phase 1 app: test settings (no wandering, mouse logging on) written next to the log.
+    alice_settings = os.path.join(RES, 'clicktest-alice-settings.toml')
+    with open(os.path.join(os.path.dirname(HERE), 'app', 'defaults', 'settings.toml')) as f:
+        txt = f.read().replace('wander = true', 'wander = false').replace('log_mouse = false', 'log_mouse = true')
+    with open(alice_settings, 'w') as f:
+        f.write(txt)
     return {
+        'alice': ([f'--setenv=ALICE_LOG={log}', f'--setenv=ALICE_SETTINGS={alice_settings}'],
+                  ['python3', os.path.join(os.path.dirname(HERE), 'app', 'run.py')], None),
         'gtk-control': ([f'-pStandardOutput=file:{log}'],
                         ['python3', os.path.join(HERE, 'gtk', 'input_region_test.py'), 'alice.spike.gtk', '60'],
                         dict(x=100, y=519, width=200, height=200)),

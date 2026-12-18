@@ -1,0 +1,224 @@
+"""Tray icon: a StatusNotifierItem with a com.canonical.dbusmenu menu, on Gio's D-Bus API.
+GTK4 has no tray API; Noctalia's bar (Quickshell) is a StatusNotifierWatcher host.
+
+Tray(actions) where actions has: toggle_visible(), toggle_pause(), reset(), open_settings(),
+reload_settings(), quit(), and the properties visible / paused for the labels."""
+import math, os
+import cairo
+from gi.repository import Gio, GLib
+
+SNI_XML = '''<node>
+<interface name="org.kde.StatusNotifierItem">
+  <property name="Category" type="s" access="read"/>
+  <property name="Id" type="s" access="read"/>
+  <property name="Title" type="s" access="read"/>
+  <property name="Status" type="s" access="read"/>
+  <property name="WindowId" type="i" access="read"/>
+  <property name="IconName" type="s" access="read"/>
+  <property name="IconPixmap" type="a(iiay)" access="read"/>
+  <property name="OverlayIconName" type="s" access="read"/>
+  <property name="AttentionIconName" type="s" access="read"/>
+  <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
+  <property name="ItemIsMenu" type="b" access="read"/>
+  <property name="Menu" type="o" access="read"/>
+  <method name="ContextMenu"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
+  <method name="Activate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
+  <method name="SecondaryActivate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
+  <method name="Scroll"><arg name="delta" type="i" direction="in"/><arg name="orientation" type="s" direction="in"/></method>
+  <signal name="NewTitle"/>
+  <signal name="NewIcon"/>
+  <signal name="NewToolTip"/>
+  <signal name="NewStatus"><arg name="status" type="s"/></signal>
+</interface>
+</node>'''
+
+MENU_XML = '''<node>
+<interface name="com.canonical.dbusmenu">
+  <property name="Version" type="u" access="read"/>
+  <property name="TextDirection" type="s" access="read"/>
+  <property name="Status" type="s" access="read"/>
+  <property name="IconThemePath" type="as" access="read"/>
+  <method name="GetLayout">
+    <arg type="i" name="parentId" direction="in"/><arg type="i" name="recursionDepth" direction="in"/>
+    <arg type="as" name="propertyNames" direction="in"/>
+    <arg type="u" name="revision" direction="out"/><arg type="(ia{sv}av)" name="layout" direction="out"/>
+  </method>
+  <method name="GetGroupProperties">
+    <arg type="ai" name="ids" direction="in"/><arg type="as" name="propertyNames" direction="in"/>
+    <arg type="a(ia{sv})" name="properties" direction="out"/>
+  </method>
+  <method name="GetProperty">
+    <arg type="i" name="id" direction="in"/><arg type="s" name="name" direction="in"/><arg type="v" name="value" direction="out"/>
+  </method>
+  <method name="Event">
+    <arg type="i" name="id" direction="in"/><arg type="s" name="eventId" direction="in"/>
+    <arg type="v" name="data" direction="in"/><arg type="u" name="timestamp" direction="in"/>
+  </method>
+  <method name="EventGroup"><arg type="a(isvu)" name="events" direction="in"/><arg type="ai" name="idErrors" direction="out"/></method>
+  <method name="AboutToShow"><arg type="i" name="id" direction="in"/><arg type="b" name="needUpdate" direction="out"/></method>
+  <method name="AboutToShowGroup">
+    <arg type="ai" name="ids" direction="in"/><arg type="ai" name="updatesNeeded" direction="out"/><arg type="ai" name="idErrors" direction="out"/>
+  </method>
+  <signal name="ItemsPropertiesUpdated"><arg type="a(ia{sv})" name="updatedProps"/><arg type="a(ias)" name="removedProps"/></signal>
+  <signal name="LayoutUpdated"><arg type="u" name="revision"/><arg type="i" name="parent"/></signal>
+  <signal name="ItemActivationRequested"><arg type="i" name="id"/><arg type="u" name="timestamp"/></signal>
+</interface>
+</node>'''
+
+WATCHER = 'org.kde.StatusNotifierWatcher'
+
+
+def icon_pixmaps():
+    """Draw the icon (a little face) at a few sizes as SNI ARGB32, network byte order."""
+    out = []
+    for n in (22, 32, 48):
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, n, n)
+        cr = cairo.Context(surf)
+        cr.scale(n / 32, n / 32)
+        cr.arc(16, 17, 13, 0, 2 * math.pi)                  # face
+        cr.set_source_rgb(1.0, 0.86, 0.8); cr.fill_preserve()
+        cr.set_source_rgb(0.35, 0.2, 0.25); cr.set_line_width(1.6); cr.stroke()
+        cr.move_to(3.5, 16); cr.curve_to(4, 3, 28, 3, 28.5, 16)  # hair
+        cr.curve_to(24, 9, 14, 8, 11, 13); cr.curve_to(9, 10, 6, 11, 3.5, 16)
+        cr.set_source_rgb(0.93, 0.45, 0.62); cr.fill()
+        for ex in (11.5, 20.5):                             # eyes
+            cr.arc(ex, 18.5, 1.9, 0, 2 * math.pi)
+        cr.set_source_rgb(0.25, 0.15, 0.3); cr.fill()
+        cr.arc(16, 22, 3, 0.2 * math.pi, 0.8 * math.pi)     # smile
+        cr.set_line_width(1.2); cr.stroke()
+        surf.flush()
+        data, stride = bytes(surf.get_data()), surf.get_stride()
+        argb = bytearray(n * n * 4)
+        for y in range(n):
+            for x in range(n):
+                i = y * stride + x * 4
+                b, g, r, a = data[i], data[i + 1], data[i + 2], data[i + 3]   # cairo: premultiplied, little-endian
+                if a:
+                    r, g, b = min(255, r * 255 // a), min(255, g * 255 // a), min(255, b * 255 // a)
+                j = (y * n + x) * 4
+                argb[j:j + 4] = bytes((a, r, g, b))
+        out.append((n, n, bytes(argb)))
+    return out
+
+
+class Tray:
+    def __init__(self, actions, log):
+        self.a = actions
+        self.log = log
+        self.rev = 1
+        self.bus = None
+        self.name = f'org.kde.StatusNotifierItem-{os.getpid()}-1'
+        self.pixmaps = icon_pixmaps()
+        Gio.bus_get(Gio.BusType.SESSION, None, self._on_bus)
+
+    # --- menu model ---
+    def items(self):
+        a = self.a
+        return [
+            (1, {'label': 'Hide Alice' if a.visible else 'Show Alice'}),
+            (2, {'label': 'Resume' if a.paused else 'Pause'}),
+            (3, {'label': 'Reset position'}),
+            (4, {'type': 'separator'}),
+            (5, {'label': 'Open settings file'}),
+            (6, {'label': 'Reload settings'}),
+            (7, {'type': 'separator'}),
+            (8, {'label': 'Quit Alice'}),
+        ]
+
+    def activate(self, item_id):
+        fn = {1: self.a.toggle_visible, 2: self.a.toggle_pause, 3: self.a.reset, 5: self.a.open_settings,
+              6: self.a.reload_settings, 8: self.a.quit}.get(item_id)
+        if fn:
+            GLib.idle_add(lambda: (fn(), False)[1])
+
+    def changed(self):
+        """Labels changed: tell the host to re-read the menu."""
+        self.rev += 1
+        if self.bus:
+            self.bus.emit_signal(None, '/MenuBar', 'com.canonical.dbusmenu', 'LayoutUpdated',
+                                 GLib.Variant('(ui)', (self.rev, 0)))
+
+    @staticmethod
+    def _props(d):
+        return {k: GLib.Variant('s', v) for k, v in d.items()}
+
+    def _layout(self):
+        kids = [GLib.Variant('(ia{sv}av)', (i, self._props(p), [])) for i, p in self.items()]
+        root = (0, {'children-display': GLib.Variant('s', 'submenu')}, kids)
+        return GLib.Variant('(u(ia{sv}av))', (self.rev, root))
+
+    # --- D-Bus plumbing ---
+    def _on_bus(self, _src, res):
+        try:
+            self.bus = Gio.bus_get_finish(res)
+        except GLib.Error as e:
+            self.log('error', where='tray', msg=str(e)); return
+        sni = Gio.DBusNodeInfo.new_for_xml(SNI_XML).interfaces[0]
+        menu = Gio.DBusNodeInfo.new_for_xml(MENU_XML).interfaces[0]
+        self.bus.register_object('/StatusNotifierItem', sni, self._sni_call, self._sni_get, None)
+        self.bus.register_object('/MenuBar', menu, self._menu_call, self._menu_get, None)
+        Gio.bus_own_name_on_connection(self.bus, self.name, Gio.BusNameOwnerFlags.NONE, None, None)
+        Gio.bus_watch_name_on_connection(self.bus, WATCHER, Gio.BusNameWatcherFlags.NONE, self._watcher_up, None)
+
+    def _watcher_up(self, conn, _name, _owner):
+        # (Re-)register whenever the watcher appears, e.g. after the bar restarts.
+        conn.call(WATCHER, '/StatusNotifierWatcher', WATCHER, 'RegisterStatusNotifierItem',
+                  GLib.Variant('(s)', (self.name,)), None, Gio.DBusCallFlags.NONE, -1, None, self._registered)
+
+    def _registered(self, conn, res):
+        try:
+            conn.call_finish(res)
+            self.log('evt', kind='tray', registered=True)
+        except GLib.Error as e:
+            self.log('error', where='tray-register', msg=str(e))
+
+    def _sni_get(self, _c, _s, _p, _i, prop):
+        v = {
+            'Category': ('s', 'ApplicationStatus'), 'Id': ('s', 'alice'), 'Title': ('s', 'Alice'),
+            'Status': ('s', 'Active'), 'WindowId': ('i', 0), 'IconName': ('s', ''),
+            'IconPixmap': ('a(iiay)', self.pixmaps), 'OverlayIconName': ('s', ''), 'AttentionIconName': ('s', ''),
+            'ToolTip': ('(sa(iiay)ss)', ('', [], 'Alice', 'Paused' if self.a.paused else 'Desktop companion')),
+            'ItemIsMenu': ('b', False), 'Menu': ('o', '/MenuBar'),
+        }.get(prop)
+        return GLib.Variant(*v) if v else None
+
+    def _sni_call(self, _c, _s, _p, _i, method, _params, inv):
+        if method == 'Activate':
+            self.activate(1)
+        inv.return_value(None)
+
+    def _menu_get(self, _c, _s, _p, _i, prop):
+        v = {'Version': ('u', 3), 'TextDirection': ('s', 'ltr'), 'Status': ('s', 'normal'),
+             'IconThemePath': ('as', [])}.get(prop)
+        return GLib.Variant(*v) if v else None
+
+    def _menu_call(self, _c, _s, _p, _i, method, params, inv):
+        if method == 'GetLayout':
+            inv.return_value(self._layout())
+        elif method == 'GetGroupProperties':
+            ids = params.unpack()[0]
+            items = dict(self.items())
+            props = [(i, self._props(items[i])) for i in ids if i in items]
+            if 0 in ids or not ids:
+                props.insert(0, (0, {'children-display': GLib.Variant('s', 'submenu')}))
+            inv.return_value(GLib.Variant('(a(ia{sv}))', (props,)))
+        elif method == 'GetProperty':
+            i, name = params.unpack()
+            val = dict(self.items()).get(i, {}).get(name, '')
+            inv.return_value(GLib.Variant('(v)', (GLib.Variant('s', val),)))
+        elif method == 'Event':
+            i, event, _data, _ts = params.unpack()
+            if event == 'clicked':
+                self.activate(i)
+            inv.return_value(None)
+        elif method == 'EventGroup':
+            for i, event, _data, _ts in params.unpack()[0]:
+                if event == 'clicked':
+                    self.activate(i)
+            inv.return_value(GLib.Variant('(ai)', ([],)))
+        elif method == 'AboutToShow':
+            inv.return_value(GLib.Variant('(b)', (False,)))
+        elif method == 'AboutToShowGroup':
+            inv.return_value(GLib.Variant('(aiai)', ([], [])))
+        else:
+            inv.return_value(None)

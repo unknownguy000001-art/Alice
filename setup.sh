@@ -5,16 +5,28 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
 cd "$root"
 
-need_pkgs=(hyprland electron nodejs npm python python-gobject gtk4 gtk4-layer-shell webkitgtk-6.0 godot grim mesa vulkan-intel)
-missing=()
+# Needed to run Alice (stack b)
+need_pkgs=(hyprland nodejs npm python python-gobject python-cairo gtk4 gtk4-layer-shell webkitgtk-6.0 mesa vulkan-intel)
+# Only for the Phase 0 comparison spikes and test tools
+spike_pkgs=(electron godot grim)
+missing=(); missing_spike=()
 for p in "${need_pkgs[@]}"; do pacman -Q "$p" &>/dev/null || missing+=("$p"); done
+for p in "${spike_pkgs[@]}"; do pacman -Q "$p" &>/dev/null || missing_spike+=("$p"); done
 if ((${#missing[@]})); then
   echo "Missing system packages: ${missing[*]}"
   echo "Install them with:  sudo pacman -S --needed ${missing[*]}"
   echo
 fi
+if ((${#missing_spike[@]})); then
+  echo "Optional (Phase 0 spikes / tests only): sudo pacman -S --needed ${missing_spike[*]}"
+  echo
+fi
 
-echo "== npm packages (spike/web)"
+echo "== npm packages (app/web)"
+(cd app/web && npm ci --no-audit --no-fund 2>/dev/null || npm install --no-audit --no-fund)
+(cd app/web && node build-html.mjs)
+
+echo "== npm packages (spike/web, Phase 0 reference)"
 (cd spike/web && npm ci --no-audit --no-fund 2>/dev/null || npm install --no-audit --no-fund)
 (cd spike/web && node build-html.mjs)
 
@@ -42,4 +54,4 @@ if command -v godot >/dev/null && [[ ! -d spike/godot/.godot ]]; then
   godot --headless --path spike/godot --import >/dev/null 2>&1 || echo "godot import failed (only needed for stack c)"
 fi
 
-echo "Done."
+echo "Done. Start her with ./alice (stop: ./alice stop). Settings: ~/.config/alice/settings.toml"

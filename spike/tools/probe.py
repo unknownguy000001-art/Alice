@@ -5,8 +5,8 @@ import json, sys, time, gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, GLib
 
-APP_ID = 'alice.spike.probe'
 SECS = float(sys.argv[1]) if len(sys.argv) > 1 else 30
+APP_ID = sys.argv[2] if len(sys.argv) > 2 else 'alice.spike.probe'
 t0 = time.time()
 
 
