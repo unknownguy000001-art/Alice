@@ -197,7 +197,7 @@ class Test:
         if want('sleep'):
             t0 = now_t()
             self.do('sleep')
-            self.film('sleep', 8, 0.5)
+            self.film('sleep', 22, 1.0)
             st = wait_for(lambda: self.state().get('asleep') and self.state(), 6)
             res['sleep: asleep'] = bool(st)
             time.sleep(6)

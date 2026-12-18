@@ -35,6 +35,7 @@ export class Animator {
     this.t = 0;
     this.extra = { swing: 0, sleepy: 0, breath: 0 };
     this.metrics = {};
+    this._clean = new Map();          // node -> its pose before additive layers (see update)
     this.expr = { happy: [0, 0], surprised: [0, 0], relaxed: [0, 0], blink: [0, 0] };   // [current, target]
     this.blinkAt = 2; this.blinkT = -1;
     this.eyesClosed = 0;             // 0..1 target, eased (sleep)
@@ -185,7 +186,13 @@ export class Animator {
       const base = l.name === 'walk' ? this.walkPace : (l.v.speed || 1);
       l.action.timeScale = (l.v.reverse ? -1 : 1) * base * this.timeScale;
     }
+    // Additive layers must start from the clip's pose every frame. The mixer only writes a bone when
+    // its value changed, so with a stopped clip (rest, sleep) it writes nothing and an additive
+    // rotation would compound frame after frame (the sleep head spin). So: put the clean pose back
+    // before the mixer runs, and keep a copy of what it produced before adding anything on top.
+    for (const [n, q] of this._clean) n.quaternion.copy(q);
     this.mixer.update(dt);
+    for (const [n, q] of this._clean) q.copy(n.quaternion);
 
     // additive layers
     const ex = this.extra;
@@ -211,6 +218,7 @@ export class Animator {
   // multiply a small extra rotation onto a normalized bone (in its local frame)
   _rot(bone, x, y, z) {
     const n = this.node(bone); if (!n) return;
+    if (!this._clean.has(n)) this._clean.set(n, n.quaternion.clone());   // from now on restored every frame
     const s = this.vrm.meta?.metaVersion === '0' ? -1 : 1;
     n.quaternion.multiply(_q.setFromEuler(_e.set(s * x, y, s * z)));
   }
