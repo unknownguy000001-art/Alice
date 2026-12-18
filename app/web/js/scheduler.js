@@ -13,7 +13,7 @@ export class Scheduler {
     this.frame = frame;
     this.kind = 'none'; this.fps = 0;
     this.rafId = 0; this.timer = 0; this.count = 0; this.inRaf = false;
-    this.lastRaf = 0; this.rafInterval = 0;
+    this.lastRaf = 0; this.rafInterval = 0; this.frameStart = 0; this.lateEma = 0;
     this.onRaf = this.onRaf.bind(this);
     this.onTimer = this.onTimer.bind(this);
   }
@@ -32,8 +32,14 @@ export class Scheduler {
     if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = 0; }
     if (this.timer) { clearTimeout(this.timer); this.timer = 0; }
     if (kind === 'none') return;
-    const ms = Math.min(fps > 0 ? 1000 / fps : Infinity, maxWaitMs);
-    if (Number.isFinite(ms)) this.timer = setTimeout(this.onTimer, Math.max(1, ms));
+    // measured from the start of the frame that is planning, so the frame's own time doesn't add up
+    const spent = performance.now() - this.frameStart;
+    const ms = Math.min(fps > 0 ? 1000 / fps : Infinity, maxWaitMs) - (spent < 200 ? spent : 0);
+    // WebKit fires timers ~10-20 ms late (measured); ask early by the running average lateness.
+    if (Number.isFinite(ms)) {
+      this.timerDue = performance.now() + Math.max(1, ms);
+      this.timer = setTimeout(this.onTimer, Math.max(1, ms - this.lateEma));
+    }
   }
 
   // Run a frame as soon as possible (input, host message).
@@ -54,7 +60,7 @@ export class Scheduler {
     const hz = this.rafHz || 72;
     const every = Math.max(1, Math.round(hz / Math.max(1, this.fps)));
     if (++this.count >= every) {
-      this.count = 0; this.inRaf = true;
+      this.count = 0; this.inRaf = true; this.frameStart = performance.now();
       try { this.frame(now, 'raf'); } finally { this.inRaf = false; }
     }
     if (this.kind === 'raf' && !this.rafId) this.rafId = requestAnimationFrame(this.onRaf);
@@ -62,6 +68,10 @@ export class Scheduler {
 
   onTimer() {
     this.timer = 0;
-    this.frame(performance.now(), 'timer');
+    this.frameStart = performance.now();
+    const late = this.frameStart - this.timerDue;
+    if (late > -50 && late < 100) this.lateEma = Math.max(0, this.lateEma * 0.8 + (late + this.lateEma) * 0.2);
+    (this.lateMs ||= []).push(late);
+    this.frame(this.frameStart, 'timer');
   }
 }

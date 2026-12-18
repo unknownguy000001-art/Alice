@@ -84,36 +84,50 @@ const clips = {
   },
 
   fall(p, ctx) {
-    const t = ctx.t, up = ctx.vy < 0;                       // rising after a throw vs falling
-    const fl = Math.sin(t * 11), fl2 = Math.sin(t * 9 + 1.3);
-    add(p, 'leftUpperArm', -0.2, 0, 0.35 + 0.22 * fl);
-    add(p, 'rightUpperArm', -0.2, 0, -0.35 - 0.22 * fl2);
-    add(p, 'leftLowerArm', 0, -0.5, 0);
-    add(p, 'rightLowerArm', 0, 0.5, 0);
-    add(p, 'leftUpperLeg', -0.35 + 0.18 * fl2, 0, 0.08);
-    add(p, 'rightUpperLeg', -0.05 - 0.18 * fl2, 0, -0.08);
-    add(p, 'leftLowerLeg', 0.6 + 0.2 * fl, 0, 0);
-    add(p, 'rightLowerLeg', 0.35 - 0.2 * fl, 0, 0);
-    add(p, 'spine', up ? -0.12 : -0.05, 0, 0);
-    add(p, 'head', up ? -0.1 : 0.22, 0, 0);                  // looks down at the ground when falling
+    // The camera looks at her from the front, so the pose has to read in the screen plane:
+    // arms up and flailing, forearms bent, legs apart, knees kicking (she is turned a little, see yaw).
+    const t = ctx.t, up = ctx.vy < -150;                    // rising after a throw vs falling
+    const fl = Math.sin(t * 10), fl2 = Math.sin(t * 8.3 + 1.3), fl3 = Math.sin(t * 6.1 + 0.4);
+    const armUp = up ? 1.25 : 0.95;
+    add(p, 'leftUpperArm', -0.15, 0.1 * fl3, armUp + 0.28 * fl);
+    add(p, 'rightUpperArm', -0.15, -0.1 * fl3, -armUp - 0.28 * fl2);
+    add(p, 'leftLowerArm', 0, -0.35, 0.45 + 0.25 * fl2);
+    add(p, 'rightLowerArm', 0, 0.35, -0.45 - 0.25 * fl);
+    add(p, 'leftHand', 0, 0, 0.3 * fl);
+    add(p, 'rightHand', 0, 0, -0.3 * fl2);
+    add(p, 'leftUpperLeg', -0.45 + 0.3 * fl2, 0, 0.22 + 0.06 * fl);
+    add(p, 'rightUpperLeg', -0.05 - 0.3 * fl2, 0, -0.18 - 0.06 * fl3);
+    add(p, 'leftLowerLeg', 0.75 + 0.3 * fl, 0, 0);
+    add(p, 'rightLowerLeg', 0.45 - 0.3 * fl, 0, 0);
+    add(p, 'leftFoot', 0.3, 0, 0);
+    add(p, 'rightFoot', 0.3, 0, 0);
+    add(p, 'spine', up ? -0.15 : 0.05, 0, 0.06 * fl3);
+    add(p, 'chest', 0, 0, 0.04 * fl);
+    add(p, 'head', up ? -0.12 : 0.25, 0, -0.08 * fl3);   // looks down at the ground when falling
   },
 
   held(p, ctx) {
-    // dangling from where she was grabbed; swings against the drag direction
-    const sw = ctx.swing, t = ctx.t;
-    add(p, 'leftUpperArm', 0.1, 0, -0.55 + 0.05 * Math.sin(t * 3));
-    add(p, 'rightUpperArm', 0.1, 0, 0.55 - 0.05 * Math.sin(t * 3 + 1));
-    add(p, 'leftLowerArm', 0, -0.7, 0);
-    add(p, 'rightLowerArm', 0, 0.7, 0);
+    // Picked up: "paws" up by the shoulders, legs dangling and a little apart, the body swinging
+    // against the drag direction like a pendulum.
+    const sw = ctx.swing, t = ctx.t, k = Math.sin(t * 2.4), k2 = Math.sin(t * 2.4 + 2.1);
+    add(p, 'leftUpperArm', 0.1, 0, -0.75 + 0.05 * k);
+    add(p, 'rightUpperArm', 0.1, 0, 0.75 - 0.05 * k2);
+    add(p, 'leftLowerArm', 0, -0.4, 1.25);
+    add(p, 'rightLowerArm', 0, 0.4, -1.25);
+    add(p, 'leftHand', 0, 0, 0.35);
+    add(p, 'rightHand', 0, 0, -0.35);
     add(p, 'hips', 0, 0, sw * 0.5);
-    add(p, 'spine', 0.05, 0, -sw * 0.25);
-    add(p, 'leftUpperLeg', -0.12 + 0.08 * Math.sin(t * 2.2), 0, 0.05 - sw * 0.2);
-    add(p, 'rightUpperLeg', -0.02 - 0.08 * Math.sin(t * 2.2), 0, -0.05 - sw * 0.2);
-    add(p, 'leftLowerLeg', 0.35, 0, 0);
-    add(p, 'rightLowerLeg', 0.2, 0, 0);
-    add(p, 'leftFoot', 0.3, 0, 0);
-    add(p, 'rightFoot', 0.3, 0, 0);
-    add(p, 'head', 0.08, 0, -sw * 0.3);
+    add(p, 'spine', 0.08, 0, -sw * 0.2);
+    add(p, 'chest', 0.04, 0, -sw * 0.1);
+    // legs dangle: thighs slightly forward and apart, shins hanging, small kicks
+    add(p, 'leftUpperLeg', -0.25 + 0.12 * k, 0, 0.12 - sw * 0.25);
+    add(p, 'rightUpperLeg', -0.15 + 0.12 * k2, 0, -0.12 - sw * 0.25);
+    add(p, 'leftLowerLeg', 0.55 - 0.15 * k, 0, -0.08);
+    add(p, 'rightLowerLeg', 0.45 - 0.15 * k2, 0, 0.08);
+    add(p, 'leftFoot', 0.45, 0, 0);
+    add(p, 'rightFoot', 0.45, 0, 0);
+    add(p, 'neck', 0.05, 0, -sw * 0.15);
+    add(p, 'head', 0.12, 0, -sw * 0.25 + 0.05 * k);
   },
 };
 
@@ -213,8 +227,9 @@ export class Animator {
     }
     this.nodes.hips.position.set(this.hipsRest.x + out.hips[0], this.hipsRest.y + out.hips[1], this.hipsRest.z + out.hips[2]);
 
-    // body yaw: side-on while walking, facing the user otherwise
-    const targetYaw = this.yawTarget = ctx.walking ? ctx.facing * 1.05 : 0;
+    // body yaw: side-on while walking, a little turned in the air (so bent knees read), else facing the user
+    const yawFor = { fall: 0.35, held: 0.25 };
+    const targetYaw = this.yawTarget = (ctx.walking ? 1.05 : yawFor[this.current] || 0) * ctx.facing;
     this.yaw += (targetYaw - this.yaw) * Math.min(1, dt * 7);
     if (Math.abs(targetYaw - this.yaw) < 0.002) this.yaw = targetYaw;
     this.vrm.scene.rotation.y = this.yaw;

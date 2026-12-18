@@ -247,6 +247,7 @@ function updateRect(dx, dy, wx, wy, cx, cy) {
     rect = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
     send('rect', rect);
   }
+  body.extentUp = dy - y1;
 }
 
 // --- stats, once a second (no rendering of its own) ---
@@ -256,10 +257,10 @@ setInterval(() => {
   const expected = stats.lastKind === 'raf' ? 1000 / Math.min(stats.lastFps, sched.rafHz || 72) : 0;
   const st = { fps: stats.frames, mode: stats.lastPlan, modes: stats.modes, rafHz: Math.round(sched.rafHz),
     p50: q(s, 0.5), p99: q(s, 0.99), late: expected ? s.filter((x) => x > expected * 1.5).length : 0,
-    jsMsP50: q(j, 0.5), calls: renderer.info.render.calls, state: body.state, screencast };
+    timerLate: sched.lateMs ? q(sched.lateMs.sort((a, b) => a - b), 0.5) : 0, jsMsP50: q(j, 0.5), calls: renderer.info.render.calls, state: body.state, screencast };
   if (stats.frames || S.debug.hud) send('stats', st);
   if (!hud.hidden) hud.textContent = `${st.mode} fps ${st.fps} p99 ${st.p99} late ${st.late} js ${st.jsMsP50}ms ${body.state}`;
-  stats.frames = 0; stats.intervals = []; stats.js = []; stats.modes = {};
+  sched.lateMs = []; stats.frames = 0; stats.intervals = []; stats.js = []; stats.modes = {};
 }, 1000);
 
 hud.hidden = !S.debug.hud;

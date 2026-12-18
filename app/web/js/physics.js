@@ -88,8 +88,8 @@ export class Body {
   }
 
   step(dt) {
-    // ease out the riding lag (~60 ms)
-    const k = Math.exp(-dt / 0.06);
+    // ease out the riding lag (~80 ms: platform positions arrive at 10 Hz while riding)
+    const k = Math.exp(-dt / 0.08);
     this.lag[0] *= k; this.lag[1] *= k;
     if (Math.abs(this.lag[0]) < 0.3) this.lag[0] = 0;
     if (Math.abs(this.lag[1]) < 0.3) this.lag[1] = 0;
@@ -122,8 +122,9 @@ export class Body {
     this.x += this.vx * dt; this.y += this.vy * dt;
     this.wallClamp(hw, W);
 
-    // ceiling: the reserved bar area at the top (Noctalia), measured at her head
-    const headroom = this.H * 0.95, ceil = this.world.top || 0;
+    // ceiling: the reserved bar area at the top (Noctalia), measured at the top of her drawn box
+    // (raised arms included), which main.js reports as `extentUp` each frame
+    const headroom = Math.max(this.H * 0.95, this.extentUp || 0), ceil = this.world.top || 0;
     if (this.y - headroom < ceil && this.vy < 0) {
       this.y = ceil + headroom;
       this.vy = -this.vy * S.bounce_ceiling;
@@ -138,6 +139,8 @@ export class Body {
           if (!hit || p.y < hit.y) hit = p;
         }
       }
+      // dropped with her feet below the screen bottom: put her on the floor
+      if (!hit && this.y >= this.world.h) hit = this.plats.get(FLOOR);
       if (hit) this.land(hit);
     }
     if (Math.abs(this.vx) > 5) this.facing = Math.sign(this.vx);
