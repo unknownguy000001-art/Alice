@@ -127,7 +127,7 @@ on('settings', async (m) => {
   const old = S; S = m.settings;
   wander.configure(S);
   hud.hidden = !S.debug.hud;
-  if (old.avatar.model !== S.avatar.model || m.model !== boot.model) { boot.model = m.model; await setModel(m.model); }
+  if (m.model !== boot.model) { boot.model = m.model; await setModel(m.model); }
   else if (old.avatar.height !== S.avatar.height || old.render.pixel_ratio !== S.render.pixel_ratio) layout();
   body.configure(S, H);
   lastActivity = performance.now(); sched.wake();

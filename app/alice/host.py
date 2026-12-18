@@ -139,8 +139,17 @@ class Alice:
                 LS.set_monitor(self.win, gm)
 
     # --- page ---
+    def model_url(self, fallback):
+        """file:// URL of the configured model; if the file is missing, log it and use `fallback`."""
+        path = cfg.model_path(self.settings)
+        if os.path.isfile(path):
+            return 'file://' + path
+        self.log('error', where='settings', msg=f'avatar.model not found: {path} (keeping {fallback})')
+        return fallback
+
     def load_page(self):
-        boot = {'settings': self.settings, 'model': 'file://' + cfg.model_path(self.settings)}
+        self.model = self.model_url('file://' + os.path.join(cfg.ROOT, 'models', 'samples', 'VRM1_Constraint_Twist_Sample.vrm'))
+        boot = {'settings': self.settings, 'model': self.model}
         q = urllib.parse.urlencode({'boot': json.dumps(boot)})
         self.page_ready = False
         self.web.load_uri('file://' + os.path.join(WEB, 'index.html') + '?' + q)
@@ -296,7 +305,8 @@ class Alice:
         if old['avatar']['height'] != self.settings['avatar']['height'] or old['physics'] != self.settings['physics']:
             self.world_key = None
             self.clients_raw = None
-        self.send('settings', settings=self.settings, model='file://' + cfg.model_path(self.settings))
+        self.model = self.model_url(self.model)
+        self.send('settings', settings=self.settings, model=self.model)
         self.refresh_world()
 
     # --- tray actions ---
