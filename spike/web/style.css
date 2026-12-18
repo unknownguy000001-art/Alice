@@ -1,0 +1,4 @@
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+canvas { position: fixed; left: 0; top: 0; display: block; will-change: transform; }
+#hud { position: fixed; left: 0; top: 0; font: 11px monospace; color: #fff; background: #000a; padding: 2px 5px;
+       border-radius: 4px; pointer-events: none; white-space: pre; will-change: transform; }

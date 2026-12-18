@@ -5,6 +5,9 @@
 //   SPIKE_SECONDS = N                     (auto-quit after N s; default 0 = run until killed)
 //   SPIKE_LOG     = path                  (JSON-lines log; default ../results/electron-<ts>.jsonl)
 //   SPIKE_LOAD    = N                     (instances drawn, to simulate a heavier model; default 1)
+//   SPIKE_PAGE    = vrm                   (load ../web/index.html with a real VRM instead of the torus)
+//   SPIKE_MODEL   = path to .vrm          (default ../../models/samples/VRM1_Constraint_Twist_Sample.vrm)
+//   SPIKE_HEIGHT  = N                     (avatar height in logical px; default 300)
 const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const fs = require('fs');
 const net = require('net');
@@ -16,6 +19,9 @@ const SECONDS = Number(process.env.SPIKE_SECONDS || 0);
 const LOAD = Number(process.env.SPIKE_LOAD || 1);
 const STILL = process.env.SPIKE_STILL === '1';
 const SMALL = process.env.SPIKE_SMALL === '1';
+const PAGE = process.env.SPIKE_PAGE === 'vrm' ? path.join(__dirname, '..', 'web', 'index.html') : path.join(__dirname, 'index.html');
+const MODEL = process.env.SPIKE_MODEL || path.join(__dirname, '..', '..', 'models', 'samples', 'VRM1_Constraint_Twist_Sample.vrm');
+const HEIGHT = Number(process.env.SPIKE_HEIGHT || 300);
 const LOG = process.env.SPIKE_LOG ||
   path.join(__dirname, '..', 'results', `electron-${Date.now()}.jsonl`);
 
@@ -86,7 +92,7 @@ async function pollLoop() {
 app.whenReady().then(async () => {
   const d = screen.getPrimaryDisplay();
   log('start', {
-    click: CLICK, fps: FPS, load: LOAD, small: SMALL, electron: process.versions.electron,
+    click: CLICK, fps: FPS, load: LOAD, small: SMALL, page: path.basename(path.dirname(PAGE)), electron: process.versions.electron,
     chrome: process.versions.chrome, display: { bounds: d.bounds, scale: d.scaleFactor },
     env: {
       prime: process.env.__NV_PRIME_RENDER_OFFLOAD || null,
@@ -104,7 +110,8 @@ app.whenReady().then(async () => {
   });
   win.setAlwaysOnTop(true, 'screen-saver');
 
-  ipcMain.handle('config', () => ({ fps: FPS, load: LOAD, click: CLICK, still: STILL, small: SMALL }));
+  ipcMain.handle('config', () => ({ fps: FPS, load: LOAD, click: CLICK, still: STILL, small: SMALL, heightPx: HEIGHT }));
+  ipcMain.handle('model', () => fs.readFileSync(MODEL));
   ipcMain.on('body-rect', (_e, r) => {
     bodyRect = r;
     log('rect', r);
@@ -118,7 +125,10 @@ app.whenReady().then(async () => {
   });
 
   win.once('ready-to-show', () => win.showInactive());
-  await win.loadFile(path.join(__dirname, 'index.html'));
+  win.webContents.on('console-message', (e) => {
+    if (e.level === 'warning' || e.level === 'error') log('console', { level: e.level, msg: String(e.message).slice(0, 400), src: e.sourceId ? path.basename(e.sourceId) + ':' + e.lineNumber : '' });
+  });
+  await win.loadFile(PAGE);
 
   if (CLICK === 'poll') { setIgnore(true); pollLoop(); }
   if (CLICK === 'none') setIgnore(true);
