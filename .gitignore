@@ -49,3 +49,6 @@ __pycache__/
 .idea/
 *.swp
 .DS_Store
+
+# --- Phase 0 spike raw measurement logs (numbers are summarised in docs/) ---
+spike/results/
