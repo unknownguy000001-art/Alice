@@ -1,0 +1,51 @@
+# --- Secrets: never commit ---
+.env
+.env.*
+*.env
+secrets*
+*.key
+*.pem
+
+# --- Personal data: her memory of you stays on your laptop ---
+*.db
+*.sqlite
+*.sqlite3
+memory/
+logs/
+*.log
+screenshots/
+
+# --- Character models, voices, AI models (licensed / huge) ---
+characters/*/model.vrm
+characters/*/*.vrm
+*.vrm
+*.vrma
+*.fbx
+*.gguf
+*.safetensors
+*.onnx
+*.bin
+*.pth
+models/
+voices/
+
+# Keep the example character pack text files
+!characters/example/**
+
+# --- Build / dependencies ---
+node_modules/
+dist/
+build/
+target/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.cache/
+.godot/
+
+# --- Editor / OS ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
