@@ -84,6 +84,12 @@ class Overlay:
             f = feats.get(i)
             if f.get_identifier() == 'PreferPageRenderingUpdatesNear60FPS':
                 s.set_feature_enabled(f, os.environ.get('SPIKE_NEAR60') == '1')
+        # SPIKE_FEATURES="Name=0,Other=1": override any WebKit feature, for A/B tests.
+        over = dict(kv.split('=') for kv in os.environ.get('SPIKE_FEATURES', '').split(',') if '=' in kv)
+        for i in range(feats.get_length()):
+            f = feats.get(i)
+            if f.get_identifier() in over:
+                s.set_feature_enabled(f, over[f.get_identifier()] == '1')
         win.set_child(self.web)
 
         self.rect = None
