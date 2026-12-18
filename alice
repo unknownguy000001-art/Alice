@@ -3,6 +3,7 @@
 #   ./alice [start]   start her            ./alice stop      stop her
 #   ./alice restart                        ./alice status    unit status
 #   ./alice log       follow her JSON log  ./alice settings  print the settings file path
+#   ./alice toggle    hide/show her (also over a fullscreen video; the [hide] hotkey does the same)
 # Env passed through for tests: ALICE_LOG, ALICE_SECONDS, ALICE_SETTINGS.
 set -euo pipefail
 root="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -16,7 +17,7 @@ start() {
   local envs=()
   for v in WAYLAND_DISPLAY XDG_RUNTIME_DIR HYPRLAND_INSTANCE_SIGNATURE DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP \
            XDG_SESSION_TYPE XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_DIRS PATH HOME LANG \
-           ALICE_LOG ALICE_SECONDS ALICE_SETTINGS; do
+           ALICE_LOG ALICE_SECONDS ALICE_SETTINGS ALICE_UNIT; do
     [[ -n "${!v:-}" ]] && envs+=("--setenv=$v=${!v}")
   done
   systemd-run --user --collect --quiet --unit="$unit" --working-directory="$root" \
@@ -29,8 +30,9 @@ case "${1:-start}" in
   start) start ;;
   stop) systemctl --user stop "$unit" 2>/dev/null && echo "Alice stopped." || echo "Alice is not running." ;;
   restart) systemctl --user stop "$unit" 2>/dev/null || true; sleep 0.5; start ;;
+  toggle) systemctl --user kill --kill-whom=main -s SIGUSR1 "$unit" ;;
   status) systemctl --user status "$unit" --no-pager ;;
   log) exec tail -n 50 -f "${ALICE_LOG:-$state/alice.jsonl}" ;;
   settings) echo "${ALICE_SETTINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/alice/settings.toml}" ;;
-  *) sed -n '2,7p' "$0"; exit 1 ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
 esac

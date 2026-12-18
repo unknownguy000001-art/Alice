@@ -102,7 +102,7 @@ def main():
         if os.path.exists(p):
             os.remove(p)
     with open(os.path.join(ROOT, 'app', 'defaults', 'settings.toml')) as f:
-        txt = f.read().replace('wander = true', 'wander = false')
+        txt = f.read().replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')
     with open(SETTINGS, 'w') as f:
         f.write(txt)
     run(['hyprctl', 'eval', RULE])

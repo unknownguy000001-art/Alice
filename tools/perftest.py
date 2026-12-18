@@ -82,9 +82,10 @@ def start(unit, wander, model):
     with open(os.path.join(ROOT, 'app', 'defaults', 'settings.toml')) as f:
         txt = f.read()
     if not wander:
-        txt = txt.replace('wander = true', 'wander = false')
+        txt = txt.replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')
     else:                                   # daytime, whatever the clock says (at night she sleeps)
         txt = txt.replace('night_start = 23', 'night_start = 0').replace('night_end = 7', 'night_end = 0')
+    txt = txt.replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')       # never touch the user's hotkey
     if model:
         txt = txt.replace('model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"', f'model = "{model}"')
     with open(SETTINGS, 'w') as f:

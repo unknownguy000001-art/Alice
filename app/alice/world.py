@@ -6,7 +6,10 @@ window stacked above it are cut out. The page adds the screen bottom as the floo
 Each platform also carries its window's sides and bottom (wx1, wx2, wy2: she climbs the sides) and
 whether it is the focused window (active).
 
-Hyprland 0.57 `fullscreen`: 0 = no, 1 = maximized, 2 = fullscreen. Only 2 hides her."""
+Hiding: she hides only for a fullscreen *video or game*, not for any fullscreen window (a browser kept in
+F11 fullscreen all day must not hide her). See hide_reason(). Hyprland 0.57 `fullscreen`: 0 = no,
+1 = maximized, 2 = fullscreen; only 2 counts."""
+import re
 
 
 def stacking(clients):
@@ -29,7 +32,38 @@ def _subtract(segs, a, b):
     return out
 
 
-def build(clients, monitor, settings, height):
+def _match(patterns, cls):
+    return any(re.fullmatch(p, cls or '', re.I) for p in patterns)
+
+
+def hide_reason(c, settings, media=None):
+    """Why she should hide for fullscreen window c, or None. media: {pid: [urls]} of MPRIS players
+    that are playing (only filled when something is fullscreen). Signals, in order:
+    never_apps / always_apps (your lists); a game (game_apps, content type "game", tearing requested);
+    a video: content type "video", or the window blocks screen sleep (mpv, VLC, Chromium playing video),
+    or it plays a page from video_sites (Firefox/Zen tell only MPRIS, not Hyprland, that they play
+    video); optionally (any_media) anything playing in it, even music."""
+    h = settings['hide']
+    if c.get('fullscreen') != 2:
+        return None
+    cls = c.get('class') or c.get('initialClass') or ''
+    if _match(h['never_apps'], cls):
+        return None
+    if _match(h['always_apps'], cls):
+        return 'app'
+    ct = c.get('contentType') or 'none'
+    if h['games'] and (_match(h['game_apps'], cls) or ct == 'game' or c.get('tearingHint')):
+        return 'game'
+    urls = (media or {}).get(c.get('pid'))
+    if h['videos'] and (ct == 'video' or c.get('inhibitingIdle') or
+                        any(re.search(p, u or '', re.I) for u in urls or () for p in h['video_sites'])):
+        return 'video'
+    if h['any_media'] and urls is not None:
+        return 'media'
+    return None
+
+
+def build(clients, monitor, settings, height, media=None):
     mx, my = monitor['x'], monitor['y']
     scale = monitor.get('scale') or 1
     w = round(monitor['width'] / scale)
@@ -62,5 +96,7 @@ def build(clients, monitor, settings, height):
                               'wx1': max(0, x), 'wx2': min(w, x + cw), 'wy2': min(h, y + ch),
                               'floating': bool(c.get('floating')), 'cls': c.get('class', ''),
                               'active': c.get('focusHistoryID') == 0})
-    fullscreen = any(c.get('fullscreen') == 2 for c in vis if c['workspace']['id'] in ws)
-    return {'w': w, 'h': h, 'top': top, 'platforms': platforms, 'fullscreen': fullscreen}
+    fs = [c for c in vis if c.get('fullscreen') == 2]
+    hide = next(({'reason': f"{r}:{c.get('class', '')}", 'window': c['address']}
+                 for c in fs if (r := hide_reason(c, settings, media))), None)
+    return {'w': w, 'h': h, 'top': top, 'platforms': platforms, 'fullscreen': [c['address'] for c in fs], 'hide': hide}

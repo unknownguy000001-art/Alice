@@ -63,7 +63,22 @@ nap_max = 10
 awake_minutes = 90    # roughly how long she stays up before she is tired
 sleep_minutes = 20    # how long a full recharge takes
 bored_seconds = 180   # standing around this long makes her fully bored
-hide_on_fullscreen = true   # hide (and draw nothing) while a fullscreen app or video runs
+
+[hide]
+# She hides (draws nothing) while a fullscreen *video or game* is on her screen, not for every
+# fullscreen window: a browser you keep fullscreen all day doesn't hide her by itself.
+# App names are window classes (`hyprctl clients`, "class:"), as regular expressions, any case.
+videos = true         # a fullscreen window that plays video: mpv, VLC, Chromium (they block screen sleep), or a
+                      # browser playing a page from video_sites (Firefox/Zen only report the page, via MPRIS)
+video_sites = ["youtube\\.com/(watch|shorts|live)", "youtu\\.be/", "netflix\\.com/watch", "twitch\\.tv/", "primevideo\\.com", "amazon\\.[a-z.]+/gp/video", "crunchyroll\\.com/watch", "disneyplus\\.com", "vimeo\\.com/[0-9]", "bilibili\\.com/video", "nicovideo\\.jp/watch", "max\\.com", "hulu\\.com/watch"]
+games = true          # a fullscreen game (game_apps below, or the game asks for tearing / says it is a game)
+any_media = false     # also when the fullscreen app plays any media, even music (MPRIS)
+always_apps = ["mpv", "vlc", "celluloid", "org\\.gnome\\.Totem", "smplayer", "haruna", "io\\.github\\.celluloid_player\\.Celluloid"]
+never_apps = []       # never hide for these, e.g. ["zen"]. (Pressing the hotkey while she is hidden also keeps her
+                      # shown for that window until it leaves fullscreen.)
+game_apps = ["steam_app_.*", "gamescope", "steam_proton", ".*\\.exe", "Minecraft.*", "osu!.*", "retroarch", "dolphin-emu", "PCSX2", "yuzu", "Ryujinx"]
+hotkey = "SUPER + ALT + A"   # hide/show her (also over a fullscreen video); "" = no hotkey. Added to Hyprland
+                             # at runtime only (your config files are not touched); skipped if already bound.
 
 [tray]
 enabled = true

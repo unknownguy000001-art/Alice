@@ -9,7 +9,7 @@ activity through her tray "Do" menu (D-Bus, like clicking it), checks her log, a
 of her (grim, cropped to her) to spike/results/movetest/<step>-NN.png plus one contact sheet per step.
 One step pokes her (the cursor moves). Hyprland rules used are runtime-only (`hyprctl reload` drops them).
 """
-import argparse, glob, json, os, subprocess, sys, time
+import argparse, glob, json, os, shutil, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'spike', 'tools'))
@@ -18,6 +18,8 @@ LOG = os.path.join(OUT, 'alice.jsonl')
 SETTINGS = os.path.join(OUT, 'settings.toml')
 # A: low on the left (she can jump onto it from the floor); B: tall on the right (she climbs its left side
 # from the floor). Sized for the default 220 px height.
+TEST_KEY = 'SUPER + CTRL + ALT + SHIFT + F12'     # hide/show hotkey for the test (nobody uses this one)
+VIDEO = os.path.join(OUT, 'test-video.mp4')
 WINS = {'A': dict(cls='alice.test.winA', x=80, y=548, w=360, h=150),
         'B': dict(cls='alice.test.winB', x=560, y=250, w=420, h=420)}
 IGPU = ['--setenv=__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json',
@@ -94,13 +96,15 @@ class Test:
 
     def start(self):
         with open(os.path.join(ROOT, 'app', 'defaults', 'settings.toml')) as f:
-            txt = f.read().replace('wander = true', 'wander = false')
+            txt = f.read().replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', f'hotkey = "{TEST_KEY}"')
+        txt = txt.replace('video_sites = [', 'video_sites = ["alice-video-test", ')   # the browser test's page
         if self.args.model:
             txt = txt.replace('model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"', f'model = "{self.args.model}"')
         with open(SETTINGS, 'w') as f:
             f.write(txt)
+        self.alice_unit = f'alice-mt-{self.pid}'
         self.unit('alice-mt', *IGPU, f'--setenv=ALICE_LOG={LOG}', f'--setenv=ALICE_SETTINGS={SETTINGS}',
-                  'python3', os.path.join(ROOT, 'app', 'run.py'))
+                  f'--setenv=ALICE_UNIT={self.alice_unit}', 'python3', os.path.join(ROOT, 'app', 'run.py'))
         st = wait_for(lambda: events(typ='start'), 10)
         self.host_pid = st[0]['pid'] if st else None
         if not wait_for(lambda: events('clips'), 20):
@@ -225,22 +229,54 @@ class Test:
             t0, ok = self.step('fly', 30, 0.25)
             res['fly: flies around and lands'] = ok and bool([e for e in events('land', since=t0) if e.get('flew')])
         if want('fullscreen'):
+            # 1. a fullscreen window that plays nothing (like a browser kept fullscreen): she stays
             t0 = now_t()
             addr = a['address']
             act = lambda x: run(['hyprctl', 'dispatch', f'hl.dsp.window.fullscreen({{ mode = "fullscreen", action = "{x}", window = "address:{addr}" }})'])  # noqa: E731
             r = act('set')
             fs = wait_for(lambda: (client(WINS['A']['cls']) or {}).get('fullscreen') == 2, 3)
-            hid = wait_for(lambda: [e for e in events('fullscreen-hide', since=t0) if e.get('hidden')], 3)
-            res['fullscreen app -> she hides'] = bool(fs) and bool(hid)
+            time.sleep(2.5)
+            res['fullscreen window, no video -> she stays'] = bool(fs) and not events('fullscreen-hide', since=t0)
             if not fs:
                 res['   fullscreen dispatch'] = (r.stdout + r.stderr).strip()[:200]
-            time.sleep(4)
-            t1 = now_t()
-            st = [e for e in events(typ='stats', since=hid[0]['t'] + 1.05) if e['t'] < t1] if hid else []
-            res['   frames drawn while hidden (~3 s)'] = sum(s.get('fps', 0) for s in st)
             act('unset')
-            shown = wait_for(lambda: [e for e in events('fullscreen-hide', since=t1) if not e.get('hidden')], 3)
-            res['fullscreen ends -> she is back'] = bool(shown)
+            time.sleep(1)
+            # 2. a fullscreen video player she doesn't know by name (only the video signals): she hides
+            if not os.path.exists(VIDEO):
+                run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30',
+                     '-t', '20', '-pix_fmt', 'yuv420p', VIDEO])
+            t1 = now_t()
+            self.unit('alice-mt-video', 'mpv', '--no-config', '--wayland-app-id=alice.test.video', '--fs',
+                      '--loop', '--no-audio', '--really-quiet', VIDEO)
+            v = wait_for(lambda: (client('alice.test.video') or {}).get('fullscreen') == 2, 6)
+            hid = wait_for(lambda: [e for e in events('fullscreen-hide', since=t1) if e.get('hidden')], 4)
+            vc = client('alice.test.video') or {}
+            res['fullscreen video -> she hides'] = bool(v) and bool(hid)
+            res['   signals'] = f"reason {hid[0].get('reason') if hid else '-'}; inhibitingIdle {vc.get('inhibitingIdle')}, contentType {vc.get('contentType')}"
+            time.sleep(3)
+            t2 = now_t()
+            st = [e for e in events(typ='stats', since=hid[0]['t'] + 1.05) if e['t'] < t2] if hid else []
+            res['   frames drawn while hidden (~2 s)'] = sum(s.get('fps', 0) for s in st)
+            # 3. the hotkey shows her over it (same command the Hyprland bind runs)
+            bound = [b for b in json.loads(run(['hyprctl', '-j', 'binds']).stdout)
+                     if b.get('description') == 'alice: hide/show' and b['key'] == 'F12']
+            res['hotkey bound in Hyprland (runtime only)'] = len(bound) == 1
+            run(['systemctl', '--user', 'kill', '--kill-whom=main', '-s', 'SIGUSR1', self.alice_unit])
+            sh = wait_for(lambda: [e for e in events('hotkey-pressed', since=t2) if e.get('shown')], 3)
+            time.sleep(1.5)
+            st = [e for e in events(typ='stats', since=t2 + 0.5)]
+            res['hotkey -> she shows over the video'] = bool(sh) and sum(s.get('fps', 0) for s in st) > 0
+            t3 = now_t()
+            run(['systemctl', '--user', 'kill', '--kill-whom=main', '-s', 'SIGUSR1', self.alice_unit])
+            hd = wait_for(lambda: [e for e in events('hotkey-pressed', since=t3) if not e.get('shown')], 3)
+            run(['systemctl', '--user', 'kill', '--kill-whom=main', '-s', 'SIGUSR1', self.alice_unit])
+            res['hotkey again -> hides, again -> shows'] = bool(hd) and bool(
+                wait_for(lambda: [e for e in events('hotkey-pressed', since=t3) if e.get('shown')], 3))
+            run(['systemctl', '--user', 'stop', [u for u in self.units if u.startswith('alice-mt-video')][0]])
+            time.sleep(1.5)
+            res['video closed -> still shown'] = not [e for e in events('fullscreen-hide', since=t3) if e.get('hidden')]
+        if want('browser'):
+            self.browser_step(res)
         errs = events(typ='error')
         res['no page/host errors'] = not errs
         if errs:
@@ -269,7 +305,48 @@ class Test:
                 c.set_source_surface(im, 0, 0); c.paint(); c.restore()
             out.write_to_png(os.path.join(OUT, f'sheet-{step}.png'))
 
+    def browser_step(self, res):
+        """Zen (Firefox family) playing video in a fullscreen window: it tells only MPRIS (with the page
+        URL), not Hyprland. Separate throwaway profile; its sound goes to a temporary null sink."""
+        zen = shutil.which('zen-browser') or shutil.which('firefox')
+        if not zen:
+            res['browser: skipped (no zen-browser/firefox)'] = True
+            return
+        prof = os.path.join(OUT, 'browser-profile')
+        os.makedirs(prof, exist_ok=True)
+        with open(os.path.join(prof, 'user.js'), 'w') as f:
+            f.write('user_pref("media.autoplay.default", 0);\nuser_pref("media.autoplay.blocking_policy", 0);\n'
+                    'user_pref("browser.shell.checkDefaultBrowser", false);\n')
+        av = os.path.join(OUT, 'test-video-audio.mp4')
+        if not os.path.exists(av):
+            run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30', '-f', 'lavfi',
+                 '-i', 'sine=frequency=440', '-t', '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', av])
+        page = os.path.join(OUT, 'alice-video-test.html')
+        with open(page, 'w') as f:
+            f.write('<!doctype html><title>alice-video-test</title><body style="margin:0;background:#000">'
+                    '<video id=v src="test-video-audio.mp4" loop autoplay style="width:100%"></video>'
+                    '<script>setTimeout(()=>v.pause(), 12000)</script>')
+        mod = run(['pactl', 'load-module', 'module-null-sink', 'sink_name=alice_test_sink']).stdout.strip()
+        self.sink_module = mod
+        t0 = now_t()
+        self.unit('alice-mt-browser', '--setenv=PULSE_SINK=alice_test_sink', zen, '--no-remote', '--profile', prof,
+                  '--new-window', 'file://' + page)
+        win = wait_for(lambda: next((c for c in clients() if c['title'].startswith('alice-video-test')), None), 15)
+        if not win:
+            res['browser: window opened'] = False
+            return
+        if win.get('fullscreen') != 2:
+            run(['hyprctl', 'dispatch', f'hl.dsp.window.fullscreen({{ mode = "fullscreen", action = "set", window = "address:{win["address"]}" }})'])
+        hid = wait_for(lambda: [e for e in events('fullscreen-hide', since=t0) if e.get('hidden')], 8)
+        res['fullscreen browser playing a video site -> she hides'] = bool(hid)
+        if hid:
+            res['   reason'] = hid[0].get('reason')
+        back = wait_for(lambda: [e for e in events('fullscreen-hide', since=hid[0]['t']) if not e.get('hidden')], 14) if hid else None
+        res['video paused (still fullscreen) -> she is back'] = bool(back)
+
     def cleanup(self):
+        if getattr(self, 'sink_module', None):
+            run(['pactl', 'unload-module', self.sink_module])
         if not self.args.keep:
             for u in self.units:
                 run(['systemctl', '--user', 'stop', u])

@@ -44,7 +44,7 @@ def candidates(log):
     # Phase 1 app: test settings (no wandering, mouse logging on) written next to the log.
     alice_settings = os.path.join(RES, 'clicktest-alice-settings.toml')
     with open(os.path.join(os.path.dirname(HERE), 'app', 'defaults', 'settings.toml')) as f:
-        txt = f.read().replace('wander = true', 'wander = false').replace('log_mouse = false', 'log_mouse = true')
+        txt = f.read().replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""').replace('log_mouse = false', 'log_mouse = true')
     with open(alice_settings, 'w') as f:
         f.write(txt)
     return {

@@ -54,8 +54,16 @@ class Alice:
         self.settings, errors = cfg.load()
         for e in errors:
             self.log('error', where='settings', msg=e)
-        self.visible = True                # the user's choice (tray)
-        self.auto_hidden = False           # hidden by her while a fullscreen app runs
+        if cfg.load.added:
+            self.log('evt', kind='settings-upgraded', added=cfg.load.added)
+        self.visible = True                # the user's choice (tray, hotkey)
+        self.auto_hidden = False           # hidden by her while a fullscreen video/game runs
+        self.hide_reason = None            # why ('video:mpv', 'game:steam_app_1', ...)
+        self.hide_window = None            # the fullscreen window that hides her
+        self.override = None               # hotkey pressed over that window: stay shown while it is fullscreen
+        self.fullscreen = []               # addresses of fullscreen windows on her monitor
+        self.mpris_sub = 0
+        self.hotkey = None                 # the key combo we bound in Hyprland (runtime only)
         self.paused = False
         self.page_ready = False
         self.standing = 'floor'            # platform id she stands on, None in the air
@@ -115,6 +123,9 @@ class Alice:
         win.present()
 
         self.hypr.listen(self.on_hypr_event)
+        self.bind_hotkey()
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self.hotkey_pressed)
+        self.app.connect('shutdown', lambda _a: self.unbind_hotkey())
         self.refresh_world()
         self.set_poll()
         self.tray = Tray(self, self.log) if self.settings['tray']['enabled'] else None
@@ -217,6 +228,9 @@ class Alice:
                     if on != self.screencast:
                         self.check_screencast()
             return
+        if name == 'configreloaded':
+            self.hotkey = None                   # a config reload drops runtime binds: add it again
+            self.bind_hotkey()
         if name in WORLD_EVENTS and not self.refresh_id:
             if name in ('focusedmon', 'focusedmonv2', 'monitoradded', 'monitorremoved', 'monitoraddedv2',
                         'monitorremovedv2', 'workspace', 'workspacev2', 'activespecial', 'activespecialv2', 'configreloaded'):
@@ -256,9 +270,12 @@ class Alice:
         if raw == self.clients_raw and self.world_key is not None:
             return
         self.clients_raw = raw
-        w = world.build(json.loads(raw), self.monitor, self.settings, self.settings['avatar']['height'])
+        clients = json.loads(raw)
+        media = self.playing_media() if any(c.get('fullscreen') == 2 for c in clients) else None
+        w = world.build(clients, self.monitor, self.settings, self.settings['avatar']['height'], media)
+        self.fullscreen = w['fullscreen']
+        self.set_hide(w.pop('hide'))
         key = json.dumps(w, sort_keys=True)
-        self.set_auto_hidden(bool(w['fullscreen']) and self.settings['behavior']['hide_on_fullscreen'])
         if key != self.world_key:
             self.world_key = key
             self.floating = {p['id'] for p in w['platforms'] if p['floating']}
@@ -304,6 +321,7 @@ class Alice:
         for e in errors:
             self.log('error', where='settings', msg=e)
         self.log('evt', kind='settings-reloaded', errors=len(errors))
+        self.bind_hotkey()
         if old['avatar']['height'] != self.settings['avatar']['height'] or old['physics'] != self.settings['physics']:
             self.world_key = None
             self.clients_raw = None
@@ -325,12 +343,103 @@ class Alice:
         if self.tray:
             self.tray.changed()
 
-    def set_auto_hidden(self, on):
+    def set_hide(self, hide):
+        reason, window = (hide or {}).get('reason'), (hide or {}).get('window')
+        if self.override and self.override not in self.fullscreen:
+            self.override = None                  # that window left fullscreen (or closed): override ends
+        self.hide_reason, self.hide_window = reason, window
+        on = bool(reason) and window != self.override
         if on == self.auto_hidden:
             return
         self.auto_hidden = on
-        self.log('evt', kind='fullscreen-hide', hidden=on)
+        self.log('evt', kind='fullscreen-hide', hidden=on, reason=reason)
         GLib.idle_add(lambda: (self.apply_visibility(), False)[1])
+
+    def playing_media(self):
+        """{pid: [page/file urls]} of MPRIS players that are playing. Asked only while a window is
+        fullscreen; MPRIS changes then re-check (a video can start without any Hyprland event)."""
+        out = {}
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+            if not self.mpris_sub:
+                self.mpris_sub = bus.signal_subscribe(
+                    None, 'org.freedesktop.DBus.Properties', 'PropertiesChanged', '/org/mpris/MediaPlayer2',
+                    'org.mpris.MediaPlayer2.Player', Gio.DBusSignalFlags.NONE, self.on_mpris)
+            names = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                                  'ListNames', None, None, 0, 500).unpack()[0]
+            for n in names:
+                if not n.startswith('org.mpris.MediaPlayer2.'):
+                    continue
+                try:
+                    props = bus.call_sync(n, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties', 'GetAll',
+                                          GLib.Variant('(s)', ('org.mpris.MediaPlayer2.Player',)),
+                                          None, 0, 300).unpack()[0]
+                    if props.get('PlaybackStatus') != 'Playing':
+                        continue
+                    pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                                        'GetConnectionUnixProcessID', GLib.Variant('(s)', (n,)),
+                                        None, 0, 300).unpack()[0]
+                    out.setdefault(pid, []).append((props.get('Metadata') or {}).get('xesam:url', ''))
+                except GLib.Error:
+                    continue                      # a player that went away or doesn't answer
+        except GLib.Error as e:
+            self.log('error', where='mpris', msg=e.message)
+        return out
+
+    def on_mpris(self, *_a):
+        if self.fullscreen and not self.refresh_id:
+            self.clients_raw = None               # same windows, different media: re-check anyway
+            self.refresh_id = GLib.timeout_add(150, self._refresh_soon)
+
+    # --- hide/show hotkey: a Hyprland bind added at runtime (hyprctl eval), never in the config files ---
+    HOTKEY_DESC = 'alice: hide/show'
+
+    def bind_hotkey(self):
+        key = (self.settings['hide']['hotkey'] or '').strip()
+        if key == self.hotkey:
+            return
+        self.unbind_hotkey()
+        if not key:
+            return
+        mods = {'SUPER': 64, 'WIN': 64, 'ALT': 8, 'CTRL': 4, 'CONTROL': 4, 'SHIFT': 1}
+        parts = [p.strip() for p in key.split('+')]
+        mask, k = sum(mods.get(p.upper(), 0) for p in parts[:-1]), parts[-1]
+        try:
+            for b in self.hypr.json('binds'):
+                if b['modmask'] == mask and b['key'].upper() == k.upper() and not b['submap']:
+                    if b.get('description') != self.HOTKEY_DESC:     # someone else's bind: keep it
+                        self.log('error', where='hotkey', msg=f'{key} is already bound in Hyprland; '
+                                 'choose another [hide] hotkey')
+                        return
+                    self.hypr.eval(f'hl.unbind({json.dumps(key)})')  # ours, left by a crashed run
+            cmd = f"systemctl --user kill --kill-whom=main -s SIGUSR1 {os.environ.get('ALICE_UNIT', 'alice')}"
+            self.hypr.eval(f'hl.bind({json.dumps(key)}, hl.dsp.exec_cmd({json.dumps(cmd)}), '
+                           f'{{ description = {json.dumps(self.HOTKEY_DESC)} }})')
+            self.hotkey = key
+            self.log('evt', kind='hotkey', key=key)
+        except (OSError, ValueError, KeyError) as e:
+            self.log('error', where='hotkey', msg=str(e))
+
+    def unbind_hotkey(self):
+        if self.hotkey:
+            try:
+                self.hypr.eval(f'hl.unbind({json.dumps(self.hotkey)})')
+            except OSError:
+                pass
+            self.hotkey = None
+
+    def hotkey_pressed(self):
+        """Hide her; or show her, also over the fullscreen video/game that hid her."""
+        if self.shown:
+            self.visible = False
+        else:
+            self.visible = True
+            if self.auto_hidden:
+                self.override = self.hide_window
+                self.auto_hidden = False
+        self.log('evt', kind='hotkey-pressed', shown=self.shown)
+        self.apply_visibility()
+        return True
 
     # --- tray actions ---
     def toggle_visible(self):
@@ -360,6 +469,7 @@ class Alice:
         Gio.AppInfo.launch_default_for_uri('file://' + cfg.user_path(), None)
 
     def quit(self):
+        self.unbind_hotkey()
         self.log('quit')
         self.app.quit()
         return False

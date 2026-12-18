@@ -36,6 +36,14 @@ class Hypr:
         finally:
             s.close()
 
+    def eval(self, lua):
+        """Run Lua in Hyprland (like hyprctl eval). Raises OSError on a Lua error."""
+        r = self.request('eval ' + lua)
+        r = r.decode(errors='replace') if isinstance(r, bytes) else r
+        if r.strip() != 'ok':
+            raise OSError(f'hyprland eval: {r.strip()}')
+        return r
+
     def json(self, what):
         return json.loads(self.request('j/' + what))
 
