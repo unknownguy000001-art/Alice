@@ -63,7 +63,8 @@ const _q = new THREE.Quaternion();
 
 /**
  * Retarget a loaded source onto a VRM.
- * opts: { name, from = 0, to = end (seconds), inPlace = true }
+ * opts: { name, from = 0, to = end (seconds), inPlace = true (drop x/z drift), inPlaceY = false (drop y drift:
+ *         climbing clips rise; physics owns her height) }
  */
 export function retarget(src, vrm, opts = {}) {
   const vrm0 = vrm.meta?.metaVersion === '0';
@@ -98,10 +99,12 @@ export function retarget(src, vrm, opts = {}) {
     } else if (prop === 'position' && bone === 'hips') {
       const m = times.length;
       const x0 = values[0], z0 = values[2], dx = values[(m - 1) * 3] - x0, dz = values[(m - 1) * 3 + 2] - z0;
+      const dy = opts.inPlaceY ? values[(m - 1) * 3 + 1] - values[1] : 0;
       for (let i = 0; i < m; i++) {
         const f = m > 1 ? i / (m - 1) : 0;
         let x = values[i * 3], y = values[i * 3 + 1], z = values[i * 3 + 2];
         if (opts.inPlace !== false) { x -= x0 + dx * f; z -= z0 + dz * f; }
+        y -= dy * f;
         if (vrm0) { x = -x; z = -z; }
         values[i * 3] = x * scale + (opts.inPlace !== false ? hp[0] : 0);
         values[i * 3 + 1] = y * scale;

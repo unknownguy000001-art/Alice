@@ -35,3 +35,16 @@ has several clips with the same name, the note says which one it is.
 | `surprised.fbx` | Surprised | poke reaction | |
 
 Mapping from her states to these files: `app/defaults/animations.json`.
+
+## Wanted next (not downloaded yet)
+
+She works without these (code-made poses); with them the moves look better. Same download settings.
+
+| File | Mixamo clip | For |
+|---|---|---|
+| `climbing_up_wall.fbx` | Climbing Up Wall | climbing window sides (already listed in `animations.json`; plays as soon as the file exists) |
+| | Jump, Sleeping Idle, Braced Hang To Crouch | jump take-off, lying-down sleep, pull-up from a hang (need code changes to use) |
+
+Downloaded 2026-12-18 but **incomplete** (0-byte files or `.part` leftovers): the Mixamo downloads of
+"Look Around" (first try), "Sitting Idle" and "Sitting Idle (2)". Complete copies of "Look Around" and of
+two "Sitting Idle" clips came later, so nothing in use is missing.

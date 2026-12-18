@@ -268,7 +268,7 @@ function frame(now) {
   // --- frame policy ---
   const shot = anim.shotName;
   const moving = body.moving || swing !== 0 || press !== null;
-  if (moving || anim.busy || hovering || brain.busyTask && !brain.asleep) lastActivity = now;
+  if (moving || anim.busy || hovering) lastActivity = now;      // a task that is only waiting is not activity
   const R = S.render, idleFor = now - lastActivity;
   let kind = 'timer', fps, wait = Infinity;
   if (body.state === 'air' || body.state === 'held' || body.lag[0] || body.lag[1] || swing !== 0 || ACTIVE_SHOTS.has(shot)) {

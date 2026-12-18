@@ -2,35 +2,23 @@
 
 ## Status
 
-**Phase 0 (feasibility spike): done and accepted.** Merged into `main`. Stack (b): GTK4 + gtk4-layer-shell
-host (Python/PyGObject) running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase0-report.md`.
+**Phase 0 (feasibility spike): done and accepted.** Stack (b): GTK4 + gtk4-layer-shell host (Python/PyGObject)
+running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase0-report.md`.
 
-**Phase 1 (Body): done, tested by the user (2026-12-18) and merged into `main`.**
-User test: tray PASS (icon, left-click hide/show, menu), click-through PASS (typed next to her), live settings PASS
-(height). Window tops work (lands, rides, falls when closed). **Not good enough yet: how she moves.** Standing pose
-looks weird; floating/falling/walking and the throw look stiff (head, arms, legs). Seen in the user's recording:
-rigid arms-down stance, legs locked together, arms-out held/fall poses, and she stays rigid while the window she
-rides wobbles (the user's Hyprland wobble effect). → real animation clips are the Phase 2 top priority.
+**Phase 1 (Body): done, tested by the user (2026-12-18), merged into `main`.** Details: `docs/phase1-perf.md`.
 
-Done in Phase 1:
-- The real app in `app/` (the spike stays in `spike/` as reference/regression code).
-- **Idle cost:** standing still costs **4.4–4.9% CPU** (Phase 0: 35%), Hyprland +1%, iGPU +3% over the bare
-  desktop; the RTX stays suspended. Frame policy in `app/web/js/scheduler.js`. Details: `docs/phase1-perf.md`.
-- **41–46 fps cause:** screen recording (`wf-recorder`) makes Hyprland's frame callbacks late. Reproduced
-  exactly (45 fps, ~30 late/s). She now detects recording (`screencast>>` events) and caps herself at 36 fps:
-  steady, 0 late frames.
-- Idle, walk, fall, held (dragged), land and poke animations (procedural, cross-faded, readable from the
-  front camera), blink, happy/surprised expressions.
-- Platforms: screen bottom + visible top edges of windows on the active workspace (occluded parts cut out),
-  only where she fits under the bar; from Hyprland IPC events + adaptive polling. She rides a window that
-  moves and falls when it closes or the workspace changes.
-- Drag, throw (lower restitution, one small hop at most, she stops at the bar), poke (click without drag).
-- Tray icon (StatusNotifierItem + dbusmenu): Hide/Show, Pause/Resume, Reset position, Open settings file,
-  Reload settings, Quit.
-- Settings file `~/.config/alice/settings.toml` (copied from `app/defaults/settings.toml` on first start),
-  applied live on save; bad values are logged and ignored.
-- `./alice` launcher (systemd user unit), `setup.sh`/`DEPENDENCIES.md` updated.
-- Tests: `python3 spike/clicktest.py alice` (4/4 PASS) and `python3 tools/worldtest.py` (all PASS).
+**Phase 2 (Movement): built on branch `phase-2-movement` (2026-12-18), waiting for the user's test.**
+Notes and measurements: `docs/phase2-notes.md`.
+- Real Mixamo clips for idle, walk, fall, held, land (normal + hard), sit (edge + floor), float, hang, poke,
+  idle gestures, sit-down/stand-up; smooth cross-fades; code-made poses only as fallbacks (and for climb,
+  jump take-off/air, which have no clip yet). Tested on all four models (VRM 1.0 sample + three VRM 0.x).
+- Jump between windows, climb window sides, hang from edges (pull up or drop), fly, sit on window edges with
+  legs over the front, sleep (eyes closed, head drooping, "z z Z"), body brain (energy/boredom/attention).
+- Hides while a real fullscreen app runs (0 frames).
+- Tray → Do submenu to make her do any activity now.
+- Idle cost: standing 3.4% CPU, asleep 2.0%, brain on ~11% average (Phase 1 limits kept).
+- Fixed on the way: VRM 0.x models faced away once the body turned (Phase 1 bug); Phase 1 counted
+  *maximized* windows as fullscreen.
 
 ---
 
@@ -42,6 +30,8 @@ Done in Phase 1:
    ```
    python3 spike/clicktest.py alice     # 4x PASS
    python3 tools/worldtest.py           # platforms, riding, falling, throws
+   python3 tools/movetest.py            # Phase 2: every activity, screenshots in spike/results/movetest/
+   python3 tools/perftest.py            # CPU/GPU per state (~12 min)
    ```
 4. Run her: `./alice` (`./alice stop`, `./alice restart`, `./alice log`).
 
@@ -56,62 +46,55 @@ Done in Phase 1:
 | `app/alice/world.py` | platforms from clients + monitor (stacking order: tiled < floating < fullscreen, then focus history) |
 | `app/alice/settings.py` | defaults + user TOML merge with type checks; paths (`~/.config/alice`, `~/.local/state/alice`) |
 | `app/alice/tray.py` | SNI + dbusmenu on Gio D-Bus; icon drawn with cairo |
-| `app/web/js/main.js` | renderer, sizing, input (drag/throw/poke/hover), host messages, frame loop + frame policy, input box, stats |
+| `app/web/js/main.js` | renderer, canvas placement (follows her posed body), input (drag/throw/poke/hover), host messages, frame loop + frame policy, seat drop, sleep bubble, input box, stats |
 | `app/web/js/scheduler.js` | rAF (capped to a divisor of the rAF rate) / timer / none |
-| `app/web/js/physics.js` | `Body`: ground/air/held, platforms, riding (with eased visual lag), landing, bounces, walls, bar ceiling |
-| `app/web/js/motion.js` | `Animator`: procedural clips (idle, walk, fall, held), cross-fades, one-shots (land, poke), blink, expressions, body yaw |
-| `app/web/js/behavior.js` | `Wander`: stand, sometimes walk along the current platform (placeholder for the Phase 2 brain) |
-| `app/web/js/avatar.js` | VRM load (0.x and 1.0), height, dispose (model hot-swap on settings change) |
-| `app/web/build-html.mjs` | writes `index.html` (import map + CSP hash; no inline CSS/JS) |
+| `app/web/js/physics.js` | `Body`: ground/air/held/hang/climb/fly, platforms, riding (eased visual lag), aimed jumps (`planJump`), landing, bounces, walls, bar ceiling |
+| `app/web/js/clips.js` | Mixamo FBX → VRM retarget (parse once, retarget per model; ranges, in-place) |
+| `app/web/js/motion.js` | `Animator`: one AnimationMixer, loops + one-shots, normalized cross-fades, rest (clip stops on a frame), additive breathing/swing/sleepy head, blink, expressions, body yaw, per-model measurements |
+| `app/web/js/procedural.js` | code-made poses baked into clips (fallbacks; climb, crouch, jump) |
+| `app/web/js/brain.js` | `Brain`: drives, activity choice, activities as generators (stroll, gesture, sit, sleep, jump, climb, hang, fly, visit) |
+| `app/defaults/animations.json` | which clip file(s) play for each state |
+| `app/web/js/avatar.js` | VRM load (0.x and 1.0) inside a `root` group (the app turns `root`, never `vrm.scene`), height, dispose |
+| `app/web/build-html.mjs` | writes `index.html` and `sheet.html` (import map + CSP hash; no inline CSS/JS) |
 | `tools/worldtest.py` | automated world test (see above) |
+| `tools/movetest.py`, `tools/perftest.py`, `tools/clipsheet.py` | Phase 2 tests (see `docs/phase2-notes.md`) |
 
 Messages: page → host `ready`, `rect` (input box, logical px), `evt` {webgl, model, mousedown, dragstart, dragend,
 release, land {platform}, fall, bounce, poke, command, mousemove if `debug.log_mouse`}, `stats` (once a second while
 frames are drawn: fps, modes, rafHz, p50/p99, late, timerLate, jsMsP50), `error`. Host → page (`aliceReceive`):
-`world` {w, h, top, platforms[{id, x1, x2, y, floating, cls}], fullscreen}, `settings`, `command`
-{pause|resume|hidden|shown|reset}, `screencast` {active}.
+`world` {w, h, top, platforms[{id, x1, x2, y, wx1, wx2, wy2, floating, active, cls}], fullscreen}, `settings`,
+`command` {pause|resume|hidden|shown|reset|do (what)}, `screencast` {active}. Page → host evt also: clips
+{loaded, missing, metrics}, brain {start|done|abort}, jump, takeoff, arrived.
 Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_LOG`. Test overrides:
 `ALICE_SETTINGS`, `ALICE_SECONDS`, `ALICE_UNIT` (launcher).
 
 ## Known issues / notes
 
-1. Animations are procedural and look stiff (user test). Real clips are the Phase 2 top priority (below).
-2. Riding an *animated* window move: `j/clients` reports the target position immediately, so she arrives a bit
-   before the window. Mouse-dragged windows are fine (polled at 10 Hz while she stands on a floating window,
-   eased over ~80 ms; latency ~0.35 s in the test).
-3. Platforms are approximate where Hyprland's stacking is unknown (floating windows ordered by focus history).
-4. Her input box is a rectangle around her posed bones (+ padding), not her exact silhouette.
-5. Only one monitor (the focused one at start) is handled.
-6. Fullscreen detection is in the world data (`fullscreen`) but she doesn't hide yet (Phase 2).
-7. WebKit frame pacing p99 at 72 fps is ~25 ms (Phase 0 issue 5, unchanged).
-8. Timers in WebKit fire ~10–20 ms late; compensated, so idle runs at ~10 fps, rest at ~2.
-9. No autostart yet. A systemd user service in `~/.config/systemd/user/` would need the user's OK.
+1. **She sleeps at night** (`night_start` 23 → `night_end` 7, settings `[behavior]`): after 23:00 she mostly
+   naps; a poke wakes her, then she soon dozes off again. Set both to 0 to turn night off.
+2. Settings files created in Phase 1 have `walk_speed = 55`: that is now px/s for a clip-driven walk, so she
+   walks slowly (playback clamped to 0.6x). Set `walk_speed = 0` (the clip's own speed for her size).
+3. No climbing clip yet (code-made climb). Download Mixamo "Climbing Up Wall" as
+   `assets/animations/mixamo/climbing_up_wall.fbx`: it plays as soon as the file exists.
+4. Pull-up from a hang and the hang drop are eased position changes plus a cross-fade (no clip).
+5. Riding an *animated* window move: `j/clients` reports the target position at once, so she arrives a bit
+   before the window. The world test's "ride latency" reads ~0.55 s (Phase 1: 0.35) because the new landing
+   clip keeps her moving when the test takes its start time; the ride itself eases in ~0.25 s as before.
+6. Platforms are approximate where Hyprland's stacking is unknown (floating windows ordered by focus history).
+7. Her input box is a rectangle around her posed bones (+ padding), not her exact silhouette.
+8. Only one monitor (the focused one at start) is handled.
+9. She doesn't follow the cursor (the page only sees the pointer over her body; Phase 3 awareness).
+10. WebKit frame pacing p99 at 72 fps is ~25 ms; timers fire ~10–20 ms late (compensated).
+11. No autostart yet (a systemd user service would need the user's OK).
+12. The RTX was seen awake twice during one perf run; not reproduced, probably not her (see phase2 notes).
 
-## Next: Phase 2 (Movement): TOP PRIORITY = real animation clips
+## Next: Phase 3 (Awareness)
 
-**1. Replace the code-generated poses with real clips** for idle, walk, fall, held, land, sit and float
-(then the rest of Phase 2 uses clips too). The user downloads the clips (Mixamo FBX, list given in the session
-on 2026-12-18) into `assets/animations/mixamo/` (`*.fbx` is git-ignored; record each clip in
-`assets/animations/CREDITS.md`). Plan:
-- Loader: port pixiv's three-vrm example `examples/humanoidAnimation/loadMixamoAnimation.js` + `mixamoVRMRigMap.js`
-  (MIT): `FBXLoader` (already in `three/examples/jsm`, no new deps), clip named `mixamo.com`, `mixamorig*` bones →
-  VRM humanoid bones, hips translation scaled by hip height, x/z negated for VRM 0.x. Optionally `.vrma` via
-  `@pixiv/three-vrm-animation` later.
-- Play with `THREE.AnimationMixer` on the normalized bones; cross-fade (`crossFadeTo`) between states; keep
-  one-shots (land, poke) as additive or short clips; mapping state → clip file(s) in a JSON file
-  (later per character: `characters/<id>/animations.json`). Several idle clips → random variants.
-- Root motion: use "In Place" clips; physics owns her position. Walk speed must match the clip's stride.
-- Keep the procedural code only as a fallback when a clip file is missing.
-- **Mind the idle cost:** a real idle clip moves continuously. Keep the frame policy: play idle at `fps_idle`,
-  and for `rest` either play a very subtle breathing idle at 2–4 fps or hold a frame and play short clip bursts
-  (look-around, stretch) at full rate. Re-measure rest cost after (target stays < 10% CPU).
-- Test with VRM 0.x models too (the user is adding some to `models/`).
-- Check with screenshots/recordings (`ffmpeg -i rec.mp4 -vf fps=2,tile=…`) that poses read from the front camera.
-
-**2. Then the rest of Phase 2:** jump between windows, climb window sides, hang from ledges, fly/float, sit on
-edges with legs over the front, sleep, the body-brain behaviour system (replaces `behavior.js`), hide on fullscreen
-apps (`world.fullscreen`, plus `fullscreen>>` events). Possibly follow the riding window's wobble. Keep each new
-movement inside the frame policy (`fps_active` only while moving).
+Level 1 + Level 2 signals with reactions (focused app/time in app, idle time, time of day, now playing,
+battery, her audio stream muted → she notices, notifications, devices, low battery). Ideas carried over from
+Phase 2: cursor following (needs the cursor position from the host), "sit near my active window" already
+exists as the `visit` activity (attention rises when you switch windows), and the brain's drives are the
+place to plug awareness in. Optional: ride the window wobble.
 
 ## Switching her model
 
@@ -145,6 +128,8 @@ and save: she reloads live. A missing file is logged (`./alice log`) and she kee
   exist; wlr-screencopy clients (wf-recorder, grim) toggle them around every captured frame.
 - `j/clients` `at` is the **target** position (no animation in-between).
 - Window move dispatcher: `hl.dsp.window.move({ x = 120, y = -50, relative = true, window = "address:0x…" })`.
+- Fullscreen dispatcher: `hl.dsp.window.fullscreen({ mode = "fullscreen"|"maximized", action = "set"|"unset"|"toggle", window = "address:0x…" })`.
+- `j/clients` `fullscreen`: 0 = none, **1 = maximized**, 2 = fullscreen (only 2 hides her).
 - Hyprland spends ~3–4 ms CPU per committed frame of any layer surface, however small the damage.
 
 ## Stack (b) implementation notes (in use in app/alice/host.py)
@@ -185,4 +170,5 @@ and save: she reloads live. A missing file is logged (`./alice log`) and she kee
   commits model/voice files; `spike/results/` (also used by the Phase 1 tests), `spike/godot/{_vendor,addons,.godot}/` are ignored.
 - Runtime Hyprland rules from tests (`alice-spike-*`, `alice-test-probe`) live in memory until `hyprctl reload`.
 - `models/samples/` (git-ignored): `VRM1_Constraint_Twist_Sample.vrm` by pixiv Inc., VRM Public License 1.0.
-  A VRM 0.x test model is still needed.
+- `models/` also has the user's three VRM 0.x models (2026-12-18); licenses in the local `models/MODELS.md`
+  (git-ignored: model names/licenses are the user's, not the repo's). Two don't allow redistribution.

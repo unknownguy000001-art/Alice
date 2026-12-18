@@ -217,8 +217,10 @@ class Test:
         if want('jump'):
             t0, _ok = self.step('jump', 10, 0.12)
             land = [e for e in events('land', since=t0) if e.get('aimed')]
-            res['jump: aimed jump lands on a window'] = bool(land) and land[-1].get('platform') != 'floor'
-            res['   jumped to'] = 'A' if land and land[-1].get('platform') == a['address'] else land[-1].get('platform') if land else '-'
+            jmp = events('jump', since=t0)
+            res['jump: lands where she aimed'] = bool(land) and bool(jmp) and land[-1].get('platform') == jmp[-1].get('to')
+            names = {a['address']: 'window A', b['address']: 'window B', 'floor': 'the floor'}
+            res['   jumped to'] = names.get(jmp[-1].get('to'), jmp[-1].get('to')) if jmp else '-'
         if want('fly'):
             t0, ok = self.step('fly', 30, 0.25)
             res['fly: flies around and lands'] = ok and bool([e for e in events('land', since=t0) if e.get('flew')])

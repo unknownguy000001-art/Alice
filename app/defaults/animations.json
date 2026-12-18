@@ -2,7 +2,8 @@
   "_comment": [
     "Which clip plays for each of her states. Paths are relative to the repo root.",
     "Each state lists one or more variants (one is picked at random each time):",
-    "  file: Mixamo FBX (Without Skin), from/to: seconds to use, speed: playback rate, weight: how often it is picked.",
+    "  file: Mixamo FBX (Without Skin), from/to: seconds to use, speed: playback rate, weight: how often it is picked,",
+    "  inPlaceY: remove the clip's upward drift (climbing clips; physics moves her).",
     "A missing file is skipped (logged); a state with no usable file falls back to a code-generated pose.",
     "Loops: idle, walk, fall, held, float, hang, sit, sit_floor, climb, jump.",
     "One-shots (play once, then return to the loop): land, land_hard, poke, gesture, sit_down, stand_up, floor_sit_down, floor_stand_up, crouch.",
@@ -19,7 +20,7 @@
     "sit": [{ "file": "assets/animations/mixamo/sitting_idle.fbx", "weight": 2 },
             { "file": "assets/animations/mixamo/sitting_legs_crossed.fbx", "weight": 1 }],
     "sit_floor": [{ "file": "assets/animations/mixamo/sitting_idle_floor.fbx" }],
-    "climb": [{ "file": "assets/animations/mixamo/climbing_up_wall.fbx" }],
+    "climb": [{ "file": "assets/animations/mixamo/climbing_up_wall.fbx", "inPlaceY": true }],
     "jump": [],
     "crouch": [],
 

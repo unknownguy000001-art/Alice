@@ -54,4 +54,17 @@ if command -v godot >/dev/null && [[ ! -d spike/godot/.godot ]]; then
   godot --headless --path spike/godot --import >/dev/null 2>&1 || echo "godot import failed (only needed for stack c)"
 fi
 
+echo "== animation clips (Mixamo, downloaded by you: see DEPENDENCIES.md)"
+python3 - <<'PY'
+import json, os
+d = json.load(open('app/defaults/animations.json'))
+missing = sorted({v['file'] for vs in d['states'].values() for v in vs if not os.path.isfile(v['file'])})
+if missing:
+    print('  missing (she uses code-made poses for these until you add them):')
+    for f in missing:
+        print('   ', f)
+else:
+    print('  all present')
+PY
+
 echo "Done. Start her with ./alice (stop: ./alice stop). Settings: ~/.config/alice/settings.toml"

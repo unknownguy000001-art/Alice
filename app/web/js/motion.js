@@ -52,7 +52,7 @@ export class Animator {
       for (const d of list || []) {
         try {
           const src = await loadSource(new URL(d.file, root).href);
-          out.push({ clip: retarget(src, this.vrm, { from: d.from, to: d.to, name: `${state}:${d.file}` }),
+          out.push({ clip: retarget(src, this.vrm, { from: d.from, to: d.to, inPlaceY: !!d.inPlaceY, name: `${state}:${d.file}` }),
             weight: d.weight ?? 1, speed: d.speed ?? 1, reverse: !!d.reverse, real: true, file: d.file });
         } catch (e) { missing.push(`${state}: ${d.file} (${String(e?.message || e).slice(0, 80)})`); }
       }
