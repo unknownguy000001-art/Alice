@@ -114,7 +114,7 @@ def main():
     if not a.baseline:
         unit = f'alice-spike-{os.getpid()}'
         sets = [f'--setenv={k}={v}' for k, v in env.items()
-                if k.startswith(('SPIKE_', '__NV', '__VK', '__GLX', '__EGL', 'VK_', 'WAYLAND', 'XDG_', 'HYPRLAND',
+                if k.startswith(('SPIKE_', 'GIO_', 'GSK_', 'WEBKIT_', '__NV', '__VK', '__GLX', '__EGL', 'VK_', 'WAYLAND', 'XDG_', 'HYPRLAND',
                                  'DISPLAY', 'DBUS', 'PATH', 'HOME', 'LANG', 'LIBVA', 'MESA', 'GSK', 'GDK'))]
         cmd = [c if os.path.isabs(c) or c.startswith('-') or '/' not in c else os.path.abspath(c) for c in a.cmd]
         subprocess.run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={unit}',

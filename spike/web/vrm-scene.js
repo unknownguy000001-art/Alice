@@ -10,6 +10,10 @@ const cfg = await host.config();            // { fps, still, modelUrl? }
 const HEIGHT_PX = cfg.heightPx || 300;      // on-screen height of the avatar, logical px
 const CW = Math.round(HEIGHT_PX * 0.75), CH = Math.round(HEIGHT_PX * 1.12);
 
+// surface 'body': the host window IS her rect and the host moves it; the canvas stays at 0,0.
+const BODY_SURFACE = cfg.surface === 'body';
+const SCREEN_W = () => (BODY_SURFACE ? cfg.screenW : innerWidth);
+const SCREEN_H = () => (BODY_SURFACE ? cfg.screenH : innerHeight);
 const canvas = document.getElementById('c');
 const hud = document.getElementById('hud');
 canvas.style.width = CW + 'px'; canvas.style.height = CH + 'px';
@@ -59,21 +63,24 @@ const HIPS_REST_Y = bones.hips.position.y;
 
 // --- body state, logical screen px; (x, y) = feet position ---
 const FEET_MARGIN = 6;
-const body = { x: 260, y: innerHeight, vx: cfg.still ? 0 : 70, vy: 0, held: false, facing: 1, onGround: true };
+const body = { x: 260, y: SCREEN_H(), vx: cfg.still ? 0 : 70, vy: 0, held: false, facing: 1, onGround: true };
 let dragOff = [0, 0], trail = [], hovering = false;
 const rect = () => ({ x: body.x - CW / 2, y: body.y - CH + FEET_MARGIN, width: CW, height: CH });
-const inBody = (e) => { const r = rect(); return e.clientX >= r.x && e.clientX <= r.x + r.width && e.clientY >= r.y && e.clientY <= r.y + r.height; };
+const toScreen = (e) => { const r = rect(); return BODY_SURFACE ? [e.clientX + r.x, e.clientY + r.y] : [e.clientX, e.clientY]; };
+const inBody = (e) => { const r = rect(); const [x, y] = toScreen(e); return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height; };
 
 addEventListener('mousemove', (e) => {
-  host.event({ kind: 'mousemove', x: e.clientX, y: e.clientY, inBody: inBody(e) });
+  const [sx, sy] = toScreen(e);
+  host.event({ kind: 'mousemove', x: Math.round(sx), y: Math.round(sy), inBody: inBody(e) });
   hovering = inBody(e);
-  if (body.held) { body.x = e.clientX - dragOff[0]; body.y = e.clientY - dragOff[1];
+  if (body.held) { body.x = sx - dragOff[0]; body.y = sy - dragOff[1];
     trail.push([performance.now(), body.x, body.y]); if (trail.length > 6) trail.shift(); }
 });
 addEventListener('mousedown', (e) => {
-  host.event({ kind: 'mousedown', x: e.clientX, y: e.clientY, inBody: inBody(e), button: e.button });
+  const [sx, sy] = toScreen(e);
+  host.event({ kind: 'mousedown', x: Math.round(sx), y: Math.round(sy), inBody: inBody(e), button: e.button });
   if (!inBody(e)) return;
-  body.held = true; body.vx = body.vy = 0; dragOff = [e.clientX - body.x, e.clientY - body.y]; trail = [];
+  body.held = true; body.vx = body.vy = 0; dragOff = [sx - body.x, sy - body.y]; trail = [];
   host.event({ kind: 'dragstart' });
 });
 addEventListener('mouseup', () => {
@@ -86,7 +93,7 @@ addEventListener('mouseup', () => {
 
 function physics(dt) {
   if (body.held) { body.onGround = false; return; }
-  const floor = innerHeight;
+  const floor = SCREEN_H();
   body.vy += 2200 * dt;
   body.x += body.vx * dt; body.y += body.vy * dt;
   body.onGround = body.y >= floor;
@@ -97,7 +104,7 @@ function physics(dt) {
   }
   const half = CW / 2;
   if (body.x < half) { body.x = half; body.vx = Math.abs(body.vx); }
-  if (body.x > innerWidth - half) { body.x = innerWidth - half; body.vx = -Math.abs(body.vx); }
+  if (body.x > SCREEN_W() - half) { body.x = SCREEN_W() - half; body.vx = -Math.abs(body.vx); }
   if (Math.abs(body.vx) > 5) body.facing = Math.sign(body.vx);
 }
 
@@ -161,15 +168,17 @@ function frame(now) {
   physics(dt);
   pose(dt, clock.t);
   // World position follows the screen position so spring bones feel being walked/thrown.
-  const wx = body.x / PPM, wy = (innerHeight - body.y) / PPM;
+  const wx = body.x / PPM, wy = (SCREEN_H() - body.y) / PPM;
   vrm.scene.position.set(wx, wy, 0);
   cam.position.set(wx, wy + CH / 2 / PPM - FEET_MARGIN / PPM, 5);
   vrm.update(dt);
   renderer.render(scene, cam);
 
   const r = rect();
-  canvas.style.transform = `translate(${r.x}px, ${r.y}px)`;
-  hud.style.transform = `translate(${Math.max(0, r.x)}px, ${Math.max(0, r.y - 22)}px)`;
+  if (!BODY_SURFACE) {
+    canvas.style.transform = `translate(${r.x}px, ${r.y}px)`;
+    hud.style.transform = `translate(${Math.max(0, r.x)}px, ${Math.max(0, r.y - 22)}px)`;
+  }
   const key = `${Math.round(r.x)},${Math.round(r.y)}`;
   if (key !== lastRectKey) { lastRectKey = key; host.bodyRect(r); }
   cpuMs.push(performance.now() - a);
