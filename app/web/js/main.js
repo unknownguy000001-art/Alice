@@ -72,11 +72,13 @@ function mood(name, value, holdMs = 0, after = 0) {
 
 // --- input: drag, throw, poke, hover ---
 let press = null;                             // {x, y, t} while the button is down on her
+let lastMouse = 0;                            // time of the last mouse event (stale-press guard)
 const logMouse = () => S.debug.log_mouse;
 const inBody = (x, y) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
 
 addEventListener('mousemove', (e) => {
   const x = e.clientX, y = e.clientY, inside = inBody(x, y);
+  lastMouse = performance.now();
   if (logMouse()) send('evt', { kind: 'mousemove', x, y, inBody: inside });
   if (press && body.state !== 'held' && (Math.hypot(x - press.x, y - press.y) > 6 || performance.now() - press.t > 220)) {
     body.grabAt(press.x, press.y); wander.reset(performance.now());
@@ -90,9 +92,10 @@ addEventListener('mousedown', (e) => {
   const x = e.clientX, y = e.clientY, inside = inBody(x, y);
   send('evt', { kind: 'mousedown', x, y, inBody: inside, button: e.button });
   if (!inside || e.button !== 0) return;
-  press = { x, y, t: performance.now() };
+  press = { x, y, t: performance.now() }; lastMouse = press.t;
 });
-addEventListener('mouseup', () => {
+addEventListener('mouseup', () => endPress(true));
+function endPress(poke) {
   if (!press) return;
   press = null;
   if (body.state === 'held') {
@@ -100,17 +103,18 @@ addEventListener('mouseup', () => {
     const sp = Math.hypot(body.vx, body.vy);
     send('evt', { kind: 'dragend', vx: Math.round(body.vx), vy: Math.round(body.vy) });
     mood('happy', 0); mood('surprised', sp > 600 ? 0.8 : 0.3);
-  } else {
+  } else if (poke) {
     // a click without a drag: poke
     send('evt', { kind: 'poke' });
     anim.trigger('poke'); body.hop(260); wander.reset(performance.now());
     mood('surprised', 1, 700, 0);
   }
   sched.wake();
-});
-document.documentElement.addEventListener('mouseleave', () => {
-  if (hovering && body.state !== 'held') { hovering = false; mood('happy', 0); sched.wake(); }
-});
+}
+// The pointer left her input box (WebKit may report either event).
+function pointerLeft() { if (hovering && body.state !== 'held') { hovering = false; mood('happy', 0); sched.wake(); } }
+document.documentElement.addEventListener('mouseleave', pointerLeft);
+addEventListener('mouseout', (e) => { if (!e.relatedTarget) pointerLeft(); });
 
 // --- host messages ---
 on('world', (m) => {
@@ -189,6 +193,9 @@ function frame(now, src) {
   canvas.style.transform = `translate(${cx}px, ${cy}px)`;
   updateRect(dx, dy, wx, wy, cx, cy);
   if (!hud.hidden) hud.style.transform = `translate(${Math.max(0, cx)}px, ${Math.max(0, cy - 4)}px)`;
+
+  // A release we never saw (shouldn't happen with Wayland's implicit grab): don't stay "pressed" forever.
+  if (press && now - lastMouse > (body.state === 'held' ? 8000 : 2000)) endPress(false);
 
   // --- frame policy ---
   const moving = body.moving || swing !== 0 || press !== null;
