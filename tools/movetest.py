@@ -111,6 +111,11 @@ class Test:
             raise RuntimeError('clips never loaded')
         time.sleep(1.0)
 
+    def toggle(self):
+        """What the hide/show hotkey runs (the control interface on D-Bus)."""
+        run(['gdbus', 'call', '--session', '--dest', 'dev.alice.' + self.alice_unit.replace('-', '_'),
+             '--object-path', '/dev/alice/Control', '--method', 'dev.alice.Control.Toggle'])
+
     def do(self, what):
         """Click her tray menu's Do > what (dbusmenu Event over D-Bus)."""
         name = f'org.kde.StatusNotifierItem-{self.host_pid}-1'
@@ -261,15 +266,15 @@ class Test:
             bound = [b for b in json.loads(run(['hyprctl', '-j', 'binds']).stdout)
                      if b.get('description') == 'alice: hide/show' and b['key'] == 'F12']
             res['hotkey bound in Hyprland (runtime only)'] = len(bound) == 1
-            run(['systemctl', '--user', 'kill', '--kill-whom=main', '-s', 'SIGUSR1', self.alice_unit])
+            self.toggle()
             sh = wait_for(lambda: [e for e in events('hotkey-pressed', since=t2) if e.get('shown')], 3)
             time.sleep(1.5)
             st = [e for e in events(typ='stats', since=t2 + 0.5)]
             res['hotkey -> she shows over the video'] = bool(sh) and sum(s.get('fps', 0) for s in st) > 0
             t3 = now_t()
-            run(['systemctl', '--user', 'kill', '--kill-whom=main', '-s', 'SIGUSR1', self.alice_unit])
+            self.toggle()
             hd = wait_for(lambda: [e for e in events('hotkey-pressed', since=t3) if not e.get('shown')], 3)
-            run(['systemctl', '--user', 'kill', '--kill-whom=main', '-s', 'SIGUSR1', self.alice_unit])
+            self.toggle()
             res['hotkey again -> hides, again -> shows'] = bool(hd) and bool(
                 wait_for(lambda: [e for e in events('hotkey-pressed', since=t3) if e.get('shown')], 3))
             run(['systemctl', '--user', 'stop', [u for u in self.units if u.startswith('alice-mt-video')][0]])

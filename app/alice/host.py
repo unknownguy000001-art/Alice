@@ -9,7 +9,7 @@ three.js / three-vrm page in WebKitGTK 6.
 - Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG.
 
 Run it through ./alice (systemd user unit), not directly: see run.py for the environment it needs."""
-import json, os, signal, sys, time, urllib.parse
+import json, os, re, signal, sys, time, urllib.parse
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -45,6 +45,22 @@ class Log:
 
     def __call__(self, type_, **kw):
         self.f.write(json.dumps({'t': round(time.time() - self.t0, 3), 'type': type_, **kw}) + '\n')
+
+
+CONTROL_PATH = '/dev/alice/Control'
+CONTROL_XML = '''<node><interface name="dev.alice.Control">
+  <method name="Toggle"/>
+  <method name="Do"><arg type="s" name="what" direction="in"/></method>
+</interface></node>'''
+
+
+def control_name(unit):
+    return 'dev.alice.' + re.sub(r'[^A-Za-z0-9_]', '_', unit)
+
+
+def control_command(unit, method, *args):
+    return ' '.join(['gdbus', 'call', '--session', '--dest', control_name(unit), '--object-path', CONTROL_PATH,
+                     '--method', f'dev.alice.Control.{method}', *args])
 
 
 class Alice:
@@ -124,7 +140,7 @@ class Alice:
 
         self.hypr.listen(self.on_hypr_event)
         self.bind_hotkey()
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self.hotkey_pressed)
+        self.own_control()
         self.app.connect('shutdown', lambda _a: self.unbind_hotkey())
         self.refresh_world()
         self.set_poll()
@@ -412,7 +428,7 @@ class Alice:
                                  'choose another [hide] hotkey')
                         return
                     self.hypr.eval(f'hl.unbind({json.dumps(key)})')  # ours, left by a crashed run
-            cmd = f"systemctl --user kill --kill-whom=main -s SIGUSR1 {os.environ.get('ALICE_UNIT', 'alice')}"
+            cmd = control_command(os.environ.get('ALICE_UNIT', 'alice'), 'Toggle')
             self.hypr.eval(f'hl.bind({json.dumps(key)}, hl.dsp.exec_cmd({json.dumps(cmd)}), '
                            f'{{ description = {json.dumps(self.HOTKEY_DESC)} }})')
             self.hotkey = key
@@ -427,6 +443,26 @@ class Alice:
             except OSError:
                 pass
             self.hotkey = None
+
+    # --- control interface on the session bus (hotkey, ./alice toggle, tests) ---
+    # Not a Unix signal: WebKit's JavaScript engine uses SIGUSR1 to pause threads for garbage collection,
+    # and catching it froze the whole app at the first collection (Phase 2 bug, 2026-12-19).
+    def own_control(self):
+        self.control_name = control_name(os.environ.get('ALICE_UNIT', 'alice'))
+        iface = Gio.DBusNodeInfo.new_for_xml(CONTROL_XML).interfaces[0]
+
+        def acquired(conn, _name):
+            conn.register_object(CONTROL_PATH, iface, self._control_call, None, None)
+
+        Gio.bus_own_name(Gio.BusType.SESSION, self.control_name, Gio.BusNameOwnerFlags.REPLACE |
+                         Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT, acquired, None, None)
+
+    def _control_call(self, _conn, _sender, _path, _iface, method, params, inv):
+        if method == 'Toggle':
+            self.hotkey_pressed()
+        elif method == 'Do':
+            self.do(params.unpack()[0])
+        inv.return_value(None)
 
     def hotkey_pressed(self):
         """Hide her; or show her, also over the fullscreen video/game that hid her."""
