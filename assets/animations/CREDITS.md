@@ -24,6 +24,22 @@ pages below. Archives were unpacked into a temporary folder and only the motion 
 
 CC0 clips could be committed to this repo; the others must not be. For now everything stays ignored.
 
+## Mate Engine (converted locally, never committed)
+
+| Folder | Source | Author | Terms |
+|---|---|---|---|
+| `mate-engine/` | [Mate Engine](https://github.com/shinyflvre/Mate-Engine), folder `Assets/MATE ENGINE - Animations` (Unity humanoid `.anim`) | **Shiny** (Mate Engine) | `LICENSE.md` of the Mate Engine repo, assets section: the assets (including animations) are © 2025 Shiny; **personal, educational or non-commercial use is allowed with attribution to "Shiny"**; no commercial use; no redistributing them separately; no resale |
+
+Animations by **Shiny**, from Mate Engine. Thank you!
+
+How they get here: `./setup.sh` (or `node tools/mate_engine/convert.mjs --src ~/Projects/mate-engine`) reads a
+local clone of the Mate Engine repo (outside this repo; only the animation folder is needed, see `setup.sh`) and
+writes `.vrma` files into `assets/animations/mate-engine/`. That folder is git-ignored as a whole: the converted
+files are Shiny's work and this repo is public, so they must never be committed or shared. Alice uses them on
+your machine only, for personal non-commercial use, and credits Shiny here and in the tray menu (About and
+credits). Mate Engine's *code* is not used: the converter and all behaviour are written for Alice (the muscle
+axes table comes from ShaderMotion, MIT, credited in the converter).
+
 ## Not usable (kept out or skipped)
 
 | File | Why |

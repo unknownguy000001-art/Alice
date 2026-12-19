@@ -19,12 +19,13 @@ plus a custom licence, and none of it is copied here.
 4. **A face layer** separate from the body: idle face, drag face, hover face, happy face.
 5. Reactions to the cursor hovering over her (`HoverReaction`), sleep after inactivity, dance to music.
 
-**Can its animation files be reused? No.** The repo has no licence file at the root; the README gives the app
-licence as "Mixed: GNU AGPL v3 & MateProv2 License" and says the default avatar is all rights reserved by
-Yorshka Shop. The `Assets/MATE ENGINE - Animations` folder (Unity `.anim`, humanoid muscle curves) has no
-licence or credits file, and names like `suwari1` and `sippose39` look like third-party motion data. With no
-grant for these files, reusing them would be copying unlicensed material. (They would also need Unity to
-convert, since humanoid `.anim` files store muscle values rather than bone rotations.)
+**Can its animation files be reused? Yes, for personal non-commercial use (corrected 2026-12-19).** The first
+read of the repo missed `LICENSE.md` at its root (MateEngine Pro License v2.1 for the code, plus an assets
+section): the assets, animations included, are © 2025 Shiny, and "Personal, educational, or non-commercial use
+is allowed, but attribution to the original author ("Shiny") is required"; no commercial use, no separate
+redistribution. So Alice converts them locally (`tools/mate_engine/convert.mjs`, no Unity needed: Unity's muscle
+space is computed directly), never commits them, and credits Shiny (`assets/animations/CREDITS.md`, tray menu).
+Mate Engine's code stays out (its licence would apply to Alice); its behaviour is re-implemented.
 
 ## Formats Alice will read
 

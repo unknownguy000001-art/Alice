@@ -67,4 +67,15 @@ else:
     print('  all present')
 PY
 
+echo "== Mate Engine animations (© Shiny; personal, non-commercial use; converted locally, never committed)"
+me="${MATE_ENGINE_DIR:-$HOME/Projects/mate-engine}"
+if [[ -d "$me/Assets/MATE ENGINE - Animations" ]]; then
+  node tools/mate_engine/convert.mjs --src "$me" | tail -n 1
+else
+  echo "  no clone at $me: to use them, clone only the animation folder (outside this repo):"
+  echo "    git clone --filter=blob:none --no-checkout --depth 1 https://github.com/shinyflvre/Mate-Engine.git $me"
+  echo "    git -C $me sparse-checkout set --no-cone '/Assets/MATE ENGINE - Animations/' /LICENSE.md && git -C $me checkout main"
+  echo "  then re-run ./setup.sh (or: node tools/mate_engine/convert.mjs --src $me). Without them she uses the other clips."
+fi
+
 echo "Done. Start her with ./alice (stop: ./alice stop). Settings: ~/.config/alice/settings.toml"

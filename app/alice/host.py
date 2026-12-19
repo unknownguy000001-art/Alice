@@ -532,6 +532,13 @@ class Alice:
     def open_settings(self):
         Gio.AppInfo.launch_default_for_uri('file://' + cfg.user_path(), None)
 
+    def open_credits(self):
+        Gio.AppInfo.launch_default_for_uri('file://' + os.path.join(cfg.ROOT, 'assets', 'animations', 'CREDITS.md'), None)
+
+    def mate_engine_clips(self):
+        # converted locally by tools/mate_engine/convert.mjs (never committed)
+        return os.path.isfile(os.path.join(cfg.ROOT, 'assets', 'animations', 'mate-engine', 'manifest.json'))
+
     def quit(self):
         self.unbind_hotkey()
         self.log('quit')

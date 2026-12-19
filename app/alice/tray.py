@@ -130,13 +130,25 @@ class Tray:
             (4, {'type': 'separator'}),
             (5, {'label': 'Open settings file'}),
             (6, {'label': 'Reload settings'}),
+            (10, {'label': 'About and credits', 'children-display': 'submenu'}, [
+                (i, {'label': label, 'enabled': i == 12}) for i, label in self.about()]),
             (7, {'type': 'separator'}),
             (8, {'label': 'Quit Alice'}),
         ]
 
+    def about(self):
+        # Credits shown in the menu; the full list is assets/animations/CREDITS.md ("Open credits")
+        rows = [(40, 'Alice, a desktop companion (MIT licence)')]
+        if self.a.mate_engine_clips():
+            rows.append((41, 'Animations from Mate Engine by Shiny (personal, non-commercial use)'))
+        rows += [(42, 'Animations: Mixamo, VRoid Project, Booth creators'),
+                 (43, 'three.js, three-vrm (pixiv), ShaderMotion axes (lox9973)'),
+                 (12, 'Open credits')]
+        return rows
+
     def activate(self, item_id):
         fn = {1: self.a.toggle_visible, 2: self.a.toggle_pause, 3: self.a.reset, 5: self.a.open_settings,
-              6: self.a.reload_settings, 8: self.a.quit}.get(item_id)
+              6: self.a.reload_settings, 8: self.a.quit, 12: self.a.open_credits}.get(item_id)
         if item_id in DO_IDS:
             fn = lambda what=DO_IDS[item_id]: self.a.do(what)  # noqa: E731
         if fn:
@@ -151,7 +163,7 @@ class Tray:
 
     @staticmethod
     def _props(d):
-        return {k: GLib.Variant('s', v) for k, v in d.items()}
+        return {k: GLib.Variant('b' if isinstance(v, bool) else 's', v) for k, v in d.items()}
 
     def _flat(self):
         out = {}

@@ -52,3 +52,11 @@ Which file plays for which state: `app/defaults/animations.json`.
 
 - `ydotool`/`wlrctl`: automated input uses `spike/tools/vpointer.py` (Wayland virtual pointer, stdlib only, no root).
 - A tray library: the StatusNotifierItem + dbusmenu are implemented on Gio D-Bus in `app/alice/tray.py`.
+
+## Optional: Mate Engine animations (personal, non-commercial use)
+
+A local clone of [Mate Engine](https://github.com/shinyflvre/Mate-Engine) (only `Assets/MATE ENGINE - Animations` and
+`LICENSE.md`, ~800 MB; default place `~/Projects/mate-engine`, or set `MATE_ENGINE_DIR`). `./setup.sh` converts its
+clips to `.vrma` in `assets/animations/mate-engine/` (git-ignored) with `tools/mate_engine/convert.mjs` (Node, no
+Unity). The clips are © Shiny: personal non-commercial use with attribution, no redistribution. Without them
+Alice uses the other clips.
