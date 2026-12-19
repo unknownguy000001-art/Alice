@@ -40,6 +40,18 @@ your machine only, for personal non-commercial use, and credits Shiny here and i
 credits). Mate Engine's *code* is not used: the converter and all behaviour are written for Alice (the muscle
 axes table comes from ShaderMotion, MIT, credited in the converter).
 
+### Mate Engine's avatars (local only)
+
+`tools/mate_engine/avatars.py` (run by `./setup.sh`) copies the three avatars that ship with Mate Engine into
+`models/mate-engine/` (git-ignored) after checking each one's VRM licence, and writes `CREDITS.txt` there.
+They show up in Tray → Model. All three say "allowed: everyone" and **redistribution prohibited**:
+
+| File | Avatar | Author | Notes |
+|---|---|---|---|
+| `zome.vrm` | ゾメちゃん | Yorshka | |
+| `lazuli.vrm` | ラズリ -Lazuli- | Elychiffon | commercial use not allowed |
+| `aldina.vrm` | アルディナ | よるしか船長 | |
+
 ## Not usable (kept out or skipped)
 
 | File | Why |
@@ -65,7 +77,7 @@ axes table comes from ShaderMotion, MIT, credited in the converter).
 | sit on the floor | booth/daraten/duck_sit_idle; cc0/ai77/sitting look-away, smile ×2 |
 | asleep on the floor | cc0/ai77/sitting …rest_the (head on knees); mixamo/laying_sleeping (lying down) |
 | jump | booth/daraten/jump (sliced: crouch 0.2–0.62 s, air 0.72–0.95 s back and forth, land from 1.0 s) |
-| fly / float | cc0/sachi/3airplane01, 3airplane02 (arms out, fast); mixamo/floating (slow) |
+| fly / float | cc0/sachi/3airplane01, 3airplane02, 3airplane05; mixamo/flying, floating; Mate Engine Float_v3, Float_2, PET_INTRO_LOOP (all eight in Tray → Do → Fly ▸; licences in `docs/animation-sources.md`) |
 | climb | mixamo/climbing_up_wall |
 | hang / pull-up | mixamo/braced_hang, hanging_idle; braced_hang_to_crouch |
 | fall, land, held, sit down/up | mixamo/falling_idle, falling_to_landing, hard_landing, treading_water, stand_to_sit, sit_to_stand, floor_sit_to_stand |
@@ -96,7 +108,7 @@ FBX Binary, "Without Skin", 30 fps. File name here ← clip name on Mixamo.
 | `braced_hang_drop.fbx`, `braced_hang_hop_left.fbx`, `braced_hang_hop_right.fbx`, `braced_hang_shimmy.fbx` | Braced Hang Drop / Hop Left / Hop Right / Shimmy | not used yet (shimmying along an edge would need physics work) |
 | `hanging_idle.fbx` | Hanging Idle | two hands, body straight |
 | `hanging_idle_knees_up.fbx` | Hanging Idle | the other one: knees pulled up (not used now) |
-| `flying.fbx` | Flying | not used (superman pose) |
+| `flying.fbx` | Flying | a fly candidate (Tray → Do → Fly ▸), off by default |
 | `floating.fbx` | Floating | |
 | `treading_water.fbx` | Treading Water | held (picked up) |
 | `sitting_idle.fbx` | Sitting Idle | chair sitting, hands on lap |
