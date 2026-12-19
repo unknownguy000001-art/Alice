@@ -75,7 +75,7 @@ Four layers: Base (body), Face (expression clips), Speak (mouth while a message 
 | Scroll wheel resizes her (`AvatarScaleController`) | Wheel over her: size ±0.1 per notch, smoothed; saved as "Avatar Size". | done: 10 % a notch, eased, saved to `avatar.height`; `[interact] scroll_resize` | done |
 | Right-click radial menu (Tasty Pie Menu) | Right-click opens a pie menu at her head (follows the head), items: settings, models, chibi, big screen, dance, AI chat… | done: right-click on her opens the tray menu as a popover at the cursor (GTK PopoverMenu) | done |
 | Chibi mode (`ChibiToggle`) | Toggle: armature ×0.6, head ×2 (big head, small body), feet put back on the ground, a sound + sparkle particles (4 s). | done: body ×0.6, head ×2, feet on the ground, sparkles; Tray → Chibi mode, `[avatar] chibi` | done |
-| Bubble sit (`AvatarBubbleHandler`) | While dragging, press Space: she sits in a floating seat object attached to her (Sitting state). | missing | now (as "sit in the air while held": keyboard is not ours on a layer surface → right-click menu item instead) |
+| Bubble sit (`AvatarBubbleHandler`) | While dragging, press Space: she sits in a floating seat object attached to her (Sitting state). | missing | later (a right-click "sit in the air while held" item; low value) |
 | Drag sounds (`AvatarDragSoundHandler`) | A sound on drag start and stop, pitch randomized (−40 %…+20 %). | missing | P5 (audio output with Alice's own mixer stream) |
 | Food system (`AvatarFoodController`, Steam early access) | Middle-click near her head: a food item follows the cursor, she eats it (Eat layer). | missing; the eat/drink clips are empty in the public repo | skip now (no clips, Steam-only); maybe P3 as an interaction with our own clips |
 | Movement/hand tracking blocked while a menu is open (`MenuActions`) | — | n/a (no in-scene menus) | — |
@@ -97,14 +97,14 @@ Four layers: Base (body), Face (expression clips), Speak (mouth while a message 
 
 | Feature | What it does | Status in Alice | When |
 |---|---|---|---|
-| Graphics quality (Low…Ultra), bloom, ambient occlusion | Unity quality presets and post effects. | partial: antialias, pixel ratio | now: quality preset (pixel ratio, antialias, shadow-free); bloom/AO skip (cost on the iGPU) |
-| Lights (`SettingsHandlerLights`) | Global light intensity/saturation/hue, three ambient lights (intensity, saturation, colour), enable switches. | missing | **now** (`[look]` light settings) |
-| Day/night lighting | Light colour follows the time of day. | missing | now |
+| Graphics quality (Low…Ultra), bloom, ambient occlusion | Unity quality presets and post effects. | partial: `[render] pixel_ratio`, `antialias` (no preset names) | done as settings; bloom/AO skipped (iGPU cost) |
+| Lights (`SettingsHandlerLights`) | Global light intensity/saturation/hue, three ambient lights (intensity, saturation, colour), enable switches. | done: `[look] light`, `ambient`, `light_color` | done |
+| Day/night lighting | Light colour follows the time of day. | done: `[look] day_night` (daylight → warm evening → dim blue night → soft dawn, once a minute) | done |
 | Desktop ambient probe (`DesktopAmbientProbe`) | Samples the screen (160×90, 10 Hz) and tints her lights to match the desktop. | missing | P7 (needs screen capture; privacy rules of Level 3) |
 | Particles (`AvatarParticleHandler`) | Particle themes (Standard, Dance Trail Blue, …) on bones during states (dance trails, chibi sparkle). | done (simple): CSS sparkles on the chibi toggle, hearts on head pats, sparkles while dancing; `[avatar] particles` | done |
 | Accessories (`AccessoiresHandler`) | Steam DLC halos (Flower, Sakura, Retro) on the head bone. | missing | skip (Steam DLC assets, not in the free set) |
-| Foot IK (`IKFix`, setting "Inverse Kinematics Feet") | Feet planted on the ground per state. | missing | now (feet IK on the floor/edges while standing) |
-| Blendshape manager | Sliders for every blendshape of the model, saved per model. | missing | now (settings window, per-model) |
+| Foot IK (`IKFix`, setting "Inverse Kinematics Feet") | Feet planted on the ground per state. | missing: no visible problem so far (the floor gap is measured per model and clip) | later, if feet float or sink |
+| Blendshape manager | Sliders for every blendshape of the model, saved per model. | missing | later (settings window, per model) |
 | Menu colour / saturation (`ThemeManager`) | UI hue and saturation. | n/a (GTK uses the system theme) | skip (follows the desktop theme) |
 | Hide while covered (`blockWhenCovered`) | Hover reactions off when another window covers her. | n/a (Alice is an overlay above all windows) | — |
 
@@ -112,7 +112,7 @@ Four layers: Base (body), Face (expression clips), Speak (mouth while a message 
 
 Mate Engine has a settings window (categories General, Audio, Movement, Appearance, Dancing, Window Feature,
 Design, Alarm, AI, Debug, Steam DLCs) plus a pie menu. Alice gets a **settings window** (GTK4) that edits
-`~/.config/alice/settings.toml` (the file stays the source of truth: the window writes it, the watcher applies it).
+`~/.config/alice/settings.toml` (the file stays the source of truth: the window writes it, the watcher applies it). **Done (round 4):** Tray → Settings… opens it: one page per section, built from the settings file and its comments; each change is written with `set_value` and applied at once.
 
 | Mate Engine setting | Default | Alice | When |
 |---|---|---|---|
@@ -124,9 +124,9 @@ Design, Alarm, AI, Debug, Steam DLCs) plus a pie menu. Alice gets a **settings w
 | enableWindowSitting (+ windowSitYOffset) | false | `[interact] window_sit_drag` (on by default here; no offset needed: her hips are measured) | done |
 | enableDancing, soundThreshold 0.2, allowedApps, enableDanceSwitch, danceSwitchTime 15, danceTransitionTime 2 | `[dance] to_music`, `apps`, `switch`, `switch_seconds`, `transition_seconds` | done |
 | idleSwitchTime 10, idleTransitionTime 1 | | `[life] idle_switch_time`, `idle_transition_time` | done |
-| enableIK | true | `[look] foot_ik` | now |
+| enableIK | true | `[look] foot_ik` | later |
 | enableParticles, selectedParticleTheme | true | `[avatar] particles` (one theme) | done |
-| bloom, ambientOcclusion, graphicsQualityLevel, dayNight, light* | | `[look]` | now (bloom/AO skip) |
+| bloom, ambientOcclusion, graphicsQualityLevel, dayNight, light* | `[look] light`, `ambient`, `light_color`, `day_night`; `[render] pixel_ratio`, `antialias` | done (bloom/AO skip) |
 | petVolume, effectsVolume, menuVolume | 1 | `[audio]` | P5 |
 | enableRandomMessages | false | `[interact] random_messages`, `message_language` | done |
 | bigScreenScreenSaverEnabled, timeout | false | `[bigscreen] screensaver`, `screensaver_minutes` | done |
@@ -137,7 +137,7 @@ Design, Alarm, AI, Debug, Steam DLCs) plus a pie menu. Alice gets a **settings w
 | enableLocomotion | false | `[behavior] wander` | done |
 | enableFeedSystem | false | — | skip (see §2) |
 | enableDiscordRPC | true | — | skip (no Discord integration wanted; easy later) |
-| startWithWindows | false | autostart (systemd user unit) | now (asks before enabling) |
+| startWithWindows | false | Tray → Start with the desktop (an XDG autostart entry; uwsm starts it; off until ticked) | done |
 | selectedLocaleCode | en | UI language | P7 (with character packs) |
 | contextLength, AI system prompt, delete chat history | | `[mind]` | P4 |
 | enableAutoMemoryTrim, GC | false | n/a (JS GC) | skip |
@@ -172,7 +172,7 @@ Design, Alarm, AI, Debug, Steam DLCs) plus a pie menu. Alice gets a **settings w
 | Tray / menus | done (tray), right-click menu now | now |
 | FPS limiter | done (frame policy) | — |
 | Screenshot of the avatar (`MateScreenshotHandler`: transparent PNG to Pictures/MateScreenshots) | done: Tray/right-click → Take a picture of her: transparent PNG cropped to her silhouette, `~/Pictures/Alice/` | done |
-| Start with system (`SystemStartHandler`) | missing | now (asks the user) |
+| Start with system (`SystemStartHandler`) | done: Tray → Start with the desktop (off by default; no Hyprland config touched) | done |
 | Move to primary screen (`MoveToPrimaryScreen`) | partial (one monitor) | P3 (multi-monitor) |
 | Discord Rich Presence, Steam DRM/workshop/DLC checks | — | skip (Windows/Steam) |
 | Localization (14 languages) | — | P7 |
@@ -222,5 +222,5 @@ fullscreen-video hiding, and (later phases) awareness, LLM mind, voice and compu
   Mate Engine clip speeds and idle timing, look blends, model picker + Mate Engine avatars, window sit and edge
   hide while dragging, head pat by rubbing, shy region, scroll resize, intro, speech bubbles with a talking mouth,
   chibi mode, sparkles, right-click menu, sleep timer, hand holding, dance to music, Big Screen and the screen
-  saver, husbando style, picture of her, first-run hint. Still "now": settings window, lights/day-night, foot IK,
-  graphics preset, blendshape sliders, bubble sit, autostart (asks first).
+  saver, husbando style, picture of her, first-run hint, settings window, lights and day/night, autostart toggle
+  (off until ticked). Moved to later: foot IK (no visible problem), blendshape sliders, bubble sit.

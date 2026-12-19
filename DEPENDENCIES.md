@@ -16,8 +16,10 @@ fetches the project-local pieces; it never installs system packages itself, it p
 | `nodejs`, `npm` | fetch three.js / three-vrm, generate `index.html` | 1 |
 | `mesa`, `vulkan-intel` | iGPU rendering (default) | all |
 | `nvidia-utils`, `nvidia-prime` | dGPU for AI work | 4+ |
+| `libpulse` (`pactl`; with `pipewire-pulse`) | dance to music: which apps play audio (`pactl subscribe`, `list sink-inputs`); without it she just doesn't dance to music | 2 |
 
-All of the above are installed on the dev machine. Phases 1 and 2 added no system packages.
+All of the above are installed on the dev machine. Phases 1 and 2 added no system packages. The screen saver
+uses the compositor's `ext_idle_notifier_v1` (Hyprland has it) over its own Wayland connection: no package.
 
 ## Optional (Phase 0 comparison spikes and tests)
 

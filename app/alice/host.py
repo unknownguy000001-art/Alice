@@ -694,6 +694,33 @@ class Alice:
         text = self.HINT.get(self.settings['interact'].get('message_language'), self.HINT['en'])
         GLib.timeout_add(12000, lambda: (self.send('command', name='hint', text=text), False)[1])
 
+    # --- start with the desktop: an XDG autostart entry (uwsm/systemd start those; no Hyprland config is touched).
+    # Off until you tick it in the tray.
+    @staticmethod
+    def autostart_path():
+        return os.path.join(GLib.get_user_config_dir(), 'autostart', 'alice.desktop')
+
+    @property
+    def autostart(self):
+        return os.path.exists(self.autostart_path())
+
+    def toggle_autostart(self):
+        path = self.autostart_path()
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+            else:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, 'w') as f:
+                    f.write('[Desktop Entry]\nType=Application\nName=Alice\nComment=Desktop companion\n'
+                            f'Exec="{os.path.join(cfg.ROOT, "alice")}" start\nNoDisplay=true\n'
+                            'X-GNOME-Autostart-enabled=true\n')
+        except OSError as e:
+            self.log('error', where='autostart', msg=str(e)); return
+        self.log('evt', kind='autostart', on=self.autostart)
+        if self.tray:
+            self.tray.changed()
+
     def open_settings_window(self):
         if not self.settings_win:
             self.settings_win = SettingsWindow(self.app, self, self.log)

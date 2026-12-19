@@ -163,6 +163,7 @@ class Tray:
             (4, {'type': 'separator'}),
             (16, {'label': 'Settings…'}),
             (5, {'label': 'Open settings file'}),
+            (17, {'label': 'Start with the desktop', 'toggle-type': 'checkmark', 'toggle-state': int(a.autostart)}),
             (6, {'label': 'Reload settings'}),
             (10, {'label': 'About and credits', 'children-display': 'submenu'}, [
                 (i, {'label': label, 'enabled': i == 12}) for i, label in self.about()]),
@@ -203,6 +204,7 @@ class Tray:
         fn = {1: self.a.toggle_visible, 2: self.a.toggle_pause, 3: self.a.reset, 5: self.a.open_settings,
               6: self.a.reload_settings, 8: self.a.quit, 12: self.a.open_credits,
               13: lambda: self.a.toggle_setting('avatar', 'chibi'), 14: self.a.toggle_big, 16: self.a.open_settings_window,
+              17: self.a.toggle_autostart,
               15: self.a.take_picture}.get(item_id)
         if item_id in DO_IDS:
             fn = lambda what=DO_IDS[item_id]: self.a.do(what)  # noqa: E731

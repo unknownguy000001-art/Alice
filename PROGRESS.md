@@ -275,6 +275,9 @@ Done (branch `phase-2b-mate-parity`, pushed; **not merged**):
    **dance to music** (`[dance]`: `pactl subscribe` + MPRIS, no audio read); **Big Screen** and the **screen
    saver** (Wayland ext-idle-notify, `app/alice/idle.py`); husbando style (`[avatar] style`); "Take a picture
    of her" (transparent PNG in ~/Pictures/Alice); a first-run hint bubble (`state.json` next to the settings).
+   **Settings window** (Tray → Settings…, `app/alice/settings_window.py`): one page per section, built from
+   the settings file and its comments, writes through `set_value`, applies at once. Lights and day/night
+   (`[look]`). Tray → Start with the desktop (an XDG autostart entry that uwsm starts; off until ticked).
 7. **Frame rates**: targets are now 144/72/48/36/24/18/16/12 and are ceilings: the scheduler draws every
    n-th display refresh, so real rates are always refresh/n (WebKit runs rAF at 72 Hz in the power-saver
    profile, so there 144 → 72 and 48 → 36).
