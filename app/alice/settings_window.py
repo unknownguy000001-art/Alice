@@ -12,7 +12,7 @@ from gi.repository import Gtk, GLib
 from . import settings as cfg
 
 # pages, in this order, with friendlier names
-SECTIONS = [('avatar', 'Avatar'), ('look', 'Look'), ('interact', 'Interactions'), ('life', 'Life'), ('behavior', 'Behaviour'),
+SECTIONS = [('avatar', 'Avatar'), ('clips', 'Clips'), ('look', 'Look'), ('interact', 'Interactions'), ('life', 'Life'), ('behavior', 'Behaviour'),
             ('dance', 'Dancing'), ('bigscreen', 'Big screen'), ('physics', 'Physics'), ('render', 'Frame rates'),
             ('hide', 'Hiding'), ('tray', 'Tray'), ('debug', 'Debug')]
 # settings with a fixed set of values
@@ -109,8 +109,8 @@ class SettingsWindow:
             dd.connect('notify::selected', lambda d, _p: self._set(sec, key, paths[d.get_selected()]) if paths and d.get_selected() < len(paths) else None)
             self.rows[(sec, key)] = ('model', dd, paths)
             return dd
-        if (sec, key) in (('avatar', 'fly_clip'), ('avatar', 'climb_clip')):
-            names = [''] + [label for label, ok in self.a.state_clips(key.split('_')[0]) if ok]
+        if sec == 'clips' or (sec, key) in (('avatar', 'fly_clip'), ('avatar', 'climb_clip')):
+            names = [''] + [label for label, ok in self.a.state_clips(key if sec == 'clips' else key.split('_')[0]) if ok]
             dd = Gtk.DropDown.new_from_strings(['automatic mix'] + [_short(x) for x in names[1:]])
             dd.connect('notify::selected', lambda d, _p: self._set(sec, key, names[d.get_selected()]))
             self.rows[(sec, key)] = ('choice', dd, names)

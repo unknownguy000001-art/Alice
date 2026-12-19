@@ -78,8 +78,11 @@ export class Animator {
             rate: Math.abs(drift[1]) / Math.max(0.05, clip.duration) * sp, rateX: Math.abs(drift[0]) / Math.max(0.05, clip.duration) * sp });
         } catch (e) { if (!d.optional) missing.push(`${state}: ${d.file} (${String(e?.message || e).slice(0, 80)})`); }
       }
-      // preferred variants (the Mate Engine clips, when you have converted them) replace the others
-      const use = out.some((v) => v.prefer) ? out.filter((v) => v.prefer) : out;
+      // preferred variants (the Mate Engine clips, when you have converted them) replace the others; the ones with a
+      // label stay, for when you pick them in a menu (weight 0: never by themselves)
+      const pref = out.some((v) => v.prefer);
+      const use = pref ? out.filter((v) => v.prefer || v.label) : out;
+      if (pref) for (const v of use) if (!v.prefer) v.weight = 0;
       if (use.length) { this.variants.set(state, use); loaded.push(state); this.onLoaded?.(state); }
     }));
     this.measure();
@@ -91,10 +94,13 @@ export class Animator {
   has(state) { return (this.variants.get(state) || []).some((v) => v.real); }
 
   // Always play this variant of a state (picked in a menu, by its label); '' = by weight again.
-  // A playing loop of that state switches over at once.
+  // A playing loop of that state switches over at once. True if that changed anything (her measures, such as the
+  // walking pace or the reach of a hang, belong to the clip: measure() again).
   force(state, label) {
-    (this.forced ||= {})[state] = label || '';
+    if (((this.forced ||= {})[state] || '') === (label || '')) return false;
+    this.forced[state] = label || '';
     if (this.loopName === state) { const name = this.loopName; this.loopName = null; this.play(name, 0.4); }
+    return true;
   }
 
 
@@ -173,7 +179,8 @@ export class Animator {
 
   // Blend the current loop into another of its variants (idle, sit, sit_floor), slowly.
   _cycle() {
-    const list = (this.list(this.loopName) || []).filter((v) => v.real);
+    if (this.forced?.[this.loopName]) return;                          // you picked this one: it stays
+    const list = (this.list(this.loopName) || []).filter((v) => v.real && v.weight > 0);
     const cur = this.loop?.v;
     const others = list.filter((v) => v !== cur);
     if (!others.length) return;
@@ -196,6 +203,7 @@ export class Animator {
     if (this.shot && this.shot.action.getClip() !== v.clip) { this.shot.target = 0; this.shot.fade = 0.15; }
     const fade = opts.fade ?? 0.2;
     this.shot = this._layer(name, v, true, fade);
+    this.lastShot = v.file?.split('/').pop() ?? null;      // (stats, tools/cliptest.py)
     this.shot.fadeOut = opts.fadeOut ?? 0.35;
     this.scaleTarget = 1; this.timeScale = 1;
     return v.clip.duration / (v.speed || 1);
@@ -396,8 +404,12 @@ export class Animator {
   measure() {
     const m = new THREE.AnimationMixer(this.vrm.scene), scene = this.vrm.scene;
     const pos = (b) => { const n = this.node(b); return n ? scene.worldToLocal(n.getWorldPosition(_v)).clone() : null; };
+    const main = (state) => {                        // the variant to measure: the one you picked, or the first
+      const list = this.variants.get(state), want = this.forced?.[state];
+      return (want && list?.find((v) => v.label === want)) || list?.[0];
+    };
     const sample = (state, times, fn) => {
-      const v = this.variants.get(state)?.[0]; if (!v) return;
+      const v = main(state); if (!v) return;
       const a = m.clipAction(v.clip); a.play();
       for (const t of times) { m.setTime(Math.min(t * v.clip.duration, v.clip.duration - 1e-3)); scene.updateMatrixWorld(true); fn(); }
       a.stop(); m.uncacheClip(v.clip);
@@ -412,7 +424,7 @@ export class Animator {
       if (prev && prev.low === low) sp.push(Math.abs(f.z - prev.z));
       prev = { low, z: f.z };
     });
-    const wd = this.variants.get('walk')?.[0]?.clip.duration || 1;
+    const wd = main('walk')?.clip.duration || 1;
     sp.sort((a, b) => a - b);
     r.walkSpeed = sp.length ? sp[Math.floor(sp.length / 2)] * steps / wd : 0.8;
     const hips = () => pos('hips').y;
@@ -443,7 +455,7 @@ export class Animator {
     const JOINTS = ['hips', 'spine', 'chest', 'head', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot',
       'leftLowerLeg', 'rightLowerLeg', 'leftLowerArm', 'rightLowerArm'];
     for (const st of ['sleep_lie', 'sleep_sit', 'sit_floor']) {
-      if (!this.variants.get(st)?.[0]?.real) continue;
+      if (!main(st)?.real) continue;
       let low = Infinity;
       sample(st, [0.1, 0.4, 0.7], () => { for (const j of JOINTS) { const p = pos(j); if (p && p.y < low) low = p.y; } });
       if (Number.isFinite(low)) r.gap[st] = Math.max(0, low - r.standHips * 0.1);

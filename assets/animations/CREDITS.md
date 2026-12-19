@@ -22,7 +22,11 @@ pages below. Archives were unpacked into a temporary folder and only the motion 
 | `cc0/ai77/` | [【無料：CC0】VRMA 77個詰合せ](https://booth.pm/ja/items/9262554) (B11) | 長生万屋 | **CC0** per the Booth page; the author says the motions are AI-generated. Sorted here into `idle/ move/ standing/ sitting/ dance/`, file names from the motion descriptions |
 | `mixamo/`, `mixamo/gestures/` | [Mixamo](https://www.mixamo.com) (Adobe) | Adobe | free to use in projects, including commercial; the raw files may not be redistributed on their own |
 
-CC0 clips could be committed to this repo; the others must not be. For now everything stays ignored.
+| `cc0/quaternius/ual1/`, `ual2/` | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) 1 and 2, Standard (free) editions | Quaternius | **CC0** (License.txt in both zips). 42 + 42 clips, converted from the `_RM` `.glb` files (root motion kept) to `.vrma` with `tools/blender` |
+| `cc0/quaternius/edited/` | made from the two above | Quaternius, adapted for Alice | **CC0**. 18 clips; what was changed: `tools/blender/recipes.json` |
+
+CC0 clips (everything under `cc0/`) could be committed to this repo; the others must not be. For now everything stays
+ignored; the commented line at the end of the clip rules in `.gitignore` switches on tracking for `cc0/` only.
 
 ## Mate Engine (converted locally, never committed)
 
@@ -79,7 +83,8 @@ They show up in Tray → Model. All three say "allowed: everyone" and **redistri
 | jump | booth/daraten/jump (sliced: crouch 0.2–0.62 s, air 0.72–0.95 s back and forth, land from 1.0 s) |
 | fly / float | cc0/sachi/3airplane01, 3airplane02, 3airplane05; mixamo/flying, floating; Mate Engine Float_v3, Float_2, PET_INTRO_LOOP (all eight in Tray → Do → Fly ▸; licences in `docs/animation-sources.md`) |
 | climb | mixamo/climbing_up_wall (default), climbing_ladder; optional downloads braced_hang_hop_up, climbing (Tray → Do → Climb ▸) |
-| climb down | the climb backwards; mixamo/braced_hang (slide, braking); braced_hang_drop (push off); optional download climbing_down_wall (Tray → Do → Climb down ▸) |
+| climb down | mixamo/climbing_down_wall (most often); braced_hang (slide, braking); braced_hang_drop (push off); the climb backwards (Tray → Do → Climb down ▸) |
+| choices in the Tray → Do menus (played only when picked) | cc0/quaternius: 26 entries from 24 clips, listed in `docs/animation-sources.md`; mixamo/female_walk, happy_walk, hanging_idle_knees_up, and hanging_idle / floating while held |
 | hang / pull-up | mixamo/hanging_idle (front), braced_hang (at a corner); braced_hang_to_crouch then falling_to_landing from 0.45 s (crouch → stand), freehang_climb (free hang) |
 | fall, land, held, sit down/up | mixamo/falling_idle, falling_to_landing, hard_landing, treading_water, stand_to_sit, sit_to_stand, floor_sit_to_stand |
 
@@ -92,8 +97,9 @@ FBX Binary, "Without Skin", 30 fps. File name here ← clip name on Mixamo.
 | `breathing_idle.fbx` | Breathing Idle | (was the idle before 2026-12-19) |
 | `happy_idle.fbx` | Happy Idle | |
 | `look_around.fbx` | Look Around | |
-| `female_walk.fbx` | Female Walk | (was the walk) |
-| `walking.fbx`, `happy_walk.fbx` | Walking, Happy Walk | not used: the Booth walk fits better |
+| `female_walk.fbx` | Female Walk | (was the walk) a walk choice (Tray → Do → Walk ▸) |
+| `walking.fbx` | Walking | not used |
+| `happy_walk.fbx` | Happy Walk | a walk choice (Tray → Do → Walk ▸) |
 | `bored.fbx` | Bored | not used |
 | `weight_shift.fbx` | Weight Shift | |
 | `look_over_shoulder.fbx` | Look Over Shoulder | |
@@ -110,9 +116,10 @@ FBX Binary, "Without Skin", 30 fps. File name here ← clip name on Mixamo.
 | `braced_hang_drop.fbx` | Braced Hang Drop | push off from a corner, then a physics fall |
 | `braced_hang_shimmy.fbx` | Braced Hang Shimmy | loaded (`shimmy`), not used yet (shimmying along an edge needs physics work) |
 | `braced_hang_hop_left.fbx`, `braced_hang_hop_right.fbx` | Braced Hang Hop Left / Right | not used |
-| `climbing_down_wall.fbx`, `braced_hang_hop_up.fbx`, `climbing.fbx` | Climbing Down Wall, Braced Hang Hop Up, Climbing | **optional, not downloaded yet**: search these names on Mixamo; `tools/import_clips.py` copies them in from ~/Downloads |
+| `climbing_down_wall.fbx` | Climbing Down Wall | 2.0 s loop, downward drift removed (physics moves her at the clip's own pace) |
+| `braced_hang_hop_up.fbx`, `climbing.fbx` | Braced Hang Hop Up, Climbing | **optional, not downloaded yet**: search these names on Mixamo; `tools/import_clips.py` copies them in from ~/Downloads |
 | `hanging_idle.fbx` | Hanging Idle | two hands, body straight |
-| `hanging_idle_knees_up.fbx` | Hanging Idle | the other one: knees pulled up (not used now) |
+| `hanging_idle_knees_up.fbx` | Hanging Idle | the other one: knees pulled up (Tray → Do → Hang from an edge ▸) |
 | `flying.fbx` | Flying | a fly candidate (Tray → Do → Fly ▸), off by default |
 | `floating.fbx` | Floating | |
 | `treading_water.fbx` | Treading Water | held (picked up) |

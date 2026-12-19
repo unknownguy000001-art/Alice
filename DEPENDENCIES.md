@@ -29,6 +29,7 @@ uses the compositor's `ext_idle_notifier_v1` (Hyprland has it) over its own Wayl
 | `godot` (4.8) | stack (c) spike |
 | `grim` | screenshots when checking poses (`tools/movetest.py`) |
 | `wf-recorder` | reproducing the screen-recording frame-rate drop |
+| `blender` (4.2+, tested with 5.3.1) | importing and editing animation clips (`tools/blender/`, `tools/import_clips.py`); not needed to run Alice. `setup.sh` adds the **VRM format** add-on (saturday06, MIT) to your Blender user folder |
 
 ## Project-local (fetched by `setup.sh`, git-ignored)
 
@@ -47,6 +48,9 @@ pick any character, search the clip name, **Download → Format: FBX Binary, Ski
 Keyframe Reduction: none**, and rename the file as in the CREDITS table. `./setup.sh` lists what is missing.
 Without them she still works: a state with no clip falls back to another state's clip or a code-made pose.
 Which file plays for which state: `app/defaults/animations.json`.
+
+**Quaternius Universal Animation Library 1 and 2** (CC0): the Standard zips from quaternius.com in `~/Downloads`, then
+`python3 tools/import_clips.py` (needs Blender; about 5 minutes, once).
 
 **Avatars**: your own `.vrm` files in `models/` (see `models/MODELS.md` locally for their licenses).
 

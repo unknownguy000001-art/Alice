@@ -694,6 +694,21 @@ class Alice:
             return False
         return any(os.path.isfile(os.path.join(cfg.ROOT, d['file'])) for d in defs.get('states', {}).get(state, []) if d.get('file'))
 
+    def pick_clip(self, state, label, then):
+        """Tray > Do > Sit, Hang, Stand idle...: use this clip for a state from now on ([clips], applied live), and
+        do it now so you see it."""
+        try:
+            cfg.set_value('clips', state, label)
+        except (OSError, KeyError, ValueError) as e:
+            self.log('error', where='settings', msg=str(e)); return
+        self.settings['clips'][state] = label
+        self.log('evt', kind='clip', state=state, label=label)
+        self.send('settings', settings=self.settings, model=self.model)
+        if then:
+            self.do(then)
+        if self.tray:
+            self.tray.changed()
+
     def pick_choice(self, key, value, then):
         """Tray > Do > Climb / Climb down: keep this choice ([avatar] key, applied live) and do it now."""
         try:

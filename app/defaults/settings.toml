@@ -24,6 +24,21 @@ climb_down = ""       # how she gets down a wall: "clip" (a climbing-down clip, 
 sit_legs = true       # seated on an edge: her legs posed for it (knees together, small kicks, ankles crossing);
                       # false = the sit clips' own legs
 
+[clips]
+# Which clip she uses for each thing, by its label in animations.json (Tray > Do > the thing); "" = the automatic mix.
+# (Flying and climbing have theirs in [avatar]: fly_clip, climb_clip.)
+idle = ""             # standing around
+walk = ""
+sit = ""              # on a window edge or the screen bottom, legs over the front
+sit_floor = ""
+hang = ""             # hanging in front of a window or from the bar
+lean = ""             # leaning on a window side
+held = ""             # dragged by the mouse
+poke = ""             # the reaction to a poke
+gesture = ""          # fidgets: looking around, stretching, thinking
+emote = ""            # "do something cute"
+dance = ""
+
 [look]
 light = 1.0           # brightness of the lights on her (0.3..2)
 ambient = 1.0         # the soft all-round light, relative to the directional one (0..2)

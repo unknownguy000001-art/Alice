@@ -3,7 +3,8 @@ GTK4 has no tray API; Noctalia's bar (Quickshell) is a StatusNotifierWatcher hos
 
 Tray(actions) where actions has: toggle_visible(), toggle_pause(), reset(), open_settings(),
 reload_settings(), quit(), do(activity), fly_clips() -> [(label, available)], fly_clip (the picked
-label), pick_fly(label), and the properties visible / paused for the labels."""
+label), pick_fly(label), state_clips(state) / pick_clip(state, label, do) for the other clip menus, and the
+properties visible / paused for the labels."""
 import math, os
 import cairo
 from gi.repository import Gio, GLib
@@ -125,6 +126,18 @@ CHOICES = [('climb_route', '', 'Route: up a side or the front'), ('climb_route',
            ('climb_down', 'reverse', 'Way down: climb clip backwards (old)')]
 
 
+# Do > ... submenus that only pick a clip (like Fly): the animation state whose labelled clips they list
+# (animations.json; the choice is kept in [clips] of the settings), what she then does to show it, and the menu's
+# title. Keyed by the Do entry they replace; the ones with no entry of their own ('+...') go at the end.
+# ids: CLIP_BASE + 100 * n (automatic), + 1 + k (clip k), + 99 (the "now" line when it has no id of its own).
+CLIP_BASE = 1000
+CLIP_MENUS = [('stroll', 'walk', 'stroll', 'Walk'), ('sit', 'sit', 'dangle', 'Sit on an edge'), ('hang', 'hang', 'hang', 'Hang from an edge'),
+              ('lean', 'lean', 'lean', 'Lean on a window edge'), ('gesture', 'gesture', 'gesture', 'Look around, fidget'),
+              ('emote', 'emote', 'emote', 'Do something cute'), ('dance', 'dance', 'dance', 'Dance'),
+              ('+idle', 'idle', 'stand', 'Stand idle'), ('+react', 'poke', 'react', 'React to a poke'),
+              ('+sitfloor', 'sit_floor', 'sitfloor', 'Sit on the floor'), ('+held', 'held', '', 'Held (drag her to see it)')]
+
+
 class Tray:
     def __init__(self, actions, log, register=True):
         """register=False: only the menu (the right-click menu on her uses it when the tray icon is off)."""
@@ -165,9 +178,7 @@ class Tray:
             (1, {'label': 'Hide Alice' if a.visible else 'Show Alice'}),
             (2, {'label': 'Resume' if a.paused else 'Pause'}),
             (3, {'label': 'Reset position'}),
-            (9, {'label': 'Do', 'children-display': 'submenu'}, [self.fly_menu() if w == 'fly' else self.climb_menu() if w == 'climb'
-                                                                  else self.down_menu() if w == 'climbdown' else (i, {'label': label})
-                                                                  for i, label, w in DO]),
+            (9, {'label': 'Do', 'children-display': 'submenu'}, self.do_menu()),
             self.model_menu(),
             (13, {'label': 'Chibi mode', 'toggle-type': 'checkmark', 'toggle-state': int(bool(a.settings['avatar'].get('chibi')))}),
             (14, {'label': 'Big screen', 'toggle-type': 'checkmark', 'toggle-state': int(a.big)}),
@@ -182,6 +193,33 @@ class Tray:
             (7, {'type': 'separator'}),
             (8, {'label': 'Quit Alice'}),
         ]
+
+    def do_menu(self):
+        own = {'fly': self.fly_menu, 'climb': self.climb_menu, 'climbdown': self.down_menu}
+        kids = []
+        for i, label, w in DO:
+            kids.append(own[w]() if w in own else self.clip_menu(w, i, label) or (i, {'label': label}))
+        extra = [m for m in (self.clip_menu(key) for key, *_r in CLIP_MENUS if key.startswith('+')) if m]
+        return kids + ([(CLIP_BASE - 1, {'type': 'separator'})] + extra if extra else [])
+
+    def clip_menu(self, key, do_id=None, do_label=None):
+        """A clip menu (CLIP_MENUS): do it now, or pick the clip she does it with (kept, and shown at once)."""
+        n = next((k for k, m in enumerate(CLIP_MENUS) if m[0] == key), None)
+        if n is None:
+            return None
+        _key, state, do, title = CLIP_MENUS[n]
+        clips = self.a.state_clips(state)
+        if not clips:
+            return None
+        base, cur = CLIP_BASE + 100 * n, self.a.settings.get('clips', {}).get(state, '')
+        kids = []
+        if do:
+            kids += [(do_id or base + 99, {'label': do_label or 'Show it now'}), (base + 98, {'type': 'separator'})]
+        kids.append((base, {'label': 'Clip: automatic mix', 'toggle-type': 'radio', 'toggle-state': int(not cur)}))
+        for k, (label, ok) in enumerate(clips[:90]):
+            kids.append((base + 1 + k, {'label': label if ok else f'{label} (not downloaded)', 'enabled': ok,
+                                        'toggle-type': 'radio', 'toggle-state': int(label == cur)}))
+        return (base + 97, {'label': title, 'children-display': 'submenu'}, kids)
 
     def fly_menu(self):
         """Do > Fly: fly now, or pick the flying clip (she flies with it at once, and keeps it)."""
@@ -269,6 +307,15 @@ class Tray:
         elif CHOICE_BASE <= item_id < CHOICE_BASE + len(CHOICES):
             k, v, _label = CHOICES[item_id - CHOICE_BASE]
             fn = lambda: self.a.pick_choice(k, v, 'climbdown' if k == 'climb_down' else 'climb')  # noqa: E731
+        elif CLIP_BASE <= item_id < CLIP_BASE + 100 * len(CLIP_MENUS):
+            _key, state, do, _title = CLIP_MENUS[(item_id - CLIP_BASE) // 100]
+            n, clips = (item_id - CLIP_BASE) % 100 - 1, self.a.state_clips(state)
+            if n == 98:
+                fn = lambda: self.a.do(do)  # noqa: E731
+            else:
+                label = '' if n < 0 else clips[n][0] if n < len(clips) else None
+                if label is not None:
+                    fn = lambda: self.a.pick_clip(state, label, do)  # noqa: E731
         if fn:
             GLib.idle_add(lambda: (fn(), False)[1])
 

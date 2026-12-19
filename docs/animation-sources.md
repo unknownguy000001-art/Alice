@@ -50,6 +50,59 @@ picks among the weighted ones: Sachi 01 (weight 2) and Sachi 02.
 None of these files are committed: CC0 ones could be, but `assets/animations/` stays ignored as a whole. Each
 is listed with its source in `assets/animations/CREDITS.md`.
 
+## Quaternius Universal Animation Library 1 + 2 (round 6)
+
+[quaternius.com](https://quaternius.com/packs/universalanimationlibrary.html), Standard editions, **CC0**. All 84 clips were
+converted and looked at on a contact sheet (`tools/blender/run sheet`). The ones worth comparing are in the Tray → Do
+menus; they never play by themselves until you pick one. "Edited" = adapted in Blender (`tools/blender/recipes.json`),
+mostly because the mannequin stands with its feet wide apart.
+
+| Menu (Tray → Do) | Choice | Clip | Edit |
+|---|---|---|---|
+| Stand idle | Relaxed · Chatting · Arms folded · On the phone | Idle, Idle_Talking, Idle_FoldArms, Idle_TalkingPhone | feet closer |
+| Stand idle | Leaning toward you | Idle_Rail (leaning on a rail) | feet closer |
+| Walk | Casual walk · Upright walk · Jog | Walk, Walk_Formal, Jog_Fwd | |
+| Sit on an edge | Sitting still · Sitting, chatting | Sitting_Idle, Sitting_Talking | |
+| Sit on the floor | Crouching | Crouch_Idle | |
+| Lean on a window edge | Arms folded | Idle_FoldArms | feet closer |
+| React to a poke | Flinch, body · Flinch, head | Hit_Chest, Hit_Head | slowed down (0.3 s is over before you see it) |
+| React to a poke | Shakes her head | Idle_No | feet closer |
+| React to a poke | Knocked over, gets up | Hit_Knockback + LayToIdle | joined, turned side-on |
+| Look around, fidget | Eats a snack · Picks something up · Kneels and tinkers · Calls out | Consume, Farm_Harvest, Fixing_Kneeling, Idle_Rail_Call | slower, turned a little |
+| Do something cute | Thumbs up · Casts a spell | Yes; Spell_Simple enter + idle + shoot + exit | spell joined into one clip |
+| Dance | Groove | Dance (1 s loop) | repeated 8 times |
+| Fly | Swimming through the air · Paddling in the air | Swim_Fwd, Swim_Idle | lifted to flying height |
+| Held | Paddling in the air | Swim_Idle | same |
+
+**Climbing: nothing usable.** Neither library has a ledge hang, a wall climb, a pull-up or a climb down. The one climbing
+clip, ClimbUp_1m, is a running one-handed vault over a 1 m box. Tried as a way onto a window top: her hips jump about
+50 px when it hands over to standing, so it was left out. Also left out: swords, shields, pistols, punches, zombies, farming with
+tools, slides, rolls and ninja jumps.
+
+## Still missing (download list, round 6)
+
+Site: [mixamo.com](https://www.mixamo.com) (free Adobe account). Search the exact name. Where several clips share a name,
+the description decides. Settings: **Format FBX Binary (.fbx), Skin Without Skin, Frames per Second 30, Keyframe Reduction
+none, In Place off** (if the box is there). Leave the files in `~/Downloads` and run `python3 tools/import_clips.py`.
+The names and descriptions come from two public lists of Mixamo's library, not from the site itself.
+
+| # | For | Clip name | Description on Mixamo | What it would fix |
+|---|---|---|---|---|
+| 1 | hanging | **Drop To Freehang** | Standing Drop To Freehang (2.4 s) | going from standing on a window to hanging from it: today she just slides down into the pose |
+| 2 | hanging | **Freehang Drop** | Freehang Drop To Standing (1.3 s) | letting go from a hang in front of a window: today a plain fall |
+| 3 | climbing | **Climbing Down** | Climbing Down To Standing (3.4 s) | stepping off the wall at the bottom: today she switches to standing |
+| 4 | climbing | **Idle To Braced Hang** | Jump To A Braced Hang From Standing Idle (1.2 s) | jumping up to grab an edge |
+| 5 | climbing | **Braced Hang Hop Up** | Braced Hang Hop Up To Another Braced Hang | a second climbing style (already in the Climb menu, greyed out) |
+| 6 | hanging | **Left Shimmy**, **Right Shimmy** | free hanging Left / Right Shimmy | moving sideways along the bar |
+| 7 | edge sitting | **Sitting** | Sitting Looking Side To Side (4.0 s) | a livelier seated idle. Rename the file to `Sitting Side To Side.fbx`: the legs-crossed clip she has is also called "Sitting" |
+| 8 | edge sitting | **Sitting Rubbing Arm**, **Sitting Thumbs Up** | | seated gestures (she has three) |
+| 9 | being held | **Being Carried** | Being Picked Up And Carried By Someone | worth a look; it is posed for a second person |
+
+Only 5 plays as soon as it is imported; the others need wiring up first (which state, where her hands go).
+
+Not found anywhere free: sitting on an edge with swinging legs (her legs are posed by `legs.js`), and a clip made for
+being picked up and dangling (Mixamo has only Being Carried; two Booth searches for a VRMA found none).
+
 ## Formats Alice will read
 
 - **.vrma** (VRM Animation, made for VRM characters): via `@pixiv/three-vrm-animation` (MIT, npm, fetched by
@@ -99,7 +152,7 @@ freely, don't redistribute the file itself (stays git-ignored, like the Mixamo f
 | Jump | B6 (start / air / land) · Mixamo **Jump**, **Jumping Up** |
 | Fall + land | B6 air loop + land · (have: falling_idle, falling_to_landing, hard_landing) |
 | Climb a window side | Mixamo **Climbing Up Wall**, **Freehang Climb**, **Climbing Ladder** |
-| Climb down (round 5 search) | Mate Engine: no climbing or hanging clips at all (its 162 `.anim` files checked). VRoid Hub / VRoid motion packs: none (the official VRMA packs are poses, greetings, dances). Booth: no free VRMA/FBX climb-down found (searches "クライミング", "壁 登る", "climb"; only paid VRChat `.anim` gimmicks). Free CC0 VRMA sets (ai77, sachi, fm): none. Mixamo: the library has climbing clips beyond the ones here; search **Climbing Down Wall** (not verified: needs a Mixamo login). Until one is downloaded she climbs down by sliding (Braced Hang slowed, braking with her hands), letting go (Braced Hang Drop, or a plain fall from a front hang) or the climb clip backwards — all three in Tray → Do → Climb down ▸. Licences: Mixamo = free to use in projects, not to redistribute as files (git-ignored, downloaded by you). |
+| Climb down (round 5 search) | Mate Engine: no climbing or hanging clips at all (its 162 `.anim` files checked). VRoid Hub / VRoid motion packs: none (the official VRMA packs are poses, greetings, dances). Booth: no free VRMA/FBX climb-down found (searches "クライミング", "壁 登る", "climb"; only paid VRChat `.anim` gimmicks). Free CC0 VRMA sets (ai77, sachi, fm): none. Mixamo: **Climbing Down Wall**, downloaded in round 6 and now the usual way down. The others: sliding (Braced Hang slowed, braking with her hands), letting go (Braced Hang Drop, or a plain fall from a front hang) or the climb clip backwards — all three in Tray → Do → Climb down ▸. Licences: Mixamo = free to use in projects, not to redistribute as files (git-ignored, downloaded by you). |
 | Hang + pull up | Mixamo **Braced Hang**, **Braced Hang To Crouch** (pull-up), **Hanging Idle** variants (have 2) |
 | Fly / float | a clip per phase (take-off, cruise, landing) plus a lean along the flight path; see "Fly clips" above for the eight candidates and their licences |
 | Held / dragged | procedural sway (spring lag, legs dangling) on a base: have treading_water, falling_idle · Mixamo **Hanging Idle** as a base |

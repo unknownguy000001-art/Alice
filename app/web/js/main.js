@@ -159,6 +159,7 @@ async function setModel(url) {
   anim = new Animator(av.vrm, (k, d) => send('evt', { kind: k, ...d }));
   anim.force('fly', S.avatar.fly_clip);
   anim.force('climb', S.avatar.climb_clip);
+  for (const [state, label] of Object.entries(S.clips || {})) anim.force(state, label);
   applyLife();
   scene.add(av.root);
   layout();
@@ -452,9 +453,12 @@ on('settings', async (m) => {
     if (old.avatar.chibi !== S.avatar.chibi) { sparkle(); mood('happy', 0.8, 1500, 0); }
   }
   body.configure(S, H);
-  applyMetrics();
   if (old.avatar.fly_clip !== S.avatar.fly_clip) anim.force('fly', S.avatar.fly_clip);
-  if (old.avatar.climb_clip !== S.avatar.climb_clip) { anim.force('climb', S.avatar.climb_clip); applyMetrics(); }
+  if (old.avatar.climb_clip !== S.avatar.climb_clip) anim.force('climb', S.avatar.climb_clip);
+  let picked = false;
+  for (const [state, label] of Object.entries(S.clips || {})) picked = anim.force(state, label) || picked;
+  if (picked) anim.measure();                // another walk has another pace, another hang another reach
+  applyMetrics();
   lastActivity = performance.now(); sched.wake();
 });
 on('command', (m) => {
@@ -1228,7 +1232,7 @@ setInterval(() => {
     timerLate: sched.lateMs ? q(sched.lateMs.sort((a, b) => a - b), 0.5) : 0, jsMsP50: q(j, 0.5), calls: renderer.info.render.calls,
     state: body.state, loop: anim.loopName, shot: anim.shotName, task: brain.taskName, pose: brain.pose, asleep: brain.asleep,
     energy: +brain.energy.toFixed(2), boredom: +brain.boredom.toFixed(2), screencast,
-    clip: anim.loop?.v?.file?.split('/').pop() ?? null, look: [+anim.look.yaw.toFixed(2), +anim.look.pitch.toFixed(2), +anim.look.w.toFixed(2)],
+    clip: anim.loop?.v?.file?.split('/').pop() ?? null, lastShot: anim.lastShot ?? null, look: [+anim.look.yaw.toFixed(2), +anim.look.pitch.toFixed(2), +anim.look.w.toFixed(2)],
     hips: hipsAt && hipsAt.map(Math.round), snap: body.snap?.kind ?? null, hold: hold.on ? hold.side : 0,
     hands: av ? ['leftHand', 'rightHand'].map((b) => { const n = av.vrm.humanoid.getNormalizedBoneNode(b); return n ? screenOf(n, [0, 0]).map(Math.round) : null; }) : null,
     bubble: talk?.visible ? talk.text : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,

@@ -343,6 +343,22 @@ export class Brain {
     if (!forced && Math.random() < 0.3 && this.api.anim.has('gesture')) yield* this.playOnce('gesture', { fade: 0.4, fadeOut: 0.6 });
   }
 
+  // Just stand here a while (Tray > Do > Stand idle: to look at the idle you picked).
+  *do_stand() { if (this.api.anim.shot) this.api.anim.endShot(0.4); yield 15000; }
+
+  // The reaction to a poke, without one (Tray > Do > React to a poke).
+  *do_react() { yield* this.playOnce('poke', { fade: 0.15, fadeOut: 0.5 }); }
+
+  // Sit down on the floor (from a window: fly down first).
+  *do_sitfloor() {
+    const b = this.api.body, anim = this.api.anim;
+    if (b.platform !== 'floor') { b.flyTo(b.x, b.world.h, 'floor'); this.expectFall = true; yield { until: () => b.state === 'ground', timeout: 15000 }; this.expectFall = false; }
+    if (b.state !== 'ground') return;
+    this.seat = 'floor'; this.pose = 'sit_floor';
+    if (anim.has('floor_sit_down')) yield* this.playOnce('floor_sit_down', { then: 'sit_floor', fade: 0.3, fadeOut: 0.6 });
+    yield* this.sitAWhile();
+  }
+
   *do_gesture() {
     yield* this.playOnce('gesture', { fade: 0.4, fadeOut: 0.6 });
     this.boredom = Math.max(0, this.boredom - 0.3);
@@ -556,9 +572,18 @@ export class Brain {
     else if (low === 'lie' && this.api.anim.has('lie')) { yield* this.lieDown(); yield rand(20, 50) * 1000; if (Math.random() < 0.6) { this.pose = 'stand'; this.seat = null; this.api.body.letGoLow(); } }
   }
 
-  *do_hang() {
+  *do_hang(forced) {
     const b = this.api.body;
-    if (b.platform === 'floor') return;
+    if (b.platform === 'floor') {
+      if (!forced) return;
+      // asked for from the floor: fly up to the nearest window top with room to hang under it
+      const ok = this.platforms().filter((p) => !p.floor && !p.underBar && b.fits(p, 'stand') && p.x2 - p.x1 > b.H * 0.5 && p.y + b.hangReach < b.world.h)
+        .sort((p, q) => Math.abs((p.x1 + p.x2) / 2 - b.x) - Math.abs((q.x1 + q.x2) / 2 - b.x))[0];
+      if (!ok) { this.api.log('brain', { hang: 'no window to hang from' }); return; }
+      yield* this.do_fly(true, ok);
+      if (b.state !== 'ground' || b.platform !== ok.id) return;
+      yield 500;
+    }
     const p = b.plat(b.platform);
     if (p && p.x2 - p.x1 > b.H * 0.8) yield* this.walkTo(rand(p.x1 + b.H * 0.3, p.x2 - b.H * 0.3));
     if (!b.hangHere()) return;
@@ -598,7 +623,7 @@ export class Brain {
   // fly down onto a platform with room to stand (target, else another one than `avoid`, else the floor)
   *landSomewhere(target = null, avoid = null) {
     const b = this.api.body;
-    if (b.state !== 'fly') return;
+    if (b.state !== 'fly' && !(target && b.state === 'ground')) return;      // (a target: straight there, from where she stands)
     const plats = this.platforms().filter((p) => p.floor || (p.x2 - p.x1 > b.H * 0.6 && b.fits(p, 'stand')));
     const p = (target && b.plat(target.id)) || pick(plats.filter((q) => q.id !== avoid)) || b.plat('floor');
     const lo = p.x1 + b.halfWidth * 1.5, hi = Math.max(lo, p.x2 - b.halfWidth * 1.5);

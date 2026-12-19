@@ -47,6 +47,7 @@ when). Notes and measurements: `docs/phase2-notes.md`.
    python3 tools/worldtest.py           # platforms, riding, falling, throws
    python3 tools/movetest.py            # Phase 2: every activity, screenshots in spike/results/movetest/
    python3 tools/lifetest.py --films    # life layer: idle cycling, cursor look-at, sway, face, emotes, sleep
+   python3 tools/cliptest.py            # the clip menus: every Quaternius choice plays (round 6)
    python3 tools/staytest.py            # asleep 4 min + sitting 4 min, still responding (the freeze test)
    python3 tools/perftest.py            # CPU/GPU per state (~12 min)
    ```
@@ -352,7 +353,7 @@ Order of work: A1–A8 completely, then B1–B6. **Update this list after every 
   offset (its first knuckles on the edge; `v.gPath` records how the clip's knuckles move), its own ledge height
   is eased onto ours on the way up, from `tLand` her soles are put on the top; the feet stay put until the clips
   that carried her up have faded out. Climbing down: `slide` (Braced Hang slowed, braking), `drop` (push off from
-  a corner / let go in front), `reverse` (old), `clip` (Mixamo "Climbing Down Wall", optional download:
+  a corner / let go in front), `reverse` (old), `clip` (Mixamo "Climbing Down Wall", in use since round 6:
   `tools/import_clips.py`); the hands stay on the edge while the climbing clip fades in, then her drawn spot
   becomes her physics spot. Climb speed = the clip's own pace (`climb_speed = 0`), routes up a window side
   (side-on) or its front (back to you). Contact weights, the climb pin and her body turn now move on critically
@@ -405,6 +406,29 @@ Order of work: A1–A8 completely, then B1–B6. **Update this list after every 
   The re-grip itself works both ways every time. Cause not found yet.
 - **Side pull-up:** one 16 px hip spike inside the `pull_up` clip at full weight (climbtest limit 14 px; runs
   give 9–16 px). It may be the clip's own speed at 36 fps or the start of the ledge-height ease-in.
+
+## User test round 6 (2026-12-20): clips first, code second
+
+The rule now: for any motion problem, find a real clip first, adapt it in Blender second, and use runtime code only to place
+her (hands on the edge, feet on the surface, look-at). A clip that has to be downloaded goes on a list for the user
+(`docs/animation-sources.md`, "Still missing"). Order of work: the user's nine sections; **stop at the checkpoint after 2.**
+
+- [x] **1 Blender tools** (`tools/blender/`, README there): `run convert|edit|sheet|check`, headless Blender 5.3.1 + VRM
+  add-on. All 7 models import; a clip written and read back is off by at most 0.04°.
+- [x] **2 New clips**: 84 Quaternius clips converted to `cc0/quaternius/`, 18 edited ones made by
+  `tools/blender/recipes.json`, Mixamo "Climbing Down Wall" in use. `tools/import_clips.py` does all of it. The `Do` menus
+  Walk, Sit on an edge, Hang, Lean, fidget, cute, Dance, Stand idle, React to a poke, Sit on the floor and Held now list
+  clips like Fly ▸ (settings `[clips]`, also a Clips page in the settings window). A picked clip stays until you choose
+  "automatic mix"; Quaternius clips play only when picked. Test: `python3 tools/cliptest.py` (clicks every choice, checks
+  that it plays, makes a picture sheet; `--match ''` = all clips; "held" moves the real cursor).
+  Fixed on the way: flying to a window from the ground never took off ("Hang" from the floor, "Go to my window").
+  Known issue (older, reproduced on a2d5424): climbing down a window *side* with the climb clip backwards
+  (`climb_down = "reverse"`) draws her ~27 px off for one frame when her hands let go of the edge (climbtest
+  `--only down --route side --methods reverse`: 43–51 px, every time). The other three ways are clean (≤ 10 px).
+- [ ] **CHECKPOINT: waiting for the user's feedback on the clips**
+- [ ] 3 hand IK target · [ ] 4 hand holding as an upper-body layer (A5) · [ ] 5 dead blending, spring-bone colliders (B2)
+- [ ] 6 bar detection (bartest 9/9) · [ ] 7 one action interface + `docs/actions.md` · [ ] 8 A6, A8
+- [ ] 9 `docs/future-ideas.md` · [ ] final: climbtest, sittest, bartest, real-desktop test
 
 ## Next: Phase 3 (Awareness)
 

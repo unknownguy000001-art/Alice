@@ -9,9 +9,12 @@ cd "$root"
 need_pkgs=(hyprland nodejs npm python python-gobject python-cairo gtk4 gtk4-layer-shell webkitgtk-6.0 mesa vulkan-intel libpulse)
 # Only for the Phase 0 comparison spikes and test tools
 spike_pkgs=(electron godot grim)
-missing=(); missing_spike=()
+# Only for importing and editing animation clips (tools/blender, tools/import_clips.py)
+clip_pkgs=(blender)
+missing=(); missing_spike=(); missing_clip=()
 for p in "${need_pkgs[@]}"; do pacman -Q "$p" &>/dev/null || missing+=("$p"); done
 for p in "${spike_pkgs[@]}"; do pacman -Q "$p" &>/dev/null || missing_spike+=("$p"); done
+for p in "${clip_pkgs[@]}"; do pacman -Q "$p" &>/dev/null || missing_clip+=("$p"); done
 if ((${#missing[@]})); then
   echo "Missing system packages: ${missing[*]}"
   echo "Install them with:  sudo pacman -S --needed ${missing[*]}"
@@ -19,6 +22,10 @@ if ((${#missing[@]})); then
 fi
 if ((${#missing_spike[@]})); then
   echo "Optional (Phase 0 spikes / tests only): sudo pacman -S --needed ${missing_spike[*]}"
+  echo
+fi
+if ((${#missing_clip[@]})); then
+  echo "Optional (importing and editing animation clips): sudo pacman -S --needed ${missing_clip[*]}"
   echo
 fi
 
@@ -54,7 +61,19 @@ if command -v godot >/dev/null && [[ ! -d spike/godot/.godot ]]; then
   godot --headless --path spike/godot --import >/dev/null 2>&1 || echo "godot import failed (only needed for stack c)"
 fi
 
+if command -v blender >/dev/null; then
+  echo "== Blender: VRM format add-on (saturday06/VRM-Addon-for-Blender, MIT; into your Blender user folder)"
+  if compgen -G "$HOME/.config/blender/*/extensions/blender_org/vrm/blender_manifest.toml" >/dev/null; then
+    echo "  installed"
+  else
+    blender --online-mode --command extension install --sync --enable vrm >/dev/null 2>&1 && echo "  installed now" \
+      || echo "  could not install it; by hand: blender --online-mode --command extension install --sync --enable vrm"
+  fi
+fi
+
 echo "== animation clips (Mixamo + Booth, downloaded by you: see assets/animations/CREDITS.md)"
+# clips in your Downloads folder that belong here (Mixamo .fbx, Quaternius .zip): copied / converted once
+python3 tools/import_clips.py || true
 python3 - <<'PY'
 import json, os
 d = json.load(open('app/defaults/animations.json'))

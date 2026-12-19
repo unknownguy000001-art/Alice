@@ -1,0 +1,188 @@
+[
+ {
+  "out": "assets/animations/cc0/quaternius/edited/stand_relaxed.vrma",
+  "in": "assets/animations/cc0/quaternius/ual1/idle_loop.vrma",
+  "args": [
+   "--narrow",
+   "6"
+  ],
+  "note": "the mannequin stands with its feet wide apart; hers closer"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/stand_chatting.vrma",
+  "in": "assets/animations/cc0/quaternius/ual1/idle_talking_loop.vrma",
+  "args": [
+   "--narrow",
+   "6"
+  ],
+  "note": "same"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/stand_arms_folded.vrma",
+  "in": "assets/animations/cc0/quaternius/ual2/idle_foldarms_loop.vrma",
+  "args": [
+   "--narrow",
+   "6"
+  ],
+  "note": "same"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/stand_on_the_phone.vrma",
+  "in": "assets/animations/cc0/quaternius/ual2/idle_talkingphone_loop.vrma",
+  "args": [
+   "--narrow",
+   "6"
+  ],
+  "note": "same"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/lean_forward.vrma",
+  "in": "assets/animations/cc0/quaternius/ual2/idle_rail_loop.vrma",
+  "args": [
+   "--narrow",
+   "4"
+  ],
+  "note": "leaning on a rail, here: bent toward you, curious"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/call_out.vrma",
+  "in": "assets/animations/cc0/quaternius/ual2/idle_rail_call.vrma",
+  "args": [
+   "--narrow",
+   "4",
+   "--speed",
+   "0.85"
+  ],
+  "note": ""
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/shake_head_no.vrma",
+  "in": "assets/animations/cc0/quaternius/ual2/idle_no_loop.vrma",
+  "args": [
+   "--narrow",
+   "6"
+  ],
+  "note": ""
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/thumbs_up.vrma",
+  "in": "assets/animations/cc0/quaternius/ual2/yes.vrma",
+  "args": [
+   "--narrow",
+   "6"
+  ],
+  "note": ""
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/snack.vrma",
+  "in": "assets/animations/cc0/quaternius/ual2/consume.vrma",
+  "args": [
+   "--narrow",
+   "6",
+   "--speed",
+   "0.8"
+  ],
+  "note": ""
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/pick_something_up.vrma",
+  "in": "assets/animations/cc0/quaternius/ual2/farm_harvest.vrma",
+  "args": [
+   "--speed",
+   "0.85",
+   "--rotate",
+   "hips=0,50,0"
+  ],
+  "note": "turned a little, so you see more than the top of her head"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/kneel_and_tinker.vrma",
+  "in": "assets/animations/cc0/quaternius/ual1/fixing_kneeling.vrma",
+  "args": [],
+  "note": ""
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/cast_a_spell.vrma",
+  "in": "assets/animations/cc0/quaternius/ual1/spell_simple_enter.vrma",
+  "args": [
+   "--append",
+   "assets/animations/cc0/quaternius/ual1/spell_simple_idle_loop.vrma@0:1.3",
+   "--append",
+   "assets/animations/cc0/quaternius/ual1/spell_simple_shoot.vrma",
+   "--append",
+   "assets/animations/cc0/quaternius/ual1/spell_simple_exit.vrma",
+   "--blend",
+   "0.12",
+   "--narrow",
+   "6"
+  ],
+  "note": "enter, hold, cast, back: one clip"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/groove.vrma",
+  "in": "assets/animations/cc0/quaternius/ual1/dance_loop.vrma",
+  "args": [
+   "--repeat",
+   "8",
+   "--narrow",
+   "4"
+  ],
+  "note": "a 1 s loop, long enough to play as one dance"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/flinch_body.vrma",
+  "in": "assets/animations/cc0/quaternius/ual1/hit_chest.vrma",
+  "args": [
+   "--narrow",
+   "6",
+   "--speed",
+   "0.6"
+  ],
+  "note": "0.33 s is over before you see it"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/flinch_head.vrma",
+  "in": "assets/animations/cc0/quaternius/ual1/hit_head.vrma",
+  "args": [
+   "--narrow",
+   "6",
+   "--speed",
+   "0.65"
+  ],
+  "note": ""
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/knocked_over.vrma",
+  "in": "assets/animations/cc0/quaternius/ual2/hit_knockback.vrma",
+  "args": [
+   "--append",
+   "assets/animations/cc0/quaternius/ual2/laytoidle.vrma",
+   "--blend",
+   "0.25",
+   "--speed",
+   "0.85",
+   "--in-place",
+   "--rotate",
+   "hips=0,75,0"
+  ],
+  "note": "falls on her back, gets up again; turned side-on (from the front you would only see her feet)"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/air_swim.vrma",
+  "in": "assets/animations/cc0/quaternius/ual1/swim_fwd_loop.vrma",
+  "args": [
+   "--hips",
+   "0,1.0,0"
+  ],
+  "note": "the swimming clips lie at water level: lifted up to where she flies"
+ },
+ {
+  "out": "assets/animations/cc0/quaternius/edited/air_tread.vrma",
+  "in": "assets/animations/cc0/quaternius/ual1/swim_idle_loop.vrma",
+  "args": [
+   "--hips",
+   "0,0.95,0"
+  ],
+  "note": ""
+ }
+]
