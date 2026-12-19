@@ -11,7 +11,7 @@
     python3 tools/lifetest.py [--model PATH] [--films]
 
 --films saves screenshots (cropped to her) to spike/results/lifetest/ for a look by eye."""
-import argparse, json, os, subprocess, sys, time
+import argparse, math, json, os, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'spike', 'tools'))
@@ -82,6 +82,8 @@ class Life:
             txt = f.read().replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')
         if self.a.sleep_pose:
             txt = txt.replace('sleep_pose = "any"', f'sleep_pose = "{self.a.sleep_pose}"')
+        if getattr(self.a, 'power', None):
+            txt = txt.replace('power_mode = "auto"', f'power_mode = "{self.a.power}"')
         txt = txt.replace('night_start = 23', 'night_start = 0').replace('night_end = 7', 'night_end = 0')
         if self.a.model:
             txt = txt.replace('model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"', f'model = "{self.a.model}"')
@@ -142,6 +144,7 @@ class Life:
                 return all(self.results)
             self.idle()
             self.look()
+            self.follow()
             self.walk()
             self.actions()
             self.sleep()
@@ -166,6 +169,30 @@ class Life:
         face = self.state().get('face', '')
         self.check('face layer: a small smile standing', 'happy' in face or 'relaxed' in face or 'sad' in face, face)
         self.snap('idle')
+
+    def follow(self):
+        """Cursor moving around her head: enough frames that following never stutters (power profile aware)."""
+        st = self.state()
+        head = st.get('head')
+        if not head:
+            self.check('follow: frames while the cursor moves', False, 'no head position'); return
+        hx, hy = head
+        pw = events('power')
+        full = pw[-1].get('full', True) if pw else True
+        time.sleep(4)                                  # let it settle back to the idle rate
+        t0 = now_t()
+        for i in range(160):                           # ~3.2 s of circling at 50 Hz
+            a = i / 160 * 6.283 * 2
+            self.pointer(hx + 180 * math.cos(a), hy + 60 + 100 * math.sin(a))
+            time.sleep(0.02)
+        time.sleep(0.6)
+        st = [s for s in self.stats(t0) if s['t'] > t0 + 1.0]
+        fps = [s.get('fps', 0) for s in st]
+        want = 50 if full else 25
+        med = sorted(fps)[len(fps) // 2] if fps else 0
+        self.check(f"follow: >= {want} fps while the cursor moves ({'full life' if full else 'battery'})", med >= want,
+                   f'fps {fps}, power {pw[-1] if pw else "none"}')
+        self.pointer(5, 5)
 
     def look(self):
         st = self.state()
@@ -286,7 +313,8 @@ if __name__ == '__main__':
     ap.add_argument('--model')
     ap.add_argument('--films', action='store_true')
     ap.add_argument('--sleep-pose', choices=['lie', 'curl'])
-    ap.add_argument('--only', help='comma-separated steps: idle,look,walk,actions,sleep')
+    ap.add_argument('--power', choices=['auto', 'full', 'saver'], help='power_mode for the run (default: auto)')
+    ap.add_argument('--only', help='comma-separated steps: idle,look,follow,walk,actions,sleep,poke,hardfall')
     ok = Life(ap.parse_args()).main()
     print('RESULT', 'PASS' if ok else 'FAIL')
     sys.exit(0 if ok else 1)

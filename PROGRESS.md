@@ -7,7 +7,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 
 **Phase 1 (Body): done, tested by the user (2026-12-18), merged into `main`.** Details: `docs/phase1-perf.md`.
 
-**Phase 2 (Movement): built on branch `phase-2-movement` (2026-12-18), waiting for the user's test.**
+**Phase 2 (Movement): built on branch `phase-2-movement` (2026-12-18); round 3 fixes (2026-12-19: windows
+redesign, Mate Engine clips, power-aware smoothness) waiting for the user's test.** See "User test round 3".
 Notes and measurements: `docs/phase2-notes.md`.
 - Clips from Booth `.vrma` packs (VRoid Project, だらてん, CC0 sets) and Mixamo FBX for every state: idle (7
   variants, cycled), walk, jump (crouch/air/land), fall, land, held, fly (arms out) + float, climb, hang (facing
@@ -179,6 +180,62 @@ emote, floor sleep, poke wakes); `movetest.py` full run on green (all steps incl
 
 Known limits: her hair can dip below the floor while lying (no floor collider for spring bones); the
 `settings-upgraded` event is logged by run.py's first load before the re-exec, so it never shows in the log.
+
+## User test round 3 (2026-12-19) and what followed
+
+Feedback: sleep works; cursor following stutters sometimes; movement better but not as smooth as Mate
+Engine, hard fall lags; BUG poke → nod then wave or a landing; fly not good, sleep could be better, wave
+works; **BIG: she never uses windows, and falls off when put on one** (maximized/tiled windows start right
+under the bar, so `min_headroom` never let them count). Priority: alive above everything, smoothness beats CPU;
+automatic mode (full on mains, cheaper on battery); more frames while the cursor moves near her.
+**Correction:** Mate Engine's animations may be used for personal, non-commercial use with credit to Shiny
+(its LICENSE.md, read and confirmed); its code must not be copied.
+
+Done (branch `phase-2-movement`, pushed; **not merged**):
+1. **Poke / hard fall** (a020f3a): a poke no longer hops (the hop's landing played `land`); head pokes get a
+   head-pat reaction; only thrown landings bounce; land_hard starts at the impact; the canvas follows her
+   every frame in fast moves (no picture/position desync).
+2. **Mate Engine clips** (3c8cf81): `tools/mate_engine/convert.mjs` (our own code; muscle → bone maths from
+   ShaderMotion's MIT tables) converts the Unity humanoid `.anim` clips of a local clone
+   (`~/Projects/mate-engine`, sparse checkout of the animation folder) to `.vrma` in
+   `assets/animations/mate-engine/` (**git-ignored, never committed**). 119 clips; `--check` T-pose test
+   (1.84° worst). `setup.sh` rebuilds them when the clone exists. Credit to Shiny in CREDITS.md and in the
+   tray's "About and credits".
+3. **Windows redesign** (c7899ba): every visible window top is a platform; the room above it (to the screen
+   top: `bar_overlap = true`, she may overlap the bar) decides what she does there: stand, sit with legs
+   over the front, lie on it, or hang from it. Let go of her near a top edge and she catches it; climbing to
+   a top with no room leaves her hanging (then pull up / sit / lie / let go). New activities: **lean** on a
+   window or screen side (body tilt), **peek** from behind an edge (the part behind it is clipped, input
+   too), **dangle** (sit on the screen bottom, legs off the screen), **lie** on a window top, **dance**,
+   **hover** reaction (cursor resting on her). Tray → Do has them all. `tools/edgetest.py` tests them.
+4. **Clip map** (`app/defaults/animations.json`): Mate Engine variants are `prefer`red (others dropped
+   when they load) and `optional` (a checkout without them still works); `place: floor|seat` puts each
+   sit/lie clip on the ground or seat for the model. Idle: 25 ME idles; sit, floor sit, lie, sleep_lie,
+   held (PET_DRAGGING), headpat (PET_LAUGHING), float (PET_INTRO_LOOP), fly_land (PET_INTRO_END), peeks
+   (PET_HIDE_SHOW_LOOP_*), lean, dance (PET_DANCING*), extra poke/emote/gesture variants.
+5. **Look-at** wins over idles that look around by themselves (the clip's head motion gives way by half).
+6. **Power and smoothness** (`[life]`): `power_mode = "auto"` (full on mains/USB-C power, cheaper on
+   battery; or "full" / "saver"). Full: idle 15–45 fps (`plugged_life_fps`, `plugged_life_fps_min`,
+   `plugged_smooth_px` 1.5). Battery: liveliness × 0.7, cursor frames × 0.5. While the cursor moves (or is
+   near her) the host reads it at `cursor_hz_active` (60) instead of 8 Hz and she renders at `cursor_fps`
+   (60; measured 73 fps full, 36 on battery). The host re-checks power every 15 s.
+7. **Fly**: while floating her springs get gravity and drag, so a long dress hangs instead of flipping up.
+
+Automated (all PASS, Raiden model, on battery unless noted): `lifetest.py` full (+ new `follow` step;
+`--power full` 73 fps), `edgetest.py` full, `movetest.py` full, `worldtest.py` (throw-up check now the
+screen top).
+
+**Left for the user to test (round 4):**
+1. Maximized windows: Tray → Do → Lean / Peek / Sit on the screen bottom / Lie on a window; drag her up and
+   let go with her hands near a window's top edge (she catches it, hangs, then climbs up or lets go).
+2. Plugged in vs battery: cursor following smoothness; idle smoothness.
+3. Poke the body and the head; hard fall (drag high, let go).
+4. Fly (Tray → Do → Fly): fast flight, then the float and landing.
+5. With and without `assets/animations/mate-engine/` (rename the folder): she still works.
+
+Known limits: lying/sleeping clips can put her hair or dress through the edge (no floor collider); peeking
+only from the floor (screen sides, window sides with a window behind them); window sides for leaning come
+from window rectangles (gaps between tiled windows count as an edge each).
 
 ## Next: Phase 3 (Awareness)
 

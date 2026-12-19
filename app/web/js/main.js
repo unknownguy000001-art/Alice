@@ -37,7 +37,20 @@ try { animDefs = await (await fetch(new URL('app/defaults/animations.json', ROOT
 catch (e) { send('error', { where: 'animations.json', msg: String(e) }); }
 
 // --- avatar + sizes ---
-let av = null, anim = null;
+let av = null, anim = null, springDrag = 0;   // springDrag: see springDamp()
+// Life settings in effect: [life] as set, scaled down on battery (power_mode auto) or in saver mode.
+let power = { ac: true, full: true }, LIFE = null;
+function lifeProfile() {
+  const L = S.life;
+  if (power.full) return { ...L, life_fps: Math.max(L.life_fps, L.plugged_life_fps), life_fps_min: Math.max(L.life_fps_min, L.plugged_life_fps_min),
+    smooth_px: Math.min(L.smooth_px, L.plugged_smooth_px) };
+  return { ...L, liveliness: L.liveliness * L.battery_liveliness, cursor_fps: Math.max(20, L.cursor_fps * L.battery_fps_scale) };
+}
+function applyLife() {
+  LIFE = lifeProfile();
+  if (anim) anim.liveliness = LIFE.liveliness;
+}
+LIFE = lifeProfile();
 let H = 0, PPM = 0, CW = 0, CH = 0;                      // her height px, px per metre, canvas size
 let canvasAt = null;                                     // [x, y] of the canvas's top-left, logical px
 function layout() {
@@ -57,9 +70,9 @@ function layout() {
 async function setModel(url) {
   const next = await loadAvatar(url);
   if (av) { anim?.dispose(); disposeAvatar(av.vrm); }
-  av = next;
+  av = next; springDrag = 0;
   anim = new Animator(av.vrm, (k, d) => send('evt', { kind: k, ...d }));
-  anim.liveliness = S.life.liveliness;
+  applyLife();
   scene.add(av.root);
   layout();
   send('evt', { kind: 'model', url, ...av.info });
@@ -134,7 +147,7 @@ addEventListener('mousemove', (e) => {
     hoverSince = inside ? performance.now() : 0;
     if (inside) {
       const gap = performance.now() - lastInteraction;
-      if (gap > 120000 && S.life.liveliness > 0 && body.state === 'ground' && brain.pose === 'stand' && !brain.asleep &&
+      if (gap > 120000 && LIFE.liveliness > 0 && body.state === 'ground' && brain.pose === 'stand' && !brain.asleep &&
           !brain.busyTask && !anim.shot && anim.has('greet')) anim.once('greet', { fade: 0.3, fadeOut: 0.6 });
       lastInteraction = performance.now();
     }
@@ -192,11 +205,15 @@ on('world', (m) => {
   sched.wake();
 });
 on('screencast', (m) => { screencast = !!m.active; });
+on('power', (m) => {
+  power = { ac: !!m.ac, full: !!m.full }; applyLife();
+  send('evt', { kind: 'power', ...power, liveliness: LIFE.liveliness }); sched.wake();
+});
 on('cursor', (m) => { cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
 on('settings', async (m) => {
   const old = S; S = m.settings;
   brain.configure(S);
-  anim.liveliness = S.life.liveliness;
+  applyLife();
   hud.hidden = !S.debug.hud;
   if (m.model !== boot.model) { boot.model = m.model; await setModel(m.model); body.configure(S, H); }
   else if (old.avatar.height !== S.avatar.height || old.render.pixel_ratio !== S.render.pixel_ratio) layout();
@@ -269,7 +286,7 @@ const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // Look target relative to her facing (radians; pitch > 0 is down) and its weight.
 function lookTarget(now) {
-  const L = S.life, live = Math.min(1, L.liveliness);
+  const L = LIFE, live = Math.min(1, L.liveliness);
   const off = { yaw: 0, pitch: 0, w: 0 };
   if (!live || brain.asleep || !headAt || body.state === 'climb' || body.state === 'hang') return off;
   let w = { held: 0.7, air: 0.5, fly: 0.5 }[body.state] ?? (body.walkDir ? 0.4 : brain.pose === 'stand' ? 1 : 0.9);
@@ -297,7 +314,7 @@ function lookTarget(now) {
 // lean as small rotations in her own frame.
 function swayStep(dt) {
   const px = body.x + body.lag[0], py = body.y + body.lag[1];
-  const live = Math.min(1.5, S.life.liveliness);
+  const live = Math.min(1.5, LIFE.liveliness);
   if (sway.px === null || dt > 0.2 || !live || brain.asleep || body.state === 'climb' || body.state === 'hang') {
     sway.px = px; sway.py = py; sway.vx = 0; sway.a = sway.aV = 0;
     return null;
@@ -337,7 +354,7 @@ function faceFor(walking) {
       else if (brain.boredom > 0.7) f = { sad: 0.12 };
       else f = { happy: 0.08 };
   }
-  const live = Math.min(1, S.life.liveliness);
+  const live = Math.min(1, LIFE.liveliness);
   for (const k in f) f[k] *= live;
   return f;
 }
@@ -387,6 +404,7 @@ function frame(now) {
   leanRoll += (leanTo - leanRoll) * Math.min(1, dt * 3);
   if (Math.abs(leanRoll - leanTo) < 1e-3) leanRoll = leanTo;
   av.root.rotation.z = leanRoll;
+  springDamp(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : 0);
   av.vrm.update(Math.min(dt, 1 / 30));
   av.root.updateMatrixWorld(true);
 
@@ -414,7 +432,7 @@ function frame(now) {
 
   // the cursor rests on her a moment while she stands around: a small shy/happy reaction (cooldown 25 s)
   if (hovering && hoverSince && !press && now - hoverSince > 900 && now > hoverReactAt && body.state === 'ground' &&
-      brain.pose === 'stand' && !brain.asleep && !anim.shot && !body.walkDir && anim.has('hover') && S.life.liveliness > 0) {
+      brain.pose === 'stand' && !brain.asleep && !anim.shot && !body.walkDir && anim.has('hover') && LIFE.liveliness > 0) {
     anim.once('hover', { fade: 0.35, fadeOut: 0.6 });
     hoverReactAt = now + 25000; hoverSince = 0;
   }
@@ -427,7 +445,7 @@ function frame(now) {
   const moving = body.moving || swing !== 0 || sway.a !== 0 || press !== null;
   if (moving || anim.busy || hovering) lastActivity = now;      // a task that is only waiting is not activity
   const R = S.render, idleFor = now - lastActivity;
-  const alive = S.life.liveliness > 0 && !brain.asleep;     // life layer on: no rest, the idle keeps going
+  const alive = LIFE.liveliness > 0 && !brain.asleep;     // life layer on: no rest, the idle keeps going
   let kind = 'timer', fps, wait = Infinity;
   if (body.state === 'air' || body.state === 'held' || body.lag[0] || body.lag[1] || swing !== 0 || ACTIVE_SHOTS.has(shot)) {
     kind = 'raf'; fps = R.fps_active;
@@ -440,7 +458,7 @@ function frame(now) {
   } else if (alive) {
     // the idle keeps playing: just enough frames that no bone jumps more than ~smooth_px per frame
     kind = 'raf';                                   // timers are too uneven for a moving idle
-    const L = S.life, top = Math.max(L.life_fps_min, Math.min(30, L.life_fps * L.liveliness));
+    const L = LIFE, top = Math.max(L.life_fps_min, Math.min(60, L.life_fps * L.liveliness));
     const want = motionPx / Math.max(0.3, L.smooth_px);
     lifeFps = want > lifeFps ? want : lifeFps + (want - lifeFps) * Math.min(1, dt * 0.8);   // up at once, down slowly
     fps = Math.round(Math.max(L.life_fps_min, Math.min(top, lifeFps)));
@@ -448,6 +466,13 @@ function frame(now) {
     fps = R.fps_idle;
   } else {
     fps = anim.timeScale > 0.01 ? 15 : brain.asleep ? R.fps_sleep : R.fps_rest;   // 15: the clip slowing to a stop
+  }
+  // the cursor is moving and she follows it (or it is near her): enough frames that her head never stutters
+  if (alive && LIFE.look_at_cursor && cursor && headAt && body.state !== 'climb' && body.state !== 'hang') {
+    const near = Math.hypot(cursor.x - headAt[0], cursor.y - headAt[1]) < H * 1.5;
+    if (hovering || now - cursor.t < 900 || (near && now - cursor.t < 2500)) {
+      if (kind !== 'raf' || fps < LIFE.cursor_fps) { kind = 'raf'; fps = Math.max(fps || 0, Math.round(LIFE.cursor_fps)); wait = Infinity; }
+    }
   }
   anim.rest(!alive && idleFor >= R.rest_after * 1000);
   if (kind === 'timer') wait = Math.min(anim.nextBlinkIn * 1000 + 1, brain.nextInMs(now) + 1);
@@ -513,6 +538,22 @@ function boneBox(dx, dy, wx, wy, dt) {
 }
 
 // Keep the canvas still while her box stays well inside it; re-centre it on her when she nears an edge.
+// Flying: hair and skirt get extra drag and gravity, so a long dress trails and hangs down instead of
+// staying "down from her hips" (which points up when she floats reclined). level 0: the model's own
+// spring settings; 1: flying; 2: floating reclined.
+function springDamp(level) {
+  if (level === springDrag || !av?.vrm.springBoneManager) return;
+  springDrag = level;
+  for (const j of av.vrm.springBoneManager.joints) {
+    const st = j.settings;
+    if (j._alice === undefined) j._alice = { drag: st.dragForce, grav: st.gravityPower, stiff: st.stiffness };
+    const o = j._alice;
+    st.dragForce = level ? Math.max(o.drag, 0.45) : o.drag;
+    st.gravityPower = level ? Math.max(o.grav, level * 0.8) : o.grav;
+    st.stiffness = level === 2 ? o.stiff * 0.4 : o.stiff;
+  }
+}
+
 function placeCanvas(b, follow = false) {
   const m = H * 0.12;
   if (canvasAt && !follow) {

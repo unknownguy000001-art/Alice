@@ -29,11 +29,19 @@ antialias = true      # (restart)
 [life]
 liveliness = 1.0      # 0 = still: the idle stops on a frame after a few seconds (lowest CPU); 1 = alive: the idle
                       # keeps playing and changes clip now and then, she follows the cursor, fidgets; up to 2 = more
-life_fps = 20         # most frames per second while she idles alive (times liveliness, at most 30) ...
+life_fps = 20         # most frames per second while she idles alive (times liveliness, at most 60), on battery ...
 life_fps_min = 6      # ... and the fewest: the rate follows how fast her body moves on screen
 smooth_px = 3.0       # aim: no part of her jumps more than this many pixels per frame (lower = smoother, more CPU)
 look_at_cursor = true # her eyes, head and upper body follow the mouse pointer
-cursor_hz = 8         # how often the host reads the cursor position (Hyprland), per second
+cursor_hz = 8         # how often the host reads the cursor position (Hyprland), per second, while it is still ...
+cursor_hz_active = 60 # ... and while it moves (for 1.5 s after), so her head follows it smoothly
+cursor_fps = 60       # frames per second while the cursor moves near her / she follows it (no stutter)
+power_mode = "auto"   # auto: full life on mains power, cheaper on battery; "full": always full; "saver": always cheap
+plugged_life_fps = 45 # full life: most idle frames per second (life_fps is used on battery / saver) ...
+plugged_life_fps_min = 15  # ... the fewest (life_fps_min on battery / saver) ...
+plugged_smooth_px = 1.5  # ... and the smoothness aim (smooth_px on battery / saver)
+battery_liveliness = 0.7 # on battery / saver: liveliness multiplied by this ...
+battery_fps_scale = 0.5  # ... and cursor_fps, cursor_hz_active multiplied by this
 glances = true        # when the cursor is still she looks around now and then (and at you)
 
 [physics]

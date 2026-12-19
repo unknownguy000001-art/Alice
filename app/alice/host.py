@@ -146,6 +146,8 @@ class Alice:
         self.app.connect('shutdown', lambda _a: self.unbind_hotkey())
         self.refresh_world()
         self.set_poll()
+        self.on_ac = self.read_power()
+        GLib.timeout_add_seconds(15, self._power_tick)
         self.set_cursor_poll()
         self.tray = Tray(self, self.log) if self.settings['tray']['enabled'] else None
         self.watch_settings()
@@ -206,6 +208,7 @@ class Alice:
             self.world_key = None
             self.refresh_world()
             self.send('screencast', active=self.screencast)
+            self.send('power', ac=self.on_ac, full=self.full_life())
             if self.paused:
                 self.send('command', name='pause')
         elif kind == 'evt':
@@ -349,16 +352,62 @@ class Alice:
         self.send('settings', settings=self.settings, model=self.model)
         self.refresh_world()
 
+    # --- power: full life on mains power, cheaper on battery ([life] power_mode) ---
+    @staticmethod
+    def read_power():
+        """True on mains (or USB-C) power, or on a machine without a battery."""
+        base, ac, battery = '/sys/class/power_supply', False, False
+        try:
+            names = os.listdir(base)
+        except OSError:
+            return True
+        for n in names:
+            try:
+                with open(os.path.join(base, n, 'type')) as f:
+                    typ = f.read().strip()
+                if typ == 'Battery':
+                    battery = True
+                elif typ in ('Mains', 'USB'):
+                    with open(os.path.join(base, n, 'online')) as f:
+                        ac = ac or f.read().strip() == '1'
+            except OSError:
+                continue
+        return ac or not battery
+
+    def full_life(self):
+        mode = self.settings['life']['power_mode']
+        return mode == 'full' or (mode != 'saver' and self.on_ac)
+
+    def _power_tick(self):
+        ac = self.read_power()
+        if ac != self.on_ac:
+            self.on_ac = ac
+            self.log('evt', kind='power', ac=ac, full=self.full_life())
+            if self.page_ready:
+                self.send('power', ac=ac, full=self.full_life())
+            self.set_cursor_poll()
+        return True
+
     # --- cursor (she looks at it): the overlay only gets pointer events over her body, so ask Hyprland ---
-    def set_cursor_poll(self):
+    # Read slowly (cursor_hz) while the pointer is still, fast (cursor_hz_active) while it moves, so her
+    # head follows it smoothly without polling fast all the time.
+    def cursor_rates(self):
         life = self.settings['life']
-        hz = float(life['cursor_hz']) if life['look_at_cursor'] and life['liveliness'] > 0 else 0
-        ms = int(1000 / hz) if hz > 0 else 0
+        if not life['look_at_cursor'] or life['liveliness'] <= 0:
+            return 0.0, 0.0
+        scale = 1.0 if self.full_life() else float(life['battery_fps_scale'])
+        slow = float(life['cursor_hz'])
+        return slow, max(slow, float(life['cursor_hz_active']) * scale)
+
+    def set_cursor_poll(self, fast=False):
+        slow, quick = self.cursor_rates()
+        hz = quick if fast else slow
         if self.cursor_id:
             GLib.source_remove(self.cursor_id)
             self.cursor_id = 0
-        if ms:
-            self.cursor_id = GLib.timeout_add(max(50, ms), self._cursor_tick)
+        self.cursor_fast = fast
+        if hz > 0:
+            self.cursor_id = GLib.timeout_add(max(8, int(1000 / hz)), self._cursor_tick)
 
     def _cursor_tick(self):
         if not self.shown or self.paused or not self.page_ready or not self.monitor:
@@ -368,9 +417,16 @@ class Alice:
         except (OSError, ValueError):
             return True
         p = (round(c['x'] - self.monitor['x']), round(c['y'] - self.monitor['y']))
+        now = time.monotonic()
         if p != self.cursor_last:
             self.cursor_last = p
+            self.cursor_moved = now
             self.send('cursor', x=p[0], y=p[1])
+        fast = now - getattr(self, 'cursor_moved', 0) < 1.5
+        if fast != getattr(self, 'cursor_fast', False):
+            self.cursor_id = 0                         # this source ends (return False); a new one at the new rate
+            self.set_cursor_poll(fast)
+            return False
         return True
 
     # --- visibility: the user's tray choice, and hiding while a fullscreen app runs ---
