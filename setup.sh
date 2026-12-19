@@ -67,15 +67,18 @@ else:
     print('  all present')
 PY
 
-echo "== Mate Engine animations (© Shiny; personal, non-commercial use; converted locally, never committed)"
+echo "== Mate Engine animations and avatars (© Shiny / the model authors; personal, non-commercial use; local only, never committed)"
 me="${MATE_ENGINE_DIR:-$HOME/Projects/mate-engine}"
 if [[ -d "$me/Assets/MATE ENGINE - Animations" ]]; then
   node tools/mate_engine/convert.mjs --src "$me" | tail -n 1
+  python3 tools/mate_engine/avatars.py --src "$me"
 else
-  echo "  no clone at $me: to use them, clone only the animation folder (outside this repo):"
+  echo "  no clone at $me: to use them, clone Mate Engine outside this repo (2.5 GB; or only the two folders):"
+  echo "    git clone https://github.com/shinyflvre/Mate-Engine.git $me"
+  echo "  or, smaller:"
   echo "    git clone --filter=blob:none --no-checkout --depth 1 https://github.com/shinyflvre/Mate-Engine.git $me"
-  echo "    git -C $me sparse-checkout set --no-cone '/Assets/MATE ENGINE - Animations/' /LICENSE.md && git -C $me checkout main"
-  echo "  then re-run ./setup.sh (or: node tools/mate_engine/convert.mjs --src $me). Without them she uses the other clips."
+  echo "    git -C $me sparse-checkout set --no-cone '/Assets/MATE ENGINE - Animations/' '/Assets/MATE ENGINE - Avatar/' /LICENSE.md && git -C $me checkout main"
+  echo "  then re-run ./setup.sh. Without them she uses the other clips and your own models."
 fi
 
 echo "Done. Start her with ./alice (stop: ./alice stop). Settings: ~/.config/alice/settings.toml"

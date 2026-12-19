@@ -15,14 +15,17 @@
     "  prefer: when any preferred variant of a state loads, the others are dropped; optional: a missing file is not an error.",
     "  place: 'floor' (lowest joint on the ground: floor sits, lying) or 'seat' (hips at sitting height: edge sits).",
     "  yaw: body turn for lying loops (radians). New loops: lean, peek_left, peek_right, lie; one-shots: hover, fly_land, dance.",
-    "  label: a name for the variant in menus (Tray > Do > Fly lists the fly clips; weight 0 = only when picked there)."
+    "  label: a name for the variant in menus (Tray > Do > Fly lists the fly clips; weight 0 = only when picked there).",
+    "  speed on Mate Engine clips: the speeds its Animator Controller plays them at (idles x0.4-1, sleep x0.6, window lay x2).",
+    "  shy: the cursor resting on her middle (Mate Engine's 'Intime Region' reaction)."
   ],
   "states": {
     "idle": [
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_01.vrma",
@@ -53,7 +56,8 @@
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_14.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_4.vrma",
@@ -75,22 +79,26 @@
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_15.vrma",
         "prefer": true,
         "optional": true,
-        "weight": 0.5
+        "weight": 0.5,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_13.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_9.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.75
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_12.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_6.vrma",
@@ -101,12 +109,14 @@
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_10.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.85
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_11.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_7.vrma",
@@ -439,7 +449,8 @@
         "prefer": true,
         "optional": true,
         "place": "floor",
-        "yaw": 0
+        "yaw": 0,
+        "speed": 0.6
       },
       {
         "file": "assets/animations/mixamo/laying_sleeping.fbx",
@@ -452,7 +463,8 @@
         "prefer": true,
         "optional": true,
         "place": "floor",
-        "weight": 2
+        "weight": 2,
+        "speed": 2
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_06.vrma",
@@ -594,6 +606,16 @@
       }
     ],
     "hover": [
+      {
+        "file": "assets/animations/mate-engine/PET_MISC/HoverReaction.vrma",
+        "optional": true
+      }
+    ],
+    "shy": [
+      {
+        "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_3.vrma",
+        "optional": true
+      },
       {
         "file": "assets/animations/mate-engine/PET_MISC/HoverReaction.vrma",
         "optional": true
@@ -779,7 +801,8 @@
       },
       {
         "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_7.vrma",
-        "optional": true
+        "optional": true,
+        "speed": 1.25
       }
     ]
   }

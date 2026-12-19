@@ -149,7 +149,8 @@ export class Animator {
     this.cycleAt = this.t + this._cycleGap();
   }
 
-  _cycleGap() { return (10 + Math.random() * 15) / Math.max(0.3, this.liveliness); }
+  // a new idle every idleSwitch seconds (Mate Engine: 10), a little uneven, sooner when livelier
+  _cycleGap() { return (this.idleSwitch ?? 10) * (0.85 + Math.random() * 0.3) / Math.max(0.3, this.liveliness); }
 
   // Blend the current loop into another of its variants (idle, sit, sit_floor), slowly.
   _cycle() {
@@ -159,7 +160,7 @@ export class Animator {
     if (!others.length) return;
     let r = Math.random() * others.reduce((sum, v) => sum + v.weight, 0), v = others[others.length - 1];
     for (const o of others) { r -= o.weight; if (r <= 0) { v = o; break; } }
-    const fade = 2.5;
+    const fade = this.idleFade ?? 1;                  // Mate Engine: 1 s
     for (const l of this.layers) if (!l.once) { l.target = 0; l.fade = fade; }
     this.loop = this._layer(this.loopName, v, false, fade);
     this.cycleUntil = this.t + fade;
@@ -280,17 +281,19 @@ export class Animator {
     L.w += ((lt.w || 0) - L.w) * Math.min(1, dt * 3);
     // the body chain turns 75% of the way (head 45 deg max), the eyes the rest (Mate Engine-like limits)
     const y = clamp(L.yaw, -0.8, 0.8) * 0.75 * L.w, p = clamp(L.pitch, -0.45, 0.45) * 0.75 * L.w;
+    // per-part blends (settings head_blend / spine_blend / eye_blend; Mate Engine's defaults 0.7 / 0.5 / 1 are 1x)
+    const bh = this.lookBlend?.head ?? 1, bs = this.lookBlend?.spine ?? 1, be = this.lookBlend?.eye ?? 1;
     if (L.w > 0.01) {
       // the clip's own head motion gives way (half of it) while she looks at something, so the look wins
       // over idles that look around by themselves
-      this._toward('neck', 0.35 * L.w); this._toward('head', 0.55 * L.w);
-      this._rot('spine', 0, y * 0.1, 0); this._rot('chest', 0, y * 0.1, 0); this._rot('upperChest', p * 0.1, y * 0.1, 0);
-      this._rot('neck', p * 0.3, y * 0.3, 0); this._rot('head', p * 0.6, y * 0.4, -y * 0.08);
+      this._toward('neck', Math.min(1, 0.35 * L.w * bh)); this._toward('head', Math.min(1, 0.55 * L.w * bh));
+      this._rot('spine', 0, y * 0.1 * bs, 0); this._rot('chest', 0, y * 0.1 * bs, 0); this._rot('upperChest', p * 0.1 * bs, y * 0.1 * bs, 0);
+      this._rot('neck', p * 0.3 * bh, y * 0.3 * bh, 0); this._rot('head', p * 0.6 * bh, y * 0.4 * bh, -y * 0.08 * bh);
     }
     const la = this.vrm.lookAt;
     if (la) {                                              // eyes (degrees): what the body didn't turn
-      la.yaw = clamp((L.yaw * L.w - y) * 57.3, -14, 14);
-      la.pitch = clamp(-(L.pitch * L.w - p) * 57.3, -12, 12);
+      la.yaw = clamp((L.yaw * L.w - y * Math.min(1, (bh + bs) / 2)) * 57.3 * be, -14, 14);
+      la.pitch = clamp(-(L.pitch * L.w - p * Math.min(1, bh)) * 57.3 * be, -12, 12);
     }
 
     // body yaw

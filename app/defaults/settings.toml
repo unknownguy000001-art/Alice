@@ -6,6 +6,7 @@
 [avatar]
 # Path to a .vrm (VRM 0.x or 1.0). Relative paths start at the repo root; ~ is allowed.
 model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"
+random_model = false  # start with a random model from models/ each time (Mate Engine's "random avatar")
 height = 220          # her on-screen height
 start_x = 0.25        # where she appears, as a fraction of the screen width
 fly_clip = ""         # the flying clip, by its label in animations.json (Tray > Do > Fly); "" = the default mix
@@ -37,6 +38,9 @@ life_fps = 18         # most frames per second while she idles alive (times live
 life_fps_min = 6      # ... and the fewest: the rate follows how fast her body moves on screen
 smooth_px = 3.0       # aim: no part of her jumps more than this many pixels per frame (lower = smoother, more CPU)
 look_at_cursor = true # her eyes, head and upper body follow the mouse pointer
+head_blend = 0.7      # how much her head and neck follow it (0..1.4; Mate Engine's default 0.7) ...
+spine_blend = 0.5     # ... her upper body (0..1; Mate Engine: 0.5) ...
+eye_blend = 1.0       # ... and her eyes (0..1; Mate Engine: 1)
 cursor_hz = 8         # how often the host reads the cursor position (Hyprland), per second, while it is still ...
 cursor_hz_active = 60 # ... and while it moves (for 1.5 s after), so her head follows it smoothly
 cursor_fps = 72       # frames per second while the cursor moves near her / she follows it (no stutter)
@@ -47,6 +51,10 @@ plugged_smooth_px = 1.5  # ... and the smoothness aim (smooth_px on battery / sa
 battery_liveliness = 0.7 # on battery / saver: liveliness multiplied by this ...
 battery_fps_scale = 0.5  # ... and cursor_fps, cursor_hz_active multiplied by this
 glances = true        # when the cursor is still she looks around now and then (and at you)
+idle_switch_time = 10.0     # seconds between idle clips (Mate Engine: 10; divided by liveliness)
+idle_transition_time = 1.0  # seconds to blend from one idle into the next (Mate Engine: 1)
+hair_motion = 0.35    # how much of her movement across the screen her hair and skirt feel (0..1; Mate Engine:
+                      # 0.35); falling and flying use at least 0.7, so hair streams
 
 [physics]
 gravity = 2200        # px/s^2
@@ -103,6 +111,18 @@ never_apps = []       # never hide for these, e.g. ["zen"]. (Pressing the hotkey
 game_apps = ["steam_app_.*", "gamescope", "steam_proton", ".*\\.exe", "Minecraft.*", "osu!.*", "retroarch", "dolphin-emu", "PCSX2", "yuzu", "Ryujinx"]
 hotkey = "SUPER + ALT + A"   # hide/show her (also over a fullscreen video); "" = no hotkey. Added to Hyprland
                              # at runtime only (your config files are not touched); skipped if already bound.
+
+[interact]
+# How she reacts to your mouse (Mate Engine's interactions, rebuilt; Mate Engine ships window sitting and the
+# random messages off, here they start on so you can try them).
+scroll_resize = true  # mouse wheel over her: bigger / smaller (10% a notch; saved as avatar.height)
+head_pat = true       # rub the cursor over her head (circles or back and forth, no click): she smiles, laughs
+shy_hover = true      # the cursor resting on her middle: a shy reaction
+hand_holding = true   # bring the cursor to one of her hands while she stands: she reaches for it and holds on
+window_sit_drag = true    # drag her hips onto a window's top edge and hold a moment: she sits there and rides it
+edge_hide_drag = true     # drag her to a screen side: she hides behind it and peeks out
+random_messages = true    # now and then a speech bubble while she is dragged, sits on a window or dances
+message_language = "en"   # "en" or "ja"
 
 [tray]
 enabled = true

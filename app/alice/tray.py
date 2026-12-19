@@ -111,6 +111,7 @@ DO = [(20, 'Walk around', 'stroll'), (21, 'Look around', 'gesture'), (22, 'Sit d
       (36, 'Dance', 'dance')]
 DO_IDS = {i: what for i, _l, what in DO}
 FLY_BASE = 200          # Do > Fly > clip n: id FLY_BASE + 1 + n; FLY_BASE = "automatic"
+MODEL_BASE = 300        # Model > n: id MODEL_BASE + n
 
 
 class Tray:
@@ -132,6 +133,7 @@ class Tray:
             (3, {'label': 'Reset position'}),
             (9, {'label': 'Do', 'children-display': 'submenu'}, [self.fly_menu() if w == 'fly' else (i, {'label': label})
                                                                   for i, label, w in DO]),
+            self.model_menu(),
             (4, {'type': 'separator'}),
             (5, {'label': 'Open settings file'}),
             (6, {'label': 'Reload settings'}),
@@ -151,11 +153,20 @@ class Tray:
                                             'toggle-type': 'radio', 'toggle-state': int(label == cur)}))
         return (19, {'label': 'Fly', 'children-display': 'submenu'}, kids)
 
+    def model_menu(self):
+        """Model: every .vrm in models/ (yours, the samples, Mate Engine's avatars); she switches at once."""
+        cur = self.a.model_rel
+        kids = [(MODEL_BASE + n, {'label': label, 'toggle-type': 'radio', 'toggle-state': int(path == cur)})
+                for n, (path, label) in enumerate(self.a.models()[:99])]
+        return (18, {'label': 'Model', 'children-display': 'submenu'}, kids or [(MODEL_BASE + 99, {'label': 'No models in models/', 'enabled': False})])
+
     def about(self):
         # Credits shown in the menu; the full list is assets/animations/CREDITS.md ("Open credits")
         rows = [(40, 'Alice, a desktop companion (MIT licence)')]
         if self.a.mate_engine_clips():
             rows.append((41, 'Animations from Mate Engine by Shiny (personal, non-commercial use)'))
+        if self.a.mate_engine_avatars():
+            rows.append((44, 'Avatars from Mate Engine: Zome (Yorshka), Lazuli (Elychiffon), Aldina (よるしか船長)'))
         rows += [(42, 'Animations: Mixamo, VRoid Project, Booth creators'),
                  (43, 'three.js, three-vrm (pixiv), ShaderMotion axes (lox9973)'),
                  (12, 'Open credits')]
@@ -166,6 +177,11 @@ class Tray:
               6: self.a.reload_settings, 8: self.a.quit, 12: self.a.open_credits}.get(item_id)
         if item_id in DO_IDS:
             fn = lambda what=DO_IDS[item_id]: self.a.do(what)  # noqa: E731
+        elif MODEL_BASE <= item_id < MODEL_BASE + 99:
+            ms = self.a.models()
+            if item_id - MODEL_BASE < len(ms):
+                path = ms[item_id - MODEL_BASE][0]
+                fn = lambda: self.a.pick_model(path)  # noqa: E731
         elif FLY_BASE <= item_id < FLY_BASE + 100:
             clips = self.a.fly_clips()
             n = item_id - FLY_BASE - 1

@@ -5,14 +5,18 @@ Runs on your real desktop as it is (your windows are the scene; a maximized or t
 bar is the case that matters), plus one small floating test window with little room above it.
 Moves the real pointer (drag + drop). Screenshots in spike/results/edgetest/.
 
-    python3 tools/edgetest.py [--model PATH] [--only lean,peek,dangle,catch,lowtop]
+    python3 tools/edgetest.py [--model PATH | --all-models] [--only lean,peek,dangle,catch,lowtop,hands]
 
 - lean: Do > Lean: she stands at a window side or the screen side, tilted onto it
 - peek: Do > Peek: she goes behind an edge (the part behind it hidden) and leans out
 - dangle: Do > Sit on the screen bottom: sitting on the bottom edge, legs below the screen
 - catch: dragged up with a top edge at her chest and let go: she catches it and hangs (not a fall)
 - lowtop: a floating window 100 px under the screen top (room to lie, not to stand or sit): caught, then she
-  pulls up and lies on it (or lets go)"""
+  pulls up and lies on it (or lets go)
+- hands: hanging from the bar's edge and from a window's top edge (no cursor needed): the gap between her
+  hands (the drawn knuckles) and the edge, in px, must stay within 3 px; and the hang must end by itself
+  (pull up, climb down or drop) within 12 s. --all-models runs this for every .vrm in models/ and prints a
+  table (one Alice start per model)."""
 import argparse, json, os, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -120,6 +124,55 @@ class Edge(lifetest.Life):
         finally:
             run(['systemctl', '--user', 'stop', unit])
 
+    def testcmd(self, cmd):
+        """The page's test hooks, through the control interface's Do method."""
+        run(['gdbus', 'call', '--session', '--dest', 'dev.alice.' + self.unit.replace('-', '_'), '--object-path',
+             '/dev/alice/Control', '--method', 'dev.alice.Control.Do', 'test:' + cmd])
+
+    def hang_gap(self, where, x, y):
+        """Drop her at (x, y) so she catches the edge at her chest; returns (max |gap| px, ended in s)."""
+        t0 = now_t()
+        self.testcmd(f'catch {x} {y}')
+        got = wait_for(lambda: [s for s in self.stats(t0) if s.get('state') == 'hang' and s.get('hangGap') is not None], 6)
+        if not got:
+            self.check(f'hands: she hangs from {where}', False, f"state {self.state().get('state')}")
+            return None, None
+        time.sleep(1.5)
+        self.snap(f'hands-{where}')
+        gaps = [abs(s['hangGap']) for s in self.stats(t0) if s.get('hangGap') is not None]
+        t_hang = got[0]['t']
+        end = wait_for(lambda: [s for s in self.stats(t_hang) if s.get('state') != 'hang'], 14)
+        gaps = [abs(s['hangGap']) for s in self.stats(t0) if s.get('hangGap') is not None and s.get('state') == 'hang']
+        g = max(gaps) if gaps else None
+        took = round(end[0]['t'] - t_hang, 1) if end else None
+        self.check(f'hands on {where}: gap <= 3 px', g is not None and g <= 3, f'max gap {g} px')
+        self.check(f'hang from {where} ends by itself', took is not None and took <= 12, f'after {took} s')
+        time.sleep(2)
+        return g, took
+
+    def hands(self):
+        st = self.state()
+        self.gaps = {}
+        top = (events('world') or [{}])[-1].get('top', 26)
+        # the bar's lower edge: drop her with her chest at it, in the middle of the screen
+        self.gaps['bar'] = self.hang_gap('the bar', 640, top + st.get('box', [0, 0, 0, 220])[3] * 0.45)
+        # a window's top edge: a floating test window in the middle with room above it
+        cls = 'alice.test.hands'
+        rule = (f'hl.window_rule({{ name = "alice-test-hands", match = {{ class = "^({cls.replace('.', '\\\\.')})$" }}, '
+                'float = true, move = { 440, 330 }, size = { 400, 300 }, no_initial_focus = true })')
+        run(['hyprctl', 'eval', rule])
+        unit = f'alice-edge-hands-{os.getpid()}'
+        run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={unit}', 'python3',
+             os.path.join(ROOT, 'spike', 'tools', 'probe.py'), '120', cls])
+        try:
+            if wait_for(lambda: any(c.get('class') == cls for c in json.loads(run(['hyprctl', '-j', 'clients']).stdout or '[]')), 6):
+                time.sleep(1.0)
+                self.gaps['window'] = self.hang_gap('a window top', 640, 330 + st.get('box', [0, 0, 0, 220])[3] * 0.45)
+            else:
+                self.check('hands: test window opened', False)
+        finally:
+            run(['systemctl', '--user', 'stop', unit])
+
     def main(self):
         print('== Alice edge test', flush=True)
         try:
@@ -139,8 +192,22 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--model')
     ap.add_argument('--only')
+    ap.add_argument('--all-models', action='store_true', help='the hands check for every model in models/')
     a = ap.parse_args()
     a.films, a.sleep_pose = True, None
-    ok = Edge(a).main()
+    if a.all_models:
+        import glob
+        rows, ok = [], True
+        for m in sorted(glob.glob(os.path.join(ROOT, 'models', '**', '*.vrm'), recursive=True)):
+            a.model, a.only = os.path.relpath(m, ROOT), 'hands'
+            e = Edge(a)
+            ok = e.main() and ok
+            g = getattr(e, 'gaps', {})
+            rows.append((a.model, g.get('bar'), g.get('window')))
+        print('\n== hands on the edge, per model (max gap px, hang ended after s)')
+        for m, b, w in rows:
+            print(f'  {m:55s} bar {b}   window {w}')
+    else:
+        ok = Edge(a).main()
     print('RESULT', 'PASS' if ok else 'FAIL')
     sys.exit(0 if ok else 1)

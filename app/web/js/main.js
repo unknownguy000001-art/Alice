@@ -48,7 +48,10 @@ function lifeProfile() {
 }
 function applyLife() {
   LIFE = lifeProfile();
-  if (anim) anim.liveliness = LIFE.liveliness;
+  if (anim) {
+    anim.liveliness = LIFE.liveliness; anim.idleSwitch = LIFE.idle_switch_time; anim.idleFade = LIFE.idle_transition_time;
+    anim.lookBlend = { head: LIFE.head_blend / 0.7, spine: LIFE.spine_blend / 0.5, eye: LIFE.eye_blend };
+  }
 }
 LIFE = lifeProfile();
 let H = 0, PPM = 0, CW = 0, CH = 0;                      // her height px, px per metre, canvas size
@@ -116,6 +119,7 @@ let lastInteraction = performance.now();     // last poke, drag or hover (a gree
 const pokes = [];                            // times of recent pokes (poked again and again: annoyed)
 let cursor = null;                           // {x, y, t: when it last moved}, from the host (Hyprland)
 let headAt = null;                           // her head on screen last frame [x, y]
+let hipsAt = null;                           // her hips on screen last frame [x, y]
 const glance = { at: 0, yaw: 0, pitch: 0, w: 0 };
 const sway = { px: null, py: 0, vx: 0, vy: 0, a: 0, aV: 0 };
 let attachedTo = undefined;
@@ -135,6 +139,7 @@ const inBody = (x, y) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y 
 addEventListener('mousemove', (e) => {
   const x = e.clientX, y = e.clientY, inside = inBody(x, y);
   lastMouse = performance.now();
+  if (inside && !press) patTrack(x, y, lastMouse);
   if (S.debug.log_mouse) send('evt', { kind: 'mousemove', x, y, inBody: inside });
   if (press && body.state !== 'held' && (Math.hypot(x - press.x, y - press.y) > 6 || performance.now() - press.t > 220)) {
     body.grabAt(press.x, press.y);
@@ -163,6 +168,69 @@ addEventListener('mousedown', (e) => {
   press = { x, y, t: performance.now() }; lastMouse = press.t;
 });
 addEventListener('mouseup', () => endPress(true));
+// --- head pat: rub the cursor over her head, no click (Mate Engine's rule) ---
+// Over her head (a circle round the head bone), either circling it (540 degrees in all) or wiggling across it
+// (150 px of back and forth with 3+ turns); a pause of 0.6 s or leaving the head starts the count again.
+// While you keep rubbing she keeps laughing; 0.5 s cooldown between pats.
+const pat = { ang: 0, lastAng: null, wig: 0, dir: 0, turns: 0, lastX: null, lastT: 0, until: 0, cool: 0 };
+function patReset() { pat.ang = 0; pat.lastAng = null; pat.wig = 0; pat.dir = 0; pat.turns = 0; pat.lastX = null; }
+function patTrack(x, y, now) {
+  if (!S.interact.head_pat || !headAt) return;
+  const r = Math.hypot(x - headAt[0], y - headAt[1]), R = 0.16 * PPM;
+  if (r > R || now - pat.lastT > 600) patReset();
+  if (r > R) return;
+  pat.lastT = now;
+  if (r > 6) {
+    const a = Math.atan2(y - headAt[1], x - headAt[0]);
+    if (pat.lastAng !== null) { let d = a - pat.lastAng; d = Math.atan2(Math.sin(d), Math.cos(d)); pat.ang += d; }
+    pat.lastAng = a;
+  }
+  if (pat.lastX !== null && Math.abs(x - pat.lastX) > 0.5) {
+    const s = Math.sign(x - pat.lastX);
+    if (pat.dir && s !== pat.dir) pat.turns++;
+    pat.dir = s; pat.wig += Math.abs(x - pat.lastX);
+  }
+  pat.lastX = x;
+  if ((Math.abs(pat.ang) >= 3 * Math.PI || (pat.wig >= 150 && pat.turns >= 3)) && now >= pat.cool) {
+    if (!pat.until || now > pat.until) send('evt', { kind: 'headpat', how: Math.abs(pat.ang) >= 3 * Math.PI ? 'circles' : 'wiggle' });
+    pat.until = now + 1200; pat.cool = now + 500;
+    pat.ang = 0; pat.wig = 0; pat.turns = 0;
+    lastInteraction = now; sched.wake();
+  }
+}
+// In the frame: while being patted she laughs (the whole body when she stands idle, a smile otherwise).
+function patStep(now) {
+  if (!pat.until || now > pat.until) return;
+  mood('happy', 1, 1500, 0); mood('surprised', 0);
+  const idle = body.state === 'ground' && brain.pose === 'stand' && !body.walkDir && !brain.asleep;
+  if (idle && anim.has('headpat') && anim.shotName !== 'headpat') {
+    if (brain.task) brain.abort('headpat');
+    anim.once('headpat', { fade: 0.25, fadeOut: 1.0 });          // Mate Engine: 0.25 s in, 1 s out
+    brain.onEvent({ kind: 'poke', head: true });                  // a pat counts as attention, like a poke
+  }
+}
+
+// Mouse wheel over her: bigger / smaller, 10% a notch (Mate Engine's avatar size), eased; saved when you stop.
+let sizeTarget = 0, sizeSaveAt = 0;
+addEventListener('wheel', (e) => {
+  if (!S.interact.scroll_resize || !inBody(e.clientX, e.clientY) || body.state === 'held') return;
+  e.preventDefault();
+  sizeTarget = Math.round(Math.max(80, Math.min(600, (sizeTarget || H) * Math.pow(1.1, -Math.sign(e.deltaY)))));
+  sched.wake();
+}, { passive: false });
+function resizeStep(dt, now) {
+  if (!sizeTarget) return;
+  if (Math.abs(sizeTarget - H) < 0.6) {
+    if (S.avatar.height !== sizeTarget) { S.avatar.height = sizeTarget; layout(); body.configure(S, H); applyMetrics(); }
+    if (!sizeSaveAt) sizeSaveAt = now + 800;
+    if (now >= sizeSaveAt) { send('set', { section: 'avatar', key: 'height', value: sizeTarget }); sizeTarget = 0; sizeSaveAt = 0; }
+    return;
+  }
+  sizeSaveAt = 0;
+  S.avatar.height = Math.round(H + (sizeTarget - H) * Math.min(1, dt * 10)) || sizeTarget;
+  if (Math.abs(S.avatar.height - H) < 1) S.avatar.height = sizeTarget;
+  layout(); body.configure(S, H); applyMetrics();
+}
 function endPress(poke) {
   if (!press) return;
   const at = press;
@@ -264,7 +332,10 @@ const ACTIVE_SHOTS = new Set(['land', 'land_hard', 'poke', 'poke_annoyed', 'head
 // The animation loop for what her body and brain are doing.
 function loopFor(walking) {
   switch (body.state) {
-    case 'held': return 'held';
+    case 'held':
+      if (body.snap?.kind === 'sit' && anim.has('sit')) return 'sit';
+      if (body.snap?.kind === 'hide') return body.snap.side < 0 ? 'peek_left' : 'peek_right';
+      return 'held';
     case 'fly': {
       // the flying clip for the whole flight; floating while she hovers and on the last stretch down onto a
       // platform (the float settles into the landing clip). One switch each way, no flipping in between.
@@ -273,7 +344,9 @@ function loopFor(walking) {
       flyFast = anim.has('fly') && !!f?.moving && !landing;
       return flyFast ? 'fly' : 'float';
     }
-    case 'climb': return 'climb';
+    case 'climb':
+      if (body.climbDir === 0 && body.wall?.peek) return body.wall.peek < 0 ? 'peek_left' : 'peek_right';
+      return 'climb';
     case 'hang': return 'hang';
     case 'air': return body.jumping ? 'jump' : 'fall';
   }
@@ -292,9 +365,9 @@ function yawFor(state, walking) {
   const f = body.facing;
   if (walking) return 1.1 * f;
   switch (state) {
-    case 'climb': return 1.4 * f;          // side-on, facing the wall
+    case 'climb': return body.climbDir === 0 && body.wall?.peek ? 0 : 1.4 * f;   // side-on, facing the wall
     case 'air': return (body.jumping ? 0.6 : 0.35) * f;
-    case 'held': return 0.25 * f;
+    case 'held': return body.snap ? 0 : 0.25 * f;
     case 'fly': return (flyFast ? 1.25 : 0.45) * f;
     case 'hang': return Math.PI * (f < 0 ? -1 : 1);    // facing the window, back to you
   }
@@ -382,6 +455,24 @@ function faceFor(walking) {
   return f;
 }
 
+// Hair and skirt feel only part of her movement across the screen (Mate Engine's window moves, not the
+// model, and it adds back 0.35 of the motion as a force): before the spring update, the spring tails are
+// carried along with the rest of her movement since the last frame. Falling and flying keep more of it.
+const prevRoot = new THREE.Vector3(NaN, 0, 0), _hd = new THREE.Vector3();
+function hairFollow() {
+  const p = av.root.position;
+  if (!Number.isNaN(prevRoot.x) && av.vrm.springBoneManager) {
+    _hd.subVectors(p, prevRoot);
+    const felt = body.state === 'air' || body.state === 'fly' ? Math.max(0.7, LIFE.hair_motion) : LIFE.hair_motion;
+    const k = _hd.length() > H / PPM ? 1 : 1 - Math.max(0, Math.min(1, felt));   // a jump across the screen: none
+    if (k > 0) for (const j of av.vrm.springBoneManager.joints) {
+      if (j.center || !j._currentTail) continue;
+      j._currentTail.addScaledVector(_hd, k); j._prevTail.addScaledVector(_hd, k);
+    }
+  }
+  prevRoot.copy(p);
+}
+
 // --- dragging ---
 // The body part you grabbed (the bone nearest to where you pressed, and your offset from it) stays exactly
 // under the cursor: after each frame's pose and swing, she is moved so that point is at the cursor. Her
@@ -410,7 +501,7 @@ function pickGrab(x, y) {
   drag.sign = hips && y > screenOf(hips, p)[1] ? 1 : -1;
 }
 function pinGrab(dx, dy) {
-  if (body.state !== 'held' || !drag.bone) return null;
+  if (body.state !== 'held' || !drag.bone || body.snap) { drag.pin = [0, 0]; return null; }
   av.root.updateMatrixWorld(true);
   const p = screenOf(drag.bone, [0, 0]);
   const cx = body.x + body.grab[0], cy = body.y + body.grab[1];        // the cursor
@@ -423,7 +514,7 @@ function dragSwingStep(dt) {
   const held = body.state === 'held';
   const rvx = (body.x - prevX) / Math.max(dt, 1e-3); prevX = body.x;
   drag.vx += ((held ? rvx : 0) - drag.vx) * (1 - Math.exp(-dt / 0.08));
-  const target = held ? clampN(drag.sign * drag.vx * DRAG_LEAN, -0.6, 0.6) : 0;
+  const target = held && !body.snap ? clampN(drag.sign * drag.vx * DRAG_LEAN, -0.6, 0.6) : 0;
   const om = 2 * Math.PI * (held ? 1.1 : 2.2);    // after release: back to upright quickly
   for (let h = dt; h > 1e-6; h -= 1 / 240) {
     const k = Math.min(h, 1 / 240);
@@ -431,6 +522,39 @@ function dragSwingStep(dt) {
     drag.swing += drag.swingV * k;
   }
   if (!held && Math.abs(drag.swing) < 1e-3 && Math.abs(drag.swingV) < 1e-2) drag.swing = drag.swingV = 0;
+}
+
+// Mate Engine's snaps while dragging (AvatarWindowHandler, AvatarHideHandler): after holding her for 0.5 s
+// and moving 10 px, her hips near a window's top edge (with room to sit) -> she sits on it; one of her hands at
+// a screen side -> she hides behind it and peeks out. 0.275 s before she snaps again after coming off.
+function snapCheck(now) {
+  if (body.state !== 'held' || body.snap || !hipsAt || !body.cursor) return;
+  if (now - body.heldAt < 500 || now - (body.unsnapAt || 0) < 275) return;
+  if (Math.hypot(body.cursor[0] - body.press[0], body.cursor[1] - body.press[1]) < 10) return;
+  if (S.interact.window_sit_drag && anim.has('sit')) {
+    for (const p of body.plats.values()) {
+      if (p.floor || p.ledge || !body.fits(p, 'sit')) continue;
+      // Mate Engine's probe: 130 px (physical) round a point just under her hips, i.e. about 0.4 of her height
+      if (hipsAt[0] < p.x1 + H * 0.12 || hipsAt[0] > p.x2 - H * 0.12 || hipsAt[1] < p.y - H * 0.3 || hipsAt[1] > p.y + H * 0.15) continue;
+      body.snapSit(p, hipsAt[0]);
+      mood('happy', 0.6, 1500, 0.2);
+      return;
+    }
+  }
+  if (S.interact.edge_hide_drag && anim.has('peek_left') && anim.has('peek_right')) {
+    for (const side of [-1, 1]) {
+      const n = av.vrm.humanoid.getNormalizedBoneNode(side < 0 ? 'leftHand' : 'rightHand');
+      const m = av.vrm.humanoid.getNormalizedBoneNode(side < 0 ? 'rightHand' : 'leftHand');
+      const xs = [n, m].filter(Boolean).map((b) => screenOf(b, [0, 0])[0]);
+      const edge = side < 0 ? 0 : world.w;
+      if (!xs.some((x) => Math.abs(x - edge) <= 12 || (side < 0 ? x < 0 : x > edge))) continue;
+      // where the floor peek puts her: her head just past the edge
+      const lean = (anim.metrics.peekLean?.[side < 0 ? 'left' : 'right'] || 0.25) * PPM;
+      body.snapHide(side, edge - side * (H * 0.07 - lean));
+      mood('happy', 0.5, 1500, 0);
+      return;
+    }
+  }
 }
 
 // --- hanging: hands on the edge ---
@@ -527,6 +651,8 @@ function frame(now) {
   if (paused || hidden) { sched.set('none', 0); return; }
   const dt = Math.min(rawDt, 0.25);
 
+  resizeStep(dt, now);
+  patStep(now);
   for (let i = moods.length - 1; i >= 0; i--) if (now >= moods[i].at) { anim.setExpression(moods[i].name, moods[i].value); moods.splice(i, 1); }
 
   // brain + physics (fixed substeps so a long timer frame stays stable)
@@ -534,6 +660,7 @@ function frame(now) {
   const wasState = body.state;
   let left = Math.min(rawDt, 0.1);
   while (left > 1e-6) { const h = Math.min(left, 1 / 120); body.step(h); left -= h; }
+  snapCheck(now);
   for (const ev of body.events) onBodyEvent(ev);
   body.events.length = 0;
   // tell the host what she is attached to (it polls window geometry faster while that is a floating window)
@@ -554,7 +681,7 @@ function frame(now) {
     sway: sw, swayHips: body.state === 'air' || body.state === 'fly', look: lookTarget(now) });
 
   // place the model; world position follows the screen so spring bones feel the motion
-  const seated = body.state === 'ground' && (brain.seat === 'edge' || anim.shotName === 'stand_up');
+  const seated = (body.state === 'ground' && (brain.seat === 'edge' || anim.shotName === 'stand_up')) || (body.state === 'held' && body.snap?.kind === 'sit');
   const drop = (seated ? anim.seatDrop() : 0) * PPM + (body.state === 'ground' ? anim.floorGap() * PPM : 0);
   const bob = body.state === 'fly' && !body.fly?.moving ? Math.sin(now / 1000 * 2.2) * H * 0.02 : 0;
   let dx = body.x + body.lag[0], dy = body.y + body.lag[1] + drop + bob;
@@ -575,7 +702,8 @@ function frame(now) {
   // dragged: the spot you grabbed stays exactly under the cursor, whatever the clip and the swing do
   const dpin = pinGrab(dx, dy);
   if (dpin) { dx += dpin[0]; dy += dpin[1]; wx = dx / PPM; wy = (world.h - dy) / PPM; av.root.position.set(wx, wy, 0); }
-  springDamp(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : 0);
+  springDamp(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : body.state === 'held' ? 1 : 0);   // held: the dress hangs down
+  hairFollow();
   av.vrm.update(Math.min(dt, 1 / 30));
   av.root.updateMatrixWorld(true);
   if (hang.w > 0.99) checkGrip();
@@ -605,7 +733,9 @@ function frame(now) {
   // the cursor rests on her a moment while she stands around: a small shy/happy reaction (cooldown 25 s)
   if (hovering && hoverSince && !press && now - hoverSince > 900 && now > hoverReactAt && body.state === 'ground' &&
       brain.pose === 'stand' && !brain.asleep && !anim.shot && !body.walkDir && anim.has('hover') && LIFE.liveliness > 0) {
-    anim.once('hover', { fade: 0.35, fadeOut: 0.6 });
+    const mid = S.interact.shy_hover && cursor && hipsAt && Math.hypot(cursor.x - hipsAt[0], cursor.y - hipsAt[1]) < H * 0.12;
+    if (mid && anim.has('shy')) { anim.once('shy', { fade: 0.25, fadeOut: 0.5 }); mood('happy', 0.5, 1800, 0); mood('surprised', 0.4, 900, 0); }
+    else anim.once('hover', { fade: 0.35, fadeOut: 0.6 });
     hoverReactAt = now + 25000; hoverSince = 0;
   }
 
@@ -621,7 +751,7 @@ function frame(now) {
   let kind = 'timer', fps, wait = Infinity;
   if (body.state === 'held') {
     kind = 'raf'; fps = R.fps_drag;                 // dragged: as fast as the cursor (the display rate)
-  } else if (body.state === 'air' || body.lag[0] || body.lag[1] || drag.swing !== 0 || ACTIVE_SHOTS.has(shot)) {
+  } else if (body.state === 'air' || body.lag[0] || body.lag[1] || drag.swing !== 0 || ACTIVE_SHOTS.has(shot) || sizeTarget) {
     kind = 'raf'; fps = R.fps_active;
   } else if (walking || body.state === 'climb' || body.state === 'fly' || anim.fading || shot || sway.a !== 0) {
     kind = 'raf'; fps = shot === 'gesture' ? R.fps_gesture : R.fps_walk;
@@ -706,6 +836,7 @@ function boneBox(dx, dy, wx, wy, dt) {
     else prevBone.set(b, [rx, ry]);
     if (sx < x1) x1 = sx; if (sx > x2) x2 = sx; if (sy < y1) y1 = sy; if (sy > y2) y2 = sy;
     if (b === 'head') { const top = sy - av.headTop * PPM; if (top < y1) y1 = top; headAt = [sx, sy - av.headTop * PPM * 0.45]; }
+    else if (b === 'hips') hipsAt = [sx, sy];
   }
   motionPx = dt > 0 ? move / dt : 0;
   return { x1, y1, x2, y2 };
@@ -714,7 +845,8 @@ function boneBox(dx, dy, wx, wy, dt) {
 // Keep the canvas still while her box stays well inside it; re-centre it on her when she nears an edge.
 // Flying: hair and skirt get extra drag and gravity, so a long dress trails and hangs down instead of
 // staying "down from her hips" (which points up when she floats reclined). level 0: the model's own
-// spring settings; 1: flying; 2: floating reclined.
+// spring settings; 1: flying or held (Mate Engine's drag clip tilts her ~64°: without gravity the skirt sticks
+// out along her tilted hips); 2: floating reclined.
 function springDamp(level) {
   if (level === springDrag || !av?.vrm.springBoneManager) return;
   springDrag = level;
@@ -772,7 +904,7 @@ setInterval(() => {
     state: body.state, loop: anim.loopName, shot: anim.shotName, task: brain.taskName, pose: brain.pose, asleep: brain.asleep,
     energy: +brain.energy.toFixed(2), boredom: +brain.boredom.toFixed(2), screencast,
     clip: anim.loop?.v?.file?.split('/').pop() ?? null, look: [+anim.look.yaw.toFixed(2), +anim.look.pitch.toFixed(2), +anim.look.w.toFixed(2)],
-    sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
+    hips: hipsAt && hipsAt.map(Math.round), snap: body.snap?.kind ?? null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
   stats.swayMax = 0; stats.hangGap = undefined; stats.hangHands = undefined;
   if (stats.frames || S.debug.hud) send('stats', st);

@@ -184,6 +184,11 @@ class Alice:
         return fallback
 
     def load_page(self):
+        if self.settings['avatar'].get('random_model'):
+            import random
+            ms = cfg.models()
+            if ms:
+                self.settings['avatar']['model'] = random.choice(ms)[0]    # this run only; the file keeps yours
         self.model = self.model_url('file://' + os.path.join(cfg.ROOT, 'models', 'samples', 'VRM1_Constraint_Twist_Sample.vrm'))
         boot = {'settings': self.settings, 'model': self.model}
         q = urllib.parse.urlencode({'boot': json.dumps(boot)})
@@ -219,6 +224,14 @@ class Alice:
             if k == 'mousemove' and not self.settings['debug']['log_mouse']:
                 return
             self.log('evt', **msg)
+        elif kind == 'set':
+            # the page changed a setting (scroll-to-resize): written to settings.toml, the watcher reloads it
+            key = (msg.get('section'), msg.get('key'))
+            if key in (('avatar', 'height'),):
+                try:
+                    cfg.set_value(*key, msg.get('value'))
+                except (OSError, KeyError, ValueError, TypeError) as e:
+                    self.log('error', where='settings', msg=str(e))
         elif kind == 'attach':
             # the platform she is on, hangs from, climbs, or flies to (the poll rate depends on it)
             self.standing = msg.get('platform')
@@ -593,6 +606,28 @@ class Alice:
         return [(d['label'], os.path.isfile(os.path.join(cfg.ROOT, d['file'])))
                 for d in defs.get('states', {}).get('fly', []) if d.get('label')]
 
+    def models(self):
+        """[(path, label)] for Tray > Model: every .vrm in models/, by its own title and author."""
+        if getattr(self, '_models', None) is None:
+            self._models = [(p, f'{t} ({a})' if a else t) for p, t, a in cfg.models()]
+        return self._models
+
+    @property
+    def model_rel(self):
+        return self.settings['avatar']['model']
+
+    def pick_model(self, path):
+        """Switch to this model (written to settings.toml; she reloads live)."""
+        try:
+            cfg.set_value('avatar', 'model', path)
+        except (OSError, KeyError, ValueError) as e:
+            self.log('error', where='settings', msg=str(e)); return
+        self.log('evt', kind='model-picked', path=path)
+        self._models = None
+        self.reload_settings()
+        if self.tray:
+            self.tray.changed()
+
     @property
     def fly_clip(self):
         return self.settings['avatar'].get('fly_clip', '')
@@ -631,6 +666,10 @@ class Alice:
     def mate_engine_clips(self):
         # converted locally by tools/mate_engine/convert.mjs (never committed)
         return os.path.isfile(os.path.join(cfg.ROOT, 'assets', 'animations', 'mate-engine', 'manifest.json'))
+
+    def mate_engine_avatars(self):
+        # copied locally by tools/mate_engine/avatars.py (models/ is git-ignored)
+        return os.path.isfile(os.path.join(cfg.ROOT, 'models', 'mate-engine', 'CREDITS.txt'))
 
     def quit(self):
         self.unbind_hotkey()

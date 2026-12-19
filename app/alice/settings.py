@@ -205,6 +205,40 @@ def set_value(section, key, value):
     raise KeyError(f'{section}.{key}')
 
 
+def vrm_meta(path):
+    """Title, author and licence fields from a .vrm's own metadata (VRM 0.x or 1.0); {} if unreadable."""
+    import json, struct
+    try:
+        with open(path, 'rb') as f:
+            head = f.read(20)
+            if head[:4] != b'glTF':
+                return {}
+            j = json.loads(f.read(struct.unpack('<I', head[12:16])[0]))
+    except (OSError, ValueError):
+        return {}
+    ext = j.get('extensions', {})
+    if 'VRMC_vrm' in ext:
+        m = ext['VRMC_vrm'].get('meta', {})
+        return {'title': m.get('name') or '', 'author': ', '.join(m.get('authors') or [])}
+    m = ext.get('VRM', {}).get('meta', {})
+    return {'title': m.get('title') or '', 'author': m.get('author') or ''}
+
+
+def models():
+    """Every .vrm under models/: [(path relative to the repo, title, author)], sorted by path."""
+    base = os.path.join(ROOT, 'models')
+    out = []
+    for d, _dirs, files in os.walk(base):
+        for f in files:
+            if f.lower().endswith('.vrm'):
+                p = os.path.join(d, f)
+                m = vrm_meta(p)
+                junk = lambda v: not v or v.strip() in ('0', '-', 'unknown') or len(v.strip()) < 2   # noqa: E731
+                title, author = m.get('title') or '', m.get('author') or ''
+                out.append((os.path.relpath(p, ROOT), os.path.splitext(f)[0] if junk(title) else title, '' if junk(author) else author))
+    return sorted(out)
+
+
 def model_path(s):
     m = os.path.expanduser(s['avatar']['model'])
     return m if os.path.isabs(m) else os.path.join(ROOT, m)

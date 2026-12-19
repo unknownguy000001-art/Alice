@@ -71,6 +71,11 @@ export class Brain {
     }
     if (ev.kind === 'land' && !ev.soft && !this.task) this.next = Math.min(this.next, performance.now() + rand(2500, 5000));
     // landed (or pulled up) on a top with no room to stand: settle into sitting or lying there at once
+    // let go while sitting on a window edge (Mate Engine's window sitting): she stays seated there a while
+    if (ev.kind === 'land' && ev.seated && b?.state === 'ground') {
+      if (this.task) this.abort('seated');
+      this.pose = 'sit'; this.seat = 'edge'; this.requested = 'stay_seated';
+    }
     if (ev.kind === 'land' && ev.low && b?.state === 'ground') { if (this.task) this.abort('low'); this.requested = ev.low === 'sit' ? 'perch' : 'lie'; }
     // caught a top edge (let go near it): hang there a while (a running task that climbed or lowered her
     // into the hang carries on with its own ledge routine; see the watchdog in update())
@@ -138,7 +143,7 @@ export class Brain {
   start(what, now, forced) {
     const fn = this['do_' + what];
     if (!fn) { this.api.log('brain', { unknown: what }); return; }
-    const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land'].includes(what);
+    const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated'].includes(what);
     const gen = (function* () {
       if (!seated && self.pose !== 'stand') yield* self.getUp();
       yield* fn.call(self, forced);
@@ -423,8 +428,16 @@ export class Brain {
     if (b.state === 'climb') b.letGo();
   }
 
-  // Clinging to a wall with no task (watchdog): climb on in the direction she was going.
+  // Clinging to a wall with no task (watchdog): climb on in the direction she was going. Holding on and
+  // peeking from behind a screen side (let go there while dragged): a few seconds, then down (or up).
   *do_wall() {
+    const b = this.api.body;
+    if (b.state === 'climb' && b.climbDir === 0) {
+      yield { until: () => b.state !== 'climb', timeout: rand(4, 9) * 1000 };
+      if (b.state !== 'climb') return;
+      b.climbDir = Math.random() < 0.75 || !b.plat('bar') ? 1 : -1;
+      this.api.log('brain', { cling: b.climbDir > 0 ? 'down' : 'up' });
+    }
     yield* this.climbing();
     if (this.api.body.state === 'hang') yield* this.ledge();
   }
@@ -488,6 +501,8 @@ export class Brain {
     if (b.state === 'air') yield { until: () => b.state !== 'air', timeout: 6000 };
     this.expectFall = false;
   }
+
+  *do_stay_seated() { yield* this.sitAWhile(); }
 
   // Hovering with nothing to do (watchdog): come down.
   *do_land() { yield* this.landSomewhere(); }

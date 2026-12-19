@@ -73,6 +73,11 @@ export class Body {
     if ((world.top || 0) > 4) this.plats.set(BAR, { id: BAR, x1: world.bar?.x1 ?? 0, x2: world.bar?.x2 ?? world.w, y: world.top, ledge: true });
     for (const p of world.platforms || []) this.plats.set(p.id, p);
     if (this.state === 'fly' && this.fly?.platform && !this.plats.has(this.fly.platform)) this.retargetFlight();
+    if (this.state === 'held' && this.snap?.kind === 'sit') {
+      const p = this.plats.get(this.snap.id);
+      if (!p || !this.fits(p, 'sit')) this.unsnap('gone'); else this.y = p.y;
+      return;
+    }
     const attached = this.state === 'ground' || this.state === 'hang' || this.state === 'climb';
     if (!attached || this.platform === FLOOR) return;
     const was = old.get(this.platform);
@@ -108,17 +113,64 @@ export class Body {
 
   // --- dragging ---
   grabAt(px, py) {
-    this.thrown = false; this.peek = null;
+    this.thrown = false; this.peek = null; this.snap = null; this.wall = null;
     this.state = 'held'; this.platform = null; this.vx = this.vy = 0; this.walkDir = 0; this.walkTarget = null;
     this.jumping = null; this.fly = null;
     this.grab = [px - this.x, py - this.y]; this.samples = [[performance.now(), px, py]];
+    this.heldAt = performance.now(); this.cursor = [px, py]; this.press = [px, py];
+  }
+
+  // --- Mate Engine's snaps while dragged ---
+  // sit: her hips came to a window's top edge: she sits on it, sliding along it with the cursor; pulled more
+  //      than ~25% of her height up or down, she comes off it. Let go: she stays seated there.
+  // hide: her hand came to a screen side: she hides behind it and peeks out, following the cursor up and
+  //      down; pulled 24 px back in, she comes out. Let go: she clings to the side, then climbs down.
+  snapSit(p, hipsX) {
+    if (this.state !== 'held') return;
+    const [cx, cy] = this.cursor;
+    this.snap = { kind: 'sit', id: p.id, cy, gx: cx - hipsX };
+    this.lag[0] += this.x - hipsX; this.lag[1] += this.y - p.y; this.lagTau = 0.075;     // Mate Engine: 0.075 s
+    this.x = hipsX; this.y = p.y;
+    this.events.push({ kind: 'snap', what: 'sit', platform: p.id });
+  }
+  snapHide(side, x) {
+    if (this.state !== 'held') return;
+    const [cx, cy] = this.cursor;
+    this.snap = { kind: 'hide', side, x, cx, gy: cy - this.y };
+    this.lag[0] += this.x - x; this.lagTau = 0.1; this.x = x;                           // Mate Engine: 0.1 s
+    this.events.push({ kind: 'snap', what: 'hide', side });
+  }
+  unsnap(why) {
+    if (!this.snap) return;
+    const kind = this.snap.kind;
+    this.snap = null; this.unsnapAt = performance.now();
+    const nx = this.cursor[0] - this.grab[0], ny = this.cursor[1] - this.grab[1];
+    this.lag[0] += this.x - nx; this.lag[1] += this.y - ny; this.lagTau = 0.12;
+    this.x = nx; this.y = ny;
+    this.events.push({ kind: 'unsnap', what: kind, why });
   }
 
   dragTo(px, py) {
-    this.x = px - this.grab[0]; this.y = py - this.grab[1];
     const now = performance.now();
+    this.cursor = [px, py];
     this.samples.push([now, px, py]);
     while (this.samples.length > 2 && now - this.samples[0][0] > 120) this.samples.shift();
+    const s = this.snap;
+    if (s?.kind === 'sit') {
+      const p = this.plat(s.id), hw = this.halfWidth;
+      if (p && Math.abs(py - s.cy) <= this.H * 0.25) {
+        this.x = Math.max(p.x1 + hw * 0.4, Math.min(p.x2 - hw * 0.4, px - s.gx)); this.y = p.y;
+        return;
+      }
+      this.unsnap(p ? 'pulled' : 'gone');
+      return;
+    }
+    if (s?.kind === 'hide') {
+      if ((s.side < 0 ? px - s.cx : s.cx - px) <= 24) { this.y = py - s.gy; return; }
+      this.unsnap('pulled');
+      return;
+    }
+    this.x = px - this.grab[0]; this.y = py - this.grab[1];
   }
 
   // The cursor's velocity at release (px/s): a least-squares line through its positions over the last
@@ -137,6 +189,20 @@ export class Body {
 
   release() {
     if (this.state !== 'held') return;
+    const s = this.snap;
+    this.snap = null; this.samples = [];
+    if (s?.kind === 'sit' && this.plat(s.id)) {                 // stays seated on the window edge
+      this.state = 'ground'; this.platform = s.id; this.vx = this.vy = 0;
+      this.events.push({ kind: 'land', impact: 0, platform: s.id, soft: true, seated: true });
+      return;
+    }
+    if (s?.kind === 'hide') {                                    // clings to the screen side, peeking out
+      const W = this.world.w;
+      this.state = 'ground';
+      this.startClimb({ x: s.x, side: -s.side, top: 'bar', bottom: this.world.h, screen: true, edge: s.side < 0 ? 0 : W, peek: s.side }, 0);
+      this.events.push({ kind: 'cling', side: s.side });
+      return;
+    }
     this.state = 'air';
     const [cvx, cvy] = this.releaseVelocity(performance.now());
     let vx = cvx * this.S.throw_scale, vy = cvy * this.S.throw_scale;
@@ -144,7 +210,6 @@ export class Body {
     if (sp > max) { vx *= max / sp; vy *= max / sp; }
     this.vx = vx; this.vy = vy;
     this.thrown = Math.hypot(this.vx, this.vy) > 400;
-    this.samples = [];
     this.events.push({ kind: 'release', vx: Math.round(this.vx), vy: Math.round(this.vy), x: Math.round(this.x), y: Math.round(this.y), up: Math.round(this.extentUp || 0), plats: [...this.plats.values()].map((p) => [p.id.slice(-4), Math.round(p.x1), Math.round(p.x2), Math.round(p.y)]) });
     // let go with a window's top edge at her chest or head: she catches it (not when thrown hard)
     const ledge = Math.hypot(this.vx, this.vy) < 900 ? this.ledgeNear() : null;
@@ -263,6 +328,8 @@ export class Body {
     if (this.state !== 'ground') return false;
     return this.startClimb({ x: this.climbStartX(to, side), side, top: to.id, bottom: to.wy2 ?? this.world.h, edge: side < 0 ? to.wx1 : to.wx2 }, -1);
   }
+
+  climbStartXScreen(edge) { const off = this.halfWidth * 0.55; return edge <= 0 ? off : this.world.w - off; }
 
   // Climb a screen side (-1 left, 1 right) from the floor up to the bar's lower edge.
   climbScreenSide(side) {
@@ -502,6 +569,8 @@ export class Body {
     if (!w || !p) { this.letGo(); return; }
     this.x = this.climbX = w.x;
     const speed = this.B.climb_speed || 45;
+    if (this.climbDir === 0) { this.vy = 0; return; }       // holding on (peeking from behind the screen side)
+    if (w.peek) { w.peek = 0; this.x = this.climbX = w.x = this.climbStartXScreen(w.edge); }
     if (this.climbDir > 0) return this.stepClimbDown(dt, w, speed);
     const topY = p.y + this.hangReach;                     // her hands reach the top edge here
     this.vy = -speed;
