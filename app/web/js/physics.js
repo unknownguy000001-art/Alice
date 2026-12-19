@@ -80,6 +80,10 @@ export class Body {
     // the bar's lower edge: a ledge to hang from (never to stand on: no room above it)
     if ((world.top || 0) > 4) this.plats.set(BAR, { id: BAR, x1: world.bar?.x1 ?? 0, x2: world.bar?.x2 ?? world.w, y: world.top, ledge: true });
     for (const p of world.platforms || []) this.plats.set(p.id, p);
+    // Window tops just under the bar (maximized and tiled windows start a few px below it): with the bar
+    // shown she hangs from the bar's edge instead, not from the strip under it.
+    const bar = this.plats.get(BAR);
+    if (bar) for (const p of world.platforms || []) if (p.y >= bar.y - 1 && p.y - bar.y <= this.H * 0.1 && p.x1 < bar.x2 && p.x2 > bar.x1) p.underBar = true;
     if (this.state === 'fly' && this.fly?.platform && !this.plats.has(this.fly.platform)) this.retargetFlight();
     if (this.state === 'held' && this.snap?.kind === 'sit') {
       const p = this.plats.get(this.snap.id);
@@ -94,6 +98,16 @@ export class Body {
       // the same edge under a new id (a window above now splits it, a tiled window was re-made): keep standing
       now = [...this.plats.values()].find((q) => !q.floor && Math.abs(q.y - was.y) < 3 && this.x >= q.x1 - this.footTol && this.x <= q.x2 + this.footTol);
       if (now) this.platform = now.id;
+    }
+    if (!now && was && this.state === 'hang') {
+      // the edge she hangs from went away (the bar hid): she grabs the nearest edge within reach above or
+      // below her hands (the window top that moved up into its place), else she falls
+      let q = null;
+      for (const c of this.plats.values()) {
+        if (c.floor || this.x < c.x1 - this.footTol || this.x > c.x2 + this.footTol || Math.abs(c.y - was.y) > this.H * 0.3) continue;
+        if (!q || Math.abs(c.y - was.y) < Math.abs(q.y - was.y)) q = c;
+      }
+      if (q) { this.hangFrom(q.underBar && bar ? bar : q, 'regrip', 0, was.id); return; }
     }
     if (!now) { this.fall('platform-gone'); return; }
     if (was) {
@@ -110,6 +124,8 @@ export class Body {
       // the edge moved out from under her (resized, or now covered there): she falls
       if (this.state === 'ground' && (this.x < now.x1 - this.footTol || this.x > now.x2 + this.footTol) && !this.peek) this.fall('edge-moved');
     }
+    // hanging from a window top that is now just under the shown bar: over to the bar's edge
+    if (this.state === 'hang' && now.underBar && bar && this.platform !== BAR) this.hangFrom(bar, 'regrip', 0, now.id);
   }
 
   fall(reason) {
@@ -238,7 +254,8 @@ export class Body {
 
   // Hang from platform p's edge by her hands (caught it, or climbed to a top with no room to stand).
   // side: 0 in front of the window (facing it); -1/1 braced at its top corner on that side (after a side climb)
-  hangFrom(p, why, side = 0) {
+  hangFrom(p, why, side = 0, from = null) {
+    if (p.underBar && this.plats.has(BAR)) { p = this.plats.get(BAR); side = 0; }      // the bar's edge, not the strip under it
     this.state = 'hang'; this.platform = p.id; this.walkDir = 0; this.walkTarget = null; this.vx = this.vy = 0;
     this.jumping = null; this.fly = null; this.thrown = false; this.hangSide = side; this.pull = null;
     this.hangOff = side && p.wx1 !== undefined ? this.x - (side < 0 ? p.wx1 : p.wx2) : 0;
@@ -247,7 +264,7 @@ export class Body {
     const ny = p.y + this.hangReach;
     this.lag[1] -= ny - this.y; this.lagTau = 0.12; this.y = ny;
     this.hangSince = performance.now(); this.wall = null;
-    this.events.push({ kind: why || 'hanging', platform: p.id, room: this.bestPose(p) });
+    this.events.push({ kind: why || 'hanging', platform: p.id, room: this.bestPose(p), ...(from ? { from } : {}) });
     return true;
   }
 

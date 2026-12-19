@@ -251,8 +251,10 @@ class Alice:
                 except (OSError, KeyError, ValueError, TypeError) as e:
                     self.log('error', where='settings', msg=str(e))
         elif kind == 'attach':
-            # the platform she is on, hangs from, climbs, or flies to (the poll rate depends on it)
+            # the platform she is on, hangs from, climbs, or flies to (the poll rate depends on it); near the
+            # top of the screen the bar showing or hiding matters, so the desktop is read more often there
             self.standing = msg.get('platform')
+            self.near_top = bool(msg.get('top'))
             self.set_poll()
         elif kind in ('stats', 'error'):
             self.log(kind, **msg)
@@ -328,17 +330,67 @@ class Alice:
             self.log('error', where='hypr', msg=str(e)); return
         self.monitor_name = self.monitor['name']
         media = self.playing_media() if any(c.get('fullscreen') == 2 for c in clients) else None
-        w = world.build(clients, self.monitor, self.settings, self.settings['avatar']['height'], media, layers, mons)
+        shell = self.shell_status()
+        w = world.build(clients, self.monitor, self.settings, self.settings['avatar']['height'], media, layers, mons, shell)
         self.fullscreen = w['fullscreen']
         self.set_hide(w.pop('hide'))
         key = json.dumps(w, sort_keys=True)
         if key != self.world_key:
+            self.desktop_changes(getattr(self, 'last_world', None), w)
+            self.last_world = w
             self.world_key = key
             self.floating = {p['id'] for p in w['platforms'] if p['floating']}
             self.send('world', world=w)
             self.log('evt', kind='world', platforms=len(w['platforms']), top=w['top'], bar=w['bar'], windows=len(w['windows']),
                      fullscreen=w['fullscreen'])
         self.set_poll()
+
+    def shell_status(self):
+        """Noctalia's own state (its IPC socket: send "status", close the write side, read JSON): is the bar shown,
+        is a panel open. No compositor event says when the bar hides, so it is read with every world refresh
+        (~0.1 ms). None when Noctalia isn't running (another bar: only its layer and the reserved space count)."""
+        path = os.path.join(os.environ.get('XDG_RUNTIME_DIR', ''), f"noctalia-{os.environ.get('WAYLAND_DISPLAY', 'wayland-1')}.sock")
+        if not os.path.exists(path):
+            return None
+        import socket
+        try:
+            with socket.socket(socket.AF_UNIX) as so:
+                so.settimeout(0.05)
+                so.connect(path)
+                so.sendall(b'status')
+                so.shutdown(socket.SHUT_WR)
+                data = b''
+                while len(data) < 8192:
+                    chunk = so.recv(4096)
+                    if not chunk:
+                        break
+                    data += chunk
+            st = json.loads(data)
+        except (OSError, ValueError):
+            return None
+        if not hasattr(self, 'bar_cfg'):
+            self.bar_cfg = world.noctalia_bar_config()
+        return {'bar_visible': bool(st.get('barVisible', True)), 'panel_open': bool(st.get('panelOpen')),
+                'panel': st.get('activePanelId'), **(self.bar_cfg or {})}
+
+    def desktop_changes(self, old, new):
+        """Tell her what changed on the desktop since the last world, as 'desktop' events: the bar shown or
+        hidden (or moved), the workspace, the monitors. (Windows opening/closing/moving are in the world.)"""
+        if not old:
+            return
+        ch = []
+        ob, nb = old.get('bar'), new.get('bar')
+        if bool(ob) != bool(nb):
+            ch.append({'what': 'bar', 'visible': bool(nb), 'top': new.get('top')})
+        elif ob and nb and (ob.get('y2') != nb.get('y2')):
+            ch.append({'what': 'bar', 'visible': True, 'moved': True, 'top': new.get('top')})
+        if old.get('ws') != new.get('ws'):
+            ch.append({'what': 'workspace', 'ws': new.get('ws')})
+        if [m['name'] for m in old.get('monitors', [])] != [m['name'] for m in new.get('monitors', [])]:
+            ch.append({'what': 'monitors', 'names': [m['name'] for m in new.get('monitors', [])]})
+        for c in ch:
+            self.log('evt', kind='desktop', **c)
+            self.send('desktop', **c)
 
     def set_poll(self):
         """Poll for window moves/resizes (no event for them in Hyprland 0.57): fast while she is on a
@@ -353,7 +405,7 @@ class Alice:
         elif moving:
             ms = 100
         elif st and st != 'floor':
-            ms = 300
+            ms = 250 if getattr(self, 'near_top', False) else 300
         else:
             ms = 1000
         if ms == self.poll_ms:

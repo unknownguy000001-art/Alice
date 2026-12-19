@@ -115,6 +115,7 @@ export class Brain {
 
   // --- per frame ---
   update(now) {
+    if (this.holdUntil > now) { this.last = now; return; }      // (tests: 'test:hold' keeps her doing nothing)
     const dt = Math.min(10, (now - this.last) / 1000); this.last = now;
     const B = this.B, { body } = this.api;
     // drives

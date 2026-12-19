@@ -21,6 +21,7 @@ so only the bar as a whole is known.
 Hiding: she hides only for a fullscreen *video or game*, not for any fullscreen window (a browser kept in
 F11 fullscreen all day must not hide her). See hide_reason(). Hyprland 0.57 `fullscreen`: 0 = no,
 1 = maximized, 2 = fullscreen; only 2 counts."""
+import os
 import re
 
 
@@ -75,9 +76,27 @@ def hide_reason(c, settings, media=None):
     return None
 
 
-def bar_rect(layers, monitor, top, w):
+def noctalia_bar_config():
+    """Noctalia's bar thickness and scale from its config (~/.config/noctalia/config.toml), for a bar that
+    reserves no space (then the reserved top doesn't give its visible edge). {} if unreadable."""
+    try:
+        import tomllib
+        with open(os.path.expanduser('~/.config/noctalia/config.toml'), 'rb') as f:
+            c = tomllib.load(f)
+        b = (c.get('bar') or {}).get('default') or {}
+        return {'bar_thickness': float(b.get('thickness', 0)) or None, 'bar_scale': float(b.get('scale', 1) or 1),
+                'bar_margin': float(b.get('margin_edge', 0) or 0)}
+    except (OSError, ValueError, TypeError, ImportError):
+        return {}
+
+
+def bar_rect(layers, monitor, top, w, shell=None):
     """The bar's rectangle on this monitor (monitor-local logical px), or None: a layer on the top or
-    overlay level, at the top edge, at least half the screen wide; its bottom is the reserved top."""
+    overlay level, at the top edge, at least half the screen wide; its bottom (its visible edge) is the
+    reserved top, or from Noctalia's thickness when it reserves none. None while Noctalia says it is hidden
+    (its layer stays mapped then)."""
+    if shell and not shell.get('bar_visible', True):
+        return None
     mx, my = monitor['x'], monitor['y']
     mon = (layers or {}).get(monitor['name'], {}).get('levels', {})
     best = None
@@ -89,7 +108,11 @@ def bar_rect(layers, monitor, top, w):
                 best = l
     if not best:
         return None
-    y2 = top if top > 0 else best['h']
+    y2 = top
+    if y2 <= 0:
+        t = (shell or {}).get('bar_thickness')
+        sc = monitor.get('scale') or 1
+        y2 = round((t * (shell.get('bar_scale') or 1) + (shell.get('bar_margin') or 0)) / sc) if t else best['h']
     return {'x1': best['x'] - mx, 'x2': best['x'] - mx + best['w'], 'y1': 0, 'y2': y2, 'ns': best['namespace']}
 
 
@@ -106,7 +129,7 @@ def monitors_info(monitors):
     return out
 
 
-def build(clients, monitor, settings, height, media=None, layers=None, monitors=None):
+def build(clients, monitor, settings, height, media=None, layers=None, monitors=None, shell=None):
     mx, my = monitor['x'], monitor['y']
     scale = monitor.get('scale') or 1
     w = round(monitor['width'] / scale)
@@ -152,6 +175,11 @@ def build(clients, monitor, settings, height, media=None, layers=None, monitors=
     fs = [c for c in vis if c.get('fullscreen') == 2]
     hide = next(({'reason': f"{r}:{c.get('class', '')}", 'window': c['address']}
                  for c in fs if (r := hide_reason(c, settings, media))), None)
+    # the top she can't go above: the bar's visible edge while it is shown (also when it reserves no space),
+    # else the reserved top (0 with the bar hidden)
+    br = bar_rect(layers, monitor, top, w, shell)
+    if br:
+        top = max(top, br['y2'])
     return {'w': w, 'h': h, 'top': top, 'platforms': platforms, 'sides': sides, 'fullscreen': [c['address'] for c in fs], 'hide': hide,
-            'bar': bar_rect(layers, monitor, top, w), 'windows': windows, 'monitor': monitor['name'],
+            'bar': br, 'windows': windows, 'monitor': monitor['name'],
             'ws': sorted(ws), 'monitors': monitors_info(monitors)}

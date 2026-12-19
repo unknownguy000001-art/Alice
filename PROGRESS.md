@@ -370,7 +370,18 @@ Order of work: A1–A8 completely, then B1–B6. **Update this list after every 
   (also while dragged over a window in the sit snap); `[avatar] sit_legs = false` gives the clips' legs back.
   Test: `python3 tools/sittest.py [--all-models] [--raw]` (films in spike/results/sittest/<model>/): all 7
   models sit and stay seated; checked by eye.
-- [ ] A4 bar shown/hidden live + desktop-changed events
+- [x] **A4 bar shown/hidden, live** (code done; test partly failing, see known issues): the host reads
+  Noctalia's own state with every world refresh (its socket `$XDG_RUNTIME_DIR/noctalia-wayland-1.sock`: send
+  `status`, close the write side, read JSON `barVisible`; ~0.5 ms). No compositor event fires when the bar
+  hides (its layer stays mapped), so this plus the monitor's reserved space decide: shown → `world.bar` with its
+  visible edge (reserved top, or Noctalia's `thickness × scale / monitor scale` when it reserves no space: 26 px
+  here), hidden → no bar, top 0. Polls at 250 ms while she is attached near the top. Window tops within
+  0.1 × her height under a shown bar are `underBar`: any hang there goes to the bar's edge instead. When the
+  edge she hangs from goes away or becomes underBar, she re-grips the nearest edge within reach (hands move on
+  a spring, `regrip` event, surprised face). The host diffs successive worlds into `desktop` events (bar
+  shown/hidden/moved, workspace, monitors); near the top she reacts with a bubble (new lines `bar_hidden` /
+  `bar_shown` in messages.json, en + ja). Test: `python3 tools/bartest.py` (hides and re-shows your bar with
+  `noctalia msg`, restores it).
 - [ ] A5 hand holding
 - [ ] A6 rerun movetest gesture
 - [x] A7 parity doc: Husbando line fixed (was "missing" and "done" at once)
@@ -381,6 +392,19 @@ Order of work: A1–A8 completely, then B1–B6. **Update this list after every 
 - [ ] B4 peeking from window sides
 - [ ] B5 held sit, intro default pose, face-shape sliders
 - [ ] B6 dragging / cursor-near CPU
+
+**Known issues (round 5, open):**
+- **Hands ~20 px under the bar edge while hanging from it** (bartest "hands on the bar edge": gap 19 px; a
+  window top in mid-screen is 0 px). The body contact puts the knuckles on the edge (0–3 px), then
+  `ledge.handsIK()` pulls them ~18 px down. Last measurement: the left hand's IK target x was 0.52 m from its
+  wrist (target 5.078 vs wrist 4.559 world m), out of reach, so the arm stretches toward it and the hand ends
+  low. Likely cause: the per-hand grip offsets (`ledge.grip`, set when she grabs) are stale or computed in the
+  wrong frame for this hang (back to you, yaw π). Not fixed yet (stopped on the user's request).
+- **Bar hide sometimes seen late:** in 2 of 4 bartest runs the bar-hide reached her world ~7 s after
+  `noctalia msg bar-hide` (the test waits 4 s, so its three "hidden" checks fail); in the other runs 0.4 s.
+  The re-grip itself works both ways every time. Cause not found yet.
+- **Side pull-up:** one 16 px hip spike inside the `pull_up` clip at full weight (climbtest limit 14 px; runs
+  give 9–16 px). It may be the clip's own speed at 36 fps or the start of the ledge-height ease-in.
 
 ## Next: Phase 3 (Awareness)
 

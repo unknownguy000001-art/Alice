@@ -488,7 +488,6 @@ export class Animator {
         v.tFeet = tFeet; v.tRelease = tRelease; v.tLand = tLand; v.path = path;
         v.gPath = gPath; v.gStep = dur / N;
         path.tLand = +tLand.toFixed(2);
-        (this.pullInfo ??= {})[st + (v.label ? ':' + v.label : '')] = { tFeet: +tFeet.toFixed(2), tRelease: +tRelease.toFixed(2), dur: +dur.toFixed(2), ...path };
       }
     }
     // put the normalized rig back in its rest pose (the next mixer update poses it properly)

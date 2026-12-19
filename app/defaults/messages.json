@@ -3,7 +3,8 @@
     "Speech-bubble lines she says now and then in a state ([interact] random_messages, message_language).",
     "Our own lines (Mate Engine's idea, not its text). States: held (you are dragging her), window_sit (sitting on a",
     "window's top edge), sit (sitting on the floor or the screen's edge), dance. Add or change lines freely;",
-    "a character pack can bring its own file later (Phase 7)."
+    "a character pack can bring its own file later (Phase 7).",
+    "One-off reactions: bar_hidden / bar_shown (the bar hid or came back while she was up at the top)."
   ],
   "en": {
     "held": [
@@ -38,6 +39,16 @@
       "One, two, one, two~",
       "Turn it up!",
       "How are my moves?"
+    ],
+    "bar_hidden": [
+      "Whoa, where did the bar go?",
+      "Hey! I was holding on to that!",
+      "The bar just vanished..."
+    ],
+    "bar_shown": [
+      "Oh, the bar's back.",
+      "Hi again, bar!",
+      "Something to hold on to again."
     ]
   },
   "ja": {
@@ -69,6 +80,16 @@
       "一緒に踊ろ！",
       "ワン、ツー、ワン、ツー♪",
       "どう？うまいでしょ？"
+    ],
+    "bar_hidden": [
+      "あれ、バーが消えた？",
+      "わっ、つかんでたのに！",
+      "バー、どこ行ったの？"
+    ],
+    "bar_shown": [
+      "あ、バーが戻ってきた。",
+      "おかえり、バー！",
+      "またつかまれるね。"
     ]
   }
 }

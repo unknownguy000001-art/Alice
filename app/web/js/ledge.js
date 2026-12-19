@@ -138,7 +138,7 @@ export class Ledge {
     this.after = { x: b.x, t: 0 };
     this.lockX = x;
     this.seq = null;
-    this.c.log('ledge', { done: 'pull', x: Math.round(x), bx: Math.round(b.x), drawn: this.drawn && [Math.round(this.drawn.feetX), Math.round(this.drawn.rootX), Math.round(this.drawn.rootY)], ppm: +ppm.toFixed(1) });
+    this.c.log('ledge', { done: 'pull', x: Math.round(x), ppm: +ppm.toFixed(1) });
   }
 
   // The drop: her hands let go here. The drop clip plays in place, so she falls on from where she is drawn
@@ -163,7 +163,21 @@ export class Ledge {
   update(dt, dx, dy) {
     const b = this.c.body, a = this.anim, av = this.av, ppm = this.c.ppm(), H = this.c.world.h;
     const holding = b.state === 'hang' || b.state === 'pull';
-    if (holding) { const p = b.plat(b.platform); if (p) this.edge = p.y; }
+    if (holding) {
+      const p = b.plat(b.platform);
+      if (p) {
+        // a re-grip onto another edge (the bar showed or hid under her hands): her hands move there quickly
+        // but smoothly (a spring on the offset); an edge that moves (a dragged window) is followed exactly
+        if (this.edgePlat && this.edgePlat !== p.id && this.wH > 0.5) { this.edgeOff = (this.edgeOff || 0) + this.edge - p.y; this.edgeV = 0; }
+        this.edgePlat = p.id;
+        if (this.edgeOff) {
+          this.edgeV = (this.edgeV || 0) + (196 * -this.edgeOff - 28 * (this.edgeV || 0)) * Math.min(dt, 0.05);
+          this.edgeOff += this.edgeV * Math.min(dt, 0.05);
+          if (Math.abs(this.edgeOff) < 0.2 && Math.abs(this.edgeV) < 2) this.edgeOff = 0;
+        }
+        this.edge = p.y + (this.edgeOff || 0);
+      }
+    } else this.edgePlat = null;
     // after a pull-up: the feet contact goes on (on the top, at her physics x: she may be carried by the window)
     // until the pull clips are gone, then it fades out
     const af = this.after;

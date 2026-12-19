@@ -176,7 +176,7 @@ async function setModel(url) {
     if (a !== anim) return;                              // the model changed meanwhile
     applyMetrics();
     send('evt', { kind: 'clips', ms: Math.round(performance.now() - t0), loaded: r.loaded, missing: r.missing,
-      metrics: JSON.parse(JSON.stringify(a.metrics, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v)), pull: a.pullInfo });
+      metrics: JSON.parse(JSON.stringify(a.metrics, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v)) });
     sched.wake();
   });
   if (brain) brain.api.anim = anim;
@@ -224,7 +224,7 @@ let headAt = null;                           // her head on screen last frame [x
 let hipsAt = null;                           // her hips on screen last frame [x, y]
 const glance = { at: 0, yaw: 0, pitch: 0, w: 0 };
 const sway = { px: null, py: 0, vx: 0, vy: 0, a: 0, aV: 0 };
-let attachedTo = undefined;
+let attachedTo = undefined, attachedTop = false;
 let flyFast = false, faceKey = '', lifeFps = 10, leanRoll = 0, clipKey = '';
 let hoverSince = 0, hoverReactAt = 0;        // cursor resting on her: a little reaction (Mate Engine's hover)
 const moods = [];                            // [{at, name, value}] expression changes scheduled ahead
@@ -409,6 +409,27 @@ on('world', (m) => {
   brain.onEvent({ kind: 'world', world });
   sched.wake();
 });
+// The desktop changed under her (the host diffs its worlds): the bar shown or hidden, the workspace, the
+// monitors. Up at the top when the bar goes or comes, she notices (the hang itself moves in physics.js).
+on('desktop', (m) => {
+  brain.onEvent({ kind: 'desktop', ...m });
+  if (m.what === 'bar' && !m.moved && nearTop()) {
+    mood('surprised', 0.75, 1400, 0);
+    reactLine(m.visible ? 'bar_shown' : 'bar_hidden');
+  }
+  send('evt', { kind: 'desktop-seen', what: m.what, near: nearTop(), state: body.state });
+  sched.wake();
+});
+// up at the top of the screen: hanging from the bar or a top edge, or on a window top close under it
+function nearTop() {
+  const top = world.top || 0;
+  if (body.state === 'hang' || body.state === 'pull') return (body.plat(body.platform)?.y ?? 999) < top + H * 0.5;
+  return (body.state === 'ground' || body.state === 'climb') && body.y - H * 1.1 < top + H * 0.3;
+}
+function reactLine(state) {
+  if (S.interact?.random_messages === false || talk.talking) return;
+  talk.say(talk.pick(state, S.interact?.message_language || 'en'));
+}
 on('screencast', (m) => { screencast = !!m.active; });
 on('power', (m) => {
   power = { ac: !!m.ac, full: !!m.full }; applyLife();
@@ -456,7 +477,9 @@ on('command', (m) => {
 //   place X Y   put her at (X, Y) (her feet), falling from there
 //   catch X Y   put her there and let go as if dropped: she catches an edge at her chest if there is one
 //   hover X Y   flying, hovering at (X, Y)
+//   hold S      her brain does nothing for S seconds (she stays where she is: a hang goes on)
 function testCommand([cmd, a, b]) {
+  if (cmd === 'hold') { brain.abort('test'); brain.holdUntil = performance.now() + (+a || 0) * 1000; return; }
   const x = +a, y = +b;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
   brain.abort('test');
@@ -900,7 +923,8 @@ function frame(now) {
   body.events.length = 0;
   // tell the host what she is attached to (it polls window geometry faster while that is a floating window)
   const att = body.state === 'fly' ? body.fly?.platform ?? null : ['ground', 'hang', 'climb', 'pull'].includes(body.state) ? body.platform : null;
-  if (att !== attachedTo) { attachedTo = att; send('attach', { platform: att, state: body.state }); }
+  const top = att !== null && nearTop();
+  if (att !== attachedTo || top !== attachedTop) { attachedTo = att; attachedTop = top; send('attach', { platform: att, state: body.state, top }); }
 
   // animation
   const walking = body.state === 'ground' && (body.walkDir !== 0 || Math.abs(body.vx) > 25);
@@ -937,7 +961,6 @@ function frame(now) {
   if (pin) { dx += pin[0]; dy += pin[1]; wx = dx / PPM; wy = (world.h - dy) / PPM; av.root.position.set(wx, wy, 0); }
   // climbing: her hands on the wall's edge (the screen side or the window side), not past it
   const cpin = pinClimb(dt);
-  dbgPins = [pin && pin.map(Math.round), Math.round(cpin || 0), +climb.w.toFixed(2)];
   if (cpin) { dx += cpin; wx = dx / PPM; av.root.position.set(wx, wy, 0); }
   // dragged: the spot you grabbed stays exactly under the cursor, whatever the clip and the swing do
   const dpin = pinGrab(dx, dy);
@@ -1048,6 +1071,8 @@ function onBodyEvent(ev) {
     }
     mood('surprised', 0);
     if (ev.flew && brain.pose === 'stand' && anim.has('fly_land')) anim.once('fly_land', { fade: 0.25, fadeOut: 0.4 });
+  } else if (ev.kind === 'regrip') {
+    mood('surprised', 0.6, 1000, 0);                    // her hands had to move to another edge
   } else if (ev.kind === 'bounce') {
     anim.once('land', { fade: 0.05, fadeOut: 0.2 });
   } else if (ev.kind === 'fall') {
@@ -1073,7 +1098,6 @@ function faceDir() {
 // (motionPx: px/s of the fastest bone), which sets the frame rate of the moving idle.
 const prevBone = new Map();
 let motionPx = 0;
-let dbgPins = null;
 const hipTrail = [];                          // her drawn hips, last 4 frames (stats.hipJump: the worst pop)
 function boneBox(dx, dy, wx, wy, dt) {
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity, move = 0;
@@ -1099,7 +1123,7 @@ function boneBox(dx, dy, wx, wy, dt) {
       if (S.debug?.jumps && j > (body.H || 200) * 0.04)
         send('evt', { kind: 'hipjump', px: +j.toFixed(1), state: body.state, loop: anim.loopName, shot: anim.shot?.name,
                       layers: anim.layers.map((l) => `${l.name}:${l.w.toFixed(2)}`), wH: +ledge.wH.toFixed(2), wF: +ledge.wF.toFixed(2),
-                      lag: body.lag.map(Math.round), trail: hipTrail.map((q) => q.map(Math.round)), pins: dbgPins, hips: hipsAt.map(Math.round), d: [Math.round(dx), Math.round(dy)], b: [Math.round(body.x), Math.round(body.y)], yaw: +anim.yaw.toFixed(2) });
+                      lag: body.lag.map(Math.round), hips: hipsAt.map(Math.round) });
     }
   }
   motionPx = dt > 0 ? move / dt : 0;
@@ -1210,7 +1234,7 @@ setInterval(() => {
     bubble: talk?.visible ? talk.text : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, hangSide: body.hangSide, pull: body.pull?.kind ?? null,
     climbMode: body.wall?.mode ?? null, climbDir: body.state === 'climb' ? body.climbDir : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
-  st.hipJump = stats.hipJump ?? 0; st.sitLegs = +sitLegs.w.toFixed(2); st.yaw = +anim.yaw.toFixed(2); st.seat = brain.seat;
+  st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.sitLegs = +sitLegs.w.toFixed(2);
   stats.swayMax = 0; stats.hangGap = undefined; stats.hangHands = undefined; stats.hipJump = 0;
   if (stats.frames || S.debug.hud) send('stats', st);
   if (!hud.hidden) hud.textContent = `${st.mode} fps ${st.fps} p99 ${st.p99} js ${st.jsMsP50}ms ${body.state}/${anim.loopName} ${brain.taskName}`;
