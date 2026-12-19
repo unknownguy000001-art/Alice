@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "description": "Alice overlay page: three.js + three-vrm scene hosted by WebKitGTK",
   "dependencies": {
-    "three": "0.187.0",
-    "@pixiv/three-vrm": "3.6.1"
+    "@pixiv/three-vrm": "3.6.1",
+    "@pixiv/three-vrm-animation": "3.6.1",
+    "three": "0.187.0"
   }
 }

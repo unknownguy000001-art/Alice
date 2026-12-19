@@ -1,4 +1,6 @@
-// Mixamo FBX clips retargeted onto a VRM's normalized humanoid bones.
+// Animation clips retargeted onto a VRM's normalized humanoid bones: Mixamo FBX, and VRM Animation (.vrma,
+// made for VRM characters: VRoid's motion pack, Booth packs). Body only: a .vrma's face and look-at tracks
+// are dropped (the Animator's face and look layers own those).
 //
 // Ported from pixiv/three-vrm's example `examples/humanoidAnimation/loadMixamoAnimation.js` and
 // `mixamoVRMRigMap.js` (MIT, Copyright (c) 2019-2024 pixiv Inc.), with additions:
@@ -9,6 +11,8 @@
 //   raw bone names with dots or spaces would break three's track-name parsing.
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMAnimationLoaderPlugin } from '@pixiv/three-vrm-animation';
 
 export const MIXAMO_RIG = {
   mixamorigHips: 'hips', mixamorigSpine: 'spine', mixamorigSpine1: 'chest', mixamorigSpine2: 'upperChest',
@@ -33,10 +37,10 @@ export const nodeName = (bone) => `N_${bone}`;
 
 const sources = new Map();          // url -> Promise<source>
 
-// Parse an FBX once; keep only the clip and the rest rotations the retarget needs.
+// Parse a file once. FBX: keep only the clip and the rest rotations the retarget needs.
 export function loadSource(url) {
   if (!sources.has(url)) {
-    const p = new FBXLoader().loadAsync(url).then((asset) => {
+    const p = /\.vrma$/i.test(url) ? loadVRMA(url) : new FBXLoader().loadAsync(url).then((asset) => {
       const clip = THREE.AnimationClip.findByName(asset.animations, 'mixamo.com') || asset.animations[0];
       if (!clip) throw new Error(`no animation in ${url}`);
       asset.updateMatrixWorld(true);
@@ -59,7 +63,69 @@ export function loadSource(url) {
   return sources.get(url);
 }
 
+function loadVRMA(url) {
+  const loader = new GLTFLoader();
+  loader.register((parser) => new VRMAnimationLoaderPlugin(parser));
+  return loader.loadAsync(url).then((gltf) => {
+    const anim = gltf.userData.vrmAnimations?.[0];
+    if (!anim) throw new Error(`no VRM animation in ${url}`);
+    return { url, vrma: anim, duration: anim.duration };
+  });
+}
+
 const _q = new THREE.Quaternion();
+
+// keyframes of a track inside [from, to] (plus the boundary frames), times shifted to start at 0
+function slice(track, from, to) {
+  const n = track.getValueSize(), T = track.times;
+  let i0 = 0, i1 = T.length - 1;
+  while (i0 < i1 && T[i0 + 1] <= from + 1e-4) i0++;
+  while (i1 > i0 && T[i1 - 1] >= to - 1e-4) i1--;
+  const times = new Float32Array(i1 - i0 + 1), values = new Float32Array((i1 - i0 + 1) * n);
+  for (let i = i0; i <= i1; i++) {
+    times[i - i0] = Math.max(0, T[i] - T[i0]);
+    for (let k = 0; k < n; k++) values[(i - i0) * n + k] = track.values[i * n + k];
+  }
+  return { times, values };
+}
+
+// hips positions (model space, already scaled and mirrored for VRM 0.x): drop drift, keep the rest x/z
+function placeHips(values, hp, opts) {
+  const m = values.length / 3;
+  const x0 = values[0], z0 = values[2], dx = values[(m - 1) * 3] - x0, dz = values[(m - 1) * 3 + 2] - z0;
+  const dy = opts.inPlaceY ? values[(m - 1) * 3 + 1] - values[1] : 0;
+  for (let i = 0; i < m; i++) {
+    const f = m > 1 ? i / (m - 1) : 0;
+    if (opts.inPlace !== false) {
+      values[i * 3] += hp[0] - x0 - dx * f;
+      values[i * 3 + 2] += hp[2] - z0 - dz * f;
+    }
+    values[i * 3 + 1] -= dy * f;
+  }
+}
+
+function retargetVRMA(src, vrm, opts) {
+  const vrm0 = vrm.meta?.metaVersion === '0';
+  const hp = vrm.humanoid.normalizedRestPose.hips?.position || [0, 1, 0];
+  const a = src.vrma, dur = a.duration;
+  const from = Math.max(0, opts.from ?? 0), to = Math.min(dur, opts.to ?? dur);
+  const tracks = [];
+  for (const [bone, track] of a.humanoidTracks.rotation) {
+    if (!vrm.humanoid.getNormalizedBoneNode(bone)) continue;
+    const { times, values } = slice(track, from, to);
+    if (vrm0) for (let i = 0; i < values.length; i += 4) { values[i] = -values[i]; values[i + 2] = -values[i + 2]; }
+    tracks.push(new THREE.QuaternionKeyframeTrack(`${nodeName(bone)}.quaternion`, times, values));
+  }
+  const hips = a.humanoidTracks.translation.get('hips');
+  if (hips && vrm.humanoid.getNormalizedBoneNode('hips')) {
+    const { times, values } = slice(hips, from, to);
+    const scale = hp[1] / (a.restHipsPosition.y || 1);
+    for (let i = 0; i < values.length; i++) values[i] *= (vrm0 && i % 3 !== 1 ? -scale : scale);
+    placeHips(values, hp, opts);
+    tracks.push(new THREE.VectorKeyframeTrack(`${nodeName('hips')}.position`, times, values));
+  }
+  return new THREE.AnimationClip(opts.name || src.url, to - from, tracks);
+}
 
 /**
  * Retarget a loaded source onto a VRM.
@@ -67,6 +133,7 @@ const _q = new THREE.Quaternion();
  *         climbing clips rise; physics owns her height) }
  */
 export function retarget(src, vrm, opts = {}) {
+  if (src.vrma) return retargetVRMA(src, vrm, opts);
   const vrm0 = vrm.meta?.metaVersion === '0';
   const hp = vrm.humanoid.normalizedRestPose.hips?.position || [0, 1, 0];
   const scale = hp[1] / src.hipsHeight;
@@ -77,16 +144,7 @@ export function retarget(src, vrm, opts = {}) {
     const [rig, prop] = track.name.split('.');
     const bone = MIXAMO_RIG[rig];
     if (!bone || !vrm.humanoid.getNormalizedBoneNode(bone)) continue;
-    // keyframes inside [from, to] (plus the boundary frames), times shifted to start at 0
-    const n = track.getValueSize(), T = track.times;
-    let i0 = 0, i1 = T.length - 1;
-    while (i0 < i1 && T[i0 + 1] <= from + 1e-4) i0++;
-    while (i1 > i0 && T[i1 - 1] >= to - 1e-4) i1--;
-    const times = new Float32Array(i1 - i0 + 1), values = new Float32Array((i1 - i0 + 1) * n);
-    for (let i = i0; i <= i1; i++) {
-      times[i - i0] = Math.max(0, T[i] - T[i0]);
-      for (let k = 0; k < n; k++) values[(i - i0) * n + k] = track.values[i * n + k];
-    }
+    const { times, values } = slice(track, from, to);
     const name = `${nodeName(bone)}.${prop}`;
     if (prop === 'quaternion') {
       const r = src.rest[rig];
@@ -97,19 +155,8 @@ export function retarget(src, vrm, opts = {}) {
       }
       tracks.push(new THREE.QuaternionKeyframeTrack(name, times, values));
     } else if (prop === 'position' && bone === 'hips') {
-      const m = times.length;
-      const x0 = values[0], z0 = values[2], dx = values[(m - 1) * 3] - x0, dz = values[(m - 1) * 3 + 2] - z0;
-      const dy = opts.inPlaceY ? values[(m - 1) * 3 + 1] - values[1] : 0;
-      for (let i = 0; i < m; i++) {
-        const f = m > 1 ? i / (m - 1) : 0;
-        let x = values[i * 3], y = values[i * 3 + 1], z = values[i * 3 + 2];
-        if (opts.inPlace !== false) { x -= x0 + dx * f; z -= z0 + dz * f; }
-        y -= dy * f;
-        if (vrm0) { x = -x; z = -z; }
-        values[i * 3] = x * scale + (opts.inPlace !== false ? hp[0] : 0);
-        values[i * 3 + 1] = y * scale;
-        values[i * 3 + 2] = z * scale + (opts.inPlace !== false ? hp[2] : 0);
-      }
+      for (let i = 0; i < values.length; i++) values[i] *= (vrm0 && i % 3 !== 1 ? -scale : scale);
+      placeHips(values, hp, opts);
       tracks.push(new THREE.VectorKeyframeTrack(name, times, values));
     }
   }

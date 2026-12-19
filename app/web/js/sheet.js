@@ -1,6 +1,6 @@
 // Contact sheets: render clips on models to PNG, for checking poses by eye (tools/clipsheet.py).
 // Job (URL query `job`, JSON):
-//   { models: [{label, url}], clips: [{label, url, from?, to?, n?, times?}], cell: [w, h], yaw: radians,
+//   { models: [{label, url}], clips: [{label, url, from?, to?, n?, times?, inPlaceY?, yaw?}], cell: [w, h], yaw: radians,
 //     spring: bool (run spring bones between samples), out: 'name' }
 // One PNG per model: a row per clip, `n` evenly spaced samples (or the given `times`).
 import * as THREE from 'three';
@@ -47,7 +47,8 @@ async function run() {
       g.fillStyle = '#fff'; g.font = '13px sans-serif';
       let clip;
       try {
-        clip = retarget(await loadSource(c.url), av.vrm, { from: c.from, to: c.to });
+        clip = retarget(await loadSource(c.url), av.vrm, { from: c.from, to: c.to, inPlaceY: !!c.inPlaceY });
+        av.root.rotation.y = c.yaw ?? job.yaw ?? 0;
       } catch (e) { g.fillText(`${c.label}: ${e.message}`, 6, y + 20); continue; }
       c.label.split('\n').forEach((line, i) => g.fillText(line, 6, y + 20 + i * 16));
       g.fillStyle = '#aab'; g.fillText(`${clip.duration.toFixed(2)} s`, 6, y + CH - 8);

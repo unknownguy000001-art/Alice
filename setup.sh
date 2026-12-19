@@ -54,7 +54,7 @@ if command -v godot >/dev/null && [[ ! -d spike/godot/.godot ]]; then
   godot --headless --path spike/godot --import >/dev/null 2>&1 || echo "godot import failed (only needed for stack c)"
 fi
 
-echo "== animation clips (Mixamo, downloaded by you: see DEPENDENCIES.md)"
+echo "== animation clips (Mixamo + Booth, downloaded by you: see assets/animations/CREDITS.md)"
 python3 - <<'PY'
 import json, os
 d = json.load(open('app/defaults/animations.json'))

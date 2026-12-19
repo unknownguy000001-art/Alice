@@ -1,35 +1,98 @@
 {
   "_comment": [
     "Which clip plays for each of her states. Paths are relative to the repo root.",
-    "Each state lists one or more variants (one is picked at random each time):",
-    "  file: Mixamo FBX (Without Skin), from/to: seconds to use, speed: playback rate, weight: how often it is picked,",
-    "  inPlaceY: remove the clip's upward drift (climbing clips; physics moves her).",
+    "Each state lists one or more variants (one is picked at random by weight):",
+    "  file: .vrma (VRM Animation) or Mixamo .fbx (Without Skin); from/to: seconds to use; speed: playback rate;",
+    "  weight: how often it is picked; reverse: play backwards; pingpong: loop back and forth; inPlaceY: remove the clip's upward drift",
+    "  (climbing clips: physics moves her).",
     "A missing file is skipped (logged); a state with no usable file falls back to a code-generated pose.",
-    "Loops: idle, walk, fall, held, float, hang, sit, sit_floor, climb, jump.",
-    "One-shots (play once, then return to the loop): land, land_hard, poke, gesture, sit_down, stand_up, floor_sit_down, floor_stand_up, crouch.",
-    "reverse: true plays the clip backwards (floor_sit_down is the floor stand-up, reversed)."
+    "Loops: idle, walk, fall, held, float, fly, hang, sit, sit_floor, sleep_sit, sleep_lie, climb, jump.",
+    "Loops with several variants (idle, sit, sit_floor) change variant every 10-25 s with a slow blend.",
+    "One-shots (play once, then back to the loop): land, land_hard, poke, poke_annoyed, gesture, emote, greet,",
+    "sit_gesture, sit_down, stand_up, floor_sit_down, floor_stand_up, crouch, pull_up.",
+    "Sources and licences: assets/animations/CREDITS.md."
   ],
   "states": {
-    "idle": [{ "file": "assets/animations/mixamo/breathing_idle.fbx" }],
-    "walk": [{ "file": "assets/animations/mixamo/female_walk.fbx" }],
+    "idle": [
+      { "file": "assets/animations/booth/natural_standing_idle.vrma", "weight": 3 },
+      { "file": "assets/animations/cc0/sachi/idle05.vrma" },
+      { "file": "assets/animations/cc0/sachi/idle04.vrma" },
+      { "file": "assets/animations/cc0/sachi/02idle.vrma" },
+      { "file": "assets/animations/cc0/ai77/idle/standing_shyly_hands_clasped_behind_the_back_gently_swayin.vrma" },
+      { "file": "assets/animations/cc0/sachi/stand01.vrma", "weight": 0.5 },
+      { "file": "assets/animations/mixamo/weight_shift.fbx", "weight": 0.5 }
+    ],
+    "walk": [{ "file": "assets/animations/booth/daraten/walk_loop.vrma" }],
     "fall": [{ "file": "assets/animations/mixamo/falling_idle.fbx" }],
     "held": [{ "file": "assets/animations/mixamo/treading_water.fbx" }],
     "float": [{ "file": "assets/animations/mixamo/floating.fbx" }],
-    "hang": [{ "file": "assets/animations/mixamo/hanging_idle.fbx", "weight": 3 },
-             { "file": "assets/animations/mixamo/hanging_idle_knees_up.fbx", "weight": 1 }],
-    "sit": [{ "file": "assets/animations/mixamo/sitting_idle.fbx", "weight": 2 },
-            { "file": "assets/animations/mixamo/sitting_legs_crossed.fbx", "weight": 1 }],
-    "sit_floor": [{ "file": "assets/animations/mixamo/sitting_idle_floor.fbx" }],
+    "fly": [{ "file": "assets/animations/cc0/sachi/3airplane01.vrma", "weight": 2 },
+            { "file": "assets/animations/cc0/sachi/3airplane02.vrma", "from": 1.5 }],
+    "hang": [{ "file": "assets/animations/mixamo/braced_hang.fbx", "from": 0.56, "weight": 2 },
+             { "file": "assets/animations/mixamo/hanging_idle.fbx" }],
+    "pull_up": [{ "file": "assets/animations/mixamo/braced_hang_to_crouch.fbx", "inPlaceY": true }],
+    "sit": [
+      { "file": "assets/animations/mixamo/sitting_idle.fbx", "weight": 2 },
+      { "file": "assets/animations/mixamo/sitting_legs_crossed.fbx" },
+      { "file": "assets/animations/booth/daraten/sit_idle.vrma" },
+      { "file": "assets/animations/cc0/sachi/sit01.vrma" }
+    ],
+    "sit_floor": [
+      { "file": "assets/animations/booth/daraten/duck_sit_idle.vrma", "weight": 2 },
+      { "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_look_awa.vrma" },
+      { "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_smile_ge.vrma" },
+      { "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_smile_ha.vrma" }
+    ],
+    "sleep_sit": [{ "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_rest_the.vrma", "speed": 0.6 }],
+    "sleep_lie": [{ "file": "assets/animations/mixamo/laying_sleeping.fbx", "speed": 0.7 }],
     "climb": [{ "file": "assets/animations/mixamo/climbing_up_wall.fbx", "inPlaceY": true }],
-    "jump": [],
-    "crouch": [],
+    "jump": [{ "file": "assets/animations/booth/daraten/jump.vrma", "from": 0.72, "to": 0.95, "speed": 0.4, "pingpong": true }],
+    "crouch": [{ "file": "assets/animations/booth/daraten/jump.vrma", "from": 0.2, "to": 0.62 }],
 
-    "land": [{ "file": "assets/animations/mixamo/falling_to_landing.fbx", "from": 0.27 }],
+    "land": [{ "file": "assets/animations/mixamo/falling_to_landing.fbx", "from": 0.27, "weight": 2 },
+             { "file": "assets/animations/booth/daraten/jump.vrma", "from": 1.0 }],
     "land_hard": [{ "file": "assets/animations/mixamo/hard_landing.fbx", "from": 0.57 }],
-    "poke": [{ "file": "assets/animations/mixamo/surprised.fbx", "from": 0.0, "to": 2.2, "weight": 2 },
-             { "file": "assets/animations/mixamo/reacting.fbx", "from": 0.0, "to": 2.6, "weight": 1 }],
-    "gesture": [{ "file": "assets/animations/mixamo/look_around.fbx" },
-                { "file": "assets/animations/mixamo/happy_idle.fbx" }],
+    "poke": [
+      { "file": "assets/animations/mixamo/surprised.fbx", "to": 2.2, "weight": 2 },
+      { "file": "assets/animations/cc0/ai77/standing/standing_cover_the_mouth_with_both_hands_in_surprise_and_ta.vrma", "from": 0.3, "to": 3.6, "weight": 2 },
+      { "file": "assets/animations/cc0/ai77/standing/standing_smile_shyly_and_scratch_the_back_of_the_head_with.vrma", "from": 1.0, "to": 5.5 },
+      { "file": "assets/animations/mixamo/reacting.fbx", "to": 2.6 }
+    ],
+    "poke_annoyed": [{ "file": "assets/animations/mixamo/annoyed_head_shake.fbx" },
+                     { "file": "assets/animations/mixamo/shaking_head_no.fbx" }],
+    "gesture": [
+      { "file": "assets/animations/mixamo/look_around.fbx" },
+      { "file": "assets/animations/mixamo/look_over_shoulder.fbx" },
+      { "file": "assets/animations/mixamo/thinking.fbx" },
+      { "file": "assets/animations/cc0/fm/005_smartphone.vrma" },
+      { "file": "assets/animations/cc0/ai77/standing/standing_with_one_hand_on_the_cheek_tilting_the_head_and_sm.vrma" },
+      { "file": "assets/animations/cc0/ai77/idle/standing_look_around_from_side_to_side_as_if_searching_the.vrma" },
+      { "file": "assets/animations/cc0/sachi/skirt01.vrma" },
+      { "file": "assets/animations/cc0/sachi/zatu01.vrma", "from": 3.0, "to": 28.0, "weight": 0.5 },
+      { "file": "assets/animations/cc0/sachi/hima01.vrma", "weight": 0.5 },
+      { "file": "assets/animations/mixamo/gestures/happy_hand_gesture.fbx" },
+      { "file": "assets/animations/vroid/vrma_06_model_pose.vrma", "weight": 0.5 }
+    ],
+    "emote": [
+      { "file": "assets/animations/vroid/vrma_03_peace_sign.vrma", "from": 0.8, "to": 10.5 },
+      { "file": "assets/animations/vroid/vrma_05_spin.vrma" },
+      { "file": "assets/animations/cc0/ai77/standing/standing_clap_happily_and_make_a_small_jump_in_place.vrma" },
+      { "file": "assets/animations/cc0/ai77/standing/standing_with_one_hand_making_a_small_heart_gesture_near_the.vrma" },
+      { "file": "assets/animations/cc0/ai77/standing/standing_make_a_small_double_fist_pump_with_a_joyful_expres.vrma" },
+      { "file": "assets/animations/cc0/ai77/standing/standing_with_both_hands_near_the_cheeks_smiling_brightly_w.vrma" },
+      { "file": "assets/animations/cc0/sachi/happy01.vrma", "weight": 0.5 }
+    ],
+    "greet": [
+      { "file": "assets/animations/cc0/ai77/standing/standing_greet_happily_with_a_large_wave.vrma", "to": 4.5, "weight": 2 },
+      { "file": "assets/animations/cc0/sachi/rightwave1.vrma", "from": 0.8, "to": 7.0 },
+      { "file": "assets/animations/cc0/ai77/standing/standing_close_gently_waving_with_both_hands_and_smiling_wa.vrma", "to": 4.5 },
+      { "file": "assets/animations/mixamo/waving.fbx" }
+    ],
+    "sit_gesture": [
+      { "file": "assets/animations/mixamo/sitting_laughing.fbx" },
+      { "file": "assets/animations/mixamo/sitting_clap.fbx" },
+      { "file": "assets/animations/cc0/sachi/sitwave01.vrma", "to": 10.0 }
+    ],
     "sit_down": [{ "file": "assets/animations/mixamo/stand_to_sit.fbx", "from": 0.3, "to": 1.9 }],
     "stand_up": [{ "file": "assets/animations/mixamo/sit_to_stand.fbx", "from": 0.5, "to": 2.27 }],
     "floor_stand_up": [{ "file": "assets/animations/mixamo/floor_sit_to_stand.fbx", "from": 0.4 }],

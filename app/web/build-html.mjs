@@ -7,6 +7,7 @@ const map = JSON.stringify({ imports: {
   three: './node_modules/three/build/three.module.js',
   'three/addons/': './node_modules/three/examples/jsm/',
   '@pixiv/three-vrm': './node_modules/@pixiv/three-vrm/lib/three-vrm.module.js',
+  '@pixiv/three-vrm-animation': './node_modules/@pixiv/three-vrm-animation/lib/three-vrm-animation.module.js',
 } });
 const hash = createHash('sha256').update(map).digest('base64');
 const page = (title, body) => `<!DOCTYPE html>
