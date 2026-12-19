@@ -73,3 +73,6 @@ spike/results/
 spike/godot/_vendor/
 spike/godot/addons/
 spike/godot/.godot/
+
+# --- Mate Engine clips converted locally (© Shiny, personal non-commercial use): never commit ---
+/assets/animations/mate-engine/

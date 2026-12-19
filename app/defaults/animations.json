@@ -1,0 +1,755 @@
+{
+  "_comment": [
+    "Which clip plays for each of her states. Paths are relative to the repo root.",
+    "Each state lists one or more variants (one is picked at random by weight):",
+    "  file: .vrma (VRM Animation) or Mixamo .fbx (Without Skin); from/to: seconds to use; speed: playback rate;",
+    "  weight: how often it is picked; reverse: play backwards; pingpong: loop back and forth; inPlaceY: remove the clip's upward drift",
+    "  (climbing clips: physics moves her).",
+    "A missing file is skipped (logged); a state with no usable file falls back to a code-generated pose.",
+    "Loops: idle, walk, fall, held, float, fly, hang, sit, sit_floor, sleep_sit, sleep_lie, climb, jump.",
+    "Loops with several variants (idle, sit, sit_floor) change variant every 10-25 s with a slow blend.",
+    "One-shots (play once, then back to the loop): land, land_hard, poke, poke_annoyed, gesture, emote, greet,",
+    "sit_gesture, sit_down, stand_up, floor_sit_down, floor_stand_up, crouch, pull_up.",
+    "Sources and licences: assets/animations/CREDITS.md.",
+    "Mate Engine clips (assets/animations/mate-engine/, © Shiny, converted locally by setup.sh; never committed):",
+    "  prefer: when any preferred variant of a state loads, the others are dropped; optional: a missing file is not an error.",
+    "  place: 'floor' (lowest joint on the ground: floor sits, lying) or 'seat' (hips at sitting height: edge sits).",
+    "  yaw: body turn for lying loops (radians). New loops: lean, peek_left, peek_right, lie; one-shots: hover, fly_land, dance."
+  ],
+  "states": {
+    "idle": [
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_01.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_02.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_03.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_04.vrma",
+        "prefer": true,
+        "optional": true,
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_2.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_14.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_4.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_3.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_5.vrma",
+        "prefer": true,
+        "optional": true,
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_15.vrma",
+        "prefer": true,
+        "optional": true,
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_13.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_9.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_12.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_6.vrma",
+        "prefer": true,
+        "optional": true,
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_10.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_11.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_7.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_8.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_16.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_17.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_19.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_20.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_21.vrma",
+        "prefer": true,
+        "optional": true,
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_22.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/booth/natural_standing_idle.vrma",
+        "weight": 3
+      },
+      {
+        "file": "assets/animations/cc0/sachi/idle05.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/sachi/idle04.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/sachi/02idle.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/ai77/idle/standing_shyly_hands_clasped_behind_the_back_gently_swayin.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/sachi/stand01.vrma",
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/mixamo/weight_shift.fbx",
+        "weight": 0.5
+      }
+    ],
+    "walk": [
+      {
+        "file": "assets/animations/mate-engine/PET_LOCOMOTION/walk_cycle_sexy_02_light.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/booth/daraten/walk_loop.vrma"
+      }
+    ],
+    "fall": [
+      {
+        "file": "assets/animations/mixamo/falling_idle.fbx"
+      }
+    ],
+    "held": [
+      {
+        "file": "assets/animations/mate-engine/PET_MISC/PET_DRAGGING.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mixamo/treading_water.fbx"
+      }
+    ],
+    "float": [
+      {
+        "file": "assets/animations/mate-engine/PET_INTRO/PET_INTRO_LOOP.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mixamo/floating.fbx"
+      }
+    ],
+    "fly": [
+      {
+        "file": "assets/animations/cc0/sachi/3airplane01.vrma",
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/cc0/sachi/3airplane02.vrma",
+        "from": 1.5
+      }
+    ],
+    "fly_land": [
+      {
+        "file": "assets/animations/mate-engine/PET_INTRO/PET_INTRO_END.vrma",
+        "optional": true
+      }
+    ],
+    "hang": [
+      {
+        "file": "assets/animations/mixamo/braced_hang.fbx",
+        "from": 0.56,
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/mixamo/hanging_idle.fbx"
+      }
+    ],
+    "pull_up": [
+      {
+        "file": "assets/animations/mixamo/braced_hang_to_crouch.fbx",
+        "inPlaceY": true
+      }
+    ],
+    "sit": [
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_01.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "seat"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_03.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "seat"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_SMOOTHIE_01.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "seat"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/suwari1.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "seat"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/suwari1_copy.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "seat"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/suwari3.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "seat"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_02.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "seat"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_04.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "seat"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/sit_1.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "seat"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/PET_SITTING_DEMO_2.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "seat",
+        "weight": 0.3
+      },
+      {
+        "file": "assets/animations/mixamo/sitting_idle.fbx",
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/mixamo/sitting_legs_crossed.fbx"
+      },
+      {
+        "file": "assets/animations/booth/daraten/sit_idle.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/sachi/sit01.vrma"
+      }
+    ],
+    "sit_floor": [
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_05.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_07.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/WINDOW_LAY_10.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/WINDOW_LAY_8.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/WINDOW_LAY_9.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY_6.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor",
+        "weight": 0.3
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY_7.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor",
+        "weight": 0.3
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/sippose39.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor",
+        "weight": 0.3
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/sipposeC06.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor",
+        "weight": 0.3
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY_5.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor",
+        "weight": 0.3
+      },
+      {
+        "file": "assets/animations/booth/daraten/duck_sit_idle.vrma",
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_look_awa.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_smile_ge.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_smile_ha.vrma"
+      }
+    ],
+    "sleep_sit": [
+      {
+        "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_rest_the.vrma",
+        "speed": 0.6
+      }
+    ],
+    "sleep_lie": [
+      {
+        "file": "assets/animations/mate-engine/PET_SLEEPING/PET_SLEEPING.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor",
+        "yaw": 0
+      },
+      {
+        "file": "assets/animations/mixamo/laying_sleeping.fbx",
+        "speed": 0.7
+      }
+    ],
+    "lie": [
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor",
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_06.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor"
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY_2.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor",
+        "weight": 0.4
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY_3.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor",
+        "weight": 0.4
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY_4.vrma",
+        "prefer": true,
+        "optional": true,
+        "place": "floor",
+        "weight": 0.4
+      }
+    ],
+    "lean": [
+      {
+        "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_1.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_3.vrma",
+        "prefer": true,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/booth/natural_standing_idle.vrma"
+      }
+    ],
+    "peek_left": [
+      {
+        "file": "assets/animations/mate-engine/PET_HIDING/PET_HIDE_SHOW_LOOP_LEFT.vrma",
+        "optional": true
+      }
+    ],
+    "peek_right": [
+      {
+        "file": "assets/animations/mate-engine/PET_HIDING/PET_HIDE_SHOW_LOOP_RIGHT.vrma",
+        "optional": true
+      }
+    ],
+    "climb": [
+      {
+        "file": "assets/animations/mixamo/climbing_up_wall.fbx",
+        "inPlaceY": true
+      }
+    ],
+    "jump": [
+      {
+        "file": "assets/animations/booth/daraten/jump.vrma",
+        "from": 0.72,
+        "to": 0.95,
+        "speed": 0.4,
+        "pingpong": true
+      }
+    ],
+    "crouch": [
+      {
+        "file": "assets/animations/booth/daraten/jump.vrma",
+        "from": 0.2,
+        "to": 0.62
+      }
+    ],
+    "land": [
+      {
+        "file": "assets/animations/mixamo/falling_to_landing.fbx",
+        "from": 0.3,
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/booth/daraten/jump.vrma",
+        "from": 1.0
+      }
+    ],
+    "land_hard": [
+      {
+        "file": "assets/animations/mixamo/hard_landing.fbx",
+        "from": 0.68
+      }
+    ],
+    "poke": [
+      {
+        "file": "assets/animations/mixamo/surprised.fbx",
+        "to": 2.2,
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/cc0/ai77/standing/standing_cover_the_mouth_with_both_hands_in_surprise_and_ta.vrma",
+        "from": 0.3,
+        "to": 3.6,
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_MISC/PET_SHY_POINT.vrma",
+        "optional": true,
+        "from": 0.3,
+        "to": 5.5
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_3.vrma",
+        "optional": true,
+        "to": 3.5
+      }
+    ],
+    "headpat": [
+      {
+        "file": "assets/animations/mate-engine/PET_MISC/PET_LAUGHING.vrma",
+        "prefer": true,
+        "optional": true,
+        "to": 7.8
+      },
+      {
+        "file": "assets/animations/cc0/ai77/standing/standing_smile_shyly_and_scratch_the_back_of_the_head_with.vrma",
+        "from": 1.0,
+        "to": 4.5
+      }
+    ],
+    "poke_annoyed": [
+      {
+        "file": "assets/animations/mixamo/annoyed_head_shake.fbx"
+      },
+      {
+        "file": "assets/animations/mixamo/shaking_head_no.fbx"
+      }
+    ],
+    "hover": [
+      {
+        "file": "assets/animations/mate-engine/PET_MISC/HoverReaction.vrma",
+        "optional": true
+      }
+    ],
+    "gesture": [
+      {
+        "file": "assets/animations/mixamo/look_around.fbx"
+      },
+      {
+        "file": "assets/animations/mixamo/look_over_shoulder.fbx"
+      },
+      {
+        "file": "assets/animations/mixamo/thinking.fbx"
+      },
+      {
+        "file": "assets/animations/cc0/fm/005_smartphone.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/ai77/standing/standing_with_one_hand_on_the_cheek_tilting_the_head_and_sm.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/ai77/idle/standing_look_around_from_side_to_side_as_if_searching_the.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/sachi/skirt01.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/sachi/zatu01.vrma",
+        "from": 3.0,
+        "to": 28.0,
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/cc0/sachi/hima01.vrma",
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/mixamo/gestures/happy_hand_gesture.fbx"
+      },
+      {
+        "file": "assets/animations/vroid/vrma_06_model_pose.vrma",
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/BIG_SCREEN_01.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_01.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_03.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_04.vrma",
+        "optional": true
+      }
+    ],
+    "emote": [
+      {
+        "file": "assets/animations/vroid/vrma_03_peace_sign.vrma",
+        "from": 0.8,
+        "to": 10.5
+      },
+      {
+        "file": "assets/animations/vroid/vrma_05_spin.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/ai77/standing/standing_clap_happily_and_make_a_small_jump_in_place.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/ai77/standing/standing_with_one_hand_making_a_small_heart_gesture_near_the.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/ai77/standing/standing_make_a_small_double_fist_pump_with_a_joyful_expres.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/ai77/standing/standing_with_both_hands_near_the_cheeks_smiling_brightly_w.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/sachi/happy01.vrma",
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_MISC/PET_HAPPY.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_2.vrma",
+        "optional": true,
+        "to": 5.0,
+        "weight": 0.5
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_4.vrma",
+        "optional": true,
+        "to": 5.0,
+        "weight": 0.5
+      }
+    ],
+    "greet": [
+      {
+        "file": "assets/animations/cc0/ai77/standing/standing_greet_happily_with_a_large_wave.vrma",
+        "to": 4.5,
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/cc0/sachi/rightwave1.vrma",
+        "from": 0.8,
+        "to": 7.0
+      },
+      {
+        "file": "assets/animations/cc0/ai77/standing/standing_close_gently_waving_with_both_hands_and_smiling_wa.vrma",
+        "to": 4.5
+      },
+      {
+        "file": "assets/animations/mixamo/waving.fbx"
+      }
+    ],
+    "sit_gesture": [
+      {
+        "file": "assets/animations/mixamo/sitting_laughing.fbx"
+      },
+      {
+        "file": "assets/animations/mixamo/sitting_clap.fbx"
+      },
+      {
+        "file": "assets/animations/cc0/sachi/sitwave01.vrma",
+        "to": 10.0
+      }
+    ],
+    "sit_down": [
+      {
+        "file": "assets/animations/mixamo/stand_to_sit.fbx",
+        "from": 0.3,
+        "to": 1.9
+      }
+    ],
+    "stand_up": [
+      {
+        "file": "assets/animations/mixamo/sit_to_stand.fbx",
+        "from": 0.5,
+        "to": 2.27
+      }
+    ],
+    "floor_stand_up": [
+      {
+        "file": "assets/animations/mixamo/floor_sit_to_stand.fbx",
+        "from": 0.4
+      }
+    ],
+    "floor_sit_down": [
+      {
+        "file": "assets/animations/mixamo/floor_sit_to_stand.fbx",
+        "from": 0.4,
+        "reverse": true,
+        "speed": 1.4
+      }
+    ],
+    "dance": [
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_10.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_11.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_13.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_9.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_7.vrma",
+        "optional": true
+      }
+    ]
+  }
+}

@@ -13,16 +13,36 @@ start_x = 0.25        # where she appears, as a fraction of the screen width
 # Frame rates. Every frame costs CPU in WebKit and in Hyprland whatever is drawn, so she draws only
 # what changes: full rate while moving, low rates while standing still. On a 144 Hz panel use rates
 # that divide 144 evenly (72, 48, 36, 24, ...); in the power-saver profile WebKit runs at 72.
-fps_active = 72       # dragged, thrown, falling, riding a window
-fps_walk = 36         # walking
+fps_active = 72       # dragged, thrown, falling, jumping, riding a window, landing and poke reactions
+fps_walk = 36         # walking, climbing, flying, sitting down / standing up
+fps_gesture = 24      # idle gestures (looking around, ...) and hanging
 fps_idle = 10         # standing, for `rest_after` seconds after something happened
-fps_rest = 2          # standing still for longer: breathing only (it moves < 2 px; blinks still play smoothly)
+fps_rest = 2          # standing still for longer: the clip stops on a frame, breathing only (blinks still play smoothly)
+fps_sleep = 1         # asleep
 rest_after = 4        # seconds before idle becomes rest
 settle = 1.0          # seconds of 30 fps after a movement ends (hair and skirt settle)
 fps_screencast = 36   # cap while the screen is recorded or shared (recording halves her rate otherwise)
 gpu = "igpu"          # "igpu" keeps the NVIDIA GPU asleep for AI work; "default" lets the driver pick (restart)
 pixel_ratio = 0       # 0 = WebKit's own (2 at scale 1.5: sharp); 1.5 matches the panel exactly
 antialias = true      # (restart)
+
+[life]
+liveliness = 1.0      # 0 = still: the idle stops on a frame after a few seconds (lowest CPU); 1 = alive: the idle
+                      # keeps playing and changes clip now and then, she follows the cursor, fidgets; up to 2 = more
+life_fps = 20         # most frames per second while she idles alive (times liveliness, at most 60), on battery ...
+life_fps_min = 6      # ... and the fewest: the rate follows how fast her body moves on screen
+smooth_px = 3.0       # aim: no part of her jumps more than this many pixels per frame (lower = smoother, more CPU)
+look_at_cursor = true # her eyes, head and upper body follow the mouse pointer
+cursor_hz = 8         # how often the host reads the cursor position (Hyprland), per second, while it is still ...
+cursor_hz_active = 60 # ... and while it moves (for 1.5 s after), so her head follows it smoothly
+cursor_fps = 60       # frames per second while the cursor moves near her / she follows it (no stutter)
+power_mode = "auto"   # auto: full life on mains power, cheaper on battery; "full": always full; "saver": always cheap
+plugged_life_fps = 45 # full life: most idle frames per second (life_fps is used on battery / saver) ...
+plugged_life_fps_min = 15  # ... the fewest (life_fps_min on battery / saver) ...
+plugged_smooth_px = 1.5  # ... and the smoothness aim (smooth_px on battery / saver)
+battery_liveliness = 0.7 # on battery / saver: liveliness multiplied by this ...
+battery_fps_scale = 0.5  # ... and cursor_fps, cursor_hz_active multiplied by this
+glances = true        # when the cursor is still she looks around now and then (and at you)
 
 [physics]
 gravity = 2200        # px/s^2
@@ -34,16 +54,51 @@ bounce_floor = 0.12   # restitution when landing hard (0 = never bounces)
 bounce_min_speed = 1300  # landings slower than this never bounce
 bounce_wall = 0.2     # screen sides
 bounce_ceiling = 0.05 # the bar at the top: she stops there instead of bouncing back down
-min_headroom = 1.0    # a window top is a platform only if this much of her height fits between it and the bar
+bar_overlap = true    # she may overlap the top bar: the screen top is her ceiling (maximized windows start right under the bar)
+min_headroom = 1.0    # (unused since round 3: every window top counts; she stands, sits, lies or hangs by the room above it)
 top_reserved = -1     # px reserved at the top (the Noctalia bar); -1 = ask Hyprland
 
 [behavior]
-wander = true         # take short walks on her own (Phase 2 replaces this with the body brain)
-walk_speed = 55       # px/s
-idle_min = 8          # seconds standing between walks
+# The body brain: she picks what to do from her energy and boredom (Phase 2).
+wander = true         # do things on her own (false: she stays put until you move her)
+activity = 1.0        # how lively she is: 0.3 = calm, 1 = normal, 2 = restless (more movement costs more CPU)
+walk_speed = 0        # px/s; 0 = the walk clip's own speed for her size (no foot sliding)
+idle_min = 8          # seconds of standing around between activities
 idle_max = 25
-walk_min = 2          # seconds per walk
+walk_min = 2          # (unused since Phase 2; kept so older settings files stay valid)
 walk_max = 5
+jump = true           # jump between windows
+jump_height = 1.2     # highest jump, in her heights
+climb = true          # climb window sides
+climb_speed = 45      # px/s
+hang = true           # hang from window edges
+fly = true            # fly around when bored
+fly_speed = 170       # px/s
+sleep = true          # nap when tired, sleep at night
+night_start = 23      # hours (local time) when she goes to sleep...
+night_end = 7         # ...and wakes up
+nap_min = 4           # minutes of a daytime nap
+nap_max = 10
+sleep_pose = "any"    # on the floor: "lie" (lies down), "curl" (head on her knees) or "any"
+awake_minutes = 90    # roughly how long she stays up before she is tired
+sleep_minutes = 20    # how long a full recharge takes
+bored_seconds = 180   # standing around this long makes her fully bored
+
+[hide]
+# She hides (draws nothing) while a fullscreen *video or game* is on her screen, not for every
+# fullscreen window: a browser you keep fullscreen all day doesn't hide her by itself.
+# App names are window classes (`hyprctl clients`, "class:"), as regular expressions, any case.
+videos = true         # a fullscreen window that plays video: mpv, VLC, Chromium (they block screen sleep), or a
+                      # browser playing a page from video_sites (Firefox/Zen only report the page, via MPRIS)
+video_sites = ["youtube\\.com/(watch|shorts|live)", "youtu\\.be/", "netflix\\.com/watch", "twitch\\.tv/", "primevideo\\.com", "amazon\\.[a-z.]+/gp/video", "crunchyroll\\.com/watch", "disneyplus\\.com", "vimeo\\.com/[0-9]", "bilibili\\.com/video", "nicovideo\\.jp/watch", "max\\.com", "hulu\\.com/watch"]
+games = true          # a fullscreen game (game_apps below, or the game asks for tearing / says it is a game)
+any_media = false     # also when the fullscreen app plays any media, even music (MPRIS)
+always_apps = ["mpv", "vlc", "celluloid", "org\\.gnome\\.Totem", "smplayer", "haruna", "io\\.github\\.celluloid_player\\.Celluloid"]
+never_apps = []       # never hide for these, e.g. ["zen"]. (Pressing the hotkey while she is hidden also keeps her
+                      # shown for that window until it leaves fullscreen.)
+game_apps = ["steam_app_.*", "gamescope", "steam_proton", ".*\\.exe", "Minecraft.*", "osu!.*", "retroarch", "dolphin-emu", "PCSX2", "yuzu", "Ryujinx"]
+hotkey = "SUPER + ALT + A"   # hide/show her (also over a fullscreen video); "" = no hotkey. Added to Hyprland
+                             # at runtime only (your config files are not touched); skipped if already bound.
 
 [tray]
 enabled = true

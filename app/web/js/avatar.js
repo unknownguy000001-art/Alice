@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { nodeName } from './clips.js';
 
 export async function loadAvatar(url) {
   const t0 = performance.now();
@@ -15,6 +16,11 @@ export async function loadAvatar(url) {
   VRMUtils.combineSkeletons(gltf.scene);
   if (vrm.meta?.metaVersion === '0') VRMUtils.rotateVRM0(vrm);   // VRM 0.x faces -Z
   vrm.scene.traverse((o) => { o.frustumCulled = false; });
+  // Our own names for the normalized bones: animation tracks address them by name (clips.js).
+  for (const b of Object.keys(vrm.humanoid.humanBones)) {
+    const n = vrm.humanoid.getNormalizedBoneNode(b);
+    if (n) n.name = nodeName(b);
+  }
 
   // Height in the rest pose: head top above the feet, in metres.
   vrm.scene.updateMatrixWorld(true);
@@ -26,14 +32,18 @@ export async function loadAvatar(url) {
   vrm.scene.traverse((o) => {
     if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
   });
+  // The app moves and turns `root`, never vrm.scene: rotateVRM0 turned vrm.scene to face the camera.
+  const root = new THREE.Group();
+  root.add(vrm.scene);
   return {
-    vrm, height, headTop: Math.max(0.05, box.max.y - head.y),
+    vrm, root, height, headTop: Math.max(0.05, box.max.y - head.y),
     info: { name: vrm.meta?.name ?? vrm.meta?.title, version: vrm.meta?.metaVersion, loadMs: Math.round(performance.now() - t0),
       tris: Math.round(tris), springJoints: vrm.springBoneManager?.joints?.size ?? null, heightM: +height.toFixed(3) },
   };
 }
 
 export function disposeAvatar(vrm) {
-  vrm.scene.parent?.remove(vrm.scene);
+  const root = vrm.scene.parent;
+  root?.parent?.remove(root);
   VRMUtils.deepDispose(vrm.scene);
 }

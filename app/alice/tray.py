@@ -2,7 +2,7 @@
 GTK4 has no tray API; Noctalia's bar (Quickshell) is a StatusNotifierWatcher host.
 
 Tray(actions) where actions has: toggle_visible(), toggle_pause(), reset(), open_settings(),
-reload_settings(), quit(), and the properties visible / paused for the labels."""
+reload_settings(), quit(), do(activity), and the properties visible / paused for the labels."""
 import math, os
 import cairo
 from gi.repository import Gio, GLib
@@ -101,6 +101,16 @@ def icon_pixmaps():
     return out
 
 
+# "Do" submenu: ask her to do something now (also used by tools/movetest.py)
+DO = [(20, 'Walk around', 'stroll'), (21, 'Look around', 'gesture'), (22, 'Sit down', 'sit'), (23, 'Sleep', 'sleep'),
+      (24, 'Wake up', 'wake'), (25, 'Jump to another window', 'jump'), (26, 'Climb a window', 'climb'),
+      (27, 'Hang from the edge', 'hang'), (28, 'Fly around', 'fly'), (29, 'Go to my window', 'visit'),
+      (30, 'Wave', 'greet'), (31, 'Do something cute', 'emote'), (32, 'Lean on a window edge', 'lean'),
+      (33, 'Peek from behind an edge', 'peek'), (34, 'Sit on the screen bottom', 'dangle'), (35, 'Lie on a window', 'lie'),
+      (36, 'Dance', 'dance')]
+DO_IDS = {i: what for i, _l, what in DO}
+
+
 class Tray:
     def __init__(self, actions, log):
         self.a = actions
@@ -118,16 +128,31 @@ class Tray:
             (1, {'label': 'Hide Alice' if a.visible else 'Show Alice'}),
             (2, {'label': 'Resume' if a.paused else 'Pause'}),
             (3, {'label': 'Reset position'}),
+            (9, {'label': 'Do', 'children-display': 'submenu'}, [(i, {'label': label}) for i, label, _w in DO]),
             (4, {'type': 'separator'}),
             (5, {'label': 'Open settings file'}),
             (6, {'label': 'Reload settings'}),
+            (10, {'label': 'About and credits', 'children-display': 'submenu'}, [
+                (i, {'label': label, 'enabled': i == 12}) for i, label in self.about()]),
             (7, {'type': 'separator'}),
             (8, {'label': 'Quit Alice'}),
         ]
 
+    def about(self):
+        # Credits shown in the menu; the full list is assets/animations/CREDITS.md ("Open credits")
+        rows = [(40, 'Alice, a desktop companion (MIT licence)')]
+        if self.a.mate_engine_clips():
+            rows.append((41, 'Animations from Mate Engine by Shiny (personal, non-commercial use)'))
+        rows += [(42, 'Animations: Mixamo, VRoid Project, Booth creators'),
+                 (43, 'three.js, three-vrm (pixiv), ShaderMotion axes (lox9973)'),
+                 (12, 'Open credits')]
+        return rows
+
     def activate(self, item_id):
         fn = {1: self.a.toggle_visible, 2: self.a.toggle_pause, 3: self.a.reset, 5: self.a.open_settings,
-              6: self.a.reload_settings, 8: self.a.quit}.get(item_id)
+              6: self.a.reload_settings, 8: self.a.quit, 12: self.a.open_credits}.get(item_id)
+        if item_id in DO_IDS:
+            fn = lambda what=DO_IDS[item_id]: self.a.do(what)  # noqa: E731
         if fn:
             GLib.idle_add(lambda: (fn(), False)[1])
 
@@ -140,11 +165,25 @@ class Tray:
 
     @staticmethod
     def _props(d):
-        return {k: GLib.Variant('s', v) for k, v in d.items()}
+        return {k: GLib.Variant('b' if isinstance(v, bool) else 's', v) for k, v in d.items()}
 
-    def _layout(self):
-        kids = [GLib.Variant('(ia{sv}av)', (i, self._props(p), [])) for i, p in self.items()]
-        root = (0, {'children-display': GLib.Variant('s', 'submenu')}, kids)
+    def _flat(self):
+        out = {}
+        for it in self.items():
+            out[it[0]] = it[1]
+            for c in (it[2] if len(it) > 2 else []):
+                out[c[0]] = c[1]
+        return out
+
+    def _layout(self, parent=0):
+        def node(it):
+            kids = [node(c) for c in (it[2] if len(it) > 2 else [])]
+            return GLib.Variant('(ia{sv}av)', (it[0], self._props(it[1]), kids))
+        sub = next((it for it in self.items() if it[0] == parent and len(it) > 2), None)
+        if sub:
+            root = (sub[0], self._props(sub[1]), [node(c) for c in sub[2]])
+        else:
+            root = (0, {'children-display': GLib.Variant('s', 'submenu')}, [node(it) for it in self.items()])
         return GLib.Variant('(u(ia{sv}av))', (self.rev, root))
 
     # --- D-Bus plumbing ---
@@ -194,17 +233,17 @@ class Tray:
 
     def _menu_call(self, _c, _s, _p, _i, method, params, inv):
         if method == 'GetLayout':
-            inv.return_value(self._layout())
+            inv.return_value(self._layout(params.unpack()[0]))
         elif method == 'GetGroupProperties':
             ids = params.unpack()[0]
-            items = dict(self.items())
+            items = self._flat()
             props = [(i, self._props(items[i])) for i in ids if i in items]
             if 0 in ids or not ids:
                 props.insert(0, (0, {'children-display': GLib.Variant('s', 'submenu')}))
             inv.return_value(GLib.Variant('(a(ia{sv}))', (props,)))
         elif method == 'GetProperty':
             i, name = params.unpack()
-            val = dict(self.items()).get(i, {}).get(name, '')
+            val = self._flat().get(i, {}).get(name, '')
             inv.return_value(GLib.Variant('(v)', (GLib.Variant('s', val),)))
         elif method == 'Event':
             i, event, _data, _ts = params.unpack()

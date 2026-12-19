@@ -17,7 +17,7 @@ fetches the project-local pieces; it never installs system packages itself, it p
 | `mesa`, `vulkan-intel` | iGPU rendering (default) | all |
 | `nvidia-utils`, `nvidia-prime` | dGPU for AI work | 4+ |
 
-All of the above are installed on the dev machine. Phase 1 added no system packages.
+All of the above are installed on the dev machine. Phases 1 and 2 added no system packages.
 
 ## Optional (Phase 0 comparison spikes and tests)
 
@@ -25,18 +25,38 @@ All of the above are installed on the dev machine. Phase 1 added no system packa
 |---|---|
 | `electron` (44) | stack (a) spike |
 | `godot` (4.8) | stack (c) spike |
-| `grim` | screenshots when checking poses |
+| `grim` | screenshots when checking poses (`tools/movetest.py`) |
 | `wf-recorder` | reproducing the screen-recording frame-rate drop |
 
 ## Project-local (fetched by `setup.sh`, git-ignored)
 
 | What | Where | License |
 |---|---|---|
-| `three@0.187.0`, `@pixiv/three-vrm@3.6.1` | `app/web/node_modules` (and `spike/web/node_modules`) | MIT |
+| `three@0.187.0`, `@pixiv/three-vrm@3.6.1`, `@pixiv/three-vrm-animation@3.6.1` (.vrma clips) | `app/web/node_modules` (and `spike/web/node_modules`) | MIT |
 | godot-vrm addon (V-Sekai, master) | `spike/godot/_vendor/godot-vrm` | MIT |
 | Sample avatar `VRM1_Constraint_Twist_Sample.vrm` (pixiv Inc.) | `models/samples/` | VRM Public License 1.0: everyone may use, redistribution and modification allowed, no credit required |
+
+## Downloaded by you (not redistributable, git-ignored)
+
+**Animation clips**: `.vrma` files from free Booth packs (VRoid Project, だらてん, CC0 sets) and Mixamo FBX
+files, in `assets/animations/`. Most of these may be used but not redistributed, so each person downloads
+them: the pack links and folder names are in `assets/animations/CREDITS.md`. Mixamo (free Adobe account):
+pick any character, search the clip name, **Download → Format: FBX Binary, Skin: Without Skin, 30 fps,
+Keyframe Reduction: none**, and rename the file as in the CREDITS table. `./setup.sh` lists what is missing.
+Without them she still works: a state with no clip falls back to another state's clip or a code-made pose.
+Which file plays for which state: `app/defaults/animations.json`.
+
+**Avatars**: your own `.vrm` files in `models/` (see `models/MODELS.md` locally for their licenses).
 
 ## Not needed
 
 - `ydotool`/`wlrctl`: automated input uses `spike/tools/vpointer.py` (Wayland virtual pointer, stdlib only, no root).
 - A tray library: the StatusNotifierItem + dbusmenu are implemented on Gio D-Bus in `app/alice/tray.py`.
+
+## Optional: Mate Engine animations (personal, non-commercial use)
+
+A local clone of [Mate Engine](https://github.com/shinyflvre/Mate-Engine) (only `Assets/MATE ENGINE - Animations` and
+`LICENSE.md`, ~800 MB; default place `~/Projects/mate-engine`, or set `MATE_ENGINE_DIR`). `./setup.sh` converts its
+clips to `.vrma` in `assets/animations/mate-engine/` (git-ignored) with `tools/mate_engine/convert.mjs` (Node, no
+Unity). The clips are © Shiny: personal non-commercial use with attribution, no redistribution. Without them
+Alice uses the other clips.

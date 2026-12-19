@@ -26,5 +26,10 @@ if os.environ.get('ALICE_REEXEC') != '1':
             env.setdefault(k, v)
     os.execve(sys.executable, [sys.executable] + sys.argv, env)
 
+# Never catch SIGUSR1 (or other signals WebKit uses): its JavaScript engine pauses threads with SIGUSR1
+# for garbage collection, and a handler of ours deadlocks the app (see host.own_control).
+if os.environ.get('ALICE_PTRACE') == '1':     # debugging a hang: `gdb -p <pid> -batch -ex "thread apply all bt"`
+    import ctypes
+    ctypes.CDLL(None).prctl(0x59616d61, ctypes.c_ulong(-1), 0, 0, 0)   # PR_SET_PTRACER, PR_SET_PTRACER_ANY
 from alice.host import main  # noqa: E402
 main()
