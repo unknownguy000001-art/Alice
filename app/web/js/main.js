@@ -147,6 +147,7 @@ addEventListener('mousedown', (e) => {
 addEventListener('mouseup', () => endPress(true));
 function endPress(poke) {
   if (!press) return;
+  const at = press;
   press = null;
   if (body.state === 'held') {
     body.release();
@@ -154,22 +155,25 @@ function endPress(poke) {
     send('evt', { kind: 'dragend', vx: Math.round(body.vx), vy: Math.round(body.vy) });
     mood('happy', 0); mood('surprised', sp > 600 ? 0.8 : 0.3);
   } else if (poke) {
-    // a click without a drag: poke
+    // A click without a drag: poke. She reacts where she stands; no hop (a hop made her land, and the
+    // landing clip replaced the reaction). On the head it is a pat: she laughs / smiles instead.
     const wasAsleep = brain.asleep;
-    send('evt', { kind: 'poke', asleep: wasAsleep });
-    brain.onEvent({ kind: 'poke' });
+    const onHead = at.y < rect.y + rect.height * 0.24;
+    send('evt', { kind: 'poke', asleep: wasAsleep, head: onHead });
+    brain.onEvent({ kind: 'poke', head: onHead });
     const now = performance.now();
     lastInteraction = now;
     pokes.push(now); while (pokes.length && now - pokes[0] > 6000) pokes.shift();
-    const annoyed = !wasAsleep && pokes.length >= 3 && anim.has('poke_annoyed');
+    const annoyed = !wasAsleep && !onHead && pokes.length >= 3 && anim.has('poke_annoyed');
     if (body.state === 'ground' && brain.pose === 'stand' && !wasAsleep) {
       if (annoyed) { anim.once('poke_annoyed', { fade: 0.15, fadeOut: 0.5 }); pokes.length = 0; }
-      else { anim.once('poke', { fade: 0.12, fadeOut: 0.5 }); body.hop(200); }
+      else anim.once(onHead && anim.has('headpat') ? 'headpat' : 'poke', { fade: 0.15, fadeOut: 0.5 });
     } else if (body.state === 'hang') anim.once('poke', { fade: 0.12 });
     else if (body.state === 'ground' && brain.pose === 'sit' && !wasAsleep && !annoyed && anim.has('sit_gesture') && !anim.shot) {
       anim.once('sit_gesture', { fade: 0.3, fadeOut: 0.6 });
     }
     if (annoyed) { mood('angry', 0.7, 2200, 0); mood('surprised', 0); }
+    else if (onHead && !wasAsleep) { mood('happy', 1, 2500, 0); mood('surprised', 0); }
     else mood('surprised', 1, wasAsleep ? 1500 : 900, 0);
   }
   sched.wake();
@@ -215,7 +219,7 @@ const stats = { frames: 0, intervals: [], js: [], modes: {}, lastPlan: '' };
 const wp = new THREE.Vector3();
 const BOUND_BONES = ['head', 'neck', 'hips', 'leftHand', 'rightHand', 'leftLowerArm', 'rightLowerArm',
   'leftFoot', 'rightFoot', 'leftLowerLeg', 'rightLowerLeg', 'leftUpperArm', 'rightUpperArm'];
-const ACTIVE_SHOTS = new Set(['land', 'land_hard', 'poke', 'crouch']);
+const ACTIVE_SHOTS = new Set(['land', 'land_hard', 'poke', 'poke_annoyed', 'headpat', 'crouch']);
 
 // The animation loop for what her body and brain are doing.
 function loopFor(walking) {
@@ -372,7 +376,12 @@ function frame(now) {
 
   // her posed box on screen -> canvas placement (moves only when she nears its edge), camera, input box
   const box = boneBox(dx, dy, wx, wy, dt);
-  placeCanvas(box);
+  // Fast moves (falling, thrown, dragged, flying, riding): the canvas follows her every frame, so its
+  // picture barely changes and the CSS move carries the motion. With a still canvas she slid across it
+  // and the canvas jumped back every few frames; if WebKit shows the new canvas position and the new
+  // picture one frame apart, that jump is a visible hitch (the "hard fall lags").
+  const fast = body.state === 'air' || body.state === 'held' || body.state === 'fly' || Math.abs(body.lag[0]) + Math.abs(body.lag[1]) > 2;
+  placeCanvas(box, fast);
   const [cx, cy] = canvasAt;
   cam.position.set((cx + CW / 2) / PPM, (world.h - (cy + CH / 2)) / PPM, 5);
   renderer.render(scene, cam);
@@ -426,8 +435,10 @@ function frame(now) {
 
 function onBodyEvent(ev) {
   if (ev.kind === 'land') {
-    if (!ev.soft && ev.impact > 150 && brain.pose === 'stand') {
-      anim.once(ev.impact > 1150 && anim.has('land_hard') ? 'land_hard' : 'land', { fade: 0.06, fadeOut: 0.4 });
+    if (!ev.soft && ev.impact > 250 && brain.pose === 'stand') {
+      const hard = ev.impact > 1100 && anim.has('land_hard');
+      anim.once(hard ? 'land_hard' : 'land', { fade: 0.05, fadeOut: hard ? 0.5 : 0.35 });
+      if (hard) mood('surprised', 0.7, 900, 0);
     }
     mood('surprised', 0);
   } else if (ev.kind === 'bounce') {
@@ -472,9 +483,9 @@ function boneBox(dx, dy, wx, wy, dt) {
 }
 
 // Keep the canvas still while her box stays well inside it; re-centre it on her when she nears an edge.
-function placeCanvas(b) {
+function placeCanvas(b, follow = false) {
   const m = H * 0.12;
-  if (canvasAt) {
+  if (canvasAt && !follow) {
     const [cx, cy] = canvasAt;
     if (b.x1 - m >= cx && b.x2 + m <= cx + CW && b.y1 - m >= cy && b.y2 + m * 0.5 <= cy + CH) return;
   }

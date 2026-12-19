@@ -214,6 +214,52 @@ class Life:
         self.do('wake')
         time.sleep(1)
 
+    def poke(self):
+        """A poke plays a reaction where she stands: no hop, no landing clip; on the head a happy reaction."""
+        self.pointer(5, 5)
+        time.sleep(1.5)
+        for where, want in (('body', 'poke'), ('head', 'headpat')):
+            st = self.state()
+            bx = st.get('box') or [0, 0, 0, 0]
+            x = bx[0] + bx[2] / 2
+            y = bx[1] + bx[3] * (0.1 if where == 'head' else 0.55)
+            self.pointer(x, y)
+            time.sleep(0.4)
+            t0 = now_t()
+            self.vp.click(x, y)
+            time.sleep(2.2)
+            self.snap(f'poke-{where}')
+            shots = {s.get('shot') for s in self.stats(t0)}
+            states = {s.get('state') for s in self.stats(t0)}
+            lands = events('land', since=t0)
+            self.check(f'poke on the {where}: {want} reaction, stays on the ground, no landing',
+                       want in shots and states == {'ground'} and not lands, f'shots {shots}, states {states}, lands {len(lands)}')
+            self.pointer(5, 5)
+            time.sleep(3)
+
+    def hardfall(self):
+        """Lifted high and let go without a throw: one hard landing at once (no bounce first)."""
+        st = self.state()
+        bx = st.get('box') or [0, 0, 0, 0]
+        x, y = bx[0] + bx[2] / 2, bx[1] + bx[3] * 0.4
+        self.pointer(x, y)
+        time.sleep(0.3)
+        t0 = now_t()
+        self.vp.button('left', True)
+        for i in range(1, 21):
+            self.vp.move(x, y - (y - 140) * i / 20)
+            time.sleep(0.02)
+        time.sleep(0.5)
+        self.vp.button('left', False)
+        time.sleep(2.5)
+        self.snap('hardfall')
+        lands = events('land', since=t0)
+        bounces = events('bounce', since=t0)
+        shots = {s.get('shot') for s in self.stats(t0)}
+        self.check('hard fall: lands once with the hard landing, no bounce', len(lands) == 1 and not bounces and 'land_hard' in shots,
+                   f"lands {[e.get('impact') for e in lands]}, bounces {len(bounces)}, shots {shots}")
+        self.pointer(5, 5)
+
     def sleep(self):
         t0 = now_t()
         self.do('sleep')

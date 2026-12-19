@@ -54,6 +54,9 @@ export class Brain {
     if (ev.kind === 'dragstart' || (ev.kind === 'fall' && !this.expectFall)) this.abort(ev.kind);
     if (ev.kind === 'poke') {
       if (this.asleep) this.abort('woken');
+      else if (this.task && b?.state === 'ground' && this.pose === 'stand') this.abort('poked');   // stop and react
+      // give the reaction room: nothing new for a few seconds
+      if (!this.task) this.next = Math.max(this.next, performance.now() + rand(4000, 7000));
       this.boredom = Math.max(0, this.boredom - 0.2);
       this.attention = Math.min(1, this.attention + 0.3);
     }

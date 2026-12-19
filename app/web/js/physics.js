@@ -79,6 +79,7 @@ export class Body {
 
   // --- dragging ---
   grabAt(px, py) {
+    this.thrown = false;
     this.state = 'held'; this.platform = null; this.vx = this.vy = 0; this.walkDir = 0; this.walkTarget = null;
     this.jumping = null; this.fly = null;
     this.grab = [px - this.x, py - this.y]; this.samples = [[performance.now(), px, py]];
@@ -103,6 +104,7 @@ export class Body {
       if (sp > max) { vx *= max / sp; vy *= max / sp; }
       this.vx = vx; this.vy = vy;
     }
+    this.thrown = Math.hypot(this.vx, this.vy) > 400;
     this.samples = [];
     this.events.push({ kind: 'release', vx: Math.round(this.vx), vy: Math.round(this.vy) });
   }
@@ -329,13 +331,14 @@ export class Body {
     this.y = p.y;
     const aimed = !!this.jumping;
     this.jumping = null;
-    if (!aimed && impact > this.S.bounce_min_speed && this.S.bounce_floor > 0) {
+    // only a throw bounces: a plain fall lands at once (a bounce before the hard landing read as a stutter)
+    if (!aimed && this.thrown && impact > this.S.bounce_min_speed && this.S.bounce_floor > 0) {
       this.vy = -impact * this.S.bounce_floor;
       this.vx *= 0.6;
       this.events.push({ kind: 'bounce', impact: Math.round(impact) });
       return;
     }
-    this.vy = 0; this.vx *= aimed ? 0.15 : 0.5;
+    this.vy = 0; this.vx *= aimed ? 0.15 : 0.5; this.thrown = false;
     this.state = 'ground'; this.platform = p.id;
     this.events.push({ kind: 'land', impact: Math.round(impact), platform: p.id, aimed });
   }

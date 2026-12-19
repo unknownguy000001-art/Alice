@@ -49,14 +49,15 @@
     "jump": [{ "file": "assets/animations/booth/daraten/jump.vrma", "from": 0.72, "to": 0.95, "speed": 0.4, "pingpong": true }],
     "crouch": [{ "file": "assets/animations/booth/daraten/jump.vrma", "from": 0.2, "to": 0.62 }],
 
-    "land": [{ "file": "assets/animations/mixamo/falling_to_landing.fbx", "from": 0.27, "weight": 2 },
+    "land": [{ "file": "assets/animations/mixamo/falling_to_landing.fbx", "from": 0.3, "weight": 2 },
              { "file": "assets/animations/booth/daraten/jump.vrma", "from": 1.0 }],
-    "land_hard": [{ "file": "assets/animations/mixamo/hard_landing.fbx", "from": 0.57 }],
+    "land_hard": [{ "file": "assets/animations/mixamo/hard_landing.fbx", "from": 0.68 }],
     "poke": [
       { "file": "assets/animations/mixamo/surprised.fbx", "to": 2.2, "weight": 2 },
-      { "file": "assets/animations/cc0/ai77/standing/standing_cover_the_mouth_with_both_hands_in_surprise_and_ta.vrma", "from": 0.3, "to": 3.6, "weight": 2 },
-      { "file": "assets/animations/cc0/ai77/standing/standing_smile_shyly_and_scratch_the_back_of_the_head_with.vrma", "from": 1.0, "to": 5.5 },
-      { "file": "assets/animations/mixamo/reacting.fbx", "to": 2.6 }
+      { "file": "assets/animations/cc0/ai77/standing/standing_cover_the_mouth_with_both_hands_in_surprise_and_ta.vrma", "from": 0.3, "to": 3.6, "weight": 2 }
+    ],
+    "headpat": [
+      { "file": "assets/animations/cc0/ai77/standing/standing_smile_shyly_and_scratch_the_back_of_the_head_with.vrma", "from": 1.0, "to": 4.5 }
     ],
     "poke_annoyed": [{ "file": "assets/animations/mixamo/annoyed_head_shake.fbx" },
                      { "file": "assets/animations/mixamo/shaking_head_no.fbx" }],

@@ -23,7 +23,7 @@ const FACE = ['happy', 'surprised', 'relaxed', 'angry', 'sad'];
 // fallback when a state has neither a clip nor a pose of its own
 const FALLBACK = { land_hard: 'land', gesture: null, sit_down: null, stand_up: null, floor_stand_up: null, floor_sit_down: null,
   fly: 'float', sleep_sit: 'sit_floor', sleep_lie: 'sit_floor', poke_annoyed: 'poke', emote: 'gesture', greet: null,
-  sit_gesture: null, pull_up: null };
+  sit_gesture: null, pull_up: null, headpat: 'poke' };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
