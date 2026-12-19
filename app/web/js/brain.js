@@ -19,6 +19,7 @@ export class Brain {
     this.configure(settings);
     this.energy = 0.85; this.boredom = 0.15; this.attention = 0;
     this.pose = 'stand'; this.asleep = false; this.seat = null;   // seat: 'edge' | 'floor'
+    this.sleepPose = null;            // asleep on the floor: 'sleep_sit' (head on knees) | 'sleep_lie'
     this.task = null; this.taskName = 'rest'; this.wait = null;
     this.next = performance.now() + 5000;
     this.last = performance.now();
@@ -26,7 +27,7 @@ export class Brain {
     this.activeId = null; this.activeSince = 0;
   }
 
-  configure(settings) { this.B = settings.behavior; }
+  configure(settings) { this.B = settings.behavior; this.life = settings.life?.liveliness ?? 1; }
 
   get busyTask() { return !!this.task; }
 
@@ -70,9 +71,11 @@ export class Brain {
     if (this.task) { try { this.task.return(); } catch { /* finally blocks */ } }
     this.task = null; this.wait = null; this.expectFall = false;
     const { anim, body } = this.api;
+    const lying = !!this.sleepPose;
     if (this.asleep) { anim.closeEyes(0); this.asleep = false; this.sleepUntil = 0; }
+    this.sleepPose = null;
     if (body.state !== 'ground') { this.pose = 'stand'; this.seat = null; }      // picked up, knocked off
-    else if (why === 'woken' && this.pose !== 'stand') this.standUp(true);
+    else if (why === 'woken' && this.pose !== 'stand') this.standUp(!lying);
     // on 'request' she keeps her pose: the next task stands up first if it needs to
     body.stopWalking?.();
     this.taskName = 'rest';
@@ -149,7 +152,9 @@ export class Brain {
     const onWindow = body.platform !== 'floor';
     const opts = [['rest', 1.0]];
     if (body.room(-1) + body.room(1) > body.H * 0.6) opts.push(['stroll', (0.35 + bo * 0.5) * e * act]);
-    if (this.api.anim.has('gesture')) opts.push(['gesture', (0.15 + bo * 0.8) * act]);
+    const life = Math.max(0, this.life);
+    if (this.api.anim.has('gesture')) opts.push(['gesture', (0.15 + bo * 0.8) * act * Math.max(0.5, life)]);
+    if (life > 0 && this.api.anim.has('emote')) opts.push(['emote', (0.04 + bo * 0.15) * act * life]);
     opts.push(['sit', 0.15 + (1 - e) * 0.9]);
     if (B.sleep) opts.push(['sleep', this.night() ? 4 : e < 0.2 ? 2.5 : e < 0.35 ? 0.4 : 0]);
     if (B.jump && this.jumpTargets().length) opts.push(['jump', bo * e * 1.0 * act]);
@@ -263,6 +268,13 @@ export class Brain {
     this.boredom = Math.max(0, this.boredom - 0.3);
   }
 
+  *do_emote() {
+    yield* this.playOnce('emote', { fade: 0.35, fadeOut: 0.6 });
+    this.boredom = Math.max(0, this.boredom - 0.35);
+  }
+
+  *do_greet() { yield* this.playOnce('greet', { fade: 0.3, fadeOut: 0.6 }); }
+
   *do_sit(forced) {
     const b = this.api.body;
     if (this.pose === 'stand') {
@@ -273,7 +285,14 @@ export class Brain {
       }
       yield* this.sitDown();
     }
-    yield rand(25, 70) * 1000;
+    // sitting a while; on a window edge she sometimes laughs, claps or waves (liveliness)
+    let left = rand(25, 70) * 1000;
+    if (this.seat === 'edge' && this.api.anim.has('sit_gesture') && Math.random() < 0.45 * this.life) {
+      const at = rand(0.3, 0.7) * left;
+      yield at; left -= at;
+      yield* this.playOnce('sit_gesture', { fade: 0.4, fadeOut: 0.7 });
+    }
+    yield left;
     if (this.energy < 0.3 && this.B.sleep) { yield* this.sleepHere(); return; }
     yield* this.getUp();
     this.boredom = Math.max(0, this.boredom - 0.1);
@@ -283,6 +302,12 @@ export class Brain {
     const anim = this.api.anim;
     this.asleep = true; this.taskName = 'sleep';
     anim.closeEyes(1); anim.setExpression('happy', 0); anim.setExpression('surprised', 0);
+    // on the floor she curls up (head on her knees) or lies down
+    if (this.pose === 'sit_floor') {
+      const lie = anim.has('sleep_lie'), curl = anim.has('sleep_sit');
+      const want = this.B.sleep_pose === 'lie' ? 1 : this.B.sleep_pose === 'curl' ? 0 : 0.6;
+      this.sleepPose = lie && (!curl || Math.random() < want) ? 'sleep_lie' : curl ? 'sleep_sit' : null;
+    }
     // until rested (or morning, at night); a poke or the tray wakes her (abort)
     // a nap by day; at night she sleeps until night_end
     this.sleepUntil = Date.now() + rand(this.B.nap_min, this.B.nap_max) * 60000;
@@ -292,8 +317,10 @@ export class Brain {
       this.sleepUntil = Date.now() + 10 * 60000;
     }
     anim.closeEyes(0); this.asleep = false; this.sleepUntil = 0;
+    if (this.sleepPose) { this.sleepPose = null; yield 1800; }     // back to sitting first (slow blend)
     yield 1200;
     yield* this.getUp();
+    if (this.life > 0 && anim.has('greet') && Math.random() < 0.5) yield* this.playOnce('greet', { fade: 0.3, fadeOut: 0.6 });
   }
 
   *do_sleep() {
@@ -341,7 +368,11 @@ export class Brain {
     this.expectFall = true;
     yield rand(3, 8) * 1000;
     if (b.state !== 'hang') return;
-    if (Math.random() < 0.6) { b.pullUp(); yield 700; }
+    if (Math.random() < 0.6) {
+      b.pullUp();
+      if (this.api.anim.has('pull_up')) yield* this.playOnce('pull_up', { fade: 0.15, fadeOut: 0.35, then: 'idle' });
+      else yield 700;
+    }
     else { b.letGo(); yield { until: () => b.state !== 'air', timeout: 6000 }; }
     this.expectFall = false;
     this.boredom = Math.max(0, this.boredom - 0.3);

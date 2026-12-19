@@ -6,6 +6,10 @@
 // - Weights are normalized every frame, so a fade never blends toward the T-pose.
 // - rest(true) slows the loop to a stop (a held frame) for the cheap low-fps rest mode, with a little
 //   breathing added on top; rest(false) lets it run again.
+// - Life layer: loops with several variants (idle, sit, sit_floor) change variant every 10-25 s with a
+//   slow blend, so the idle never repeats or freezes (liveliness > 0); look-at (head, neck, upper body and
+//   eyes turn toward a target, e.g. the cursor); a sway spring (the body leans against acceleration and
+//   the arms lag, which also moves hair and skirt springs); a face layer (expressions per state).
 // - Small additive layers after the mixer: breathing at rest, the held swing, a sleepy head.
 // - Expressions, blinks and her body yaw (side-on while walking or climbing) are handled here too.
 import * as THREE from 'three';
@@ -13,9 +17,14 @@ import { loadSource, retarget } from './clips.js';
 import { bake, POSES } from './procedural.js';
 
 const smooth = (t) => t * t * (3 - 2 * t);
-const LOOPS = new Set(['idle', 'walk', 'fall', 'held', 'float', 'hang', 'sit', 'sit_floor', 'climb', 'jump']);
+const LOOPS = new Set(['idle', 'walk', 'fall', 'held', 'float', 'fly', 'hang', 'sit', 'sit_floor', 'sleep_sit', 'sleep_lie', 'climb', 'jump']);
+const CYCLE = new Set(['idle', 'sit', 'sit_floor']);       // loops that change variant now and then
+const FACE = ['happy', 'surprised', 'relaxed', 'angry', 'sad'];
 // fallback when a state has neither a clip nor a pose of its own
-const FALLBACK = { land_hard: 'land', gesture: null, sit_down: null, stand_up: null, floor_stand_up: null, floor_sit_down: null };
+const FALLBACK = { land_hard: 'land', gesture: null, sit_down: null, stand_up: null, floor_stand_up: null, floor_sit_down: null,
+  fly: 'float', sleep_sit: 'sit_floor', sleep_lie: 'sit_floor', poke_annoyed: 'poke', emote: 'gesture', greet: null,
+  sit_gesture: null, pull_up: null };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
@@ -36,7 +45,12 @@ export class Animator {
     this.extra = { swing: 0, sleepy: 0, breath: 0 };
     this.metrics = {};
     this._clean = new Map();          // node -> its pose before additive layers (see update)
-    this.expr = { happy: [0, 0], surprised: [0, 0], relaxed: [0, 0], blink: [0, 0] };   // [current, target]
+    this.expr = { happy: [0, 0], surprised: [0, 0], relaxed: [0, 0], angry: [0, 0], sad: [0, 0], blink: [0, 0] };   // [current, target]
+    this.faceBase = {};               // per-state expression levels (face layer); moods add on top
+    this.liveliness = 1;              // 0: old behaviour (the clip stops at rest); >0: clips keep playing and cycle
+    this.cycleAt = 12;
+    this.look = { yaw: 0, pitch: 0, w: 0 };     // current look offsets (radians) and weight, eased
+    if (vrm.lookAt) vrm.lookAt.target = null;  // we set yaw/pitch ourselves
     this.blinkAt = 2; this.blinkT = -1;
     this.eyesClosed = 0;             // 0..1 target, eased (sleep)
     this.eyes = 0;
@@ -54,7 +68,7 @@ export class Animator {
         try {
           const src = await loadSource(new URL(d.file, root).href);
           out.push({ clip: retarget(src, this.vrm, { from: d.from, to: d.to, inPlaceY: !!d.inPlaceY, name: `${state}:${d.file}` }),
-            weight: d.weight ?? 1, speed: d.speed ?? 1, reverse: !!d.reverse, real: true, file: d.file });
+            weight: d.weight ?? 1, speed: d.speed ?? 1, reverse: !!d.reverse, pingpong: !!d.pingpong, real: true, file: d.file });
         } catch (e) { missing.push(`${state}: ${d.file} (${String(e?.message || e).slice(0, 80)})`); }
       }
       if (out.length) { this.variants.set(state, out); loaded.push(state); }
@@ -97,7 +111,7 @@ export class Animator {
       w0 = old.w;
     }
     action.reset();
-    action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    action.setLoop(once ? THREE.LoopOnce : v.pingpong ? THREE.LoopPingPong : THREE.LoopRepeat, Infinity);
     action.clampWhenFinished = true;
     action.timeScale = (v.reverse ? -1 : 1) * (v.speed || 1);
     if (v.reverse) action.time = v.clip.duration;
@@ -117,6 +131,24 @@ export class Animator {
     for (const l of this.layers) if (!l.once) { l.target = 0; l.fade = fade; }
     this.loop = this._layer(name, v, false, fade);   // stays hidden under a one-shot until it ends (update)
     this.scaleTarget = 1;
+    this.cycleAt = this.t + this._cycleGap();
+  }
+
+  _cycleGap() { return (10 + Math.random() * 15) / Math.max(0.3, this.liveliness); }
+
+  // Blend the current loop into another of its variants (idle, sit, sit_floor), slowly.
+  _cycle() {
+    const list = (this.variants.get(this.loopName) || []).filter((v) => v.real);
+    const cur = this.loop?.v;
+    const others = list.filter((v) => v !== cur);
+    if (!others.length) return;
+    let r = Math.random() * others.reduce((sum, v) => sum + v.weight, 0), v = others[others.length - 1];
+    for (const o of others) { r -= o.weight; if (r <= 0) { v = o; break; } }
+    const fade = 2.5;
+    for (const l of this.layers) if (!l.once) { l.target = 0; l.fade = fade; }
+    this.loop = this._layer(this.loopName, v, false, fade);
+    this.cycleUntil = this.t + fade;
+    this.log('anim-cycle', { state: this.loopName, file: v.file?.split('/').pop() });
   }
 
   // Play a one-shot over the loop. opts: { fade, fadeOut, then (loop to switch to underneath) }
@@ -141,15 +173,18 @@ export class Animator {
 
   trigger(name) { return this.once(name); }
   setExpression(name, v) { if (this.expr[name]) this.expr[name][1] = v; }
+  // face layer: the expression levels that belong to what she is doing (moods add on top)
+  setFace(levels) { this.faceBase = levels || {}; }
   closeEyes(v) { this.eyesClosed = v; }
 
   // true while something is changing that needs smooth frames (the rest slow-down doesn't count:
   // it must not count as activity, or rest would undo itself)
   get busy() {
-    return this.layers.length > 1 || !!this.shot || Math.abs(this.eyes - this.eyesClosed) > 0.01 ||
-      Object.entries(this.expr).some(([n, [c, t]]) => n !== 'blink' && Math.abs(c - t) > 0.01);
+    return this.fading || !!this.shot || Math.abs(this.eyes - this.eyesClosed) > 0.01 ||
+      Object.entries(this.expr).some(([n, [c, t]]) => n !== 'blink' && Math.abs(c - Math.min(1, Math.max(t, this.faceBase[n] || 0))) > 0.01);
   }
-  get fading() { return this.layers.length > 1; }
+  // a variant change in an idle loop is slow and needs no extra frames (it isn't 'fading')
+  get fading() { return this.layers.length > 1 && !(this.t < (this.cycleUntil || 0) && !this.shot); }
   get blinking() { return this.blinkT >= 0; }
   get nextBlinkIn() { return this.eyesClosed > 0.5 ? Infinity : this.blinkT >= 0 ? 0 : this.blinkAt; }
 
@@ -181,6 +216,10 @@ export class Animator {
     // rest: the loop slows to a stop; one-shots always run at full speed
     this.timeScale += (this.scaleTarget - this.timeScale) * Math.min(1, dt * (this.scaleTarget ? 6 : 2.5));
     if (Math.abs(this.timeScale - this.scaleTarget) < 0.01) this.timeScale = this.scaleTarget;
+    if (this.liveliness > 0 && CYCLE.has(this.loopName) && !this.shot && this.t >= this.cycleAt && this.layers.length === 1) {
+      this._cycle();
+      this.cycleAt = this.t + this._cycleGap();
+    }
     for (const l of this.layers) {
       if (l.once) continue;
       const base = l.name === 'walk' ? this.walkPace : (l.v.speed || 1);
@@ -206,9 +245,39 @@ export class Animator {
     ex.sleepy += ((ctx.sleepy ? 1 : 0) - ex.sleepy) * Math.min(1, dt * 1.5);
     if (ex.sleepy > 0.01) { this._rot('neck', 0.25 * ex.sleepy, 0, 0.05 * ex.sleepy); this._rot('head', 0.35 * ex.sleepy, 0, 0.12 * ex.sleepy); }
 
+    // sway spring: lean against acceleration (radians, in her own frame: x forward/back, z sideways)
+    const sw = ctx.sway;
+    if (sw && (Math.abs(sw.x) > 1e-4 || Math.abs(sw.z) > 1e-4)) {
+      const lower = ctx.swayHips ? 0.5 : 0;               // in the air / held the whole body swings
+      if (lower) this._rot('hips', sw.x * lower, 0, sw.z * lower);
+      this._rot('spine', sw.x * 0.35, 0, sw.z * 0.35); this._rot('chest', sw.x * 0.3, 0, sw.z * 0.3);
+      this._rot('upperChest', sw.x * 0.2, 0, sw.z * 0.2);
+      this._rot('neck', -sw.x * 0.25, 0, -sw.z * 0.3);     // the head stays a bit more level
+      this._rot('leftUpperArm', sw.x * 0.5, 0, sw.z * 0.8); this._rot('rightUpperArm', sw.x * 0.5, 0, sw.z * 0.8);
+      this._rot('leftLowerArm', 0, 0, sw.z * 0.3); this._rot('rightLowerArm', 0, 0, sw.z * 0.3);
+    }
+
+    // look-at: head, neck and upper body turn toward the target (yaw/pitch in radians, relative to her
+    // facing); eyes do the rest. Eased, so a jumping cursor never snaps her head.
+    const L = this.look, lt = ctx.look || { yaw: 0, pitch: 0, w: 0 };
+    const k = Math.min(1, dt * 5);
+    L.yaw += (clamp(lt.yaw, -1.1, 1.1) - L.yaw) * k; L.pitch += (clamp(lt.pitch, -0.6, 0.6) - L.pitch) * k;
+    L.w += ((lt.w || 0) - L.w) * Math.min(1, dt * 3);
+    // the body chain turns 75% of the way (head 45 deg max), the eyes the rest (Mate Engine-like limits)
+    const y = clamp(L.yaw, -0.8, 0.8) * 0.75 * L.w, p = clamp(L.pitch, -0.45, 0.45) * 0.75 * L.w;
+    if (L.w > 0.01) {
+      this._rot('spine', 0, y * 0.1, 0); this._rot('chest', 0, y * 0.1, 0); this._rot('upperChest', p * 0.1, y * 0.1, 0);
+      this._rot('neck', p * 0.3, y * 0.3, 0); this._rot('head', p * 0.6, y * 0.4, -y * 0.08);
+    }
+    const la = this.vrm.lookAt;
+    if (la) {                                              // eyes (degrees): what the body didn't turn
+      la.yaw = clamp((L.yaw * L.w - y) * 57.3, -14, 14);
+      la.pitch = clamp(-(L.pitch * L.w - p) * 57.3, -12, 12);
+    }
+
     // body yaw
     const target = ctx.yaw ?? 0;
-    this.yaw += (target - this.yaw) * Math.min(1, dt * 7);
+    this.yaw += (target - this.yaw) * Math.min(1, dt * (ctx.yawRate ?? 7));
     if (Math.abs(target - this.yaw) < 0.002) this.yaw = target;
     this.yawTarget = target;
 
@@ -242,7 +311,10 @@ export class Animator {
     this.expr.blink[0] = this.expr.blink[1] = Math.max(b, this.eyes);
     const em = this.vrm.expressionManager;
     for (const [name, v] of Object.entries(this.expr)) {
-      if (name !== 'blink') { v[0] += (v[1] - v[0]) * Math.min(1, dt * 8); if (Math.abs(v[1] - v[0]) < 0.01) v[0] = v[1]; }
+      if (name !== 'blink') {
+        const target = Math.min(1, Math.max(v[1], this.faceBase[name] || 0));
+        v[0] += (target - v[0]) * Math.min(1, dt * 6); if (Math.abs(target - v[0]) < 0.01) v[0] = target;
+      }
       em?.setValue(name, v[0]);
     }
   }
@@ -287,9 +359,28 @@ export class Animator {
     r.hangHips = hh.length ? hh[0] : r.standHips;
     // the hips sit ~14% of the stand height above the seat (Mixamo: ~14 cm of 104)
     r.seat = r.sitHips - r.standHips * 0.14;
+    // floor loops whose clip holds her in the air (the Mixamo lying clip keeps the hips high): how far her
+    // lowest joint is above the ground, minus a body's thickness
+    r.gap = {};
+    const JOINTS = ['hips', 'spine', 'chest', 'head', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot',
+      'leftLowerLeg', 'rightLowerLeg', 'leftLowerArm', 'rightLowerArm'];
+    for (const st of ['sleep_lie', 'sleep_sit', 'sit_floor']) {
+      if (!this.variants.get(st)?.[0]?.real) continue;
+      let low = Infinity;
+      sample(st, [0.1, 0.4, 0.7], () => { for (const j of JOINTS) { const p = pos(j); if (p && p.y < low) low = p.y; } });
+      if (Number.isFinite(low)) r.gap[st] = Math.max(0, low - r.standHips * 0.1);
+    }
     // put the normalized rig back in its rest pose (the next mixer update poses it properly)
     this.vrm.humanoid.resetNormalizedPose();
     this.metrics = r;
+  }
+
+  // How far to lower her model (metres) for floor loops that float (see measure), by their blend weight.
+  floorGap() {
+    const g = this.metrics.gap; if (!g) return 0;
+    let d = 0;
+    for (const l of this.layers) if (!l.once && g[l.name]) d += g[l.name] * l.action.getEffectiveWeight();
+    return d;
   }
 
   // How far to lower her model (metres) so she sits *on* the edge she stands on: follows the hips

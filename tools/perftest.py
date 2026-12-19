@@ -2,12 +2,14 @@
 """CPU / GPU cost of Alice in a few states, measured the Phase 1 way (docs/phase1-perf.md).
 
     python3 tools/perftest.py [--seconds 40] [--wander-seconds 180] [--model PATH] [--only rest,sleep,sit,wander]
+                              [--liveliness 0..2]
 
 States: rest (standing still, wander off), sit (sitting on the floor, resting), sleep (asleep),
 wander (the body brain on, default settings: an average over a few minutes).
 Per state: app CPU (% of one core, the test unit's cgroup = GTK host + WebKit processes), Hyprland CPU,
 iGPU busy (1 - RC6 residency), RTX runtime-PM state, frames per second (her own stats).
-Also measures the desktop without her first (Hyprland + iGPU baseline). Nothing moves the cursor."""
+Also measures the desktop without her first (Hyprland + iGPU baseline). Nothing moves the cursor (so she
+doesn't follow it here; with liveliness > 0 she draws at life_fps anyway, so following costs no extra frames)."""
 import argparse, json, os, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -78,7 +80,7 @@ def events(kind=None, typ=None, since=0.0):
     return out
 
 
-def start(unit, wander, model):
+def start(unit, wander, model, liveliness=None):
     with open(os.path.join(ROOT, 'app', 'defaults', 'settings.toml')) as f:
         txt = f.read()
     if not wander:
@@ -86,6 +88,8 @@ def start(unit, wander, model):
     else:                                   # daytime, whatever the clock says (at night she sleeps)
         txt = txt.replace('night_start = 23', 'night_start = 0').replace('night_end = 7', 'night_end = 0')
     txt = txt.replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')       # never touch the user's hotkey
+    if liveliness is not None:
+        txt = txt.replace('liveliness = 1.0', f'liveliness = {liveliness}')
     if model:
         txt = txt.replace('model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"', f'model = "{model}"')
     with open(SETTINGS, 'w') as f:
@@ -120,6 +124,7 @@ def main():
     ap.add_argument('--wander-seconds', type=int, default=180)
     ap.add_argument('--model')
     ap.add_argument('--only')
+    ap.add_argument('--liveliness', type=float, help='[life] liveliness for the run (default: as in the defaults, 1.0)')
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     only = set(a.only.split(',')) if a.only else {'rest', 'sit', 'sleep', 'wander'}
@@ -130,7 +135,7 @@ def main():
         for state in ('rest', 'sit', 'sleep', 'wander'):
             if state not in only:
                 continue
-            pid = start(unit, state == 'wander', a.model)
+            pid = start(unit, state == 'wander', a.model, a.liveliness)
             if state in DO_IDS:
                 time.sleep(2); do(pid, state)
             # get past rest_after, the slow-down and the sit-down (a sit lasts 25-70 s: measure inside it)

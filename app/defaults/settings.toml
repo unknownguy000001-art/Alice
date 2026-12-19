@@ -26,6 +26,16 @@ gpu = "igpu"          # "igpu" keeps the NVIDIA GPU asleep for AI work; "default
 pixel_ratio = 0       # 0 = WebKit's own (2 at scale 1.5: sharp); 1.5 matches the panel exactly
 antialias = true      # (restart)
 
+[life]
+liveliness = 1.0      # 0 = still: the idle stops on a frame after a few seconds (lowest CPU); 1 = alive: the idle
+                      # keeps playing and changes clip now and then, she follows the cursor, fidgets; up to 2 = more
+life_fps = 20         # most frames per second while she idles alive (times liveliness, at most 30) ...
+life_fps_min = 6      # ... and the fewest: the rate follows how fast her body moves on screen
+smooth_px = 3.0       # aim: no part of her jumps more than this many pixels per frame (lower = smoother, more CPU)
+look_at_cursor = true # her eyes, head and upper body follow the mouse pointer
+cursor_hz = 8         # how often the host reads the cursor position (Hyprland), per second
+glances = true        # when the cursor is still she looks around now and then (and at you)
+
 [physics]
 gravity = 2200        # px/s^2
 air_drag = 0.6        # horizontal slow-down in the air, 1/s
@@ -60,6 +70,7 @@ night_start = 23      # hours (local time) when she goes to sleep...
 night_end = 7         # ...and wakes up
 nap_min = 4           # minutes of a daytime nap
 nap_max = 10
+sleep_pose = "any"    # on the floor: "lie" (lies down), "curl" (head on her knees) or "any"
 awake_minutes = 90    # roughly how long she stays up before she is tired
 sleep_minutes = 20    # how long a full recharge takes
 bored_seconds = 180   # standing around this long makes her fully bored

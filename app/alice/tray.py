@@ -104,7 +104,8 @@ def icon_pixmaps():
 # "Do" submenu: ask her to do something now (also used by tools/movetest.py)
 DO = [(20, 'Walk around', 'stroll'), (21, 'Look around', 'gesture'), (22, 'Sit down', 'sit'), (23, 'Sleep', 'sleep'),
       (24, 'Wake up', 'wake'), (25, 'Jump to another window', 'jump'), (26, 'Climb a window', 'climb'),
-      (27, 'Hang from the edge', 'hang'), (28, 'Fly around', 'fly'), (29, 'Go to my window', 'visit')]
+      (27, 'Hang from the edge', 'hang'), (28, 'Fly around', 'fly'), (29, 'Go to my window', 'visit'),
+      (30, 'Wave', 'greet'), (31, 'Do something cute', 'emote')]
 DO_IDS = {i: what for i, _l, what in DO}
 
 

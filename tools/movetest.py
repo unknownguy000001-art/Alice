@@ -167,7 +167,10 @@ class Test:
     def run_all(self):
         os.makedirs(OUT, exist_ok=True)
         for p in glob.glob(os.path.join(OUT, '*')):
-            os.remove(p)
+            if os.path.isdir(p):
+                shutil.rmtree(p)          # the browser step's throwaway profile
+            elif not p.endswith('test-video-audio.mp4'):
+                os.remove(p)
         self.open_windows()
         self.start()
         a, b = client(WINS['A']['cls']), client(WINS['B']['cls'])
@@ -194,7 +197,10 @@ class Test:
             res['climb: floor -> up the side of B onto its top'] = bool(land) and land[-1].get('platform') == b['address']
         if want('hang'):
             t0, ok = self.step('hang', 16, 0.3)
-            res['hang: hangs from the edge, then pulls up or drops'] = ok
+            hung = any(x.get('state') == 'hang' for x in events(typ='stats', since=t0))
+            pulled = any(x.get('shot') == 'pull_up' for x in events(typ='stats', since=t0))
+            res['hang: hangs from the edge, then pulls up or drops'] = ok and hung
+            res['   then'] = 'pulled up' if pulled else 'dropped (or pulled up between stats)'
         if want('sit'):
             # back on B if she dropped
             t0 = now_t()

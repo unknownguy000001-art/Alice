@@ -59,6 +59,7 @@ async function setModel(url) {
   if (av) { anim?.dispose(); disposeAvatar(av.vrm); }
   av = next;
   anim = new Animator(av.vrm, (k, d) => send('evt', { kind: k, ...d }));
+  anim.liveliness = S.life.liveliness;
   scene.add(av.root);
   layout();
   send('evt', { kind: 'model', url, ...av.info });
@@ -67,7 +68,7 @@ async function setModel(url) {
     if (a !== anim) return;                              // the model changed meanwhile
     applyMetrics();
     send('evt', { kind: 'clips', ms: Math.round(performance.now() - t0), loaded: r.loaded, missing: r.missing,
-      metrics: Object.fromEntries(Object.entries(a.metrics).map(([k, v]) => [k, +v.toFixed(3)])) });
+      metrics: JSON.parse(JSON.stringify(a.metrics, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v)) });
     sched.wake();
   });
   if (brain) brain.api.anim = anim;
@@ -97,6 +98,13 @@ body.state = 'ground'; body.platform = 'floor';
 let paused = false, hidden = false, screencast = false;
 let lastActivity = performance.now();        // last time anything moved / changed
 let hovering = false;
+let lastInteraction = performance.now();     // last poke, drag or hover (a greeting after a long gap)
+const pokes = [];                            // times of recent pokes (poked again and again: annoyed)
+let cursor = null;                           // {x, y, t: when it last moved}, from the host (Hyprland)
+let headAt = null;                           // her head on screen last frame [x, y]
+const glance = { at: 0, yaw: 0, pitch: 0, w: 0 };
+const sway = { px: null, py: 0, vx: 0, vy: 0, a: 0, aV: 0 };
+let flyFast = false, faceKey = '', lifeFps = 10;
 const moods = [];                            // [{at, name, value}] expression changes scheduled ahead
 function mood(name, value, holdMs = 0, after = 0) {
   anim.setExpression(name, value);
@@ -116,10 +124,19 @@ addEventListener('mousemove', (e) => {
     body.grabAt(press.x, press.y);
     brain.onEvent({ kind: 'dragstart' });
     send('evt', { kind: 'dragstart' });
+    lastInteraction = performance.now();
     mood('surprised', 0.35); mood('happy', 0.3);
   }
   if (body.state === 'held') { body.dragTo(x, y); sched.wake(); }
-  if (inside !== hovering) { hovering = inside; mood('happy', inside && !brain.asleep ? 0.45 : 0); sched.wake(); }
+  if (inside !== hovering) {
+    hovering = inside; mood('happy', inside && !brain.asleep ? 0.45 : 0); sched.wake();
+    if (inside) {
+      const gap = performance.now() - lastInteraction;
+      if (gap > 120000 && S.life.liveliness > 0 && body.state === 'ground' && brain.pose === 'stand' && !brain.asleep &&
+          !brain.busyTask && !anim.shot && anim.has('greet')) anim.once('greet', { fade: 0.3, fadeOut: 0.6 });
+      lastInteraction = performance.now();
+    }
+  }
 });
 addEventListener('mousedown', (e) => {
   const x = e.clientX, y = e.clientY, inside = inBody(x, y);
@@ -141,9 +158,19 @@ function endPress(poke) {
     const wasAsleep = brain.asleep;
     send('evt', { kind: 'poke', asleep: wasAsleep });
     brain.onEvent({ kind: 'poke' });
-    if (body.state === 'ground' && brain.pose === 'stand' && !wasAsleep) { anim.once('poke', { fade: 0.12, fadeOut: 0.5 }); body.hop(200); }
-    else if (body.state === 'hang') anim.once('poke', { fade: 0.12 });
-    mood('surprised', 1, wasAsleep ? 1500 : 900, 0);
+    const now = performance.now();
+    lastInteraction = now;
+    pokes.push(now); while (pokes.length && now - pokes[0] > 6000) pokes.shift();
+    const annoyed = !wasAsleep && pokes.length >= 3 && anim.has('poke_annoyed');
+    if (body.state === 'ground' && brain.pose === 'stand' && !wasAsleep) {
+      if (annoyed) { anim.once('poke_annoyed', { fade: 0.15, fadeOut: 0.5 }); pokes.length = 0; }
+      else { anim.once('poke', { fade: 0.12, fadeOut: 0.5 }); body.hop(200); }
+    } else if (body.state === 'hang') anim.once('poke', { fade: 0.12 });
+    else if (body.state === 'ground' && brain.pose === 'sit' && !wasAsleep && !annoyed && anim.has('sit_gesture') && !anim.shot) {
+      anim.once('sit_gesture', { fade: 0.3, fadeOut: 0.6 });
+    }
+    if (annoyed) { mood('angry', 0.7, 2200, 0); mood('surprised', 0); }
+    else mood('surprised', 1, wasAsleep ? 1500 : 900, 0);
   }
   sched.wake();
 }
@@ -159,9 +186,11 @@ on('world', (m) => {
   sched.wake();
 });
 on('screencast', (m) => { screencast = !!m.active; });
+on('cursor', (m) => { cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
 on('settings', async (m) => {
   const old = S; S = m.settings;
   brain.configure(S);
+  anim.liveliness = S.life.liveliness;
   hud.hidden = !S.debug.hud;
   if (m.model !== boot.model) { boot.model = m.model; await setModel(m.model); body.configure(S, H); }
   else if (old.avatar.height !== S.avatar.height || old.render.pixel_ratio !== S.render.pixel_ratio) layout();
@@ -192,12 +221,18 @@ const ACTIVE_SHOTS = new Set(['land', 'land_hard', 'poke', 'crouch']);
 function loopFor(walking) {
   switch (body.state) {
     case 'held': return 'held';
-    case 'fly': return 'float';
+    case 'fly': {
+      // fast and mostly sideways: arms-out flying; otherwise floating (with hysteresis)
+      const sp = Math.abs(body.vx), lim = (S.behavior.fly_speed || 160) * (flyFast ? 0.25 : 0.45);
+      flyFast = anim.has('fly') && sp > lim && sp > Math.abs(body.vy) * 0.8;
+      return flyFast ? 'fly' : 'float';
+    }
     case 'climb': return 'climb';
     case 'hang': return 'hang';
     case 'air': return body.jumping ? 'jump' : 'fall';
   }
   if (walking) return 'walk';
+  if (brain.asleep && brain.sleepPose && brain.pose === 'sit_floor') return brain.sleepPose;
   return brain.pose === 'stand' ? 'idle' : brain.pose;
 }
 
@@ -208,9 +243,88 @@ function yawFor(state, walking) {
     case 'climb': return 1.4 * f;          // side-on, facing the wall
     case 'air': return (body.jumping ? 0.6 : 0.35) * f;
     case 'held': return 0.25 * f;
-    case 'fly': return 0.45 * f;
+    case 'fly': return (flyFast ? 1.25 : 0.45) * f;
+    case 'hang': return Math.PI * (f < 0 ? -1 : 1);    // facing the window, back to you
   }
+  if (anim.shotName === 'pull_up') return Math.PI * (f < 0 ? -1 : 1);
+  if (anim.loopName === 'sleep_lie') return Math.PI / 2 * (f < 0 ? -1 : 1);   // lying along the edge, not toward you
   return 0;
+}
+
+// --- life layer: where she looks, how she sways, her face ---
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Look target relative to her facing (radians; pitch > 0 is down) and its weight.
+function lookTarget(now) {
+  const L = S.life, live = Math.min(1, L.liveliness);
+  const off = { yaw: 0, pitch: 0, w: 0 };
+  if (!live || brain.asleep || !headAt || body.state === 'climb' || body.state === 'hang') return off;
+  let w = { held: 0.7, air: 0.5, fly: 0.5 }[body.state] ?? (body.walkDir ? 0.4 : brain.pose === 'stand' ? 1 : 0.9);
+  if (anim.shot) w *= anim.shotName === 'gesture' || anim.shotName === 'emote' ? 0.25 : 0.4;   // the clip moves her head
+  const recent = cursor && (now - cursor.t < 6000 || hovering);
+  if (L.look_at_cursor && recent) {
+    const dx = cursor.x - headAt[0], dy = cursor.y - headAt[1], depth = H * 0.9;
+    let yaw = Math.atan2(dx, depth) - anim.yaw;
+    yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    return { yaw, pitch: Math.atan2(dy, Math.hypot(dx, depth)), w: w * live };
+  }
+  if (!L.glances || body.state !== 'ground') return off;
+  // the cursor is still: look around now and then, often back at you
+  if (now >= glance.at) {
+    const r = Math.random();
+    if (r < 0.35) { glance.yaw = 0; glance.pitch = -0.05; glance.w = 0.8; }               // at you
+    else if (r < 0.85) { glance.yaw = (Math.random() * 2 - 1) * 0.75; glance.pitch = -0.2 + Math.random() * 0.4; glance.w = 0.7; }
+    else glance.w = 0;                                                                  // just the clip
+    glance.at = now + (2500 + Math.random() * 5000) / Math.max(0.3, L.liveliness);
+  }
+  return { yaw: glance.yaw, pitch: glance.pitch, w: glance.w * w * live };
+}
+
+// Sway spring: her upper body lags behind sideways acceleration (2.6 Hz, damping 0.35). Returns the
+// lean as small rotations in her own frame.
+function swayStep(dt) {
+  const px = body.x + body.lag[0], py = body.y + body.lag[1];
+  const live = Math.min(1.5, S.life.liveliness);
+  if (sway.px === null || dt > 0.2 || !live || brain.asleep || body.state === 'climb' || body.state === 'hang') {
+    sway.px = px; sway.py = py; sway.vx = 0; sway.a = sway.aV = 0;
+    return null;
+  }
+  const vx = dt > 0 ? (px - sway.px) / dt : 0;
+  const prev = sway.vx;
+  sway.vx += (vx - sway.vx) * Math.min(1, dt / 0.06);
+  sway.px = px; sway.py = py;
+  const ax = dt > 0 ? clampN((sway.vx - prev) / dt, -40 * H, 40 * H) : 0;
+  const om = 2 * Math.PI * 2.6, c = 2 * 0.35 * om, G = 5 * live;
+  for (let h = dt; h > 1e-6; h -= 1 / 120) {
+    const k = Math.min(h, 1 / 120);
+    sway.aV += (-om * om * sway.a - c * sway.aV + G * ax / H) * k;
+    sway.a = clampN(sway.a + sway.aV * k, -0.44, 0.44);
+  }
+  if (Math.abs(sway.a) < 1e-3 && Math.abs(sway.aV) < 1e-2) { sway.a = sway.aV = 0; return null; }
+  // a lean about the screen's z axis, seen from her (turned by anim.yaw)
+  return { x: clampN(-sway.a * Math.sin(anim.yaw), -0.21, 0.21), z: sway.a * Math.cos(anim.yaw) };
+}
+
+// Face layer: expression levels that go with what she is doing (moods from events add on top).
+function faceFor(walking) {
+  if (brain.asleep) return {};
+  let f;
+  switch (body.state) {
+    case 'held': f = { surprised: 0.2, happy: 0.2 }; break;
+    case 'fly': f = { happy: 0.45 }; break;
+    case 'climb': f = { angry: 0.15 }; break;
+    case 'hang': f = { surprised: 0.15, angry: 0.1 }; break;
+    case 'air': f = { happy: 0.2 }; break;
+    default:
+      if (walking) f = { happy: 0.15 };
+      else if (brain.pose !== 'stand') f = { relaxed: 0.25 };
+      else if (brain.energy < 0.3) f = { relaxed: 0.3 };
+      else if (brain.boredom > 0.7) f = { sad: 0.12 };
+      else f = { happy: 0.08 };
+  }
+  const live = Math.min(1, S.life.liveliness);
+  for (const k in f) f[k] *= live;
+  return f;
 }
 
 function frame(now) {
@@ -233,16 +347,21 @@ function frame(now) {
   // animation
   const walking = body.state === 'ground' && (body.walkDir !== 0 || Math.abs(body.vx) > 25);
   const loop = loopFor(walking);
-  anim.play(loop, wasState === 'held' ? 0.15 : loop === 'walk' || anim.loopName === 'walk' ? 0.25 : 0.3);
+  const sleepy = loop.startsWith('sleep_') || anim.loopName?.startsWith('sleep_');
+  anim.play(loop, wasState === 'held' ? 0.15 : sleepy ? 1.6 : loop === 'walk' || anim.loopName === 'walk' ? 0.25 : 0.3);
   const dragVx = (body.x - prevX) / Math.max(dt, 1e-3); prevX = body.x;
   const swingTarget = body.state === 'held' ? Math.max(-0.6, Math.min(0.6, -dragVx / 1600)) : 0;
   for (let h = dt; h > 1e-6; h -= 1 / 60) { const k = Math.min(h, 1 / 60); swingV += ((swingTarget - swing) * 60 - swingV * 9) * k; swing += swingV * k; }
   if (Math.abs(swing) < 1e-3 && Math.abs(swingV) < 1e-3) swing = swingV = 0;
-  anim.update(dt, { swing, yaw: yawFor(body.state, walking), breathe: true, sleepy: brain.asleep });
+  const sw = swayStep(dt);
+  const face = faceFor(walking), fk = JSON.stringify(face);
+  if (fk !== faceKey) { faceKey = fk; anim.setFace(face); }
+  anim.update(dt, { swing, yaw: yawFor(body.state, walking), yawRate: sleepy ? 1.8 : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose,
+    sway: sw, swayHips: body.state === 'held' || body.state === 'air' || body.state === 'fly', look: lookTarget(now) });
 
   // place the model; world position follows the screen so spring bones feel the motion
   const seated = body.state === 'ground' && (brain.seat === 'edge' || anim.shotName === 'stand_up');
-  const drop = seated ? anim.seatDrop() * PPM : 0;
+  const drop = (seated ? anim.seatDrop() : 0) * PPM + (body.state === 'ground' ? anim.floorGap() * PPM : 0);
   const bob = body.state === 'fly' ? Math.sin(now / 1000 * 2.2) * H * 0.02 : 0;
   const dx = body.x + body.lag[0], dy = body.y + body.lag[1] + drop + bob;
   const wx = dx / PPM, wy = (world.h - dy) / PPM;
@@ -252,7 +371,7 @@ function frame(now) {
   av.root.updateMatrixWorld(true);
 
   // her posed box on screen -> canvas placement (moves only when she nears its edge), camera, input box
-  const box = boneBox(dx, dy, wx, wy);
+  const box = boneBox(dx, dy, wx, wy, dt);
   placeCanvas(box);
   const [cx, cy] = canvasAt;
   cam.position.set((cx + CW / 2) / PPM, (world.h - (cy + CH / 2)) / PPM, 5);
@@ -267,30 +386,39 @@ function frame(now) {
 
   // --- frame policy ---
   const shot = anim.shotName;
-  const moving = body.moving || swing !== 0 || press !== null;
+  const moving = body.moving || swing !== 0 || sway.a !== 0 || press !== null;
   if (moving || anim.busy || hovering) lastActivity = now;      // a task that is only waiting is not activity
   const R = S.render, idleFor = now - lastActivity;
+  const alive = S.life.liveliness > 0 && !brain.asleep;     // life layer on: no rest, the idle keeps going
   let kind = 'timer', fps, wait = Infinity;
   if (body.state === 'air' || body.state === 'held' || body.lag[0] || body.lag[1] || swing !== 0 || ACTIVE_SHOTS.has(shot)) {
     kind = 'raf'; fps = R.fps_active;
-  } else if (walking || body.state === 'climb' || body.state === 'fly' || anim.fading || shot) {
+  } else if (walking || body.state === 'climb' || body.state === 'fly' || anim.fading || shot || sway.a !== 0) {
     kind = 'raf'; fps = shot === 'gesture' ? R.fps_gesture : R.fps_walk;
   } else if (body.state === 'hang') {
     kind = 'raf'; fps = R.fps_gesture;
   } else if (anim.busy || anim.blinking || idleFor < R.settle * 1000) {
     fps = 30;                                       // blink, expression fade, hair settling
+  } else if (alive) {
+    // the idle keeps playing: just enough frames that no bone jumps more than ~smooth_px per frame
+    kind = 'raf';                                   // timers are too uneven for a moving idle
+    const L = S.life, top = Math.max(L.life_fps_min, Math.min(30, L.life_fps * L.liveliness));
+    const want = motionPx / Math.max(0.3, L.smooth_px);
+    lifeFps = want > lifeFps ? want : lifeFps + (want - lifeFps) * Math.min(1, dt * 0.8);   // up at once, down slowly
+    fps = Math.round(Math.max(L.life_fps_min, Math.min(top, lifeFps)));
   } else if (idleFor < R.rest_after * 1000) {
     fps = R.fps_idle;
   } else {
     fps = anim.timeScale > 0.01 ? 15 : brain.asleep ? R.fps_sleep : R.fps_rest;   // 15: the clip slowing to a stop
   }
-  anim.rest(idleFor >= R.rest_after * 1000);
+  anim.rest(!alive && idleFor >= R.rest_after * 1000);
   if (kind === 'timer') wait = Math.min(anim.nextBlinkIn * 1000 + 1, brain.nextInMs(now) + 1);
   if (screencast) fps = Math.min(fps, R.fps_screencast);
   sched.set(kind, fps, wait);
 
   // stats
   const mode = kind === 'raf' ? `raf${fps}` : `t${fps}`;
+  stats.swayMax = Math.max(stats.swayMax || 0, +Math.abs(sway.a).toFixed(3));
   stats.frames++; stats.modes[mode] = (stats.modes[mode] || 0) + 1;
   stats.intervals.push(rawDt * 1000); stats.js.push(performance.now() - t0);
   stats.lastPlan = mode; stats.lastKind = kind; stats.lastFps = fps;
@@ -313,16 +441,33 @@ function onBodyEvent(ev) {
   send('evt', { kind: ev.kind, ...ev });
 }
 
+// Where her face points on screen: [x (+ right), y (+ up)] of the head's forward vector (tests).
+const _fq = new THREE.Quaternion(), _fv = new THREE.Vector3();
+function faceDir() {
+  const n = av?.vrm.humanoid.getNormalizedBoneNode('head'); if (!n) return null;
+  n.getWorldQuaternion(_fq);
+  _fv.set(0, 0, av.vrm.meta?.metaVersion === '0' ? -1 : 1).applyQuaternion(_fq);   // VRM 0 faces -Z in its own space
+  return [+_fv.x.toFixed(2), +_fv.y.toFixed(2)];
+}
+
 // Her posed body (bones + head top) in screen px.
-function boneBox(dx, dy, wx, wy) {
-  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+// Also measures how far her bones moved on screen since the last frame, relative to her body position
+// (motionPx: px/s of the fastest bone), which sets the frame rate of the moving idle.
+const prevBone = new Map();
+let motionPx = 0;
+function boneBox(dx, dy, wx, wy, dt) {
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity, move = 0;
   for (const b of BOUND_BONES) {
     const n = av.vrm.humanoid.getRawBoneNode(b); if (!n) continue;
     n.getWorldPosition(wp);
     const sx = dx + (wp.x - wx) * PPM, sy = dy - (wp.y - wy) * PPM;
+    const rx = sx - dx, ry = sy - dy, pv = prevBone.get(b);
+    if (pv) { const d = Math.hypot(rx - pv[0], ry - pv[1]); if (d > move) move = d; pv[0] = rx; pv[1] = ry; }
+    else prevBone.set(b, [rx, ry]);
     if (sx < x1) x1 = sx; if (sx > x2) x2 = sx; if (sy < y1) y1 = sy; if (sy > y2) y2 = sy;
-    if (b === 'head') { const top = sy - av.headTop * PPM; if (top < y1) y1 = top; }
+    if (b === 'head') { const top = sy - av.headTop * PPM; if (top < y1) y1 = top; headAt = [sx, sy - av.headTop * PPM * 0.45]; }
   }
+  motionPx = dt > 0 ? move / dt : 0;
   return { x1, y1, x2, y2 };
 }
 
@@ -365,7 +510,10 @@ setInterval(() => {
     p50: q(s, 0.5), p99: q(s, 0.99), late: expected ? s.filter((x) => x > expected * 1.5).length : 0,
     timerLate: sched.lateMs ? q(sched.lateMs.sort((a, b) => a - b), 0.5) : 0, jsMsP50: q(j, 0.5), calls: renderer.info.render.calls,
     state: body.state, loop: anim.loopName, shot: anim.shotName, task: brain.taskName, pose: brain.pose, asleep: brain.asleep,
-    energy: +brain.energy.toFixed(2), boredom: +brain.boredom.toFixed(2), screencast };
+    energy: +brain.energy.toFixed(2), boredom: +brain.boredom.toFixed(2), screencast,
+    clip: anim.loop?.v?.file?.split('/').pop() ?? null, look: [+anim.look.yaw.toFixed(2), +anim.look.pitch.toFixed(2), +anim.look.w.toFixed(2)],
+    sway: stats.swayMax, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
+  stats.swayMax = 0;
   if (stats.frames || S.debug.hud) send('stats', st);
   if (!hud.hidden) hud.textContent = `${st.mode} fps ${st.fps} p99 ${st.p99} js ${st.jsMsP50}ms ${body.state}/${anim.loopName} ${brain.taskName}`;
   sched.lateMs = []; stats.frames = 0; stats.intervals = []; stats.js = []; stats.modes = {};

@@ -56,6 +56,27 @@ Moves use the Phase 1 frame policy: 72 fps in the air / held / landing, 36 walki
 sitting down, 24 for gestures and hanging, then 30 → 10 → rest. The only bug found while measuring was a
 waiting activity counting as activity (sitting stayed at 30 fps): fixed.
 
+### Life layer (round 2, 2026-12-19)
+
+With `[life] liveliness > 0` the idle keeps playing instead of stopping on a frame, so she draws frames all
+the time she is awake. The per-frame cost is fixed (her processes ~1.4% of a core per frame/s, Hyprland
+~0.7%: ~3–4 ms per committed frame, Phase 1), so the frame rate is the only lever. The rate follows her
+motion: after each frame the page measures how far her bones moved on screen (relative to her body) and
+draws just enough frames that nothing jumps more than `smooth_px` per frame, between `life_fps_min` and
+`life_fps` (× liveliness).
+
+| setting | state | fps | app CPU | Hyprland | iGPU busy |
+|---|---|---|---|---|---|
+| liveliness 1, fixed 20 fps (first try) | standing | 20.6 | 28.5% | 20.1% | 42% |
+| liveliness 1, smooth_px 1.5, max 24 | standing / sitting | 19 / 18 | 24.5 / 26.8% | 19.4% | 40% |
+| **liveliness 1, smooth_px 3, max 20 (default)** | standing / sitting | **11 / 8** | **18.5 / 16.4%** | 14.9 / 13.3% | 30 / 27% |
+| liveliness 0 (still, as before) | standing | 2.5 | 5.7% | 9.7% | 20% |
+| either | asleep (clip stops, 1 fps) | 1.0 | 2.5% | 9.4% | 20% |
+
+Desktop alone during these runs: Hyprland 6.4–7.7%. Slow idle clips run at 6 fps, lively ones and the
+2.5 s blends between idle clips reach the cap. Cursor following adds no frames (it rides on the idle's);
+the host polls `cursorpos` 8×/s and sends only changes.
+
 The RTX was seen `active` twice during the "sit" measurement but not in a later run watched for
 `/dev/nvidia*` users; she runs with NVIDIA hidden from EGL/GLX/Vulkan, so probably something else on the
 desktop. Not confirmed.

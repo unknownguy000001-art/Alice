@@ -95,6 +95,8 @@ class Alice:
         self.poll_id = 0
         self.poll_ms = 0
         self.refresh_id = 0
+        self.cursor_id = 0
+        self.cursor_last = None
         self.hypr = Hypr()
 
         css = Gtk.CssProvider()
@@ -144,6 +146,7 @@ class Alice:
         self.app.connect('shutdown', lambda _a: self.unbind_hotkey())
         self.refresh_world()
         self.set_poll()
+        self.set_cursor_poll()
         self.tray = Tray(self, self.log) if self.settings['tray']['enabled'] else None
         self.watch_settings()
         secs = float(os.environ.get('ALICE_SECONDS') or 0)
@@ -338,12 +341,37 @@ class Alice:
             self.log('error', where='settings', msg=e)
         self.log('evt', kind='settings-reloaded', errors=len(errors))
         self.bind_hotkey()
+        self.set_cursor_poll()
         if old['avatar']['height'] != self.settings['avatar']['height'] or old['physics'] != self.settings['physics']:
             self.world_key = None
             self.clients_raw = None
         self.model = self.model_url(self.model)
         self.send('settings', settings=self.settings, model=self.model)
         self.refresh_world()
+
+    # --- cursor (she looks at it): the overlay only gets pointer events over her body, so ask Hyprland ---
+    def set_cursor_poll(self):
+        life = self.settings['life']
+        hz = float(life['cursor_hz']) if life['look_at_cursor'] and life['liveliness'] > 0 else 0
+        ms = int(1000 / hz) if hz > 0 else 0
+        if self.cursor_id:
+            GLib.source_remove(self.cursor_id)
+            self.cursor_id = 0
+        if ms:
+            self.cursor_id = GLib.timeout_add(max(50, ms), self._cursor_tick)
+
+    def _cursor_tick(self):
+        if not self.shown or self.paused or not self.page_ready or not self.monitor:
+            return True
+        try:
+            c = self.hypr.json('cursorpos')
+        except (OSError, ValueError):
+            return True
+        p = (round(c['x'] - self.monitor['x']), round(c['y'] - self.monitor['y']))
+        if p != self.cursor_last:
+            self.cursor_last = p
+            self.send('cursor', x=p[0], y=p[1])
+        return True
 
     # --- visibility: the user's tray choice, and hiding while a fullscreen app runs ---
     @property
