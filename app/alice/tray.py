@@ -2,7 +2,8 @@
 GTK4 has no tray API; Noctalia's bar (Quickshell) is a StatusNotifierWatcher host.
 
 Tray(actions) where actions has: toggle_visible(), toggle_pause(), reset(), open_settings(),
-reload_settings(), quit(), do(activity), and the properties visible / paused for the labels."""
+reload_settings(), quit(), do(activity), fly_clips() -> [(label, available)], fly_clip (the picked
+label), pick_fly(label), and the properties visible / paused for the labels."""
 import math, os
 import cairo
 from gi.repository import Gio, GLib
@@ -109,6 +110,7 @@ DO = [(20, 'Walk around', 'stroll'), (21, 'Look around', 'gesture'), (22, 'Sit d
       (33, 'Peek from behind an edge', 'peek'), (34, 'Sit on the screen bottom', 'dangle'), (35, 'Lie on a window', 'lie'),
       (36, 'Dance', 'dance')]
 DO_IDS = {i: what for i, _l, what in DO}
+FLY_BASE = 200          # Do > Fly > clip n: id FLY_BASE + 1 + n; FLY_BASE = "automatic"
 
 
 class Tray:
@@ -128,7 +130,8 @@ class Tray:
             (1, {'label': 'Hide Alice' if a.visible else 'Show Alice'}),
             (2, {'label': 'Resume' if a.paused else 'Pause'}),
             (3, {'label': 'Reset position'}),
-            (9, {'label': 'Do', 'children-display': 'submenu'}, [(i, {'label': label}) for i, label, _w in DO]),
+            (9, {'label': 'Do', 'children-display': 'submenu'}, [self.fly_menu() if w == 'fly' else (i, {'label': label})
+                                                                  for i, label, w in DO]),
             (4, {'type': 'separator'}),
             (5, {'label': 'Open settings file'}),
             (6, {'label': 'Reload settings'}),
@@ -137,6 +140,16 @@ class Tray:
             (7, {'type': 'separator'}),
             (8, {'label': 'Quit Alice'}),
         ]
+
+    def fly_menu(self):
+        """Do > Fly: fly now, or pick the flying clip (she flies with it at once, and keeps it)."""
+        cur = self.a.fly_clip
+        kids = [(28, {'label': 'Fly around now'}), (FLY_BASE - 1, {'type': 'separator'}),
+                (FLY_BASE, {'label': 'Clip: automatic mix', 'toggle-type': 'radio', 'toggle-state': int(not cur)})]
+        for n, (label, ok) in enumerate(self.a.fly_clips()):
+            kids.append((FLY_BASE + 1 + n, {'label': label if ok else f'{label} (not downloaded)', 'enabled': ok,
+                                            'toggle-type': 'radio', 'toggle-state': int(label == cur)}))
+        return (19, {'label': 'Fly', 'children-display': 'submenu'}, kids)
 
     def about(self):
         # Credits shown in the menu; the full list is assets/animations/CREDITS.md ("Open credits")
@@ -153,6 +166,12 @@ class Tray:
               6: self.a.reload_settings, 8: self.a.quit, 12: self.a.open_credits}.get(item_id)
         if item_id in DO_IDS:
             fn = lambda what=DO_IDS[item_id]: self.a.do(what)  # noqa: E731
+        elif FLY_BASE <= item_id < FLY_BASE + 100:
+            clips = self.a.fly_clips()
+            n = item_id - FLY_BASE - 1
+            label = '' if n < 0 else clips[n][0] if n < len(clips) else None
+            if label is not None:
+                fn = lambda: self.a.pick_fly(label)  # noqa: E731
         if fn:
             GLib.idle_add(lambda: (fn(), False)[1])
 
@@ -165,21 +184,21 @@ class Tray:
 
     @staticmethod
     def _props(d):
-        return {k: GLib.Variant('b' if isinstance(v, bool) else 's', v) for k, v in d.items()}
+        return {k: GLib.Variant('b' if isinstance(v, bool) else 'i' if isinstance(v, int) else 's', v) for k, v in d.items()}
+
+    def _walk(self, items=None):
+        for it in self.items() if items is None else items:
+            yield it
+            yield from self._walk(it[2] if len(it) > 2 else [])
 
     def _flat(self):
-        out = {}
-        for it in self.items():
-            out[it[0]] = it[1]
-            for c in (it[2] if len(it) > 2 else []):
-                out[c[0]] = c[1]
-        return out
+        return {it[0]: it[1] for it in self._walk()}
 
     def _layout(self, parent=0):
         def node(it):
             kids = [node(c) for c in (it[2] if len(it) > 2 else [])]
             return GLib.Variant('(ia{sv}av)', (it[0], self._props(it[1]), kids))
-        sub = next((it for it in self.items() if it[0] == parent and len(it) > 2), None)
+        sub = next((it for it in self._walk() if it[0] == parent and len(it) > 2), None)
         if sub:
             root = (sub[0], self._props(sub[1]), [node(c) for c in sub[2]])
         else:

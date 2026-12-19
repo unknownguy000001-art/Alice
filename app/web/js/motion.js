@@ -71,7 +71,7 @@ export class Animator {
           const clip = retarget(src, this.vrm, { from: d.from, to: d.to, inPlaceY: !!d.inPlaceY, name: `${state}:${d.file}` });
           if (d.place) placeClip(clip, this.vrm, d.place);
           out.push({ clip, weight: d.weight ?? 1, speed: d.speed ?? 1, reverse: !!d.reverse, pingpong: !!d.pingpong, real: true,
-            file: d.file, prefer: !!d.prefer, yaw: d.yaw });
+            file: d.file, prefer: !!d.prefer, yaw: d.yaw, label: d.label });
         } catch (e) { if (!d.optional) missing.push(`${state}: ${d.file} (${String(e?.message || e).slice(0, 80)})`); }
       }
       // preferred variants (the Mate Engine clips, when you have converted them) replace the others
@@ -86,6 +86,13 @@ export class Animator {
 
   has(state) { return (this.variants.get(state) || []).some((v) => v.real); }
 
+  // Always play this variant of a state (picked in a menu, by its label); '' = by weight again.
+  // A playing loop of that state switches over at once.
+  force(state, label) {
+    (this.forced ||= {})[state] = label || '';
+    if (this.loopName === state) { const name = this.loopName; this.loopName = null; this.play(name, 0.4); }
+  }
+
 
   pick(state) {
     let list = this.variants.get(state);
@@ -95,9 +102,11 @@ export class Animator {
       list = this.variants.get(fb);
       if (!list?.length) return null;
     }
+    const want = this.forced?.[state];
+    if (want) { const v = list.find((x) => x.label === want); if (v) return v; }
     let r = Math.random() * list.reduce((s, v) => s + v.weight, 0);
-    for (const v of list) { r -= v.weight; if (r <= 0) return v; }
-    return list[list.length - 1];
+    for (const v of list) { if (!v.weight) continue; r -= v.weight; if (r <= 0) return v; }
+    return list.find((v) => v.weight) || list[list.length - 1];
   }
 
   duration(state) { const v = this.variants.get(state)?.[0]; return v ? v.clip.duration / (v.speed || 1) : 0; }

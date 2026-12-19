@@ -10,6 +10,14 @@ sit, lie, or only hang from it).
 Sides: the visible parts of the windows' vertical edges ({x, y1, y2, side, id}; side -1 = a window's left
 edge, the window lies to its right), for leaning on and peeking out from behind.
 
+The whole desktop (geometry only; what the apps are is Phase 3), from `hyprctl -j monitors / clients /
+layers` (workspaces come with the monitors: active + special): every monitor (name, position, size, scale,
+reserved), every window on her monitor's visible workspaces (position, size, workspace, floating, fullscreen,
+pinned, class, title) and the bar's rectangle. The bar is the top-level layer surface along the top edge; its
+surface is taller than what it draws (Noctalia: a 40 px surface, 26 px bar, the rest a transparent shadow),
+so its visible bottom is the monitor's reserved top. Noctalia (v5.8) has no IPC for its widgets' positions,
+so only the bar as a whole is known.
+
 Hiding: she hides only for a fullscreen *video or game*, not for any fullscreen window (a browser kept in
 F11 fullscreen all day must not hide her). See hide_reason(). Hyprland 0.57 `fullscreen`: 0 = no,
 1 = maximized, 2 = fullscreen; only 2 counts."""
@@ -67,7 +75,38 @@ def hide_reason(c, settings, media=None):
     return None
 
 
-def build(clients, monitor, settings, height, media=None):
+def bar_rect(layers, monitor, top, w):
+    """The bar's rectangle on this monitor (monitor-local logical px), or None: a layer on the top or
+    overlay level, at the top edge, at least half the screen wide; its bottom is the reserved top."""
+    mx, my = monitor['x'], monitor['y']
+    mon = (layers or {}).get(monitor['name'], {}).get('levels', {})
+    best = None
+    for lvl in ('2', '3'):
+        for l in mon.get(lvl, []):
+            if l['namespace'].startswith('alice') or l['y'] - my > 2 or l['w'] < w * 0.5:
+                continue
+            if best is None or l['w'] > best['w']:
+                best = l
+    if not best:
+        return None
+    y2 = top if top > 0 else best['h']
+    return {'x1': best['x'] - mx, 'x2': best['x'] - mx + best['w'], 'y1': 0, 'y2': y2, 'ns': best['namespace']}
+
+
+def monitors_info(monitors):
+    out = []
+    for m in monitors or []:
+        sc = m.get('scale') or 1
+        mw, mh = round(m['width'] / sc), round(m['height'] / sc)
+        if m.get('transform', 0) % 2:
+            mw, mh = mh, mw
+        out.append({'name': m['name'], 'x': m['x'], 'y': m['y'], 'w': mw, 'h': mh, 'scale': sc,
+                    'reserved': m.get('reserved'), 'ws': m['activeWorkspace']['id'],
+                    'special': (m.get('specialWorkspace') or {}).get('id') or 0, 'focused': bool(m.get('focused'))})
+    return out
+
+
+def build(clients, monitor, settings, height, media=None, layers=None, monitors=None):
     mx, my = monitor['x'], monitor['y']
     scale = monitor.get('scale') or 1
     w = round(monitor['width'] / scale)
@@ -85,6 +124,9 @@ def build(clients, monitor, settings, height, media=None):
            and (c['workspace']['id'] in ws or (c.get('pinned') and c.get('monitor') == monitor['id']))]
     order = stacking(vis)
     rects = [(c['at'][0] - mx, c['at'][1] - my, c['size'][0], c['size'][1]) for c in order]
+    windows = [{'id': c['address'], 'x': r[0], 'y': r[1], 'w': r[2], 'h': r[3], 'ws': c['workspace']['id'],
+                'floating': bool(c.get('floating')), 'fullscreen': c.get('fullscreen', 0), 'pinned': bool(c.get('pinned')),
+                'cls': c.get('class', ''), 'title': c.get('title', '')} for c, r in zip(order, rects)]
     platforms, sides = [], []
     for i, c in enumerate(order):
         x, y, cw, ch = rects[i]
@@ -105,9 +147,11 @@ def build(clients, monitor, settings, height, media=None):
         for n, (a, b) in enumerate(s for s in segs if s[1] - s[0] >= 30):
             platforms.append({'id': f"{c['address']}#{n}" if n else c['address'], 'x1': a, 'x2': b, 'y': y,
                               'wx1': max(0, x), 'wx2': min(w, x + cw), 'wy2': min(h, y + ch),
-                              'floating': bool(c.get('floating')), 'cls': c.get('class', ''),
+                              'floating': bool(c.get('floating')), 'cls': c.get('class', ''), 'win': c['address'],
                               'active': c.get('focusHistoryID') == 0})
     fs = [c for c in vis if c.get('fullscreen') == 2]
     hide = next(({'reason': f"{r}:{c.get('class', '')}", 'window': c['address']}
                  for c in fs if (r := hide_reason(c, settings, media))), None)
-    return {'w': w, 'h': h, 'top': top, 'platforms': platforms, 'sides': sides, 'fullscreen': [c['address'] for c in fs], 'hide': hide}
+    return {'w': w, 'h': h, 'top': top, 'platforms': platforms, 'sides': sides, 'fullscreen': [c['address'] for c in fs], 'hide': hide,
+            'bar': bar_rect(layers, monitor, top, w), 'windows': windows, 'monitor': monitor['name'],
+            'ws': sorted(ws), 'monitors': monitors_info(monitors)}

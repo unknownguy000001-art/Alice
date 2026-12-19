@@ -14,7 +14,8 @@
     "Mate Engine clips (assets/animations/mate-engine/, © Shiny, converted locally by setup.sh; never committed):",
     "  prefer: when any preferred variant of a state loads, the others are dropped; optional: a missing file is not an error.",
     "  place: 'floor' (lowest joint on the ground: floor sits, lying) or 'seat' (hips at sitting height: edge sits).",
-    "  yaw: body turn for lying loops (radians). New loops: lean, peek_left, peek_right, lie; one-shots: hover, fly_land, dance."
+    "  yaw: body turn for lying loops (radians). New loops: lean, peek_left, peek_right, lie; one-shots: hover, fly_land, dance.",
+    "  label: a name for the variant in menus (Tray > Do > Fly lists the fly clips; weight 0 = only when picked there)."
   ],
   "states": {
     "idle": [
@@ -211,11 +212,46 @@
     "fly": [
       {
         "file": "assets/animations/cc0/sachi/3airplane01.vrma",
+        "label": "Airplane, arms out (Sachi 01, CC0)",
         "weight": 2
       },
       {
         "file": "assets/animations/cc0/sachi/3airplane02.vrma",
-        "from": 1.5
+        "from": 1.5,
+        "label": "Airplane, gliding (Sachi 02, CC0)"
+      },
+      {
+        "file": "assets/animations/cc0/sachi/3airplane05.vrma",
+        "label": "Airplane 05 (Sachi, CC0)",
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mixamo/flying.fbx",
+        "label": "Superhero (Mixamo: Flying)",
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mate-engine/U_MOTIONS/Float_v3.vrma",
+        "label": "Float v3 (Mate Engine)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mate-engine/U_MOTIONS/Float_2.vrma",
+        "label": "Float 2 (Mate Engine)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_INTRO/PET_INTRO_LOOP.vrma",
+        "label": "Intro float (Mate Engine)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mixamo/floating.fbx",
+        "label": "Floating (Mixamo)",
+        "weight": 0
       }
     ],
     "fly_land": [
@@ -225,11 +261,6 @@
       }
     ],
     "hang": [
-      {
-        "file": "assets/animations/mixamo/braced_hang.fbx",
-        "from": 0.56,
-        "weight": 2
-      },
       {
         "file": "assets/animations/mixamo/hanging_idle.fbx"
       }

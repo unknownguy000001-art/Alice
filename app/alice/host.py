@@ -3,8 +3,10 @@ three.js / three-vrm page in WebKitGTK 6.
 
 - The page reports her body box; it becomes the surface's input region, which Hyprland honours for
   layer surfaces, so clicks anywhere else go to the windows below.
-- Platforms (window tops) come from Hyprland IPC: re-queried on events, polled while she stands on
-  a window (0.57 has no move/resize event).
+- The desktop's geometry (monitors, windows, the bar's layer) comes from Hyprland IPC: re-read at once
+  on socket2 events, and polled for moves/resizes, which 0.57 has no event for: 20 Hz while she is on a
+  floating window (it can be dragged under her), 10 Hz while the cursor moves (a window may be dragged or
+  resized), slower otherwise. A poll costs ~0.1 ms of IPC.
 - Settings live in ~/.config/alice/settings.toml and reload when saved.
 - Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG.
 
@@ -28,7 +30,8 @@ WEB = os.path.join(cfg.ROOT, 'app', 'web')
 WORLD_EVENTS = {'openwindow', 'closewindow', 'movewindow', 'movewindowv2', 'changefloatingmode', 'workspace',
                 'workspacev2', 'focusedmon', 'focusedmonv2', 'fullscreen', 'activewindowv2', 'pin', 'minimized',
                 'togglegroup', 'moveintogroup', 'moveoutofgroup', 'activespecial', 'activespecialv2',
-                'monitoradded', 'monitorremoved', 'monitoraddedv2', 'monitorremovedv2', 'configreloaded'}
+                'monitoradded', 'monitorremoved', 'monitoraddedv2', 'monitorremovedv2', 'configreloaded',
+                'openlayer', 'closelayer', 'changefloatingmode', 'resizewindow'}
 
 
 class Log:
@@ -215,13 +218,11 @@ class Alice:
             k = msg.get('kind')
             if k == 'mousemove' and not self.settings['debug']['log_mouse']:
                 return
-            if k == 'land':
-                self.standing = msg.get('platform')
-                self.set_poll()
-            elif k in ('fall', 'dragstart'):
-                self.standing = None
-                self.set_poll()
             self.log('evt', **msg)
+        elif kind == 'attach':
+            # the platform she is on, hangs from, climbs, or flies to (the poll rate depends on it)
+            self.standing = msg.get('platform')
+            self.set_poll()
         elif kind in ('stats', 'error'):
             self.log(kind, **msg)
 
@@ -254,10 +255,8 @@ class Alice:
             self.hotkey = None                   # a config reload drops runtime binds: add it again
             self.bind_hotkey()
         if name in WORLD_EVENTS and not self.refresh_id:
-            if name in ('focusedmon', 'focusedmonv2', 'monitoradded', 'monitorremoved', 'monitoraddedv2',
-                        'monitorremovedv2', 'workspace', 'workspacev2', 'activespecial', 'activespecialv2', 'configreloaded'):
-                self.monitor = None              # re-read the monitor too
-            self.refresh_id = GLib.timeout_add(30, self._refresh_soon)
+            # at once (next main-loop turn): a burst of events (a workspace switch sends several) is one read
+            self.refresh_id = GLib.idle_add(self._refresh_soon)
 
     def check_screencast(self):
         active = self.screencast_last or time.monotonic() - self.screencast_seen < 1.5
@@ -279,22 +278,26 @@ class Alice:
         return False
 
     def refresh_world(self):
+        """Read monitors, layers and clients (one IPC round each, ~0.1 ms) and send the world when it changed."""
         try:
-            if self.monitor is None:
-                mons = self.hypr.json('monitors')
-                self.monitor = next((m for m in mons if m['name'] == self.monitor_name), None) or \
-                    next((m for m in mons if m.get('focused')), mons[0])
-                self.monitor_name = self.monitor['name']
-                self.clients_raw = None
+            raw_m = self.hypr.request('j/monitors')
+            raw_l = self.hypr.request('j/layers')
             raw = self.hypr.request('j/clients')
-        except (OSError, ValueError, IndexError) as e:
+        except (OSError, ValueError) as e:
             self.log('error', where='hypr', msg=str(e)); return
-        if raw == self.clients_raw and self.world_key is not None:
+        both = (raw_m, raw_l, raw)
+        if both == self.clients_raw and self.world_key is not None:
             return
-        self.clients_raw = raw
-        clients = json.loads(raw)
+        self.clients_raw = both
+        try:
+            mons, layers, clients = json.loads(raw_m), json.loads(raw_l), json.loads(raw)
+            self.monitor = next((m for m in mons if m['name'] == self.monitor_name), None) or \
+                next((m for m in mons if m.get('focused')), mons[0])
+        except (ValueError, IndexError, KeyError) as e:
+            self.log('error', where='hypr', msg=str(e)); return
+        self.monitor_name = self.monitor['name']
         media = self.playing_media() if any(c.get('fullscreen') == 2 for c in clients) else None
-        w = world.build(clients, self.monitor, self.settings, self.settings['avatar']['height'], media)
+        w = world.build(clients, self.monitor, self.settings, self.settings['avatar']['height'], media, layers, mons)
         self.fullscreen = w['fullscreen']
         self.set_hide(w.pop('hide'))
         key = json.dumps(w, sort_keys=True)
@@ -302,18 +305,24 @@ class Alice:
             self.world_key = key
             self.floating = {p['id'] for p in w['platforms'] if p['floating']}
             self.send('world', world=w)
-            self.log('evt', kind='world', platforms=len(w['platforms']), top=w['top'], fullscreen=w['fullscreen'])
+            self.log('evt', kind='world', platforms=len(w['platforms']), top=w['top'], bar=w['bar'], windows=len(w['windows']),
+                     fullscreen=w['fullscreen'])
         self.set_poll()
 
     def set_poll(self):
-        """Poll fast only while she stands on a floating window (it can be dragged without events)."""
+        """Poll for window moves/resizes (no event for them in Hyprland 0.57): fast while she is on a
+        floating window (ground, hanging, climbing it, or flying to it), quicker while the cursor moves
+        (someone may be dragging or resizing a window), slow otherwise."""
         st = self.standing
+        moving = time.monotonic() - getattr(self, 'cursor_moved', 0) < 1.5
         if not self.shown or self.paused:
             ms = 0                       # events alone bring her back (fullscreen>>, workspace>>, closewindow>>)
         elif st and st != 'floor' and st in getattr(self, 'floating', ()):
+            ms = 50
+        elif moving:
             ms = 100
         elif st and st != 'floor':
-            ms = 500
+            ms = 300
         else:
             ms = 1000
         if ms == self.poll_ms:
@@ -426,6 +435,7 @@ class Alice:
         if fast != getattr(self, 'cursor_fast', False):
             self.cursor_id = 0                         # this source ends (return False); a new one at the new rate
             self.set_cursor_poll(fast)
+            self.set_poll()
             return False
         return True
 
@@ -572,6 +582,33 @@ class Alice:
             self.toggle_visible()
         self.log('evt', kind='do', what=what)
         self.send('command', name='do', what=what)
+
+    def fly_clips(self):
+        """[(label, file exists)] of the fly clips in animations.json (Tray > Do > Fly)."""
+        try:
+            with open(os.path.join(cfg.ROOT, 'app', 'defaults', 'animations.json')) as f:
+                defs = json.load(f)
+        except (OSError, ValueError):
+            return []
+        return [(d['label'], os.path.isfile(os.path.join(cfg.ROOT, d['file'])))
+                for d in defs.get('states', {}).get('fly', []) if d.get('label')]
+
+    @property
+    def fly_clip(self):
+        return self.settings['avatar'].get('fly_clip', '')
+
+    def pick_fly(self, label):
+        """Use this fly clip from now on (written to settings.toml, applied live) and fly with it now."""
+        try:
+            cfg.set_value('avatar', 'fly_clip', label)
+        except (OSError, KeyError, ValueError) as e:
+            self.log('error', where='settings', msg=str(e)); return
+        self.settings['avatar']['fly_clip'] = label
+        self.log('evt', kind='fly-clip', label=label)
+        self.send('settings', settings=self.settings, model=self.model)
+        self.do('fly')
+        if self.tray:
+            self.tray.changed()
 
     def toggle_pause(self):
         self.paused = not self.paused

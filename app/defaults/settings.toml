@@ -8,19 +8,23 @@
 model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"
 height = 220          # her on-screen height
 start_x = 0.25        # where she appears, as a fraction of the screen width
+fly_clip = ""         # the flying clip, by its label in animations.json (Tray > Do > Fly); "" = the default mix
 
 [render]
 # Frame rates. Every frame costs CPU in WebKit and in Hyprland whatever is drawn, so she draws only
-# what changes: full rate while moving, low rates while standing still. On a 144 Hz panel use rates
-# that divide 144 evenly (72, 48, 36, 24, ...); in the power-saver profile WebKit runs at 72.
-fps_active = 72       # dragged, thrown, falling, jumping, riding a window, landing and poke reactions
+# what changes: full rate while moving, low rates while standing still. Moving frames are locked to the
+# display: she draws every n-th refresh, so the real rate is always 144/n on a 144 Hz panel (144, 72, 48,
+# 36, 24, 18, 16, 12, ...; any other number is rounded to the nearest of these). In the power-saver profile
+# WebKit refreshes at 72: 72, 36, 24, 18, 12. Rates of 12 and below run on timers (no refresh loop: cheaper).
+fps_drag = 144        # being dragged: every refresh, so the spot you hold stays exactly under the cursor
+fps_active = 72       # thrown, falling, jumping, riding a window, landing and poke reactions
 fps_walk = 36         # walking, climbing, flying, sitting down / standing up
 fps_gesture = 24      # idle gestures (looking around, ...) and hanging
-fps_idle = 10         # standing, for `rest_after` seconds after something happened
+fps_idle = 12         # standing, for `rest_after` seconds after something happened
 fps_rest = 2          # standing still for longer: the clip stops on a frame, breathing only (blinks still play smoothly)
 fps_sleep = 1         # asleep
 rest_after = 4        # seconds before idle becomes rest
-settle = 1.0          # seconds of 30 fps after a movement ends (hair and skirt settle)
+settle = 1.0          # seconds of 36 fps after a movement ends (hair and skirt settle)
 fps_screencast = 36   # cap while the screen is recorded or shared (recording halves her rate otherwise)
 gpu = "igpu"          # "igpu" keeps the NVIDIA GPU asleep for AI work; "default" lets the driver pick (restart)
 pixel_ratio = 0       # 0 = WebKit's own (2 at scale 1.5: sharp); 1.5 matches the panel exactly
@@ -29,16 +33,16 @@ antialias = true      # (restart)
 [life]
 liveliness = 1.0      # 0 = still: the idle stops on a frame after a few seconds (lowest CPU); 1 = alive: the idle
                       # keeps playing and changes clip now and then, she follows the cursor, fidgets; up to 2 = more
-life_fps = 20         # most frames per second while she idles alive (times liveliness, at most 60), on battery ...
+life_fps = 18         # most frames per second while she idles alive (times liveliness, at most 72), on battery ...
 life_fps_min = 6      # ... and the fewest: the rate follows how fast her body moves on screen
 smooth_px = 3.0       # aim: no part of her jumps more than this many pixels per frame (lower = smoother, more CPU)
 look_at_cursor = true # her eyes, head and upper body follow the mouse pointer
 cursor_hz = 8         # how often the host reads the cursor position (Hyprland), per second, while it is still ...
 cursor_hz_active = 60 # ... and while it moves (for 1.5 s after), so her head follows it smoothly
-cursor_fps = 60       # frames per second while the cursor moves near her / she follows it (no stutter)
+cursor_fps = 72       # frames per second while the cursor moves near her / she follows it (no stutter)
 power_mode = "auto"   # auto: full life on mains power, cheaper on battery; "full": always full; "saver": always cheap
-plugged_life_fps = 45 # full life: most idle frames per second (life_fps is used on battery / saver) ...
-plugged_life_fps_min = 15  # ... the fewest (life_fps_min on battery / saver) ...
+plugged_life_fps = 48 # full life: most idle frames per second (life_fps is used on battery / saver) ...
+plugged_life_fps_min = 16  # ... the fewest (life_fps_min on battery / saver) ...
 plugged_smooth_px = 1.5  # ... and the smoothness aim (smooth_px on battery / saver)
 battery_liveliness = 0.7 # on battery / saver: liveliness multiplied by this ...
 battery_fps_scale = 0.5  # ... and cursor_fps, cursor_hz_active multiplied by this
@@ -48,7 +52,7 @@ glances = true        # when the cursor is still she looks around now and then (
 gravity = 2200        # px/s^2
 air_drag = 0.6        # horizontal slow-down in the air, 1/s
 ground_friction = 7.0 # how fast a slide stops after landing, 1/s
-throw_scale = 0.8     # release speed = cursor speed x this
+throw_scale = 1.0     # release speed = the cursor's speed over the last 80 ms x this
 max_throw_speed = 2000
 bounce_floor = 0.12   # restitution when landing hard (0 = never bounces)
 bounce_min_speed = 1300  # landings slower than this never bounce

@@ -20,6 +20,12 @@ export class Scheduler {
 
   get rafHz() { return this.rafInterval ? 1000 / this.rafInterval : 0; }
 
+  // Draw every n-th refresh: the smallest n whose rate is not above the target (a target is a ceiling: 48
+  // on a 72 Hz refresh gives 36, not 72). 3% slack for the measured refresh (71.9 Hz is 72).
+  every(fps) { return Math.max(1, Math.ceil((this.rafHz || 72) / Math.max(1, fps) - 0.03)); }
+  // the real rate a 'raf' target gives
+  effective(fps) { const hz = this.rafHz || 72; return hz / this.every(fps); }
+
   // kind: 'raf' | 'timer' | 'none'; fps: target rate; maxWaitMs: wake no later than this (timer mode)
   set(kind, fps, maxWaitMs = Infinity) {
     this.kind = kind; this.fps = fps;
@@ -57,9 +63,7 @@ export class Scheduler {
     const d = now - this.lastRaf;
     if (this.lastRaf && d > 3 && d < 40) this.rafInterval = this.rafInterval ? this.rafInterval * 0.9 + d * 0.1 : d;
     this.lastRaf = now;
-    const hz = this.rafHz || 72;
-    const every = Math.max(1, Math.round(hz / Math.max(1, this.fps)));
-    if (++this.count >= every) {
+    if (++this.count >= this.every(this.fps)) {
       this.count = 0; this.inRaf = true; this.frameStart = performance.now();
       try { this.frame(now, 'raf'); } finally { this.inRaf = false; }
     }

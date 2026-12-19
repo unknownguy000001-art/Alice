@@ -61,17 +61,49 @@ def _default_lines():
     return out
 
 
+# Defaults that changed: (section, key, old default, new default). A user value still equal to the old
+# default (never touched) moves to the new one; a value you chose stays.
+CHANGED = [
+    ('render', 'fps_idle', 10, 12),             # 2026-12-19: every rate divides 144 (the panel's refresh)
+    ('life', 'life_fps', 20, 18),
+    ('life', 'cursor_fps', 60, 72),             # 60 always ran at 72 (every 2nd refresh): now says so
+    ('life', 'plugged_life_fps', 45, 48),       # likewise 45 ran at 48
+    ('life', 'plugged_life_fps_min', 15, 16),
+    ('physics', 'throw_scale', 0.8, 1.0),       # a throw leaves at the cursor's real speed
+]
+
+
+def _migrate(lines, user, defaults):
+    changed = []
+    for sec, key, old, new in CHANGED:
+        if (user.get(sec) or {}).get(key) != old:
+            continue
+        start = next((i for i, l in enumerate(lines) if (m := _SECTION.match(l)) and m.group(1) == sec), None)
+        if start is None:
+            continue
+        end = next((i for i in range(start + 1, len(lines)) if _SECTION.match(lines[i])), len(lines))
+        new_line = next((ls[0] for k, ls in defaults.get(sec, []) if k == key), f'{key} = {new!r}')
+        for i in range(start + 1, end):
+            if (m := _KEY.match(lines[i])) and m.group(1) == key:
+                lines[i] = new_line
+                changed.append(f'{sec}.{key}: {old} -> {new}')
+                break
+    return changed
+
+
 def upgrade(path):
-    """Add settings that are new in the defaults to the user's file. Returns the added 'section.key's."""
+    """Add settings that are new in the defaults to the user's file, and move untouched values whose
+    default changed (CHANGED). Returns what was added / changed."""
     try:
         text = open(path).read()
         user = tomllib.loads(text)
     except (OSError, tomllib.TOMLDecodeError):
         return []                                 # broken file: leave it alone (load() reports it)
     lines = text.splitlines()
-    added = []
+    defaults = _default_lines()
+    added = _migrate(lines, user, defaults)
     stamp = f'# added by Alice {datetime.date.today().isoformat()} (new setting)'
-    for sec, keys in _default_lines().items():
+    for sec, keys in defaults.items():
         have = user.get(sec)
         missing = [(k, ls) for k, ls in keys if not isinstance(have, dict) or k not in have]
         if not missing:
@@ -86,6 +118,7 @@ def upgrade(path):
                 end -= 1
             lines[end:end] = new
         added += [f'{sec}.{k}' for k, _ls in missing]
+        user.setdefault(sec, {})
     if added:
         backup = path + '.before-upgrade'
         if not os.path.exists(backup):
@@ -116,6 +149,60 @@ def load():
     except (OSError, tomllib.TOMLDecodeError) as e:
         errors.append(f'{p}: {e} (using defaults)')
     return s, errors
+
+
+def _toml_value(v):
+    if isinstance(v, bool):
+        return 'true' if v else 'false'
+    if isinstance(v, (int, float)):
+        return repr(v)
+    if isinstance(v, str):
+        return '"' + v.replace('\\', '\\\\').replace('"', '\\"') + '"'
+    if isinstance(v, list):
+        return '[' + ', '.join(_toml_value(x) for x in v) + ']'
+    raise TypeError(f'cannot write {v!r}')
+
+
+def set_value(section, key, value):
+    """Change one setting in the user's file, keeping its comment and everything else as written (the
+    settings window and the tray write through this; the file stays the source of truth)."""
+    path = user_path()
+    load()                                         # makes sure the file exists and has every key
+    lines = open(path).read().splitlines()
+    start = next((i for i, l in enumerate(lines) if (m := _SECTION.match(l)) and m.group(1) == section), None)
+    if start is None:
+        raise KeyError(section)
+    end = next((i for i in range(start + 1, len(lines)) if _SECTION.match(lines[i])), len(lines))
+    for i in range(start + 1, end):
+        m = _KEY.match(lines[i])
+        if m and m.group(1) == key:
+            old = lines[i]
+            rest = old[m.end():]
+            # the value runs to a '#' that is not inside a string
+            q, cut = None, len(rest)
+            for j, ch in enumerate(rest):
+                if q:
+                    if ch == '\\':
+                        continue
+                    if ch == q:
+                        q = None
+                elif ch in '"\'':
+                    q = ch
+                elif ch == '#':
+                    cut = j
+                    break
+            comment = rest[cut:]
+            new = f'{old[:m.end()]} {_toml_value(value)}'
+            if comment:                            # keep the comment in its column
+                new = new.ljust(len(old) - len(comment) - 1) + ' ' + comment
+            lines[i] = new
+            tmp = path + '.tmp'
+            with open(tmp, 'w') as f:
+                f.write('\n'.join(lines) + '\n')
+            os.replace(tmp, path)
+            tomllib.loads(open(path).read())       # still valid TOML (raises otherwise)
+            return
+    raise KeyError(f'{section}.{key}')
 
 
 def model_path(s):
