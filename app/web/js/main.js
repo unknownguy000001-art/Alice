@@ -9,6 +9,8 @@ import { Body } from './physics.js';
 import { Scheduler } from './scheduler.js';
 import { Brain } from './brain.js';
 import { Talk } from './talk.js';
+import { Ledge } from './ledge.js';
+import { twoBone, ARM } from './ik.js';
 
 let S = boot.settings;
 const ROOT = new URL('../../', location.href);          // repo root (index.html is app/web/index.html)
@@ -155,6 +157,7 @@ async function setModel(url) {
   av = next; springDrag = 0;
   anim = new Animator(av.vrm, (k, d) => send('evt', { kind: k, ...d }));
   anim.force('fly', S.avatar.fly_clip);
+  anim.force('climb', S.avatar.climb_clip);
   applyLife();
   scene.add(av.root);
   layout();
@@ -172,7 +175,7 @@ async function setModel(url) {
     if (a !== anim) return;                              // the model changed meanwhile
     applyMetrics();
     send('evt', { kind: 'clips', ms: Math.round(performance.now() - t0), loaded: r.loaded, missing: r.missing,
-      metrics: JSON.parse(JSON.stringify(a.metrics, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v)) });
+      metrics: JSON.parse(JSON.stringify(a.metrics, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v)), pull: a.pullInfo });
     sched.wake();
   });
   if (brain) brain.api.anim = anim;
@@ -186,6 +189,14 @@ function applyMetrics() {
   const want = S.behavior.walk_speed > 0 ? S.behavior.walk_speed : natural;
   anim.walkPace = Math.max(0.6, Math.min(1.5, want / natural));
   body.walkSpeed = natural * anim.walkPace;
+  // climbing: she rises as fast as the clip climbs, so her hands and feet stay where they grip; climb_speed
+  // (px/s, 0 = the clip's own pace) speeds the clip up or down to match
+  const cn = (anim.peek('climb')?.rate || 0) * PPM, cw = S.behavior.climb_speed > 0 ? S.behavior.climb_speed : cn;
+  const cp = cn > 1 ? Math.max(0.5, Math.min(1.8, cw / cn)) : 1;
+  anim.pace = { climb: cp, climb_rev: cp, climb_down: cp };
+  body.climbSpeed = cn > 1 ? cn * cp : (S.behavior.climb_speed || 45);
+  const dn = (anim.peek('climb_down')?.rate || 0) * PPM;
+  body.climbDownSpeedClip = dn > 1 ? dn * cp : body.climbSpeed;
 }
 
 const world = { w: innerWidth, h: innerHeight, top: 0, platforms: [] };
@@ -193,10 +204,12 @@ let body = null, brain = null;
 await setModel(boot.model);
 body = new Body(S, H);
 applyMetrics();
-brain = new Brain(S, { body, anim, log: (k, d) => send('evt', { kind: k, ...d }), ppm: () => PPM });
+brain = new Brain(S, { body, anim, log: (k, d) => send('evt', { kind: k, ...d }), ppm: () => PPM, settings: () => S });
 body.setWorld(world);
 body.place(world.w * S.avatar.start_x, world.h);
 body.state = 'ground'; body.platform = 'floor';
+const ledge = new Ledge({ av: () => av, anim: () => anim, body, ppm: () => PPM, H: () => H, world, settings: () => S,
+  log: (k, d) => send('evt', { kind: k, ...d }) });
 
 // --- state for the frame policy ---
 let paused = false, hidden = false, screencast = false;
@@ -419,6 +432,7 @@ on('settings', async (m) => {
   body.configure(S, H);
   applyMetrics();
   if (old.avatar.fly_clip !== S.avatar.fly_clip) anim.force('fly', S.avatar.fly_clip);
+  if (old.avatar.climb_clip !== S.avatar.climb_clip) { anim.force('climb', S.avatar.climb_clip); applyMetrics(); }
   lastActivity = performance.now(); sched.wake();
 });
 on('command', (m) => {
@@ -446,6 +460,7 @@ function testCommand([cmd, a, b]) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
   brain.abort('test');
   body.place(x, y);
+  hipTrail.length = 0;                        // a teleport, not a pop
   if (cmd === 'catch') { body.grabAt(x, y); body.samples = []; body.release(); }
   else if (cmd === 'hover') body.flyTo(x, y);
   lastActivity = performance.now();
@@ -477,8 +492,9 @@ function loopFor(walking) {
     }
     case 'climb':
       if (body.climbDir === 0 && body.wall?.peek) return body.wall.peek < 0 ? 'peek_left' : 'peek_right';
-      return 'climb';
-    case 'hang': return 'hang';
+      return ledge.loopFor('climb') || 'climb';
+    case 'hang': return ledge.loopFor('hang');
+    case 'pull': return ledge.loopFor('pull');
     case 'air': return body.jumping ? 'jump' : 'fall';
   }
   if (walking) return 'walk';
@@ -496,11 +512,18 @@ function yawFor(state, walking) {
   const f = body.facing;
   if (walking) return 1.1 * f;
   switch (state) {
-    case 'climb': return body.climbDir === 0 && body.wall?.peek ? 0 : 1.4 * f;   // side-on, facing the wall
+    case 'climb':
+      if (body.wall?.face) return Math.PI * (f < 0 ? -1 : 1);           // up or down a window's front: back to you
+      return body.climbDir === 0 && body.wall?.peek ? 0 : 1.4 * f;   // side-on, facing the wall
+    case 'pull': {
+      // side-on until she stands up on the top, then she turns to you; from a front hang: back to you
+      if (!body.pull?.side) return Math.PI * (f < 0 ? -1 : 1);
+      return anim.loopName === 'crouch_up' ? 0.6 * f : 1.4 * f;
+    }
     case 'air': return (body.jumping ? 0.6 : 0.35) * f;
     case 'held': return body.snap ? 0 : 0.25 * f;
     case 'fly': return (flyFast ? 1.25 : 0.45) * f;
-    case 'hang': return Math.PI * (f < 0 ? -1 : 1);    // facing the window, back to you
+    case 'hang': return body.hangSide ? 1.4 * f : Math.PI * (f < 0 ? -1 : 1);   // braced at a corner: side-on; else facing the window
   }
   if (anim.shotName === 'pull_up') return Math.PI * (f < 0 ? -1 : 1);
   // lying along the edge, not toward you (clips lying toward the camera say so with their own yaw)
@@ -515,7 +538,7 @@ const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 function lookTarget(now) {
   const L = LIFE, live = Math.min(1, L.liveliness);
   const off = { yaw: 0, pitch: 0, w: 0 };
-  if (!live || brain.asleep || !headAt || body.state === 'climb' || body.state === 'hang') return off;
+  if (!live || brain.asleep || !headAt || body.state === 'climb' || body.state === 'hang' || body.state === 'pull') return off;
   let w = { held: 0.7, air: 0.5, fly: 0.5 }[body.state] ?? (body.walkDir ? 0.4 : brain.pose === 'stand' ? 1 : 0.9);
   if (anim.shot) w *= anim.shotName === 'gesture' || anim.shotName === 'emote' ? 0.25 : 0.4;   // the clip moves her head
   const recent = cursor && (now - cursor.t < 6000 || hovering);
@@ -542,7 +565,7 @@ function lookTarget(now) {
 function swayStep(dt) {
   const px = body.x + body.lag[0], py = body.y + body.lag[1];
   const live = Math.min(1.5, LIFE.liveliness);
-  if (sway.px === null || dt > 0.2 || !live || brain.asleep || body.state === 'climb' || body.state === 'hang' || body.state === 'held') {
+  if (sway.px === null || dt > 0.2 || !live || brain.asleep || body.state === 'climb' || body.state === 'hang' || body.state === 'pull' || body.state === 'held') {
     sway.px = px; sway.py = py; sway.vx = 0; sway.a = sway.aV = 0;
     return null;
   }
@@ -570,6 +593,7 @@ function faceFor(walking) {
     case 'held': f = { surprised: 0.2, happy: 0.2 }; break;
     case 'fly': f = { happy: 0.45 }; break;
     case 'climb': f = { angry: 0.15 }; break;
+    case 'pull': f = { angry: 0.22 }; break;
     case 'hang': f = { surprised: 0.15, angry: 0.1 }; break;
     case 'air': f = { happy: 0.2 }; break;
     default:
@@ -776,40 +800,10 @@ function armIK(side, target, w) {
   }
 }
 
-// --- hanging: hands on the edge ---
-// Each frame, after the pose is set, the knuckles (middle-finger base; the hand bone if a model has no
-// finger bones) are measured and she is moved so their midpoint sits on the edge she hangs from, at her
-// physics x. Blends in and out with the hang loop's weight, so catching an edge and pulling up stay smooth.
-// The measured reach also goes back into the physics (body.hangReach), so her input box and the next
-// frames agree with the picture.
-const hang = { edge: 0, w: 0, gap: null, reach: null, t0: 0 };
-const GRIP_UP = 0.012;                           // knuckles this far above the edge (metres): fingers over it
-function gripPoint(out) {
-  let n = 0; out.set(0, 0, 0);
-  for (const side of ['left', 'right']) {
-    const b = av.vrm.humanoid.getNormalizedBoneNode(side + 'MiddleProximal') || av.vrm.humanoid.getNormalizedBoneNode(side + 'Hand');
-    if (!b) continue;
-    b.getWorldPosition(_gv); out.add(_gv); n++;
-  }
-  return n ? out.multiplyScalar(1 / n) : null;
-}
-const _gv = new THREE.Vector3(), _gp = new THREE.Vector3();
-function pinHands(dt, dx) {
-  if (body.state === 'hang') { const p = body.plat(body.platform); if (p) hang.edge = p.y; }
-  const target = body.state === 'hang' && anim.loopName === 'hang' ? Math.min(1, anim.loop?.w ?? 1) : 0;
-  hang.w = target > hang.w ? target : hang.w + (target - hang.w) * Math.min(1, dt * 10);
-  if (hang.w < 0.01) { hang.w = 0; hang.gap = null; return null; }
-  av.root.updateMatrixWorld(true);
-  const g = gripPoint(_gp); if (!g) return null;
-  const gx = g.x * PPM, gy = world.h - g.y * PPM;            // knuckles on screen (logical px)
-  const wantY = hang.edge - GRIP_UP * PPM;
-  hang.gap = gy - wantY;                                      // px, + = hands below the edge (before the fix)
-  // physics learns the reach (origin to knuckles), smoothed
-  const reach = (av.root.position.y - g.y) * -PPM + GRIP_UP * PPM;
-  if (body.state === 'hang' && reach > H * 0.5 && reach < H * 1.6) body.hangReach += (reach - body.hangReach) * Math.min(1, dt * 4);
-  return [(dx - gx) * hang.w, (wantY - gy) * hang.w];
-}
-
+// --- hanging: hands on the edge (ledge.js) ---
+const hang = { t0: 0 };
+const GRIP_UP = 0.012;
+const _gv = new THREE.Vector3();
 // The test's check: the drawn hands (raw bones, after spring/IK updates) against the edge, px.
 function checkGrip() {
   let n = 0, x = 0, y = 0;
@@ -819,9 +813,9 @@ function checkGrip() {
     b.getWorldPosition(_gv); x += _gv.x; y += _gv.y; n++;
   }
   if (!n) return;
-  const gy = world.h - y / n * PPM, gap = gy - (hang.edge - GRIP_UP * PPM);
+  const gy = world.h - y / n * PPM, gap = gy - (ledge.edge - GRIP_UP * PPM);
   if (stats.hangGap === undefined || Math.abs(gap) > Math.abs(stats.hangGap)) stats.hangGap = +gap.toFixed(1);
-  stats.hangEdge = hang.edge; stats.hangHands = [Math.round(x / n * PPM), Math.round(gy)];
+  stats.hangEdge = ledge.edge; stats.hangHands = [Math.round(x / n * PPM), Math.round(gy)];
 }
 
 // Climbing: move her sideways so the part of her that reaches furthest toward the wall (hands, knees, feet,
@@ -829,10 +823,12 @@ function checkGrip() {
 // side): never past it, never floating off it. Blended with the climb loop's weight.
 const climb = { w: 0, edge: 0, dir: 1 };
 function pinClimb(dt) {
-  if (body.state === 'climb' && body.wall) { climb.edge = body.wall.edge ?? body.wall.x; climb.dir = climb.edge < body.x ? -1 : 1; }
-  const target = body.state === 'climb' && anim.loopName === 'climb' ? Math.min(1, anim.loop?.w ?? 1) : 0;
-  climb.w = target > climb.w ? target : climb.w + (target - climb.w) * Math.min(1, dt * 10);
-  if (climb.w < 0.01) { climb.w = 0; return 0; }
+  if (body.state === 'climb' && body.wall && !body.wall.face) { climb.edge = body.wall.edge ?? body.wall.x; climb.dir = climb.edge < body.x ? -1 : 1; }
+  const target = body.state === 'climb' && !body.wall?.face && body.climbDir !== 0 ? Math.min(1, anim.loop?.w ?? 1) : 0;
+  // (a critically damped spring: the correction starts and stops moving gently)
+  climb.v = (climb.v || 0) + (169 * (target - climb.w) - 26 * (climb.v || 0)) * Math.min(dt, 0.05);
+  climb.w = Math.max(0, Math.min(1, climb.w + climb.v * Math.min(dt, 0.05)));
+  if (climb.w < 0.01 && target === 0) { climb.w = 0; climb.v = 0; return 0; }
   av.root.updateMatrixWorld(true);
   let ext = null;
   for (const b of BOUND_BONES) {
@@ -847,11 +843,11 @@ function pinClimb(dt) {
 
 // A calm hang: a slow, small pendulum sway about her hands (pinHands keeps them on the edge).
 function hangSwing(now, dt) {
-  if (body.state !== 'hang') { hang.t0 = 0; return 0; }
+  if (body.state !== 'hang' || body.hangSide) { hang.t0 = 0; return 0; }     // braced (feet on the wall): no swing
   if (!hang.t0) hang.t0 = now;
   const live = Math.max(0.3, Math.min(1, LIFE?.liveliness ?? 1));
   const t = (now - hang.t0) / 1000, ramp = Math.min(1, t / 2);
-  return 0.035 * live * ramp * Math.sin(t * 2 * Math.PI / 3.4) * hang.w;
+  return 0.035 * live * ramp * Math.sin(t * 2 * Math.PI / 3.4) * ledge.wH;
 }
 
 // Flying: lean into the flight: forward with speed, more when diving, less (or back) when climbing.
@@ -882,11 +878,14 @@ function frame(now) {
   const wasState = body.state;
   let left = big.on ? 0 : Math.min(rawDt, 0.1);
   while (left > 1e-6) { const h = Math.min(left, 1 / 120); body.step(h); left -= h; }
+  ledge.tick(dt);
+  // climbing down: at the pace of the clip she climbs down with
+  if (body.state === 'climb' && body.climbDir > 0) body.climbDownSpeed = body.wall?.mode === 'clip' && anim.has('climb_down') ? body.climbDownSpeedClip : body.climbSpeed;
   snapCheck(now);
   for (const ev of body.events) onBodyEvent(ev);
   body.events.length = 0;
   // tell the host what she is attached to (it polls window geometry faster while that is a floating window)
-  const att = body.state === 'fly' ? body.fly?.platform ?? null : ['ground', 'hang', 'climb'].includes(body.state) ? body.platform : null;
+  const att = body.state === 'fly' ? body.fly?.platform ?? null : ['ground', 'hang', 'climb', 'pull'].includes(body.state) ? body.platform : null;
   if (att !== attachedTo) { attachedTo = att; send('attach', { platform: att, state: body.state }); }
 
   // animation
@@ -894,8 +893,8 @@ function frame(now) {
   const loop = loopFor(walking);
   const sleepy = loop.startsWith('sleep_') || anim.loopName?.startsWith('sleep_');
   // Mate Engine's drag blends: 0.25 s into the drag clip and 0.25 s back out
-  anim.play(loop, loop === 'held' || wasState === 'held' ? 0.25 : sleepy ? 1.6 : loop === 'walk' || anim.loopName === 'walk' ? 0.25 :
-    loop === 'dance' ? 0.5 : anim.loopName === 'dance' ? 1.0 : 0.3);                // dance: Mate Engine's 0.5 s in, 1 s out
+  anim.play(loop, body.state === 'pull' ? ledge.fadeFor('pull') : loop === 'held' || wasState === 'held' ? 0.25 : sleepy ? 1.6 : loop === 'walk' || anim.loopName === 'walk' ? 0.25 :
+    loop === 'dance' ? 0.5 : anim.loopName === 'dance' ? 1.0 : 0.3, { hold: ledge.holdStep });   // dance: Mate Engine's 0.5 s in, 1 s out
   dragSwingStep(dt);
   const sw = swayStep(dt);
   const face = faceFor(walking), fk = JSON.stringify(face);
@@ -916,21 +915,24 @@ function frame(now) {
   leanRoll += (leanTo - leanRoll) * Math.min(1, dt * 3);
   if (Math.abs(leanRoll - leanTo) < 1e-3) leanRoll = leanTo;
   av.root.rotation.z = leanRoll + hangSwing(now, dt) + drag.swing;
-  // hanging: put her hands on the edge (measured from this frame's pose, so it fits every model and clip)
-  const pin = pinHands(dt, dx);
+  // hanging and pulling up: her hands on the edge, then her feet on the top (ledge.js; measured from this
+  // frame's pose, so it fits every model and clip)
+  const pin = ledge.update(dt, dx, dy);
   if (pin) { dx += pin[0]; dy += pin[1]; wx = dx / PPM; wy = (world.h - dy) / PPM; av.root.position.set(wx, wy, 0); }
   // climbing: her hands on the wall's edge (the screen side or the window side), not past it
   const cpin = pinClimb(dt);
+  dbgPins = [pin && pin.map(Math.round), Math.round(cpin || 0), +climb.w.toFixed(2)];
   if (cpin) { dx += cpin; wx = dx / PPM; av.root.position.set(wx, wy, 0); }
   // dragged: the spot you grabbed stays exactly under the cursor, whatever the clip and the swing do
   const dpin = pinGrab(dx, dy);
   if (dpin) { dx += dpin[0]; dy += dpin[1]; wx = dx / PPM; wy = (world.h - dy) / PPM; av.root.position.set(wx, wy, 0); }
   holdHands(dt, now);
+  ledge.handsIK();
   springDamp(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : body.state === 'held' ? 1 : 0);   // held: the dress hangs down
   hairFollow();
   av.vrm.update(Math.min(dt, 1 / 30));
   av.root.updateMatrixWorld(true);
-  if (hang.w > 0.99) checkGrip();
+  if (ledge.wH > 0.99 && body.state === 'hang') checkGrip();
 
   if (big.on) bigFrame(dt);
   else {
@@ -981,7 +983,7 @@ function frame(now) {
     kind = 'raf'; fps = R.fps_big;                  // Big Screen / screen saver: the whole screen, smooth
   } else if (body.state === 'held') {
     kind = 'raf'; fps = R.fps_drag;                 // dragged: as fast as the cursor (the display rate)
-  } else if (body.state === 'air' || body.lag[0] || body.lag[1] || drag.swing !== 0 || ACTIVE_SHOTS.has(shot) || sizeTarget || talk.talking || hold.w > 0) {
+  } else if (body.state === 'air' || body.state === 'pull' || body.lag[0] || body.lag[1] || drag.swing !== 0 || ACTIVE_SHOTS.has(shot) || sizeTarget || talk.talking || hold.w > 0) {
     kind = 'raf'; fps = R.fps_active;
   } else if (walking || body.state === 'climb' || body.state === 'fly' || anim.fading || shot || sway.a !== 0 || anim.loopName === 'dance') {
     kind = 'raf'; fps = shot === 'gesture' ? R.fps_gesture : R.fps_walk;
@@ -1002,7 +1004,7 @@ function frame(now) {
     fps = anim.timeScale > 0.01 ? 12 : brain.asleep ? R.fps_sleep : R.fps_rest;   // 12: the clip slowing to a stop
   }
   // the cursor is moving and she follows it (or it is near her): enough frames that her head never stutters
-  if (alive && LIFE.look_at_cursor && cursor && headAt && body.state !== 'climb' && body.state !== 'hang') {
+  if (alive && LIFE.look_at_cursor && cursor && headAt && body.state !== 'climb' && body.state !== 'hang' && body.state !== 'pull') {
     const near = Math.hypot(cursor.x - headAt[0], cursor.y - headAt[1]) < H * 1.5;
     if (hovering || now - cursor.t < 900 || (near && now - cursor.t < 2500)) {
       if (kind !== 'raf' || fps < LIFE.cursor_fps) { kind = 'raf'; fps = Math.max(fps || 0, Math.round(LIFE.cursor_fps)); wait = Infinity; }
@@ -1025,7 +1027,7 @@ function onBodyEvent(ev) {
   if (ev.kind === 'land') {
     if (!ev.soft && !ev.low && ev.impact > 250 && brain.pose === 'stand') {
       const hard = ev.impact > 1100 && anim.has('land_hard');
-      anim.once(hard ? 'land_hard' : 'land', { fade: 0.05, fadeOut: hard ? 0.5 : 0.35 });
+      anim.once(hard ? 'land_hard' : 'land', { fade: ev.slid ? 0.16 : 0.05, fadeOut: hard ? 0.5 : 0.35 });
       if (hard) mood('surprised', 0.7, 900, 0);
     }
     mood('surprised', 0);
@@ -1055,6 +1057,8 @@ function faceDir() {
 // (motionPx: px/s of the fastest bone), which sets the frame rate of the moving idle.
 const prevBone = new Map();
 let motionPx = 0;
+let dbgPins = null;
+const hipTrail = [];                          // her drawn hips, last 4 frames (stats.hipJump: the worst pop)
 function boneBox(dx, dy, wx, wy, dt) {
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity, move = 0;
   for (const b of BOUND_BONES) {
@@ -1067,6 +1071,20 @@ function boneBox(dx, dy, wx, wy, dt) {
     if (sx < x1) x1 = sx; if (sx > x2) x2 = sx; if (sy < y1) y1 = sy; if (sy > y2) y2 = sy;
     if (b === 'head') { const ht = av.headTop * PPM * headScale(), top = sy - ht; if (top < y1) y1 = top; headAt = [sx, sy - ht * 0.45]; }
     else if (b === 'hips') hipsAt = [sx, sy];
+  }
+  if (hipsAt) {
+    // a pop: one frame's step that the frames before and after don't share (|v2 - (v1 + v3) / 2|, px); smooth
+    // motion, even fast or speeding up, scores near 0. Reported for the frame in the middle, one frame late.
+    hipTrail.push(hipsAt); if (hipTrail.length > 4) hipTrail.shift();
+    if (hipTrail.length === 4 && dt < 0.05) {
+      const [a, b2, c, d4] = hipTrail;
+      const j = Math.hypot((c[0] - b2[0]) - ((b2[0] - a[0]) + (d4[0] - c[0])) / 2, (c[1] - b2[1]) - ((b2[1] - a[1]) + (d4[1] - c[1])) / 2);
+      if (j > (stats.hipJump || 0)) stats.hipJump = +j.toFixed(1);
+      if (S.debug?.jumps && j > (body.H || 200) * 0.04)
+        send('evt', { kind: 'hipjump', px: +j.toFixed(1), state: body.state, loop: anim.loopName, shot: anim.shot?.name,
+                      layers: anim.layers.map((l) => `${l.name}:${l.w.toFixed(2)}`), wH: +ledge.wH.toFixed(2), wF: +ledge.wF.toFixed(2),
+                      lag: body.lag.map(Math.round), trail: hipTrail.map((q) => q.map(Math.round)), pins: dbgPins, hips: hipsAt.map(Math.round), d: [Math.round(dx), Math.round(dy)], b: [Math.round(body.x), Math.round(body.y)], yaw: +anim.yaw.toFixed(2) });
+    }
   }
   motionPx = dt > 0 ? move / dt : 0;
   return { x1, y1, x2, y2 };
@@ -1174,8 +1192,10 @@ setInterval(() => {
     hips: hipsAt && hipsAt.map(Math.round), snap: body.snap?.kind ?? null, hold: hold.on ? hold.side : 0,
     hands: av ? ['leftHand', 'rightHand'].map((b) => { const n = av.vrm.humanoid.getNormalizedBoneNode(b); return n ? screenOf(n, [0, 0]).map(Math.round) : null; }) : null,
     bubble: talk?.visible ? talk.text : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
-    hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
-  stats.swayMax = 0; stats.hangGap = undefined; stats.hangHands = undefined;
+    hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, hangSide: body.hangSide, pull: body.pull?.kind ?? null,
+    climbMode: body.wall?.mode ?? null, climbDir: body.state === 'climb' ? body.climbDir : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
+  st.hipJump = stats.hipJump ?? 0;
+  stats.swayMax = 0; stats.hangGap = undefined; stats.hangHands = undefined; stats.hipJump = 0;
   if (stats.frames || S.debug.hud) send('stats', st);
   if (!hud.hidden) hud.textContent = `${st.mode} fps ${st.fps} p99 ${st.p99} js ${st.jsMsP50}ms ${body.state}/${anim.loopName} ${brain.taskName}`;
   sched.lateMs = []; stats.frames = 0; stats.intervals = []; stats.js = []; stats.modes = {};

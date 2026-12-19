@@ -17,7 +17,9 @@ SECTIONS = [('avatar', 'Avatar'), ('look', 'Look'), ('interact', 'Interactions')
             ('hide', 'Hiding'), ('tray', 'Tray'), ('debug', 'Debug')]
 # settings with a fixed set of values
 CHOICES = {('life', 'power_mode'): ['auto', 'full', 'saver'], ('behavior', 'sleep_pose'): ['any', 'lie', 'curl'],
-           ('avatar', 'style'): ['feminine', 'masculine'], ('interact', 'message_language'): ['en', 'ja']}
+           ('avatar', 'style'): ['feminine', 'masculine'], ('interact', 'message_language'): ['en', 'ja'],
+           ('avatar', 'climb_route'): ['', 'side', 'front'], ('avatar', 'pull_up'): ['', 'free', 'braced'],
+           ('avatar', 'climb_down'): ['', 'clip', 'slide', 'drop', 'reverse']}
 
 
 def _short(text, n=30):
@@ -107,8 +109,8 @@ class SettingsWindow:
             dd.connect('notify::selected', lambda d, _p: self._set(sec, key, paths[d.get_selected()]) if paths and d.get_selected() < len(paths) else None)
             self.rows[(sec, key)] = ('model', dd, paths)
             return dd
-        if (sec, key) == ('avatar', 'fly_clip'):
-            names = [''] + [label for label, ok in self.a.fly_clips() if ok]
+        if (sec, key) in (('avatar', 'fly_clip'), ('avatar', 'climb_clip')):
+            names = [''] + [label for label, ok in self.a.state_clips(key.split('_')[0]) if ok]
             dd = Gtk.DropDown.new_from_strings(['automatic mix'] + [_short(x) for x in names[1:]])
             dd.connect('notify::selected', lambda d, _p: self._set(sec, key, names[d.get_selected()]))
             self.rows[(sec, key)] = ('choice', dd, names)

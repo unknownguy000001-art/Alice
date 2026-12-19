@@ -1,0 +1,317 @@
+// Edges: hanging from a window top (or the bar), and the moves that start or end there, put together so that
+// every step starts in the pose the previous one ended in and her hands stay on the edge.
+//
+// - Contacts: each frame, after the clip has posed her, she is moved so a contact point of this pose sits where
+//   it belongs: her knuckles (middle-finger bases) on the edge while she holds it, her soles on the top once her
+//   feet are up there. Blending between the two contacts keeps every step continuous. Per-hand arm IK then
+//   puts each hand exactly where it gripped (no sliding along the edge, both hands on it).
+// - Pull-ups (body state 'pull'): a sequence of clips, each played once and held on its last frame while the
+//   next cross-fades in:
+//     side (after climbing a window side, side-on): braced hang -> pull up to a crouch -> stand up
+//     front (hanging in front of a window, back to you): a free-hang climb onto the top, or braced like the side
+//     drop: push off the wall (the braced drop clip) until the hands let go, then she falls and lands
+//   The clips keep their own root motion here; the contacts turn it into her position on screen. At the end the
+//   physics position is set to where her feet are drawn, and what is left over eases out (body.lag), so nothing
+//   jumps when the sequence hands over to standing.
+import * as THREE from 'three';
+import { twoBone, ARM } from './ik.js';
+
+const GRIP_UP = 0.012;            // knuckles this far above the edge (metres): fingers over it
+const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+// critically damped spring toward `to` (k: stiffness, 1/s): [value, velocity] after dt, clamped to 0..1
+function spring(x, v, to, k, dt) {
+  const n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n;
+  for (let i = 0; i < n; i++) { v += (k * k * (to - x) - 2 * k * v) * h; x += v * h; }
+  if (Math.abs(to - x) < 0.002 && Math.abs(v) < 0.02) return [to, 0];
+  return [Math.max(0, Math.min(1, x)), v];
+}
+const _v = new THREE.Vector3(), _g = new THREE.Vector3(), _k = new THREE.Vector3(), _h = new THREE.Vector3(), _hint = new THREE.Vector3();
+
+export class Ledge {
+  // ctx: { av(), anim(), body, ppm(), world, settings(), log(kind, data) }
+  constructor(ctx) {
+    this.c = ctx;
+    this.wH = 0;                  // weight of the hands-on-the-edge contact
+    this.wF = 0;                  // weight of the feet-on-the-top contact (blends from the hands)
+    this.edge = 0;                // the edge's y (screen px)
+    this.seq = null;              // running pull sequence {kind, steps, i, t}
+    this.grip = null;             // per hand: knuckle x offset from the grip midpoint (screen px), set when she grabs
+    this.lockX = null;            // feet contact x (screen px)
+    this.gap = null;              // (tests) knuckles' distance from the edge before the fix, px
+    this.prevSole = null;
+  }
+
+  get av() { return this.c.av(); }
+  get anim() { return this.c.anim(); }
+
+  // --- points on her pose (screen px) ---
+  // knuckle midpoint (the hand bone if a model has no finger bones)
+  knuckles(out) {
+    const h = this.av.vrm.humanoid; let n = 0; out.set(0, 0, 0);
+    for (const s of ['left', 'right']) {
+      const b = h.getNormalizedBoneNode(s + 'MiddleProximal') || h.getNormalizedBoneNode(s + 'Hand');
+      if (!b) continue; b.getWorldPosition(_v); out.add(_v); n++;
+    }
+    return n ? out.multiplyScalar(1 / n) : null;
+  }
+  // soles: [mid x, lowest y] in world metres
+  soles() {
+    const h = this.av.vrm.humanoid, ankle = this.anim.restAnkle || 0.07;
+    let x = 0, n = 0, low = Infinity;
+    for (const b of ['leftFoot', 'rightFoot']) {
+      const node = h.getNormalizedBoneNode(b); if (!node) continue;
+      node.getWorldPosition(_v); x += _v.x; n++; low = Math.min(low, _v.y - ankle);
+    }
+    return n ? [x / n, low] : null;
+  }
+
+  // --- which clip plays (main asks; null = its own choice) ---
+  loopFor(state) {
+    const b = this.c.body;
+    if (state === 'hang') return b.hangSide && this.anim.has('hang_braced') ? 'hang_braced' : 'hang';
+    if (state === 'pull') return this.seq?.steps[this.seq.i]?.name ?? (b.hangSide ? 'hang_braced' : 'hang');
+    if (state === 'climb' && b.climbDir > 0) {
+      const m = b.wall?.mode;
+      if (m === 'slide') return b.wall?.face ? 'hang' : this.anim.has('slide') ? 'slide' : 'hang_braced';
+      if (m === 'reverse' && this.anim.has('climb_rev')) return 'climb_rev';
+      if (m === 'clip' && this.anim.has('climb_down')) return 'climb_down';
+      return this.anim.has('climb_rev') ? 'climb_rev' : 'climb';
+    }
+    return null;
+  }
+  fadeFor(state) { return state === 'pull' ? this.seq?.steps[this.seq.i]?.fade ?? 0.25 : 0.3; }
+  get holdStep() { return this.c.body.state === 'pull' && !!this.seq; }
+
+  // --- sequences ---
+  startSeq() {
+    const b = this.c.body, a = this.anim, kind = b.pull?.kind, S = this.c.settings();
+    const steps = [];
+    const braced = () => {
+      if (a.has('hang_braced')) steps.push({ name: 'hang_braced', fade: 0.3, hold: 0.35, feet: false });
+      steps.push({ name: 'pull_up', fade: 0.2, pull: true }, { name: 'crouch_up', fade: 0.22, feetOnly: true });
+    };
+    if (kind === 'drop') {
+      if (a.has('drop')) steps.push({ name: 'drop', fade: 0.25, drop: true });
+    } else if (kind === 'front') {
+      // automatic: braced (feet on the window under her) on a window top, a free-hang climb where there is
+      // nothing under the edge to put her feet on
+      const p = b.plat(b.platform), wallUnder = p && !p.ledge && (p.wy2 ?? p.y) > p.y + this.c.H() * 0.6;
+      const style = S.avatar.pull_up || (wallUnder ? 'braced' : 'free');
+      if (style === 'free' && a.has('pull_free')) steps.push({ name: 'pull_free', fade: 0.25, pull: true });
+      else braced();
+    } else braced();
+    this.seq = { kind, steps, i: 0, t: 0 };
+    this.lockX = null;
+    this.c.log('ledge', { seq: kind, steps: steps.map((s) => s.name) });
+  }
+
+  // Advance the sequence: returns the loop to play now (main plays it, held on its last frame).
+  stepSeq(dt) {
+    const b = this.c.body, s = this.seq, a = this.anim;
+    if (b.state !== 'pull') { this.seq = null; return; }
+    if (!s || s.kind !== b.pull?.kind) this.startSeq();
+    const q = this.seq, st = q.steps[q.i];
+    if (!st) { this.finish(); return; }
+    q.t += dt;
+    if (a.loopName !== st.name) return;                  // main switches to it this frame
+    const left = a.loopLeft, clipT = a.loopTime, v = a.loop?.v;
+    if (st.hold !== undefined) { if (q.t >= st.hold + st.fade) this.next(); return; }
+    if (st.drop && clipT >= (v?.tRelease ?? 0.6)) { this.release(); return; }
+    // the next step starts while this one fades out over its last frames
+    const nextFade = q.steps[q.i + 1]?.fade ?? 0.25;
+    if (left <= nextFade) this.next();
+  }
+  next() {
+    const q = this.seq; q.i++; q.t = 0;
+    if (q.i >= q.steps.length) this.finish();
+  }
+
+  // The pull-up is over: she stands (or sits / lies) on the top where her feet are. Her feet stay exactly
+  // there (the feet contact goes on) until the clips that carried her up have faded out, then it lets go
+  // slowly: the cross-fade to standing moves her body over her feet, never her feet.
+  finish() {
+    const b = this.c.body, ppm = this.c.ppm();
+    const x = this.lockX ?? this.drawn?.feetX ?? b.x;
+    b.finishPull(x);
+    // physics keeps her a little inside the top; if that moved her, she is drawn where she was and steps over
+    if (Math.abs(b.x - x) > 0.5) { b.lag[0] += x - b.x; b.lagTau = 0.45; }
+    this.after = { x: b.x, t: 0 };
+    this.lockX = x;
+    this.seq = null;
+    this.c.log('ledge', { done: 'pull', x: Math.round(x), bx: Math.round(b.x), drawn: this.drawn && [Math.round(this.drawn.feetX), Math.round(this.drawn.rootX), Math.round(this.drawn.rootY)], ppm: +ppm.toFixed(1) });
+  }
+
+  // The drop: her hands let go here. The drop clip plays in place, so she falls on from where she is drawn
+  // (her drawn origin becomes her physics position: nothing jumps), pushed a little away from the wall.
+  release() {
+    const b = this.c.body, d = this.drawn;
+    const x = d?.rootX ?? b.x, y = d?.rootY ?? b.y;
+    b.dropFrom(x, y, -b.facing * this.c.H() * 0.6, 0);
+    this.seq = null; this.lockX = null;
+    this.wH = this.wF = this.vH = this.vF = 0;        // the contact offset is in her physics position now
+    this.c.log('ledge', { done: 'drop', x: Math.round(x), y: Math.round(y) });
+  }
+
+  // Early in the frame (after physics, before main picks the clip and places her): advance the sequence. When
+  // it ends, the hand-over to physics uses where she was drawn last frame (body.lag carries the difference).
+  tick(dt) {
+    const b = this.c.body;
+    if (b.state === 'pull') this.stepSeq(dt); else if (this.seq) this.seq = null;
+  }
+
+  // --- per frame: the contact offset (screen px) for her drawn position (dx, dy = where the root is now) ---
+  update(dt, dx, dy) {
+    const b = this.c.body, a = this.anim, av = this.av, ppm = this.c.ppm(), H = this.c.world.h;
+    const holding = b.state === 'hang' || b.state === 'pull';
+    if (holding) { const p = b.plat(b.platform); if (p) this.edge = p.y; }
+    // after a pull-up: the feet contact goes on (on the top, at her physics x: she may be carried by the window)
+    // until the pull clips are gone, then it fades out
+    const af = this.after;
+    if (af && (b.state !== 'ground' || af.t > 4)) this.after = null;
+    else if (af) {
+      af.t += dt;
+      const p = b.plat(b.platform); if (p) this.edge = p.y;
+      this.lockX = b.x + b.lag[0];
+    }
+    // contact weights
+    const q = this.seq, st = q?.steps[q.i], loopW = Math.min(1, a.loop?.w ?? 1);
+    let hands = 0, feet = 0;
+    let anchor = null;                    // a pull clip past its cross-fade: its own root motion, anchored (below)
+    // Climbing down from a hang: her hands stay on the edge while the climbing clip fades in (physics waits,
+    // wall.wait); then where she is drawn becomes her physics position, and the contact is done (nothing moves).
+    const w = b.wall;
+    if (b.state === 'climb' && b.climbDir > 0 && w && this.prev === 'hang' && !w.handed) {
+      w.wait = w.wait ?? 0.3;
+      if (w.wait > 0) { w.wait -= dt; hands = 1; }
+      else {
+        const o = this.lastOff || [0, 0];
+        b.x += o[0]; b.y += o[1]; b.climbX = w.x = b.x;
+        w.handed = true; this.wH = this.vH = 0; this.lastOff = null;
+        this.c.log('ledge', { done: 'handover', off: o.map(Math.round) });
+        return o;                         // (this frame was placed from her old physics position)
+      }
+    }
+    if (b.state === 'hang') hands = a.loopName === this.loopFor('hang') ? loopW : 0;
+    else if (b.state === 'pull' && st) {
+      const v = a.loopName === st.name ? a.loop?.v : null, t = a.loopName === st.name ? a.loopTime : 0;
+      if (st.feetOnly) { hands = 0; feet = 1; }
+      else if (st.pull && v) {
+        // the clip's hands hold the edge, then push on the top; her feet come up and land at tLand
+        const tl = v.tLand ?? v.clip.duration;
+        hands = 1 - smooth((t - tl) / 0.25);
+        feet = smooth((t - tl + 0.05) / 0.2);
+        if (t > st.fade + 0.02) anchor = { t, v, tl, st };
+      } else hands = 1;
+    } else if (this.after) {
+      // hold the feet until only the standing loop is left, then let go over ~0.5 s
+      const settled = a.layers.length === 1 && !a.shot;
+      feet = settled ? 0 : 1;
+      if (settled && this.wF < 0.01) this.after = null;
+    }
+    // hands onto the edge: at once when she catches it falling (the catch is the snap), quickly but smoothly
+    // when she arrives there climbing (the climb clip's hands end near it, not on it)
+    if (b.state !== this.prev && !(b.state === 'climb' && b.wall && !b.wall.handed && this.prev === 'hang')) {
+      this.fromClimb = this.prev === 'climb' || (this.prev === 'hang' && this.fromClimb); this.prev = b.state;
+    }
+    // Weights move on a critically damped spring (they start and stop moving smoothly: an exponential fade
+    // would start at full speed, and the offset it scales would kick her body); a catch snaps on at once.
+    if (hands > this.wH && !this.fromClimb) { this.wH = hands; this.vH = 0; }
+    else [this.wH, this.vH] = spring(this.wH, this.vH || 0, hands, 13, dt);
+    if (feet > this.wF) { this.wF = feet; this.vF = 0; }
+    else [this.wF, this.vF] = spring(this.wF, this.vF || 0, feet, this.after ? 8 : 13, dt);
+    if (!holding && !this.after && !(w && w.wait > 0)) { this.wF = 0; this.lockX = null; if (this.wH < 0.01) { this.wH = 0; this.grip = null; this.gap = null; this.drawn = null; return null; } }
+    av.root.updateMatrixWorld(true);
+    const g = this.knuckles(_g); if (!g) return null;
+    const so = this.soles();
+    const gx = g.x * ppm, gy = H - g.y * ppm;
+    // where the knuckles go: front hang: centred on her (physics x); side: on the corner of the window
+    const p = b.plat(b.platform);
+    let ex = dx;
+    if (b.state === 'hang' || b.state === 'pull') this.side = b.hangSide;          // (climbing down: the side she hung on)
+    const side = b.state === 'climb' ? this.side || 0 : b.hangSide;
+    if (side && p && p.wx1 !== undefined) ex = (side < 0 ? p.wx1 : p.wx2) - side * 0.015 * ppm;
+    const ey = this.edge - GRIP_UP * ppm;
+    this.gap = gy - ey;
+    const oH = [(ex - gx), (ey - gy)];
+    let ox = oH[0] * this.wH, oy = oH[1] * this.wH;
+    // A pull clip, once it has faded in, is placed by one fixed offset (the hands-on-the-edge offset of the
+    // frame it took over), so its root motion plays exactly as recorded and nothing fights it. The clip's own
+    // ledge is not quite at our edge (it ends with her soles path.soleEnd above where her knuckles started), so
+    // that difference is eased in on the way up, and from tLand her soles are put on the top exactly.
+    if (anchor) {
+      const st = anchor.st;
+      if (!st.anchor) {
+        // the offset that puts the clip's *first* knuckles on the edge (they have moved a little by now)
+        const d = this.knuckleMoved(anchor.v, anchor.t);
+        st.anchor = { ox: oH[0] + (d ? d[0] : 0), oy: oH[1] + (d ? d[1] : 0), t: anchor.t };
+      }
+      const A = st.anchor, sEnd = anchor.v.path?.soleEnd ?? 0;
+      const corr = (sEnd + GRIP_UP) * ppm * smooth((anchor.t - A.t) / Math.max(0.1, anchor.tl - A.t));
+      ox = A.ox; oy = A.oy + corr;
+      this.handsY = true;                 // the arm IK keeps the hands on the edge's height, where the clip puts them
+    } else this.handsY = false;
+    if (so && this.wF > 0) {
+      const fx = so[0] * ppm, fy = H - so[1] * ppm;
+      // while the pull clip still moves her, her feet go where it takes them (sideways); once she stands on them
+      // (crouch_up, then standing), they stay where they are
+      const locked = st?.feetOnly || this.after;
+      if (locked && this.lockX === null) this.lockX = this.drawn?.feetX ?? fx + ox;
+      const oF = [locked ? this.lockX - fx : ox, this.edge - fy];
+      const k = this.wF, kh = 1 - k;
+      if (anchor) { ox = ox * kh + oF[0] * k; oy = oy * kh + oF[1] * k; }
+      else { ox = oH[0] * this.wH * kh + oF[0] * k; oy = oH[1] * this.wH * kh + oF[1] * k; }
+    }
+    // remember where things are drawn (the hand-overs at the end of a sequence use them)
+    const feetX = so ? so[0] * ppm + ox : dx + ox, soleY = so ? H - so[1] * ppm + oy : dy + oy;
+    const d = this.drawn || {};
+    if (d.soleY !== undefined && dt > 0) { d.vx = (feetX - d.feetX) / dt; d.vy = (soleY - d.soleY) / dt; }
+    d.feetX = feetX; d.soleY = soleY; d.rootX = dx + ox; d.rootY = dy + oy;
+    this.drawn = d;
+    this.lastOff = [ox, oy];
+    // learn the hang reach from the picture (origin to knuckles), so physics and the next frames agree
+    if (b.state === 'hang' && this.wH > 0.9) {
+      const reach = (av.root.position.y - g.y) * -ppm + GRIP_UP * ppm;
+      if (reach > this.c.H() * 0.5 && reach < this.c.H() * 1.6) b.hangReach += (reach - b.hangReach) * Math.min(1, dt * 4);
+    }
+    return [ox, oy];
+  }
+
+  // How far (screen px) the clip's knuckles have moved from its first frame by clip time t, as drawn now.
+  knuckleMoved(v, t) {
+    const P = v?.gPath; if (!P) return null;
+    const n = P.length / 3 - 1, f = Math.max(0, Math.min(n, t / v.gStep)), i = Math.min(n - 1, Math.floor(f)), u = f - i;
+    const sc = this.av.vrm.scene;
+    _v.set(P[i * 3] + (P[i * 3 + 3] - P[i * 3]) * u, P[i * 3 + 1] + (P[i * 3 + 4] - P[i * 3 + 1]) * u, P[i * 3 + 2] + (P[i * 3 + 5] - P[i * 3 + 2]) * u);
+    sc.localToWorld(_v); sc.localToWorld(_k.set(0, 0, 0)); _v.sub(_k);
+    const ppm = this.c.ppm();
+    return [_v.x * ppm, -_v.y * ppm];
+  }
+
+  // After the final placement: each hand onto its own grip point on the edge (arm IK), weighted.
+  handsIK() {
+    const w = this.wH * (1 - this.wF * 0.6);
+    if (w < 0.02) { this.grip = null; return; }
+    const av = this.av, h = av.vrm.humanoid, ppm = this.c.ppm(), H = this.c.world.h;
+    av.root.updateMatrixWorld(true);
+    const g = this.knuckles(_g); if (!g) return;
+    if (!this.grip) {                       // the grip: each hand's knuckles beside the midpoint, as she grabs
+      this.grip = {};
+      for (const s of ['left', 'right']) {
+        const k = h.getNormalizedBoneNode(s + 'MiddleProximal') || h.getNormalizedBoneNode(s + 'Hand');
+        if (k) { k.getWorldPosition(_k); this.grip[s] = [(_k.x - g.x), (_k.z - g.z)]; }
+      }
+    }
+    const ey = (H - (this.edge - GRIP_UP * ppm)) / ppm;     // world y of the knuckle line
+    for (const s of ['left', 'right']) {
+      const k = h.getNormalizedBoneNode(s + 'MiddleProximal') || h.getNormalizedBoneNode(s + 'Hand');
+      const hand = h.getNormalizedBoneNode(s + 'Hand'); if (!k || !hand || !this.grip[s]) continue;
+      k.getWorldPosition(_k); hand.getWorldPosition(_h);
+      // knuckle target: its grip spot on the edge line; the hand bone keeps its offset from the knuckle
+      // (a pull clip that is placed by its own root motion: only onto the edge's height, where the clip has it)
+      _v.set(this.handsY ? _k.x : g.x + this.grip[s][0], ey, _k.z).sub(_k).add(_h);
+      const out = s === 'left' ? 1 : -1;
+      _hint.set(out * 0.7, -1, -0.35).applyQuaternion(av.root.quaternion);
+      twoBone(h, ARM[s], _v, _hint, w);
+    }
+  }
+}

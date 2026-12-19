@@ -620,15 +620,40 @@ class Alice:
         self.log('evt', kind='do', what=what)
         self.send('command', name='do', what=what)
 
-    def fly_clips(self):
-        """[(label, file exists)] of the fly clips in animations.json (Tray > Do > Fly)."""
+    def state_clips(self, state):
+        """[(label, file exists)] of a state's labelled clips in animations.json (Tray > Do > Fly / Climb)."""
         try:
             with open(os.path.join(cfg.ROOT, 'app', 'defaults', 'animations.json')) as f:
                 defs = json.load(f)
         except (OSError, ValueError):
             return []
         return [(d['label'], os.path.isfile(os.path.join(cfg.ROOT, d['file'])))
-                for d in defs.get('states', {}).get('fly', []) if d.get('label')]
+                for d in defs.get('states', {}).get(state, []) if d.get('label')]
+
+    def fly_clips(self):
+        return self.state_clips('fly')
+
+    def has_clip(self, state):
+        """Is any clip file of this state there (e.g. climb_down, which you download yourself)?"""
+        try:
+            with open(os.path.join(cfg.ROOT, 'app', 'defaults', 'animations.json')) as f:
+                defs = json.load(f)
+        except (OSError, ValueError):
+            return False
+        return any(os.path.isfile(os.path.join(cfg.ROOT, d['file'])) for d in defs.get('states', {}).get(state, []) if d.get('file'))
+
+    def pick_choice(self, key, value, then):
+        """Tray > Do > Climb / Climb down: keep this choice ([avatar] key, applied live) and do it now."""
+        try:
+            cfg.set_value('avatar', key, value)
+        except (OSError, KeyError, ValueError) as e:
+            self.log('error', where='settings', msg=str(e)); return
+        self.settings['avatar'][key] = value
+        self.log('evt', kind='choice', key=key, value=value)
+        self.send('settings', settings=self.settings, model=self.model)
+        self.do(then)
+        if self.tray:
+            self.tray.changed()
 
     def models(self):
         """[(path, label)] for Tray > Model: every .vrm in models/, by its own title and author."""

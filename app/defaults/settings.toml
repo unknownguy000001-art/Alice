@@ -14,6 +14,13 @@ chibi = false         # chibi mode: a small body with a big head (Tray > Chibi m
 particles = true      # little sparkles: chibi on/off, head pats, dancing
 style = "feminine"    # "masculine": Mate Engine's husbando clips for idle, drag, sitting and dancing (if converted)
 fly_clip = ""         # the flying clip, by its label in animations.json (Tray > Do > Fly); "" = the default mix
+climb_clip = ""       # the climbing clip, by its label in animations.json (Tray > Do > Climb); "" = the default
+climb_route = ""      # how she climbs a window: "side" (up its side, side-on), "front" (up its front, back to you), "" = both
+pull_up = ""          # onto a window top from a hang in front of it: "free" (free-hang climb) or "braced" (feet on the
+                      # wall, pull up to a crouch, stand up); "" = braced on a window, free where nothing is under
+                      # the edge. After a side climb it is always braced.
+climb_down = ""       # how she gets down a wall: "clip" (a climbing-down clip, if downloaded), "slide" (slides down,
+                      # braking with her hands), "drop" (lets go and lands), "reverse" (the climb clip backwards); "" = a mix
 
 [look]
 light = 1.0           # brightness of the lights on her (0.3..2)
@@ -93,7 +100,7 @@ walk_max = 5
 jump = true           # jump between windows
 jump_height = 1.2     # highest jump, in her heights
 climb = true          # climb window sides
-climb_speed = 45      # px/s
+climb_speed = 0       # px/s; 0 = as fast as the climbing clip climbs (her hands and feet don't slip)
 hang = true           # hang from window edges
 fly = true            # fly around when bored
 fly_speed = 170       # px/s
@@ -163,3 +170,4 @@ enabled = true
 [debug]
 hud = false           # frame-rate readout above her
 log_mouse = false     # log every mouse move over her (tests only; noisy)
+jumps = false         # log every frame her hips jump (tests only)

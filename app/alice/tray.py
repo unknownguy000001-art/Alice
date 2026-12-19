@@ -105,6 +105,7 @@ def icon_pixmaps():
 # "Do" submenu: ask her to do something now (also used by tools/movetest.py)
 DO = [(20, 'Walk around', 'stroll'), (21, 'Look around', 'gesture'), (22, 'Sit down', 'sit'), (23, 'Sleep', 'sleep'),
       (24, 'Wake up', 'wake'), (25, 'Jump to another window', 'jump'), (26, 'Climb a window', 'climb'),
+      (37, 'Climb down', 'climbdown'), (38, 'Hold my hand', 'holdhand'),
       (27, 'Hang from the edge', 'hang'), (28, 'Fly around', 'fly'), (29, 'Go to my window', 'visit'),
       (30, 'Wave', 'greet'), (31, 'Do something cute', 'emote'), (32, 'Lean on a window edge', 'lean'),
       (33, 'Peek from behind an edge', 'peek'), (34, 'Sit on the screen bottom', 'dangle'), (35, 'Lie on a window', 'lie'),
@@ -112,6 +113,16 @@ DO = [(20, 'Walk around', 'stroll'), (21, 'Look around', 'gesture'), (22, 'Sit d
 DO_IDS = {i: what for i, _l, what in DO}
 FLY_BASE = 200          # Do > Fly > clip n: id FLY_BASE + 1 + n; FLY_BASE = "automatic"
 MODEL_BASE = 300        # Model > n: id MODEL_BASE + n
+CLIMB_BASE = 400        # Do > Climb > clip n: id CLIMB_BASE + 1 + n; CLIMB_BASE = default
+# Do > Climb / Climb down: other choices (settings key, value, label), ids from CHOICE_BASE
+CHOICE_BASE = 500
+CHOICES = [('climb_route', '', 'Route: up a side or the front'), ('climb_route', 'side', 'Route: up a window side (side-on)'),
+           ('climb_route', 'front', 'Route: up a window front (back to you)'),
+           ('pull_up', '', 'Onto the top: automatic (braced on a window)'), ('pull_up', 'free', 'Onto the top: free-hang climb'),
+           ('pull_up', 'braced', 'Onto the top: braced pull-up, crouch, stand'),
+           ('climb_down', '', 'Way down: a mix'), ('climb_down', 'clip', 'Way down: climbing-down clip (Mixamo)'),
+           ('climb_down', 'slide', 'Way down: slide, braking with her hands'), ('climb_down', 'drop', 'Way down: let go and land'),
+           ('climb_down', 'reverse', 'Way down: climb clip backwards (old)')]
 
 
 class Tray:
@@ -154,7 +165,8 @@ class Tray:
             (1, {'label': 'Hide Alice' if a.visible else 'Show Alice'}),
             (2, {'label': 'Resume' if a.paused else 'Pause'}),
             (3, {'label': 'Reset position'}),
-            (9, {'label': 'Do', 'children-display': 'submenu'}, [self.fly_menu() if w == 'fly' else (i, {'label': label})
+            (9, {'label': 'Do', 'children-display': 'submenu'}, [self.fly_menu() if w == 'fly' else self.climb_menu() if w == 'climb'
+                                                                  else self.down_menu() if w == 'climbdown' else (i, {'label': label})
                                                                   for i, label, w in DO]),
             self.model_menu(),
             (13, {'label': 'Chibi mode', 'toggle-type': 'checkmark', 'toggle-state': int(bool(a.settings['avatar'].get('chibi')))}),
@@ -180,6 +192,35 @@ class Tray:
             kids.append((FLY_BASE + 1 + n, {'label': label if ok else f'{label} (not downloaded)', 'enabled': ok,
                                             'toggle-type': 'radio', 'toggle-state': int(label == cur)}))
         return (19, {'label': 'Fly', 'children-display': 'submenu'}, kids)
+
+    def _choices(self, key):
+        cur = self.a.settings['avatar'].get(key, '')
+        out = []
+        for n, (k, v, label) in enumerate(CHOICES):
+            if k != key:
+                continue
+            ok = not (key == 'climb_down' and v == 'clip') or self.a.has_clip('climb_down')
+            out.append((CHOICE_BASE + n, {'label': label if ok else f'{label} (not downloaded)', 'enabled': ok,
+                                          'toggle-type': 'radio', 'toggle-state': int(v == cur)}))
+        return out
+
+    def climb_menu(self):
+        """Do > Climb: climb now, or pick the climbing clip, the route, and how she gets onto the top (each choice
+        is kept, and she climbs with it at once)."""
+        cur = self.a.settings['avatar'].get('climb_clip', '')
+        kids = [(26, {'label': 'Climb a window now'}), (CLIMB_BASE + 90, {'type': 'separator'}),
+                (CLIMB_BASE, {'label': 'Clip: default', 'toggle-type': 'radio', 'toggle-state': int(not cur)})]
+        for n, (label, ok) in enumerate(self.a.state_clips('climb')):
+            kids.append((CLIMB_BASE + 1 + n, {'label': label if ok else f'{label} (not downloaded)', 'enabled': ok,
+                                              'toggle-type': 'radio', 'toggle-state': int(label == cur)}))
+        kids.append((CLIMB_BASE + 91, {'type': 'separator'}))
+        kids += self._choices('climb_route') + [(CLIMB_BASE + 92, {'type': 'separator'})] + self._choices('pull_up')
+        return (39, {'label': 'Climb', 'children-display': 'submenu'}, kids)
+
+    def down_menu(self):
+        """Do > Climb down: get down a wall now, or pick how (kept; she does it at once)."""
+        kids = [(37, {'label': 'Climb down now'}), (CLIMB_BASE + 93, {'type': 'separator'})] + self._choices('climb_down')
+        return (45, {'label': 'Climb down', 'children-display': 'submenu'}, kids)
 
     def model_menu(self):
         """Model: every .vrm in models/ (yours, the samples, Mate Engine's avatars); she switches at once."""
@@ -219,6 +260,15 @@ class Tray:
             label = '' if n < 0 else clips[n][0] if n < len(clips) else None
             if label is not None:
                 fn = lambda: self.a.pick_fly(label)  # noqa: E731
+        elif CLIMB_BASE <= item_id < CLIMB_BASE + 90:
+            clips = self.a.state_clips('climb')
+            n = item_id - CLIMB_BASE - 1
+            label = '' if n < 0 else clips[n][0] if n < len(clips) else None
+            if label is not None:
+                fn = lambda: self.a.pick_choice('climb_clip', label, 'climb')  # noqa: E731
+        elif CHOICE_BASE <= item_id < CHOICE_BASE + len(CHOICES):
+            k, v, _label = CHOICES[item_id - CHOICE_BASE]
+            fn = lambda: self.a.pick_choice(k, v, 'climbdown' if k == 'climb_down' else 'climb')  # noqa: E731
         if fn:
             GLib.idle_add(lambda: (fn(), False)[1])
 

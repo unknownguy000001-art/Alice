@@ -79,7 +79,7 @@ class Life:
             if f.endswith('.png') or f.endswith('.jsonl'):
                 os.remove(os.path.join(OUT, f))
         with open(os.path.join(ROOT, 'app', 'defaults', 'settings.toml')) as f:
-            txt = f.read().replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')
+            txt = f.read().replace('wander = true', 'wander = false').replace('jumps = false', 'jumps = true').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')
         if self.a.sleep_pose:
             txt = txt.replace('sleep_pose = "any"', f'sleep_pose = "{self.a.sleep_pose}"')
         if getattr(self.a, 'power', None):

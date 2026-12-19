@@ -90,10 +90,13 @@ function slice(track, from, to) {
 }
 
 // hips positions (model space, already scaled and mirrored for VRM 0.x): drop drift, keep the rest x/z
+// The clip's own travel (metres over the whole clip: x, y, z) is returned before it is removed, so a climb's
+// speed can follow its clip (hands and feet then don't slip on the wall).
 function placeHips(values, hp, opts) {
   const m = values.length / 3;
   const x0 = values[0], z0 = values[2], dx = values[(m - 1) * 3] - x0, dz = values[(m - 1) * 3 + 2] - z0;
-  const dy = opts.inPlaceY ? values[(m - 1) * 3 + 1] - values[1] : 0;
+  const drift = [dx, values[(m - 1) * 3 + 1] - values[1], dz];
+  const dy = opts.inPlaceY ? drift[1] : 0;
   for (let i = 0; i < m; i++) {
     const f = m > 1 ? i / (m - 1) : 0;
     if (opts.inPlace !== false) {
@@ -102,6 +105,7 @@ function placeHips(values, hp, opts) {
     }
     values[i * 3 + 1] -= dy * f;
   }
+  return drift;
 }
 
 function retargetVRMA(src, vrm, opts) {
@@ -110,6 +114,7 @@ function retargetVRMA(src, vrm, opts) {
   const a = src.vrma, dur = a.duration;
   const from = Math.max(0, opts.from ?? 0), to = Math.min(dur, opts.to ?? dur);
   const tracks = [];
+  let drift = [0, 0, 0];
   for (const [bone, track] of a.humanoidTracks.rotation) {
     if (!vrm.humanoid.getNormalizedBoneNode(bone)) continue;
     const { times, values } = slice(track, from, to);
@@ -121,16 +126,19 @@ function retargetVRMA(src, vrm, opts) {
     const { times, values } = slice(hips, from, to);
     const scale = hp[1] / (a.restHipsPosition.y || 1);
     for (let i = 0; i < values.length; i++) values[i] *= (vrm0 && i % 3 !== 1 ? -scale : scale);
-    placeHips(values, hp, opts);
+    drift = placeHips(values, hp, opts);
     tracks.push(new THREE.VectorKeyframeTrack(`${nodeName('hips')}.position`, times, values));
   }
-  return new THREE.AnimationClip(opts.name || src.url, to - from, tracks);
+  const clip = new THREE.AnimationClip(opts.name || src.url, to - from, tracks);
+  clip.userData = { drift };
+  return clip;
 }
 
 /**
  * Retarget a loaded source onto a VRM.
  * opts: { name, from = 0, to = end (seconds), inPlace = true (drop x/z drift), inPlaceY = false (drop y drift:
  *         climbing clips rise; physics owns her height) }
+ * The clip's userData.drift is its own travel before that ([x, y, z] metres over the clip).
  */
 export function retarget(src, vrm, opts = {}) {
   if (src.vrma) return retargetVRMA(src, vrm, opts);
@@ -140,6 +148,7 @@ export function retarget(src, vrm, opts = {}) {
   const dur = src.clip.duration;
   const from = Math.max(0, opts.from ?? 0), to = Math.min(dur, opts.to ?? dur);
   const tracks = [];
+  let drift = [0, 0, 0];
   for (const track of src.clip.tracks) {
     const [rig, prop] = track.name.split('.');
     const bone = MIXAMO_RIG[rig];
@@ -156,11 +165,13 @@ export function retarget(src, vrm, opts = {}) {
       tracks.push(new THREE.QuaternionKeyframeTrack(name, times, values));
     } else if (prop === 'position' && bone === 'hips') {
       for (let i = 0; i < values.length; i++) values[i] *= (vrm0 && i % 3 !== 1 ? -scale : scale);
-      placeHips(values, hp, opts);
+      drift = placeHips(values, hp, opts);
       tracks.push(new THREE.VectorKeyframeTrack(name, times, values));
     }
   }
-  return new THREE.AnimationClip(opts.name || src.url, to - from, tracks);
+  const clip = new THREE.AnimationClip(opts.name || src.url, to - from, tracks);
+  clip.userData = { drift };
+  return clip;
 }
 
 const PLACE_JOINTS = ['hips', 'spine', 'chest', 'head', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot', 'leftToes', 'rightToes',

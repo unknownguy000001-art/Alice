@@ -55,7 +55,7 @@ export class Animator {
     this.blinkAt = 2; this.blinkT = -1;
     this.eyesClosed = 0;             // 0..1 target, eased (sleep)
     this.eyes = 0;
-    this.yaw = 0;
+    this.yaw = 0; this.yawV = 0;
     this.measure();
     this.play('idle', 0);
   }
@@ -68,10 +68,14 @@ export class Animator {
       for (const d of list || []) {
         try {
           const src = await loadSource(new URL(d.file, root).href);
-          const clip = retarget(src, this.vrm, { from: d.from, to: d.to, inPlaceY: !!d.inPlaceY, name: `${state}:${d.file}` });
+          const clip = retarget(src, this.vrm, { from: d.from, to: d.to, inPlaceY: !!d.inPlaceY, inPlace: d.inPlace, name: `${state}:${d.file}` });
           if (d.place) placeClip(clip, this.vrm, d.place);
-          out.push({ clip, weight: d.weight ?? 1, speed: d.speed ?? 1, reverse: !!d.reverse, pingpong: !!d.pingpong, real: true,
-            file: d.file, prefer: !!d.prefer, yaw: d.yaw, label: d.label });
+          const drift = clip.userData?.drift || [0, 0, 0], sp = d.speed ?? 1;
+          out.push({ clip, weight: d.weight ?? 1, speed: sp, reverse: !!d.reverse, pingpong: !!d.pingpong, real: true,
+            file: d.file, prefer: !!d.prefer, yaw: d.yaw, label: d.label,
+            // how fast the clip itself travels when played (m/s): a climb moves her at this speed, so hands and
+            // feet stay where they grip
+            rate: Math.abs(drift[1]) / Math.max(0.05, clip.duration) * sp, rateX: Math.abs(drift[0]) / Math.max(0.05, clip.duration) * sp });
         } catch (e) { if (!d.optional) missing.push(`${state}: ${d.file} (${String(e?.message || e).slice(0, 80)})`); }
       }
       // preferred variants (the Mate Engine clips, when you have converted them) replace the others
@@ -113,11 +117,17 @@ export class Animator {
   }
 
   duration(state) { const v = this.variants.get(state)?.[0]; return v ? v.clip.duration / (v.speed || 1) : 0; }
+  // the variant this state would play now (a forced one if set), without picking at random
+  peek(state) {
+    const list = this.list(state); if (!list?.length) return null;
+    const want = this.forced?.[state];
+    return (want && list.find((x) => x.label === want)) || list.find((x) => x.weight) || list[0];
+  }
 
-  _layer(name, v, once, fade) {
+  _layer(name, v, once, fade, hold = false) {
     const action = this.mixer.clipAction(v.clip);   // one action per clip: a layer may already have it
     const old = this.layers.find((l) => l.action === action);
-    if (old && !once && !old.once) {
+    if (old && !once && !old.once && !hold && !old.hold) {
       // the same loop again while it is still fading out: fade it back in where it is (no jump)
       old.target = 1; old.fade = fade; old.name = name;
       return old;
@@ -129,25 +139,26 @@ export class Animator {
       w0 = old.w;
     }
     action.reset();
-    action.setLoop(once ? THREE.LoopOnce : v.pingpong ? THREE.LoopPingPong : THREE.LoopRepeat, Infinity);
+    action.setLoop(once || hold ? THREE.LoopOnce : v.pingpong ? THREE.LoopPingPong : THREE.LoopRepeat, Infinity);
     action.clampWhenFinished = true;
     action.timeScale = (v.reverse ? -1 : 1) * (v.speed || 1);
     if (v.reverse) action.time = v.clip.duration;
-    else if (!once) action.time = Math.random() * v.clip.duration * 0.5;   // variety between loops
+    else if (!once && !hold) action.time = Math.random() * v.clip.duration * 0.5;   // variety between loops
     action.setEffectiveWeight(0);
     action.play();
-    const layer = { name, action, v, w: fade > 0 ? w0 : 1, target: 1, fade, once };
+    const layer = { name, action, v, w: fade > 0 ? w0 : 1, target: 1, fade, once, hold };
     this.layers.push(layer);
     return layer;
   }
 
-  // Cross-fade to a looping state.
-  play(name, fade = 0.3) {
+  // Cross-fade to a looping state. opts.hold: play it once and hold its last frame (a step of a sequence,
+  // e.g. the pull-up onto a window top: the next step cross-fades from where this one ended).
+  play(name, fade = 0.3, opts = {}) {
     if (!name || name === this.loopName) return;
     const v = this.pick(name) || this.pick('idle');
     this.loopName = name;
     for (const l of this.layers) if (!l.once) { l.target = 0; l.fade = fade; }
-    this.loop = this._layer(name, v, false, fade);   // stays hidden under a one-shot until it ends (update)
+    this.loop = this._layer(name, v, false, fade, !!opts.hold);   // stays hidden under a one-shot until it ends (update)
     this.scaleTarget = 1;
     this.cycleAt = this.t + this._cycleGap();
   }
@@ -191,6 +202,15 @@ export class Animator {
   }
 
   get shotName() { return this.shot?.name ?? null; }
+  // the loop's clip time (seconds into the clip, at clip speed) and its length: for sequence steps
+  get loopTime() { return this.loop ? this.loop.action.time : 0; }
+  get loopDuration() { return this.loop ? this.loop.v.clip.duration : 0; }
+  // seconds of real time left in a held step (0 when it has reached its last frame)
+  get loopLeft() {
+    const l = this.loop; if (!l) return 0;
+    const sp = Math.abs(l.action.timeScale) || 1;
+    return Math.max(0, (l.v.reverse ? l.action.time : l.v.clip.duration - l.action.time) / sp);
+  }
   // Cut the one-shot short (blend back to the loop over `fade` seconds).
   endShot(fade = 0.4) { if (this.shot) { this.shot.target = 0; this.shot.fade = this.shot.fadeOut = fade; } }
 
@@ -249,7 +269,7 @@ export class Animator {
     }
     for (const l of this.layers) {
       if (l.once) continue;
-      const base = l.name === 'walk' ? this.walkPace : (l.v.speed || 1);
+      const base = l.name === 'walk' ? this.walkPace : (l.v.speed || 1) * (this.pace?.[l.name] ?? 1);
       l.action.timeScale = (l.v.reverse ? -1 : 1) * base * this.timeScale;
     }
     // Additive layers must start from the clip's pose every frame. The mixer only writes a bone when
@@ -308,9 +328,12 @@ export class Animator {
     }
 
     // body yaw
-    const target = ctx.yaw ?? 0;
-    this.yaw += (target - this.yaw) * Math.min(1, dt * (ctx.yawRate ?? 7));
-    if (Math.abs(target - this.yaw) < 0.002) this.yaw = target;
+    // body yaw, on a critically damped spring: a turn starts and ends gently (an exponential approach starts
+    // at full speed, which flicks her hips sideways when the clip holds them off her axis)
+    const target = ctx.yaw ?? 0, kY = (ctx.yawRate ?? 7) * 1.6;
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+    for (let i = 0; i < n; i++) { this.yawV += (kY * kY * (target - this.yaw) - 2 * kY * this.yawV) * h; this.yaw += this.yawV * h; }
+    if (Math.abs(target - this.yaw) < 0.002 && Math.abs(this.yawV) < 0.02) { this.yaw = target; this.yawV = 0; }
     this.yawTarget = target;
 
     this.updateFace(dt);
@@ -424,6 +447,49 @@ export class Animator {
       let low = Infinity;
       sample(st, [0.1, 0.4, 0.7], () => { for (const j of JOINTS) { const p = pos(j); if (p && p.y < low) low = p.y; } });
       if (Number.isFinite(low)) r.gap[st] = Math.max(0, low - r.standHips * 0.1);
+    }
+    // Sequences onto a window top (root motion kept): when her feet get up to where her hands held the edge
+    // (tFeet), and when the hands let go of it (tRelease: the drop). Measured per variant, in clip seconds.
+    const knuckles = () => {
+      let n = 0; const o = new THREE.Vector3();
+      for (const s of ['left', 'right']) { const p = pos(s + 'MiddleProximal') || pos(s + 'Hand'); if (p) { o.add(p); n++; } }
+      return n ? o.multiplyScalar(1 / n) : null;
+    };
+    const ankle = this.restAnkle ??= (() => { this.vrm.humanoid.resetNormalizedPose(); scene.updateMatrixWorld(true); return Math.max(0.02, Math.min(pos('leftFoot')?.y ?? 0.08, pos('rightFoot')?.y ?? 0.08)); })();
+    for (const st of ['pull_up', 'pull_free', 'drop']) {
+      for (const v of this.variants.get(st) || []) {
+        if (!v.real || v.tFeet !== undefined) continue;
+        const a2 = m.clipAction(v.clip); a2.play();
+        const dur = v.clip.duration, N = Math.max(8, Math.round(dur * 30));
+        let g0 = null, tFeet = dur, tRelease = dur, path = {};
+        const gPath = new Float32Array((N + 1) * 3);       // knuckles from where they start (scene metres), per sample
+        for (let i = 0; i <= N; i++) {
+          const t = Math.min(dur - 1e-3, dur * i / N);
+          m.setTime(t); scene.updateMatrixWorld(true);
+          const g = knuckles(), lf = pos('leftFoot'), rf = pos('rightFoot'); if (!g || !lf || !rf) break;
+          if (!g0) g0 = g.clone();
+          gPath[i * 3] = g.x - g0.x; gPath[i * 3 + 1] = g.y - g0.y; gPath[i * 3 + 2] = g.z - g0.z;
+          const sole = Math.min(lf.y, rf.y) - ankle, fz = (lf.z + rf.z) / 2 - g0.z;
+          if (tFeet === dur && sole >= g0.y - 0.06) { tFeet = t; path.feetAtFeet = +fz.toFixed(3); }
+          if (tRelease === dur && g.distanceTo(g0) > 0.12) { tRelease = t; path.handsAt = +(g.z - g0.z).toFixed(3); path.feetAtRelease = +fz.toFixed(3); }
+          path.feetEnd = +fz.toFixed(3); path.soleEnd = +(sole - g0.y).toFixed(3); path.handsEnd = +(g.z - g0.z).toFixed(3);
+        }
+        // tLand: when her feet are where they end up (on the top: at their last height and nearly their last
+        // place); a second pass, now that the end is known
+        let tLand = dur;
+        for (let i = 0; i <= N; i++) {
+          const t = Math.min(dur - 1e-3, dur * i / N);
+          m.setTime(t); scene.updateMatrixWorld(true);
+          const lf = pos('leftFoot'), rf = pos('rightFoot'); if (!lf || !rf || !g0) break;
+          const sole = Math.min(lf.y, rf.y) - ankle - g0.y, fz = (lf.z + rf.z) / 2 - g0.z;
+          if (sole >= path.soleEnd - 0.05 && fz >= path.feetEnd - 0.1) { tLand = t; break; }
+        }
+        a2.stop(); m.uncacheClip(v.clip);
+        v.tFeet = tFeet; v.tRelease = tRelease; v.tLand = tLand; v.path = path;
+        v.gPath = gPath; v.gStep = dur / N;
+        path.tLand = +tLand.toFixed(2);
+        (this.pullInfo ??= {})[st + (v.label ? ':' + v.label : '')] = { tFeet: +tFeet.toFixed(2), tRelease: +tRelease.toFixed(2), dur: +dur.toFixed(2), ...path };
+      }
     }
     // put the normalized rig back in its rest pose (the next mixer update poses it properly)
     this.vrm.humanoid.resetNormalizedPose();

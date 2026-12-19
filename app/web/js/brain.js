@@ -120,13 +120,14 @@ export class Brain {
     // drives
     if (this.asleep) this.energy = Math.min(1, this.energy + dt / (B.sleep_minutes * 60));
     else {
-      const cost = { climb: 4, fly: 3, jump: 2, stroll: 1.5, hang: 3 }[this.taskName] || 1;
+      const cost = { climb: 4, climbdown: 3, fly: 3, jump: 2, stroll: 1.5, hang: 3 }[this.taskName] || 1;
       this.energy = Math.max(0, this.energy - dt * cost / (B.awake_minutes * 60));
       if (!this.task) this.boredom = Math.min(1, this.boredom + dt / B.bored_seconds);
     }
     this.attention = Math.max(0, this.attention - dt / 120);
 
-    if (this.requested && (body.state === 'ground' || this.asleep || (this.requested === 'ledge' && body.state === 'hang'))) {
+    if (this.requested && (body.state === 'ground' || this.asleep || (this.requested === 'ledge' && body.state === 'hang') ||
+        (this.requested === 'climbdown' && (body.state === 'hang' || body.state === 'climb')))) {
       const what = this.requested; this.requested = null;
       if (what === 'wake') { if (this.asleep) this.abort('woken'); return; }
       if (this.task) this.abort('request');
@@ -134,8 +135,8 @@ export class Brain {
     }
     // Watchdog: she must never be left hanging or clinging to a wall with nothing to do (a task that ended
     // early, wandering off, a world change). Runs whatever `wander` says.
-    if (!this.task && (body.state === 'hang' || body.state === 'climb' || body.state === 'fly')) {
-      this.start({ hang: 'ledge', climb: 'wall', fly: 'land' }[body.state], now, false);
+    if (!this.task && (body.state === 'hang' || body.state === 'climb' || body.state === 'fly' || body.state === 'pull')) {
+      this.start({ hang: 'ledge', climb: 'wall', fly: 'land', pull: 'pulling' }[body.state], now, false);
       return;
     }
     if (this.task) { this.idleSince = now; return this.run(now); }
@@ -157,7 +158,8 @@ export class Brain {
   start(what, now, forced) {
     const fn = this['do_' + what];
     if (!fn) { this.api.log('brain', { unknown: what }); return; }
-    const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated'].includes(what);
+    const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated', 'pulling'].includes(what) ||
+      (what === 'climbdown' && this.api.body.state !== 'ground');
     const gen = (function* () {
       if (!seated && self.pose !== 'stand') yield* self.getUp();
       yield* fn.call(self, forced);
@@ -246,15 +248,22 @@ export class Brain {
     return out;
   }
 
-  // Window sides she can climb from her platform: [{p, side, x}]
+  // Windows she can climb from her platform: [{p, side, x}] up a side (side-on), or [{p, face: true, x}] up its
+  // front (her back to you). [avatar] climb_route: "side", "front" or "" (both).
   climbTargets() {
     const b = this.api.body, cur = b.plat(b.platform); if (!cur) return [];
-    const out = [];
+    const out = [], route = this.api.settings?.()?.avatar?.climb_route || '';
     for (const p of this.platforms()) {
       if (p.floor || p.id === cur.id || p.wx1 === undefined) continue;
       if (p.y > b.y - b.hangReach * 1.15) continue;          // its top is within reach: jump, don't climb
       if (p.wy2 < b.y - b.H * 0.9) continue;                  // its bottom is out of reach above her
       if (!b.bestPose(p)) continue;                            // no room up there (a window just under the bar)
+      if (route !== 'side') {
+        // its front reaches down to where she stands: straight up it, from a spot on her platform under it
+        const lo = Math.max(p.x1, cur.x1) + b.halfWidth * 1.2, hi = Math.min(p.x2, cur.x2) - b.halfWidth * 1.2;
+        if (hi > lo && p.wy2 >= b.y - b.H * 0.25) out.push({ p, face: true, x: Math.max(lo, Math.min(hi, b.x)) });
+      }
+      if (route === 'front') continue;
       for (const side of [-1, 1]) {
         const corner = side < 0 ? p.x1 <= p.wx1 + 2 : p.x2 >= p.wx2 - 2;   // the top corner on that side is visible
         if (!corner) continue;
@@ -264,7 +273,7 @@ export class Brain {
       }
     }
     // the screen sides, from the floor up to the bar's lower edge
-    if (cur.floor && b.plat('bar')) {
+    if (cur.floor && b.plat('bar') && route !== 'front') {
       const off = b.halfWidth * 0.55, W = b.world.w;
       out.push({ screen: -1, side: 1, x: off }, { screen: 1, side: -1, x: W - off });
     }
@@ -441,19 +450,89 @@ export class Brain {
     const t = (want && opts.find((o) => o.p?.id === want)) || pick(forced && wins.length ? wins : opts);
     yield* this.walkTo(t.x);
     if (b.state !== 'ground' || (t.p && !b.plat(t.p.id))) return;
-    if (t.screen) b.climbScreenSide(t.screen); else b.climb(t.p, t.side);
+    if (t.screen) b.climbScreenSide(t.screen); else if (t.face) b.climbFace(t.p); else b.climb(t.p, t.side);
     yield* this.climbing();
     this.boredom = Math.max(0, this.boredom - 0.4);
     if (b.state === 'hang') yield* this.ledge();                 // a top with no room: hang, then down
     if (b.state === 'ground') yield 800;
   }
 
-  // wait while she climbs (up or down); a climb that takes far too long ends with her letting go
+  // wait while she climbs (up or down) and pulls herself up at the top; a climb that takes far too long ends
+  // with her letting go
   *climbing() {
     const b = this.api.body;
     const len = Math.abs((b.wall?.bottom ?? b.y) - b.y) + b.world.h;
-    yield { until: () => b.state !== 'climb', timeout: 4000 + len / Math.max(10, this.B.climb_speed || 45) * 1000 };
+    yield { until: () => b.state !== 'climb', timeout: 4000 + len / Math.max(10, b.climbSpeed || this.B.climb_speed || 45) * 1000 };
     if (b.state === 'climb') b.letGo();
+    yield* this.pulling();
+  }
+
+  // a pull-up (or push-off) at an edge plays out (ledge.js ends it); then, on a top with room only to sit or
+  // lie, she settles into that
+  *pulling() {
+    const b = this.api.body;
+    if (b.state !== 'pull') return;
+    yield { until: () => b.state !== 'pull', timeout: 9000 };
+    if (b.state === 'pull') b.letGo();
+    if (b.state === 'air') { this.expectFall = true; yield { until: () => b.state !== 'air', timeout: 6000 }; this.expectFall = false; }
+    if (b.state === 'ground' && b.platform !== 'floor') {
+      const low = b.bestPose(b.plat(b.platform));
+      if (low === 'sit' || low === 'lie') yield* this.settleLow(low);
+    }
+  }
+  *do_pulling() { yield* this.pulling(); }
+
+  // How she gets down a wall from a hang: [avatar] climb_down, or a mix of what this model has.
+  downMethod() {
+    const want = this.api.settings?.()?.avatar?.climb_down || '';
+    const a = this.api.anim, b = this.api.body;
+    if (want === 'drop' || want === 'slide' || want === 'reverse') return want;
+    if (want === 'clip') return a.has('climb_down') ? 'clip' : 'reverse';
+    const opts = [['slide', 1], ['drop', b.hangSide ? 1 : 0.6]];
+    if (a.has('climb_down')) opts.push(['clip', 2.5]);
+    let r = Math.random() * opts.reduce((x, o) => x + o[1], 0);
+    for (const [n, w] of opts) { r -= w; if (r <= 0) return n; }
+    return 'slide';
+  }
+
+  // From a hang: get down by the chosen method. Returns false if there is nothing to climb down.
+  *getDown(method = this.downMethod()) {
+    const b = this.api.body;
+    this.api.log('brain', { down: method, side: b.hangSide });
+    if (method === 'drop') {
+      // braced at a corner: push off with the drop clip; hanging in front: just let go and land
+      if (b.hangSide && this.api.anim.has('drop')) { b.startPull('drop'); yield* this.pulling(); }
+      else { b.letGo(); }
+    } else if (!b.climbDown(method)) return false;
+    else yield* this.climbing();
+    if (b.state === 'hang') b.letGo();
+    if (b.state === 'air') { this.expectFall = true; yield { until: () => b.state !== 'air', timeout: 6000 }; this.expectFall = false; }
+    return true;
+  }
+
+  // Tray > Do > Climb down: show the chosen way down now. Hanging or climbing: from there; else she climbs up a
+  // window (stopping at the top) or lowers herself over the edge of the one she is on, then gets down.
+  *do_climbdown(forced) {
+    const b = this.api.body;
+    if (b.state === 'ground') {
+      if (b.platform !== 'floor' && b.hangHere()) yield 900;
+      else {
+        const opts = this.climbTargets().filter((o) => o.p);
+        if (!opts.length) { this.api.log('brain', { climbdown: 'nothing to climb' }); return; }
+        const t = pick(opts);
+        yield* this.walkTo(t.x);
+        if (b.state !== 'ground' || !b.plat(t.p.id)) return;
+        if (t.face) b.climbFace(t.p); else b.climb(t.p, t.side);
+        if (b.wall) b.wall.stopAtTop = true;
+        yield { until: () => b.state !== 'climb', timeout: 30000 };
+        if (b.state === 'climb') { b.letGo(); return; }
+        yield 700;
+      }
+    } else if (b.state === 'climb' && b.climbDir < 0) {
+      b.climbDir = 1; if (b.wall) b.wall.mode = this.downMethod() === 'slide' ? 'slide' : 'clip';
+      yield* this.climbing(); return;
+    }
+    if (b.state === 'hang') yield* this.getDown();
   }
 
   // Clinging to a wall with no task (watchdog): climb on in the direction she was going. Holding on and
@@ -649,7 +728,7 @@ export class Brain {
     yield { until: () => b.state !== 'hang', timeout: rand(3, 6) * 1000 };
     if (b.state !== 'hang') return;
     const p = b.plat(b.platform), best = p && !p.ledge ? b.bestPose(p) : null;
-    const wall = b.wallNear();
+    const wall = b.hangSide || (p && !p.ledge && (p.wy2 ?? 0) > p.y + b.H * 0.3) || b.wallNear();
     const opts = [];
     if (best) opts.push(['up', 3]);
     if (wall) opts.push(['down', best ? 1 : 2.5]);
@@ -658,15 +737,11 @@ export class Brain {
     for (const [n, w] of opts) { r -= w; if (r <= 0) { what = n; break; } }
     this.api.log('brain', { ledge: what, room: best, wall: !!wall });
     if (what === 'up') {
-      if (best === 'stand') {
-        b.pullUp();
-        if (anim.has('pull_up')) yield* this.playOnce('pull_up', { fade: 0.15, fadeOut: 0.35, then: 'idle' });
-        else yield 700;
-      } else { b.pullUp(true); yield* this.settleLow(best); }
+      // a pull-up onto the top (ledge.js: braced or free-hang, hands on the edge until her feet are up there)
+      if (b.pullUp(best !== 'stand')) yield* this.pulling();
       if (b.state === 'hang') b.letGo();
-    } else if (what === 'down' && b.climbDown()) {
-      yield* this.climbing();
-      if (b.state === 'hang') b.letGo();
+    } else if (what === 'down') {
+      yield* this.getDown();
     }
     if (b.state === 'hang') b.letGo();
     if (b.state === 'air') { this.expectFall = true; yield { until: () => b.state !== 'air', timeout: 6000 }; this.expectFall = false; }

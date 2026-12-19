@@ -7,8 +7,9 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 
 **Phase 1 (Body): done, tested by the user (2026-12-18), merged into `main`.** Details: `docs/phase1-perf.md`.
 
-**Phase 2 (Movement): merged into `main` after round 3. Round 4 (Mate Engine parity + the round-3 test
-problems) is on branch `phase-2b-mate-parity`, waiting for the user's test — do not merge before.** See
+**Phase 2 (Movement): merged into `main` after round 3. Rounds 4–5 (Mate Engine parity, the round-3/4 test
+problems, motion quality) are on branch `phase-2b-mate-parity`, waiting for the user's test — do not merge
+before.** Round 5 progress: "User test round 5" below. See
 "User test round 4" and `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
 - Clips from Booth `.vrma` packs (VRoid Project, だらてん, CC0 sets) and Mixamo FBX for every state: idle (7
@@ -336,6 +337,42 @@ new sections ([look], [interact], [dance], [bigscreen]) automatically.
 - Big Screen: framing is fixed (head to thighs); dragging is off there (a press is a poke).
 - Noctalia exposes no widget positions; only the bar's rectangle is known.
 - Later: foot IK, blendshape sliders, "sit in the air while held".
+
+## User test round 5 (2026-12-19): big round, Part A (fixes) then Part B (motion quality)
+
+The user's results for round 4: head rub, right-click menu, fly clips, dance, settings window work; hand holding
+only works when she plays no clip and does too little; climbing down (reversed climb) looks wrong; sitting legs
+open and close; with the bar shown she hangs where the bar is hidden; the settings window gets tiled.
+Order of work: A1–A8 completely, then B1–B6. **Update this list after every item.**
+
+- [x] **A1/A2 climbing** (ledge.js, new): pull-ups, climbing down and every hand-over are contact-anchored
+  sequences. Side climb → braced at the corner → `pull_up` (Braced Hang To Crouch, root motion kept) →
+  `crouch_up` (Falling To Landing from 0.45 s) → stand; front hang → braced pull-up on a window, free-hang climb
+  where nothing is under the edge (`[avatar] pull_up`). A pull clip, once faded in, is placed by one fixed
+  offset (its first knuckles on the edge; `v.gPath` records how the clip's knuckles move), its own ledge height
+  is eased onto ours on the way up, from `tLand` her soles are put on the top; the feet stay put until the clips
+  that carried her up have faded out. Climbing down: `slide` (Braced Hang slowed, braking), `drop` (push off from
+  a corner / let go in front), `reverse` (old), `clip` (Mixamo "Climbing Down Wall", optional download:
+  `tools/import_clips.py`); the hands stay on the edge while the climbing clip fades in, then her drawn spot
+  becomes her physics spot. Climb speed = the clip's own pace (`climb_speed = 0`), routes up a window side
+  (side-on) or its front (back to you). Contact weights, the climb pin and her body turn now move on critically
+  damped springs (an exponential start flicked her hips). Tray → Do → Climb ▸ (clip, route, onto-the-top
+  style) and Climb down ▸ (way down), also in the settings window. Test: `python3 tools/climbtest.py`
+  (`--route side|front`, `--pull free|braced`, `--methods slide,drop,reverse,clip`): checks each way and the
+  worst one-frame "pop" of her hips (stats `hipJump`; `[debug] jumps = true` logs each one). 15/15 pass.
+  No climb-down clip exists in Mate Engine, VRoid packs, free Booth VRMA or the CC0 sets (docs/animation-sources.md).
+- [ ] A3 sitting legs
+- [ ] A4 bar shown/hidden live + desktop-changed events
+- [ ] A5 hand holding
+- [ ] A6 rerun movetest gesture
+- [x] A7 parity doc: Husbando line fixed (was "missing" and "done" at once)
+- [ ] A8 settings window float rule (tell the user the Lua lines)
+- [ ] B1 motion-quality checker → docs/motion-audit.md
+- [ ] B2 spring-bone colliders for surfaces
+- [ ] B3 foot IK
+- [ ] B4 peeking from window sides
+- [ ] B5 held sit, intro default pose, face-shape sliders
+- [ ] B6 dragging / cursor-near CPU
 
 ## Next: Phase 3 (Awareness)
 

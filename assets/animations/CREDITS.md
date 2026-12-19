@@ -78,8 +78,9 @@ They show up in Tray → Model. All three say "allowed: everyone" and **redistri
 | asleep on the floor | cc0/ai77/sitting …rest_the (head on knees); mixamo/laying_sleeping (lying down) |
 | jump | booth/daraten/jump (sliced: crouch 0.2–0.62 s, air 0.72–0.95 s back and forth, land from 1.0 s) |
 | fly / float | cc0/sachi/3airplane01, 3airplane02, 3airplane05; mixamo/flying, floating; Mate Engine Float_v3, Float_2, PET_INTRO_LOOP (all eight in Tray → Do → Fly ▸; licences in `docs/animation-sources.md`) |
-| climb | mixamo/climbing_up_wall |
-| hang / pull-up | mixamo/braced_hang, hanging_idle; braced_hang_to_crouch |
+| climb | mixamo/climbing_up_wall (default), climbing_ladder; optional downloads braced_hang_hop_up, climbing (Tray → Do → Climb ▸) |
+| climb down | the climb backwards; mixamo/braced_hang (slide, braking); braced_hang_drop (push off); optional download climbing_down_wall (Tray → Do → Climb down ▸) |
+| hang / pull-up | mixamo/hanging_idle (front), braced_hang (at a corner); braced_hang_to_crouch then falling_to_landing from 0.45 s (crouch → stand), freehang_climb (free hang) |
 | fall, land, held, sit down/up | mixamo/falling_idle, falling_to_landing, hard_landing, treading_water, stand_to_sit, sit_to_stand, floor_sit_to_stand |
 
 ## Mixamo clips
@@ -101,11 +102,15 @@ FBX Binary, "Without Skin", 30 fps. File name here ← clip name on Mixamo.
 | `falling_to_landing.fbx` | Falling To Landing | from the touch-down frame (0.27 s) |
 | `hard_landing.fbx` | Hard Landing | from touch-down (0.57 s) |
 | `jump.fbx`, `jumping_up.fbx` | Jump, Jumping Up | not used: the Booth jump is split into parts already |
-| `climbing_up_wall.fbx` | Climbing Up Wall | upward drift removed (physics moves her) |
-| `freehang_climb.fbx`, `climbing_ladder.fbx` | Freehang Climb, Climbing Ladder | not used (look wrong against a window side) |
-| `braced_hang.fbx` | Braced Hang | from 0.56 s, facing the window |
-| `braced_hang_to_crouch.fbx` | Braced Hang To Crouch | pull-up |
-| `braced_hang_drop.fbx`, `braced_hang_hop_left.fbx`, `braced_hang_hop_right.fbx`, `braced_hang_shimmy.fbx` | Braced Hang Drop / Hop Left / Hop Right / Shimmy | not used yet (shimmying along an edge would need physics work) |
+| `climbing_up_wall.fbx` | Climbing Up Wall | upward drift removed (physics moves her at the clip's own pace); played backwards = "reverse" climb down |
+| `climbing_ladder.fbx` | Climbing Ladder | a climb choice (Tray → Do → Climb ▸) |
+| `freehang_climb.fbx` | Freehang Climb | onto a top from a free hang (the bar, or `pull_up = "free"`); root motion kept |
+| `braced_hang.fbx` | Braced Hang | from 0.56 s: braced at a window corner; slowed down: the slide down a wall |
+| `braced_hang_to_crouch.fbx` | Braced Hang To Crouch | pull-up onto a top; root motion kept, placed by contacts (`ledge.js`) |
+| `braced_hang_drop.fbx` | Braced Hang Drop | push off from a corner, then a physics fall |
+| `braced_hang_shimmy.fbx` | Braced Hang Shimmy | loaded (`shimmy`), not used yet (shimmying along an edge needs physics work) |
+| `braced_hang_hop_left.fbx`, `braced_hang_hop_right.fbx` | Braced Hang Hop Left / Right | not used |
+| `climbing_down_wall.fbx`, `braced_hang_hop_up.fbx`, `climbing.fbx` | Climbing Down Wall, Braced Hang Hop Up, Climbing | **optional, not downloaded yet**: search these names on Mixamo; `tools/import_clips.py` copies them in from ~/Downloads |
 | `hanging_idle.fbx` | Hanging Idle | two hands, body straight |
 | `hanging_idle_knees_up.fbx` | Hanging Idle | the other one: knees pulled up (not used now) |
 | `flying.fbx` | Flying | a fly candidate (Tray → Do → Fly ▸), off by default |

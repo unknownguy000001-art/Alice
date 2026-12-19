@@ -20,7 +20,11 @@
     "  shy: the cursor resting on her middle (Mate Engine's 'Intime Region' reaction).",
     "  intro: plays once when she starts or a model is loaded (Mate Engine's entry state), then idle (1 s blend).",
     "  *_m (idle_m, held_m, sit_m, dance_m): Mate Engine's husbando set, used instead of the plain state with [avatar] style = \"masculine\".",
-    "  big / saver: Big Screen and the screen saver (Mate Engine's BIG_SCREEN_01 and SCREEN_SAVER_01-04), 20 s each, 4 s blends."
+    "  big / saver: Big Screen and the screen saver (Mate Engine's BIG_SCREEN_01 and SCREEN_SAVER_01-04), 20 s each, 4 s blends.",
+    "Climbing (round 5): climb (labels: Tray > Do > Climb), climb_rev (the climb backwards), climb_down (a real clip, if downloaded),",
+    "  slide (sliding down braking with the hands), hang_braced (braced at a window corner), pull_up / pull_free / crouch_up",
+    "  (onto a window top: braced hang to crouch, free-hang climb, crouch to stand) and drop (push off): these keep their",
+    "  root motion (inPlace: false) and are placed by contacts (ledge.js: hands on the edge, then feet on the top)."
   ],
   "states": {
     "intro": [
@@ -287,7 +291,7 @@
     "pull_up": [
       {
         "file": "assets/animations/mixamo/braced_hang_to_crouch.fbx",
-        "inPlaceY": true
+        "inPlace": false
       }
     ],
     "sit": [
@@ -533,7 +537,28 @@
     "climb": [
       {
         "file": "assets/animations/mixamo/climbing_up_wall.fbx",
-        "inPlaceY": true
+        "inPlaceY": true,
+        "label": "Wall climb (Mixamo: Climbing Up Wall)"
+      },
+      {
+        "file": "assets/animations/mixamo/climbing_ladder.fbx",
+        "inPlaceY": true,
+        "label": "Hand over hand (Mixamo: Climbing Ladder)",
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mixamo/braced_hang_hop_up.fbx",
+        "inPlaceY": true,
+        "label": "Hop up, braced (Mixamo: Braced Hang Hop Up)",
+        "weight": 0,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mixamo/climbing.fbx",
+        "inPlaceY": true,
+        "label": "Climbing (Mixamo: Climbing)",
+        "weight": 0,
+        "optional": true
       }
     ],
     "jump": [
@@ -929,6 +954,60 @@
       {
         "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_03.vrma",
         "optional": true
+      }
+    ],
+    "climb_rev": [
+      {
+        "file": "assets/animations/mixamo/climbing_up_wall.fbx",
+        "inPlaceY": true,
+        "reverse": true
+      }
+    ],
+    "climb_down": [
+      {
+        "file": "assets/animations/mixamo/climbing_down_wall.fbx",
+        "inPlaceY": true,
+        "optional": true,
+        "label": "Mixamo: Climbing Down Wall"
+      }
+    ],
+    "hang_braced": [
+      {
+        "file": "assets/animations/mixamo/braced_hang.fbx",
+        "from": 0.56,
+        "pingpong": true,
+        "speed": 0.6
+      }
+    ],
+    "slide": [
+      {
+        "file": "assets/animations/mixamo/braced_hang.fbx",
+        "from": 0.56,
+        "pingpong": true,
+        "speed": 0.35
+      }
+    ],
+    "pull_free": [
+      {
+        "file": "assets/animations/mixamo/freehang_climb.fbx",
+        "inPlace": false
+      }
+    ],
+    "crouch_up": [
+      {
+        "file": "assets/animations/mixamo/falling_to_landing.fbx",
+        "from": 0.45
+      }
+    ],
+    "drop": [
+      {
+        "file": "assets/animations/mixamo/braced_hang_drop.fbx",
+        "inPlaceY": true
+      }
+    ],
+    "shimmy": [
+      {
+        "file": "assets/animations/mixamo/braced_hang_shimmy.fbx"
       }
     ]
   }

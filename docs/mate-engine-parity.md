@@ -55,7 +55,7 @@ Four layers: Base (body), Face (expression clips), Speak (mouth while a message 
 | Intro clip at start (PET_INTRO) | done: `intro` state (PET_INTRO), once at start and on a model load, 1 s blend into idle; `[avatar] intro` | done |
 | Face layer clips (FACE_IDLE_1, FACE_DRAG, FACE_SMILE, HoverFace, FACE_INTIME) | partial: Alice drives expressions by code (face layer per state); the face clips are blendshape tracks the converter drops | now (map to expressions) |
 | Speak layer (mouth moves while a bubble streams) | done: procedural mouth (aa/oh) while a bubble types out | done (real lip sync P5) |
-| Husbando mode (male clip set) | missing | done: `[avatar] style = "masculine"` uses `idle_m`/`held_m`/`sit_m`/`dance_m` (HUS_* clips, idles ×0.65) | done |
+| Husbando mode (male clip set) | done: `[avatar] style = "masculine"` uses `idle_m`/`held_m`/`sit_m`/`dance_m` (HUS_* clips, idles ×0.65) | done |
 
 ## 2. Interactions
 

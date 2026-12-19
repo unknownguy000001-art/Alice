@@ -8,8 +8,12 @@
 //   air     falling, thrown, or an aimed jump
 //   held    dragged by the user
 //   hang    hanging from a platform's edge by her hands (y = edge + her reach; main pins her hands on the
-//           edge every frame, measured from the posed hand bones, so it fits every model)
-//   climb   climbing a wall (a window side, or a screen side up to the bar) up or down
+//           edge every frame, measured from the posed hand bones, so it fits every model). hangSide 0: in front
+//           of the window, facing it (back to you); -1/1: braced at the window's top corner on that side, side-on
+//   climb   climbing a wall up or down: a window side or a screen side (side-on, facing it), or a window's
+//           front (wall.face: her back to you)
+//   pull    a scripted move at an edge, driven by main.js (ledge.js): pulling up onto the top, or pushing off
+//           to drop; her hands stay on the edge until her feet are on it. Physics only rides the platform.
 //   fly     flying along a smooth path to a target point, no gravity
 //
 // The bar's lower edge is a ledge ('bar'): she can hang from it (caught, or at the top of a screen-side
@@ -46,6 +50,10 @@ export class Body {
     this.climbDir = -1;               // -1 up, 1 down
     this.wall = null;                 // {x, side, top (platform id), bottom (y)} while climbing
     this.hangSince = 0;
+    this.hangSide = 0;                // 0: front hang; -1/1: braced at the left/right top corner (side-on)
+    this.pull = null;                 // {kind: 'front'|'side'|'drop', side} while state is 'pull'
+    this.climbSpeed = 0;              // px/s up a wall: set by main from the clip (0: settings climb_speed)
+    this.climbDownSpeed = 0;          // px/s down (the down clip's own pace)
     this.fly = null;                  // see flyTo
     this.extentUp = heightPx;
     this.setWorld(this.world);
@@ -78,7 +86,7 @@ export class Body {
       if (!p || !this.fits(p, 'sit')) this.unsnap('gone'); else this.y = p.y;
       return;
     }
-    const attached = this.state === 'ground' || this.state === 'hang' || this.state === 'climb';
+    const attached = this.state === 'ground' || this.state === 'hang' || this.state === 'climb' || this.state === 'pull';
     if (!attached || this.platform === FLOOR) return;
     const was = old.get(this.platform);
     let now = this.plats.get(this.platform);
@@ -107,13 +115,13 @@ export class Body {
   fall(reason) {
     if (this.state === 'air' || this.state === 'held') return;
     this.state = 'air'; this.platform = null; this.vy = Math.min(this.vy, 0); this.fly = null;
-    this.walkDir = 0; this.walkTarget = null;
+    this.walkDir = 0; this.walkTarget = null; this.pull = null; this.hangSide = 0; this.wall = null;
     this.events.push({ kind: 'fall', reason });
   }
 
   // --- dragging ---
   grabAt(px, py) {
-    this.thrown = false; this.peek = null; this.snap = null; this.wall = null;
+    this.thrown = false; this.peek = null; this.snap = null; this.wall = null; this.pull = null; this.hangSide = 0;
     this.state = 'held'; this.platform = null; this.vx = this.vy = 0; this.walkDir = 0; this.walkTarget = null;
     this.jumping = null; this.fly = null;
     this.grab = [px - this.x, py - this.y]; this.samples = [[performance.now(), px, py]];
@@ -229,11 +237,13 @@ export class Body {
   }
 
   // Hang from platform p's edge by her hands (caught it, or climbed to a top with no room to stand).
-  hangFrom(p, why) {
+  // side: 0 in front of the window (facing it); -1/1 braced at its top corner on that side (after a side climb)
+  hangFrom(p, why, side = 0) {
     this.state = 'hang'; this.platform = p.id; this.walkDir = 0; this.walkTarget = null; this.vx = this.vy = 0;
-    this.jumping = null; this.fly = null; this.thrown = false;
+    this.jumping = null; this.fly = null; this.thrown = false; this.hangSide = side; this.pull = null;
+    this.hangOff = side && p.wx1 !== undefined ? this.x - (side < 0 ? p.wx1 : p.wx2) : 0;
     const hw = this.halfWidth, W = this.world.w;
-    this.x = Math.max(Math.max(p.x1 + hw * 0.3, hw), Math.min(Math.min(p.x2 - hw * 0.3, W - hw), this.x));
+    if (!side) this.x = Math.max(Math.max(p.x1 + hw * 0.3, hw), Math.min(Math.min(p.x2 - hw * 0.3, W - hw), this.x));
     const ny = p.y + this.hangReach;
     this.lag[1] -= ny - this.y; this.lagTau = 0.12; this.y = ny;
     this.hangSince = performance.now(); this.wall = null;
@@ -293,7 +303,7 @@ export class Body {
   // Lower herself over the front of the platform she stands on and hang from its edge.
   hangHere() {
     if (this.state !== 'ground' || this.platform === FLOOR) return false;
-    this.state = 'hang'; this.walkDir = 0; this.walkTarget = null; this.vx = this.vy = 0;
+    this.state = 'hang'; this.walkDir = 0; this.walkTarget = null; this.vx = this.vy = 0; this.hangSide = 0;
     const p = this.plat(this.platform);
     const ny = p.y + this.hangReach;
     this.lag[1] -= ny - this.y; this.lagTau = 0.3; this.y = ny;
@@ -302,16 +312,45 @@ export class Body {
     return true;
   }
 
-  // From a hang: pull back up onto the edge.
+  // From a hang: pull back up onto the edge (a scripted move, see startPull).
   // allowLow: also onto a top with room only to sit or lie (the brain then sits / lies down there)
   pullUp(allowLow = false) {
     if (this.state !== 'hang') return false;
     const p = this.plat(this.platform);
     if (!p || !this.fits(p, allowLow ? 'lie' : 'stand')) return false;   // no room above that edge
-    this.state = 'ground';
-    this.lag[1] += this.y - p.y; this.lagTau = 0.35; this.y = p.y;
-    this.events.push({ kind: 'land', impact: 0, platform: p.id, soft: true });
+    return this.startPull(this.hangSide ? 'side' : 'front');
+  }
+
+  // A scripted move at the edge she holds (main.js / ledge.js animates it and ends it):
+  //   'front' / 'side': pull up onto the top (then finishPull), 'drop': push off and let go (then dropFrom)
+  startPull(kind) {
+    const p = this.plat(this.platform);
+    if (!p) return false;
+    this.state = 'pull'; this.walkDir = 0; this.walkTarget = null; this.vx = this.vy = 0; this.wall = null;
+    this.pull = { kind, side: this.hangSide, t0: performance.now() };
+    this.y = p.y + this.hangReach;
+    this.events.push({ kind: 'pull', what: kind, platform: p.id });
     return true;
+  }
+
+  // The pull-up ended with her feet on the top at x (where the picture has them): she stands there.
+  finishPull(x) {
+    if (this.state !== 'pull') return;
+    const p = this.plat(this.platform);
+    if (!p) { this.state = 'hang'; this.letGo(); return; }
+    const hw = this.halfWidth;
+    this.state = 'ground'; this.pull = null; this.hangSide = 0;
+    this.x = Math.max(p.x1 + hw * 0.2, Math.min(p.x2 - hw * 0.2, x)); this.y = p.y;
+    const pose = this.bestPose(p);
+    this.events.push({ kind: 'land', impact: 0, platform: p.id, soft: true, climbed: true, low: pose === 'stand' ? null : pose });
+  }
+
+  // Pushed off the edge: from here (feet at x, y) she falls with this velocity.
+  dropFrom(x, y, vx = 0, vy = 0) {
+    if (this.state !== 'pull' && this.state !== 'hang') return;
+    this.state = 'air'; this.platform = null; this.pull = null; this.hangSide = 0; this.wall = null;
+    this.x = x; this.y = y; this.vx = vx; this.vy = vy; this.thrown = false;
+    this.events.push({ kind: 'fall', reason: 'drop' });
   }
 
   // Slide off the front of a top with no room to stand (instead of standing up into the bar).
@@ -321,12 +360,24 @@ export class Body {
     this.fall('slide-off');
   }
 
-  letGo() { if (this.state === 'hang' || this.state === 'climb') { const was = this.state; this.state = 'ground'; this.wall = null; this.fall(was === 'hang' ? 'let-go' : 'climb-off'); } }
+  letGo() {
+    if (this.state === 'hang' || this.state === 'climb' || this.state === 'pull') {
+      const was = this.state; this.state = 'ground'; this.wall = null; this.pull = null; this.hangSide = 0;
+      this.fall(was === 'climb' ? 'climb-off' : 'let-go');
+    }
+  }
 
   // Climb a window side: `to` is the window's platform, side -1 = its left side, 1 = its right side.
   climb(to, side) {
     if (this.state !== 'ground') return false;
     return this.startClimb({ x: this.climbStartX(to, side), side, top: to.id, bottom: to.wy2 ?? this.world.h, edge: side < 0 ? to.wx1 : to.wx2 }, -1);
+  }
+
+  // Climb a window's front, her back to you, straight up from where she stands to its top edge.
+  climbFace(to) {
+    if (this.state !== 'ground') return false;
+    const hw = this.halfWidth, x = Math.max(to.x1 + hw, Math.min(to.x2 - hw, this.x));
+    return this.startClimb({ x, side: 0, face: true, top: to.id, bottom: to.wy2 ?? this.world.h }, -1);
   }
 
   climbStartXScreen(edge) { const off = this.halfWidth * 0.55; return edge <= 0 ? off : this.world.w - off; }
@@ -340,8 +391,8 @@ export class Body {
 
   // wall: {x (where she climbs), side (-1: the wall's face looks left... she faces -side), top, bottom}
   startClimb(wall, dir) {
-    this.wall = wall; this.climbX = wall.x; this.climbSide = wall.side; this.climbDir = dir;
-    this.facing = -wall.side;         // facing the wall: left side -> faces right
+    this.wall = wall; this.climbX = wall.x; this.climbSide = wall.side; this.climbDir = dir; this.hangSide = 0; this.pull = null;
+    if (wall.side) this.facing = -wall.side;         // facing the wall: left side -> faces right
     this.state = 'climb'; this.platform = wall.top; this.walkDir = 0; this.walkTarget = null; this.vx = this.vy = 0;
     this.jumping = null; this.fly = null;
     this.lag[0] -= this.climbX - this.x; this.lagTau = 0.15; this.x = this.climbX;
@@ -349,14 +400,26 @@ export class Body {
     return true;
   }
 
-  // From a hang near a wall (a window side or a screen side within reach): climb back down it.
-  // Returns false when there is no wall within reach of her hands.
-  climbDown() {
+  // From a hang: climb down. Braced at a corner: down the window side below her hands; hanging in front of a
+  // window: down its front (her back to you); the bar: a screen side within reach. mode: how she gets down
+  // ('clip' the climbing-down clip, 'reverse' the climb clip backwards, 'slide' braking with her hands).
+  // Returns false when there is no wall to climb down.
+  climbDown(mode = 'clip') {
     if (this.state !== 'hang') return false;
-    const w = this.wallNear();
+    const p = this.plat(this.platform);
+    let w = null;
+    if (p && !p.ledge && this.hangSide) {
+      const edge = this.hangSide < 0 ? p.wx1 : p.wx2;
+      w = { x: this.x, side: this.hangSide, top: p.id, bottom: p.wy2 ?? this.world.h, edge };
+    } else if (p && !p.ledge && p.wx1 !== undefined && (p.wy2 ?? 0) > p.y + this.H * 0.3) {
+      w = { x: this.x, side: 0, face: true, top: p.id, bottom: p.wy2 ?? this.world.h };
+    } else w = this.wallNear();
     if (!w) return false;
+    w.mode = mode;
     this.state = 'ground';            // (startClimb wants to come from a stand)
-    return this.startClimb(w, 1);
+    this.startClimb(w, 1);
+    this.vy = 0;
+    return true;
   }
 
   // A wall within reach of where she hangs: the side of the window whose top she hangs from (on the window's
@@ -462,7 +525,7 @@ export class Body {
   get moving() {
     return this.state === 'air' || this.state === 'held' || this.state === 'fly' || Math.abs(this.vx) > 1 || Math.abs(this.vy) > 1 ||
       this.walkDir !== 0 || this.walkTarget !== null || Math.abs(this.lag[0]) > 0.5 || Math.abs(this.lag[1]) > 0.5 ||
-      (this.state === 'climb');
+      this.state === 'climb' || this.state === 'pull';
   }
 
   step(dt) {
@@ -477,11 +540,20 @@ export class Body {
       case 'held': return;
       case 'hang': {
         const p = this.plat(this.platform);
-        if (!p || this.x < p.x1 - this.footTol || this.x > p.x2 + this.footTol) { this.letGo(); return; }
+        // (braced at a window's corner she is beside it, not under it: that is fine)
+        const tol = this.footTol + (this.hangSide ? this.halfWidth * 1.5 : 0);
+        if (!p || this.x < p.x1 - tol || this.x > p.x2 + tol) { this.letGo(); return; }
+        if (this.hangSide && p.wx1 !== undefined) this.x = (this.hangSide < 0 ? p.wx1 : p.wx2) + (this.hangOff ?? 0);   // rides the corner
         this.y = p.y + this.hangReach;
         return;
       }
       case 'climb': return this.stepClimb(dt);
+      case 'pull': {
+        const p = this.plat(this.platform);
+        if (!p) { this.letGo(); return; }
+        this.y = p.y + this.hangReach;
+        return;
+      }
       case 'fly': return this.stepFly(dt);
       case 'ground': return this.stepGround(dt, S, W, hw);
       default: return this.stepAir(dt, S, W, hw);
@@ -568,36 +640,40 @@ export class Body {
     const w = this.wall, p = this.plat(this.platform);
     if (!w || !p) { this.letGo(); return; }
     this.x = this.climbX = w.x;
-    const speed = this.B.climb_speed || 45;
+    const speed = this.climbSpeed || this.B.climb_speed || 45;
     if (this.climbDir === 0) { this.vy = 0; return; }       // holding on (peeking from behind the screen side)
     if (w.peek) { w.peek = 0; this.x = this.climbX = w.x = this.climbStartXScreen(w.edge); }
-    if (this.climbDir > 0) return this.stepClimbDown(dt, w, speed);
+    if (this.climbDir > 0) { if (w.wait > 0) { this.vy = 0; return; } return this.stepClimbDown(dt, w, speed); }
     const topY = p.y + this.hangReach;                     // her hands reach the top edge here
     this.vy = -speed;
     this.y = Math.max(topY, this.y + this.vy * dt);
     if (this.y > topY + 0.5) return;
-    // at the top: onto it if there is room (stand, sit or lie), else hang from its edge (the brain then
-    // climbs back down, or lets go: she never stays there)
-    this.vy = 0;
-    const pose = p.ledge ? null : this.bestPose(p);
+    // At the top, her hands on the edge: if there is room up there (stand, sit or lie) she pulls herself up
+    // onto it (a scripted move: brace, pull up, crouch, stand; her hands stay on the edge until her feet are
+    // on it), else she hangs from the edge (braced at the corner after a side climb; the brain then climbs
+    // back down, or lets go: she never stays there).
+    this.vy = 0; this.y = topY;
+    const pose = p.ledge || w.stopAtTop ? null : this.bestPose(p);
+    const side = w.face || w.screen ? 0 : w.side;
+    this.wall = null;
     if (!pose) {
-      this.y = topY;
-      const nx = w.screen ? this.x : this.climbSide < 0 ? Math.max(p.x1 + this.halfWidth * 0.6, this.x) : Math.min(p.x2 - this.halfWidth * 0.6, this.x);
-      this.lag[0] += this.x - nx; this.lagTau = 0.3; this.x = nx;
-      return this.hangFrom(p, 'hanging');
+      const nx = w.screen || w.face ? this.x : side < 0 ? Math.max(p.x1 + this.halfWidth * 0.6, this.x) : Math.min(p.x2 - this.halfWidth * 0.6, this.x);
+      if (!side) { this.lag[0] += this.x - nx; this.lagTau = 0.3; this.x = nx; }
+      return this.hangFrom(p, 'hanging', side);
     }
-    this.state = 'ground'; this.wall = null;
-    const nx = this.climbSide < 0 ? Math.max(p.x1, w.x) + this.halfWidth * 0.9 : Math.min(p.x2, w.x) - this.halfWidth * 0.9;
-    this.lag[0] += this.x - nx; this.lag[1] += this.y - p.y; this.lagTau = 0.3;
-    this.x = Math.max(p.x1, Math.min(p.x2, nx)); this.y = p.y;
-    this.events.push({ kind: 'land', impact: 0, platform: p.id, soft: true, climbed: true, low: pose === 'stand' ? null : pose });
+    this.hangSide = side; this.state = 'hang';
+    this.startPull(side ? 'side' : 'front');
   }
 
   // Climbing down a wall: she steps off onto the first platform her feet reach, the floor, or, at the
   // bottom of a window that ends above the floor, lets go and drops the rest.
   stepClimbDown(dt, w, speed) {
     const prevY = this.y;
-    this.vy = speed * 1.2;
+    if (w.mode === 'slide') {
+      // sliding down, braking with her hands: speeds up to a steady slide
+      const top = this.H * 1.15, acc = this.H * 1.6;
+      this.vy = Math.min(top, Math.max(this.vy, 0) + acc * dt);
+    } else this.vy = this.climbDownSpeed || speed;
     this.y += this.vy * dt;
     let hit = null;
     for (const q of this.plats.values()) {
@@ -606,8 +682,10 @@ export class Body {
     }
     if (!hit && this.y >= this.world.h) hit = this.plats.get(FLOOR);
     if (hit) {
+      const slid = w.mode === 'slide' ? Math.round(this.vy) : 0;
       this.state = 'ground'; this.platform = hit.id; this.y = hit.y; this.vy = 0; this.wall = null;
-      this.events.push({ kind: 'land', impact: 0, platform: hit.id, soft: true, climbed: true });
+      // a slide lands with a little crouch (the landing clip); a climb steps off
+      this.events.push({ kind: 'land', impact: slid, platform: hit.id, soft: !slid, climbed: true, slid: !!slid });
       return;
     }
     if (this.y - this.H * 0.55 >= w.bottom) {              // her hands passed the bottom of the wall
@@ -698,7 +776,7 @@ export class Body {
   }
 
   place(x, y) {
-    this.peek = null;
+    this.peek = null; this.pull = null; this.hangSide = 0; this.wall = null;
     this.x = x; this.y = y; this.vx = this.vy = 0; this.state = 'air'; this.platform = null; this.lag = [0, 0];
     this.jumping = null; this.fly = null; this.walkTarget = null; this.walkDir = 0;
   }

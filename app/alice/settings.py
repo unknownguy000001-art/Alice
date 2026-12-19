@@ -70,6 +70,7 @@ CHANGED = [
     ('life', 'plugged_life_fps', 45, 48),       # likewise 45 ran at 48
     ('life', 'plugged_life_fps_min', 15, 16),
     ('physics', 'throw_scale', 0.8, 1.0),       # a throw leaves at the cursor's real speed
+    ('behavior', 'climb_speed', 45, 0),         # 2026-12-20: 0 = the clip's own pace (no slipping on the wall)
 ]
 
 
