@@ -13,20 +13,21 @@
 // - Small additive layers after the mixer: breathing at rest, the held swing, a sleepy head.
 // - Expressions, blinks and her body yaw (side-on while walking or climbing) are handled here too.
 import * as THREE from 'three';
-import { loadSource, retarget } from './clips.js';
+import { loadSource, retarget, placeClip } from './clips.js';
 import { bake, POSES } from './procedural.js';
 
 const smooth = (t) => t * t * (3 - 2 * t);
-const LOOPS = new Set(['idle', 'walk', 'fall', 'held', 'float', 'fly', 'hang', 'sit', 'sit_floor', 'sleep_sit', 'sleep_lie', 'climb', 'jump']);
-const CYCLE = new Set(['idle', 'sit', 'sit_floor']);       // loops that change variant now and then
+// loops that change variant now and then
+const CYCLE = new Set(['idle', 'sit', 'sit_floor', 'lie', 'lean', 'held', 'float']);
 const FACE = ['happy', 'surprised', 'relaxed', 'angry', 'sad'];
 // fallback when a state has neither a clip nor a pose of its own
 const FALLBACK = { land_hard: 'land', gesture: null, sit_down: null, stand_up: null, floor_stand_up: null, floor_sit_down: null,
   fly: 'float', sleep_sit: 'sit_floor', sleep_lie: 'sit_floor', poke_annoyed: 'poke', emote: 'gesture', greet: null,
-  sit_gesture: null, pull_up: null, headpat: 'poke' };
+  sit_gesture: null, pull_up: null, headpat: 'poke', lean: 'idle', peek_left: 'idle', peek_right: 'idle', lie: 'sit_floor',
+  hover: null, fly_land: null, dance: null };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
+const _qI = new THREE.Quaternion(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 export class Animator {
   constructor(vrm, log = () => {}) {
@@ -67,11 +68,15 @@ export class Animator {
       for (const d of list || []) {
         try {
           const src = await loadSource(new URL(d.file, root).href);
-          out.push({ clip: retarget(src, this.vrm, { from: d.from, to: d.to, inPlaceY: !!d.inPlaceY, name: `${state}:${d.file}` }),
-            weight: d.weight ?? 1, speed: d.speed ?? 1, reverse: !!d.reverse, pingpong: !!d.pingpong, real: true, file: d.file });
-        } catch (e) { missing.push(`${state}: ${d.file} (${String(e?.message || e).slice(0, 80)})`); }
+          const clip = retarget(src, this.vrm, { from: d.from, to: d.to, inPlaceY: !!d.inPlaceY, name: `${state}:${d.file}` });
+          if (d.place) placeClip(clip, this.vrm, d.place);
+          out.push({ clip, weight: d.weight ?? 1, speed: d.speed ?? 1, reverse: !!d.reverse, pingpong: !!d.pingpong, real: true,
+            file: d.file, prefer: !!d.prefer, yaw: d.yaw });
+        } catch (e) { if (!d.optional) missing.push(`${state}: ${d.file} (${String(e?.message || e).slice(0, 80)})`); }
       }
-      if (out.length) { this.variants.set(state, out); loaded.push(state); }
+      // preferred variants (the Mate Engine clips, when you have converted them) replace the others
+      const use = out.some((v) => v.prefer) ? out.filter((v) => v.prefer) : out;
+      if (use.length) { this.variants.set(state, use); loaded.push(state); }
     }));
     this.measure();
     // restart whatever is playing with the real clip
@@ -80,6 +85,7 @@ export class Animator {
   }
 
   has(state) { return (this.variants.get(state) || []).some((v) => v.real); }
+
 
   pick(state) {
     let list = this.variants.get(state);
@@ -266,6 +272,9 @@ export class Animator {
     // the body chain turns 75% of the way (head 45 deg max), the eyes the rest (Mate Engine-like limits)
     const y = clamp(L.yaw, -0.8, 0.8) * 0.75 * L.w, p = clamp(L.pitch, -0.45, 0.45) * 0.75 * L.w;
     if (L.w > 0.01) {
+      // the clip's own head motion gives way (half of it) while she looks at something, so the look wins
+      // over idles that look around by themselves
+      this._toward('neck', 0.35 * L.w); this._toward('head', 0.55 * L.w);
       this._rot('spine', 0, y * 0.1, 0); this._rot('chest', 0, y * 0.1, 0); this._rot('upperChest', p * 0.1, y * 0.1, 0);
       this._rot('neck', p * 0.3, y * 0.3, 0); this._rot('head', p * 0.6, y * 0.4, -y * 0.08);
     }
@@ -282,6 +291,13 @@ export class Animator {
     this.yawTarget = target;
 
     this.updateFace(dt);
+  }
+
+  // ease a normalized bone toward its rest pose (identity) by f
+  _toward(bone, f) {
+    const n = this.node(bone); if (!n) return;
+    if (!this._clean.has(n)) this._clean.set(n, n.quaternion.clone());
+    n.quaternion.slerp(_qI, f);
   }
 
   // multiply a small extra rotation onto a normalized bone (in its local frame)
@@ -357,6 +373,14 @@ export class Animator {
     });
     r.hangReach = a.length ? a.reduce((x, y) => x + y) / a.length : r.standHips * 2.1;
     r.hangHips = hh.length ? hh[0] : r.standHips;
+    // peeking: how far her head leans out to the side (metres; left clip leans right, right clip left)
+    r.peekLean = {};
+    for (const [st, sign] of [['peek_left', 1], ['peek_right', -1]]) {
+      // head relative to her origin (where physics puts her); VRM 0.x scenes are turned half around
+      const mir = this.vrm.meta?.metaVersion === '0' ? -1 : 1, xs = [];
+      sample(st, [0.2, 0.5, 0.8], () => { const h = pos('head'); if (h) xs.push(h.x * sign * mir); });
+      if (xs.length) r.peekLean[st === 'peek_left' ? 'left' : 'right'] = Math.max(0.05, xs.reduce((a2, b2) => a2 + b2) / xs.length);
+    }
     // the hips sit ~14% of the stand height above the seat (Mixamo: ~14 cm of 104)
     r.seat = r.sitHips - r.standHips * 0.14;
     // floor loops whose clip holds her in the air (the Mixamo lying clip keeps the hips high): how far her

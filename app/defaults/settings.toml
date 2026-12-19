@@ -46,7 +46,8 @@ bounce_floor = 0.12   # restitution when landing hard (0 = never bounces)
 bounce_min_speed = 1300  # landings slower than this never bounce
 bounce_wall = 0.2     # screen sides
 bounce_ceiling = 0.05 # the bar at the top: she stops there instead of bouncing back down
-min_headroom = 1.0    # a window top is a platform only if this much of her height fits between it and the bar
+bar_overlap = true    # she may overlap the top bar: the screen top is her ceiling (maximized windows start right under the bar)
+min_headroom = 1.0    # (unused since round 3: every window top counts; she stands, sits, lies or hangs by the room above it)
 top_reserved = -1     # px reserved at the top (the Noctalia bar); -1 = ask Hyprland
 
 [behavior]

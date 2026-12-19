@@ -89,7 +89,7 @@ let body = null, brain = null;
 await setModel(boot.model);
 body = new Body(S, H);
 applyMetrics();
-brain = new Brain(S, { body, anim, log: (k, d) => send('evt', { kind: k, ...d }) });
+brain = new Brain(S, { body, anim, log: (k, d) => send('evt', { kind: k, ...d }), ppm: () => PPM });
 body.setWorld(world);
 body.place(world.w * S.avatar.start_x, world.h);
 body.state = 'ground'; body.platform = 'floor';
@@ -104,7 +104,8 @@ let cursor = null;                           // {x, y, t: when it last moved}, f
 let headAt = null;                           // her head on screen last frame [x, y]
 const glance = { at: 0, yaw: 0, pitch: 0, w: 0 };
 const sway = { px: null, py: 0, vx: 0, vy: 0, a: 0, aV: 0 };
-let flyFast = false, faceKey = '', lifeFps = 10;
+let flyFast = false, faceKey = '', lifeFps = 10, leanRoll = 0, clipKey = '';
+let hoverSince = 0, hoverReactAt = 0;        // cursor resting on her: a little reaction (Mate Engine's hover)
 const moods = [];                            // [{at, name, value}] expression changes scheduled ahead
 function mood(name, value, holdMs = 0, after = 0) {
   anim.setExpression(name, value);
@@ -130,6 +131,7 @@ addEventListener('mousemove', (e) => {
   if (body.state === 'held') { body.dragTo(x, y); sched.wake(); }
   if (inside !== hovering) {
     hovering = inside; mood('happy', inside && !brain.asleep ? 0.45 : 0); sched.wake();
+    hoverSince = inside ? performance.now() : 0;
     if (inside) {
       const gap = performance.now() - lastInteraction;
       if (gap > 120000 && S.life.liveliness > 0 && body.state === 'ground' && brain.pose === 'stand' && !brain.asleep &&
@@ -219,7 +221,7 @@ const stats = { frames: 0, intervals: [], js: [], modes: {}, lastPlan: '' };
 const wp = new THREE.Vector3();
 const BOUND_BONES = ['head', 'neck', 'hips', 'leftHand', 'rightHand', 'leftLowerArm', 'rightLowerArm',
   'leftFoot', 'rightFoot', 'leftLowerLeg', 'rightLowerLeg', 'leftUpperArm', 'rightUpperArm'];
-const ACTIVE_SHOTS = new Set(['land', 'land_hard', 'poke', 'poke_annoyed', 'headpat', 'crouch']);
+const ACTIVE_SHOTS = new Set(['land', 'land_hard', 'poke', 'poke_annoyed', 'headpat', 'crouch', 'fly_land', 'dance']);
 
 // The animation loop for what her body and brain are doing.
 function loopFor(walking) {
@@ -237,7 +239,13 @@ function loopFor(walking) {
   }
   if (walking) return 'walk';
   if (brain.asleep && brain.sleepPose && brain.pose === 'sit_floor') return brain.sleepPose;
-  return brain.pose === 'stand' ? 'idle' : brain.pose;
+  if (brain.asleep && brain.pose === 'lie') return anim.has('sleep_lie') ? 'sleep_lie' : 'lie';
+  switch (brain.pose) {
+    case 'stand': return 'idle';
+    case 'lean': return anim.has('lean') ? 'lean' : 'idle';
+    case 'peek': return brain.peekDir > 0 ? 'peek_left' : 'peek_right';
+    default: return brain.pose;
+  }
 }
 
 function yawFor(state, walking) {
@@ -251,7 +259,8 @@ function yawFor(state, walking) {
     case 'hang': return Math.PI * (f < 0 ? -1 : 1);    // facing the window, back to you
   }
   if (anim.shotName === 'pull_up') return Math.PI * (f < 0 ? -1 : 1);
-  if (anim.loopName === 'sleep_lie') return Math.PI / 2 * (f < 0 ? -1 : 1);   // lying along the edge, not toward you
+  // lying along the edge, not toward you (clips lying toward the camera say so with their own yaw)
+  if (anim.loopName === 'sleep_lie' || anim.loopName === 'lie') return (anim.loop?.v?.yaw ?? (anim.loopName === 'lie' ? 0 : Math.PI / 2)) * (f < 0 ? -1 : 1);
   return 0;
 }
 
@@ -321,6 +330,8 @@ function faceFor(walking) {
     case 'air': f = { happy: 0.2 }; break;
     default:
       if (walking) f = { happy: 0.15 };
+      else if (brain.pose === 'peek') f = { happy: 0.35 };
+      else if (brain.pose === 'lie') f = { happy: 0.2, relaxed: 0.2 };
       else if (brain.pose !== 'stand') f = { relaxed: 0.25 };
       else if (brain.energy < 0.3) f = { relaxed: 0.3 };
       else if (brain.boredom > 0.7) f = { sad: 0.12 };
@@ -371,6 +382,11 @@ function frame(now) {
   const wx = dx / PPM, wy = (world.h - dy) / PPM;
   av.root.position.set(wx, wy, 0);
   av.root.rotation.y = anim.yaw;
+  // leaning on an edge: her whole body tilts about her feet toward it
+  const leanTo = brain.pose === 'lean' && body.state === 'ground' ? -brain.leanDir * 0.15 : 0;
+  leanRoll += (leanTo - leanRoll) * Math.min(1, dt * 3);
+  if (Math.abs(leanRoll - leanTo) < 1e-3) leanRoll = leanTo;
+  av.root.rotation.z = leanRoll;
   av.vrm.update(Math.min(dt, 1 / 30));
   av.root.updateMatrixWorld(true);
 
@@ -386,9 +402,22 @@ function frame(now) {
   cam.position.set((cx + CW / 2) / PPM, (world.h - (cy + CH / 2)) / PPM, 5);
   renderer.render(scene, cam);
   canvas.style.transform = `translate(${cx}px, ${cy}px)`;
+  // behind an edge (peeking): hide the part of her past it
+  const ck = brain.clip ? `${brain.clip.hide < 0 ? Math.max(0, Math.round(brain.clip.x - cx)) + 'L' : Math.max(0, Math.round(cx + CW - brain.clip.x)) + 'R'}` : '';
+  if (ck !== clipKey) {
+    clipKey = ck;
+    canvas.style.clipPath = !ck ? '' : brain.clip.hide < 0 ? `inset(0 0 0 ${parseInt(ck)}px)` : `inset(0 ${parseInt(ck)}px 0 0)`;
+  }
   updateRect(box, dy, cx, cy);
   updateBubble(box);
   if (!hud.hidden) hud.style.transform = `translate(${Math.max(0, box.x1)}px, ${Math.max(0, box.y1 - 18)}px)`;
+
+  // the cursor rests on her a moment while she stands around: a small shy/happy reaction (cooldown 25 s)
+  if (hovering && hoverSince && !press && now - hoverSince > 900 && now > hoverReactAt && body.state === 'ground' &&
+      brain.pose === 'stand' && !brain.asleep && !anim.shot && !body.walkDir && anim.has('hover') && S.life.liveliness > 0) {
+    anim.once('hover', { fade: 0.35, fadeOut: 0.6 });
+    hoverReactAt = now + 25000; hoverSince = 0;
+  }
 
   // A release we never saw (shouldn't happen with Wayland's implicit grab): don't stay "pressed" forever.
   if (press && now - lastMouse > (body.state === 'held' ? 8000 : 2000)) endPress(false);
@@ -435,12 +464,13 @@ function frame(now) {
 
 function onBodyEvent(ev) {
   if (ev.kind === 'land') {
-    if (!ev.soft && ev.impact > 250 && brain.pose === 'stand') {
+    if (!ev.soft && !ev.low && ev.impact > 250 && brain.pose === 'stand') {
       const hard = ev.impact > 1100 && anim.has('land_hard');
       anim.once(hard ? 'land_hard' : 'land', { fade: 0.05, fadeOut: hard ? 0.5 : 0.35 });
       if (hard) mood('surprised', 0.7, 900, 0);
     }
     mood('surprised', 0);
+    if (ev.flew && brain.pose === 'stand' && anim.has('fly_land')) anim.once('fly_land', { fade: 0.25, fadeOut: 0.4 });
   } else if (ev.kind === 'bounce') {
     anim.once('land', { fade: 0.05, fadeOut: 0.2 });
   } else if (ev.kind === 'fall') {
@@ -495,8 +525,12 @@ function placeCanvas(b, follow = false) {
 // Input region: her posed box (+ padding), in logical px, kept inside the canvas.
 function updateRect(b, dy, cx, cy) {
   const px = H * 0.07, py = H * 0.03, G = 4;               // padding; snap outward to a 4 px grid
-  const x1 = Math.floor(Math.max(cx, b.x1 - px) / G) * G, x2 = Math.ceil(Math.min(cx + CW, b.x2 + px) / G) * G;
+  let x1 = Math.floor(Math.max(cx, b.x1 - px) / G) * G, x2 = Math.ceil(Math.min(cx + CW, b.x2 + px) / G) * G;
   const y1 = Math.floor(Math.max(cy, b.y1 - py) / G) * G, y2 = Math.ceil(Math.min(cy + CH, Math.max(b.y2, body.state === 'ground' && !brain.seat ? dy : b.y2) + py) / G) * G;
+  if (brain.clip) {                                           // nothing to click behind the edge
+    if (brain.clip.hide < 0) x1 = Math.max(x1, Math.floor(brain.clip.x)); else x2 = Math.min(x2, Math.ceil(brain.clip.x));
+    if (x2 < x1) x2 = x1;
+  }
   if (x1 !== rect.x || y1 !== rect.y || x2 - x1 !== rect.width || y2 - y1 !== rect.height) {
     rect = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
     send('rect', rect);

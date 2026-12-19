@@ -20,7 +20,8 @@ LOG = os.path.join(OUT, 'alice.jsonl')
 SETTINGS = os.path.join(OUT, 'settings.toml')
 IGPU = ['--setenv=__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json',
         '--setenv=__GLX_VENDOR_LIBRARY_NAME=mesa', '--setenv=VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.json']
-DO_IDS = {'stroll': 20, 'sit': 22, 'sleep': 23, 'wake': 24, 'greet': 30, 'emote': 31}
+DO_IDS = {'stroll': 20, 'sit': 22, 'sleep': 23, 'wake': 24, 'climb': 26, 'fly': 28, 'greet': 30, 'emote': 31, 'lean': 32, 'peek': 33,
+          'dangle': 34, 'lie': 35, 'dance': 36}
 
 
 def run(cmd, timeout=None):

@@ -58,7 +58,7 @@ echo "== animation clips (Mixamo + Booth, downloaded by you: see assets/animatio
 python3 - <<'PY'
 import json, os
 d = json.load(open('app/defaults/animations.json'))
-missing = sorted({v['file'] for vs in d['states'].values() for v in vs if not os.path.isfile(v['file'])})
+missing = sorted({v['file'] for vs in d['states'].values() for v in vs if not v.get('optional') and not os.path.isfile(v['file'])})
 if missing:
     print('  missing (she uses code-made poses for these until you add them):')
     for f in missing:

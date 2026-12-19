@@ -173,7 +173,8 @@ def main():
         bounces = events('bounce', since=t0)
         rel = events('release', since=t0)
         res['5 thrown up: speed at release'] = f"vx {rel[0]['vx']} vy {rel[0]['vy']}" if rel else 'no release'
-        res['5 thrown up: never above the bar'] = min_y >= top_reserved - 2
+        # bar_overlap (default on): she may overlap the bar, never leave the screen
+        res['5 thrown up: never above the screen top'] = min_y >= -2
         res['5 thrown up: lands with <= 1 small hop'] = len(bounces) <= 1 and bool(events('land', since=t0))
         res['   top of her box reached (px)'] = min_y
 

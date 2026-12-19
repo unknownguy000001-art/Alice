@@ -7,8 +7,14 @@
 // random by score. An activity is a generator: it yields a wait (ms, or {until, timeout}) and resumes
 // when it is over. Being picked up, thrown or knocked off cancels it.
 //
-// Poses she holds between frames are reported as `pose` (stand | sit | sit_floor) and `asleep`;
-// main.js turns them into animation loops.
+// Poses she holds between frames are reported as `pose` (stand | sit | sit_floor | lie | lean | peek) and
+// `asleep`; main.js turns them into animation loops.
+//
+// Windows (round 3, for maximized/tiled desktops): every top edge is somewhere to be; what she does there
+// follows the room above it (stand, sit with legs over the front, lie on it, or hang from it). She leans on
+// window sides and the screen sides, peeks out from behind them (`clip`: main hides the part of her behind
+// the edge), sits on the screen's bottom edge with her legs dangling off the screen, catches a top edge when
+// you let go of her near it, and hangs from tops she climbed to but can't stand on.
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -25,6 +31,9 @@ export class Brain {
     this.last = performance.now();
     this.requested = null;
     this.activeId = null; this.activeSince = 0;
+    this.leanDir = 0;                 // leaning: -1 against an edge on her left, 1 on her right
+    this.peekDir = 0;                 // peeking: the open side (1: she hides on the left and leans out right)
+    this.clip = null;                 // {x, hide: -1|1}: hide the part of her on that side of x (behind an edge)
   }
 
   configure(settings) { this.B = settings.behavior; this.life = settings.life?.liveliness ?? 1; }
@@ -61,6 +70,13 @@ export class Brain {
       this.attention = Math.min(1, this.attention + 0.3);
     }
     if (ev.kind === 'land' && !ev.soft && !this.task) this.next = Math.min(this.next, performance.now() + rand(2500, 5000));
+    // landed (or pulled up) on a top with no room to stand: settle into sitting or lying there at once
+    if (ev.kind === 'land' && ev.low && b?.state === 'ground') { if (this.task) this.abort('low'); this.requested = ev.low === 'sit' ? 'perch' : 'lie'; }
+    // caught a top edge (let go near it) or climbed to one she can't stand on: hang there a while
+    if ((ev.kind === 'caught' || ev.kind === 'hanging') && b?.state === 'hang') {
+      if (this.task && ev.kind === 'caught') this.abort('caught');
+      if (!this.task) this.requested = 'ledge';
+    }
     if (ev.kind === 'world' && b) this.noticeActive(ev.world);
   }
 
@@ -77,6 +93,8 @@ export class Brain {
     const lying = !!this.sleepPose;
     if (this.asleep) { anim.closeEyes(0); this.asleep = false; this.sleepUntil = 0; }
     this.sleepPose = null;
+    this.endPeek();
+    if (this.pose === 'lean' || this.pose === 'peek') { this.pose = 'stand'; this.leanDir = 0; this.peekDir = 0; }
     if (body.state !== 'ground') { this.pose = 'stand'; this.seat = null; }      // picked up, knocked off
     else if (why === 'woken' && this.pose !== 'stand') this.standUp(!lying);
     // on 'request' she keeps her pose: the next task stands up first if it needs to
@@ -99,7 +117,7 @@ export class Brain {
     }
     this.attention = Math.max(0, this.attention - dt / 120);
 
-    if (this.requested && (body.state === 'ground' || this.asleep)) {
+    if (this.requested && (body.state === 'ground' || this.asleep || (this.requested === 'ledge' && body.state === 'hang'))) {
       const what = this.requested; this.requested = null;
       if (what === 'wake') { if (this.asleep) this.abort('woken'); return; }
       if (this.task) this.abort('request');
@@ -113,7 +131,7 @@ export class Brain {
   start(what, now, forced) {
     const fn = this['do_' + what];
     if (!fn) { this.api.log('brain', { unknown: what }); return; }
-    const self = this, seated = what === 'sit' || what === 'sleep';
+    const self = this, seated = what === 'sit' || what === 'sleep' || what === 'ledge' || what === 'perch' || what === 'lie';
     const gen = (function* () {
       if (!seated && self.pose !== 'stand') yield* self.getUp();
       yield* fn.call(self, forced);
@@ -158,7 +176,12 @@ export class Brain {
     const life = Math.max(0, this.life);
     if (this.api.anim.has('gesture')) opts.push(['gesture', (0.15 + bo * 0.8) * act * Math.max(0.5, life)]);
     if (life > 0 && this.api.anim.has('emote')) opts.push(['emote', (0.04 + bo * 0.15) * act * life]);
-    opts.push(['sit', 0.15 + (1 - e) * 0.9]);
+    const here = body.plat(body.platform), best = body.bestPose(here);
+    if (best === 'stand' || best === 'sit') opts.push(['sit', 0.15 + (1 - e) * 0.9]);
+    if (onWindow && body.fits(here, 'lie') && this.api.anim.has('lie')) opts.push(['lie', 0.15 + (1 - e) * 0.6]);
+    if (!onWindow && this.api.anim.has('sit')) opts.push(['dangle', 0.1 + (1 - e) * 0.35]);
+    if (this.leanSpots().length && this.api.anim.has('lean')) opts.push(['lean', (0.15 + bo * 0.4) * act]);
+    if (!onWindow && this.peekSpots().length && this.api.anim.has('peek_left')) opts.push(['peek', (0.12 + bo * 0.5) * act * Math.max(0.5, life)]);
     if (B.sleep) opts.push(['sleep', this.night() ? 4 : e < 0.2 ? 2.5 : e < 0.35 ? 0.4 : 0]);
     if (B.jump && this.jumpTargets().length) opts.push(['jump', bo * e * 1.0 * act]);
     if (B.climb && this.climbTargets().length) opts.push(['climb', bo * e * 0.8 * act]);
@@ -174,7 +197,7 @@ export class Brain {
   // --- where she can go ---
   platforms() { return [...this.api.body.plats.values()]; }
   activePlatform() {
-    const ps = this.platforms().filter((p) => p.active);
+    const b = this.api.body, ps = this.platforms().filter((p) => p.active && b.fits(p, 'sit'));
     return ps.sort((a, b) => (b.x2 - b.x1) - (a.x2 - a.x1))[0] || null;
   }
 
@@ -183,7 +206,7 @@ export class Brain {
     const b = this.api.body, cur = b.plat(b.platform); if (!cur) return [];
     const hw = b.halfWidth, W = b.world.w, out = [];
     for (const p of this.platforms()) {
-      if (p.id === cur.id || p.x2 - p.x1 < hw * 3) continue;
+      if (p.id === cur.id || p.x2 - p.x1 < hw * 3 || !b.bestPose(p)) continue;
       const dir = (p.x1 + p.x2) / 2 >= b.x ? 1 : -1;
       let fromX;
       if (p.x1 >= cur.x2 - hw) fromX = cur.x2 - hw * 0.8;          // target to the right of her platform
@@ -229,9 +252,10 @@ export class Brain {
     if (d > 0) yield { until: () => anim.shotName !== name, timeout: d * 1000 + 1500 };
   }
 
-  *sitDown() {
+  *sitDown(dangle = false) {
     const b = this.api.body, anim = this.api.anim;
-    const edge = b.platform !== 'floor' && anim.has('sit');
+    if (b.platform !== 'floor' && !b.fits(b.plat(b.platform), 'sit') && anim.has('lie')) { yield* this.lieDown(); return; }
+    const edge = (b.platform !== 'floor' || dangle) && anim.has('sit');
     this.seat = edge ? 'edge' : 'floor';
     if (edge) { this.pose = 'sit'; yield* this.playOnce('sit_down', { then: 'sit', fade: 0.25, fadeOut: 0.5 }); }
     else {
@@ -241,9 +265,20 @@ export class Brain {
     }
   }
 
+  *lieDown() {
+    this.pose = 'lie'; this.seat = 'lie';
+    yield 1200;                                    // the loop's cross-fade lowers her onto the edge
+  }
+
   standUp(now = false) {
     const anim = this.api.anim, was = this.pose;
-    this.pose = 'stand'; this.seat = null;
+    const b = this.api.body;
+    if (b.platform !== 'floor' && !b.fits(b.plat(b.platform), 'stand') && (was === 'sit' || was === 'lie')) {
+      // no room to stand up here: she slides off the front and drops
+      this.pose = 'stand'; this.seat = null; b.letGoLow?.();
+      return 0;
+    }
+    this.pose = 'stand'; this.seat = null; this.leanDir = 0; this.peekDir = 0;
     const name = was === 'sit' ? 'stand_up' : was === 'sit_floor' ? 'floor_stand_up' : null;
     return name ? anim.once(name, { then: 'idle', fade: now ? 0.15 : 0.3, fadeOut: 0.5 }) : 0;
   }
@@ -274,6 +309,12 @@ export class Brain {
   *do_emote() {
     yield* this.playOnce('emote', { fade: 0.35, fadeOut: 0.6 });
     this.boredom = Math.max(0, this.boredom - 0.35);
+  }
+
+  *do_dance() {
+    if (!this.api.anim.has('dance')) return;
+    yield* this.playOnce('dance', { fade: 0.5, fadeOut: 0.8 });
+    this.boredom = Math.max(0, this.boredom - 0.5);
   }
 
   *do_greet() { yield* this.playOnce('greet', { fade: 0.3, fadeOut: 0.6 }); }
@@ -392,7 +433,7 @@ export class Brain {
       yield { until: () => b.state !== 'fly' || !b.fly, timeout: 15000 };
       if (b.state === 'held') return;
     }
-    const plats = this.platforms().filter((p) => p.x2 - p.x1 > b.H * 0.6);
+    const plats = this.platforms().filter((p) => p.x2 - p.x1 > b.H * 0.6 && b.fits(p, 'sit'));
     const p = target || pick(plats.filter((q) => q.id !== b.platform)) || plats[0];
     const x = rand(p.x1 + b.halfWidth * 1.5, Math.max(p.x1 + b.halfWidth * 1.5, p.x2 - b.halfWidth * 1.5));
     b.flyTo(x, p.y, p.id);
@@ -400,6 +441,139 @@ export class Brain {
     yield { until: () => b.state !== 'fly', timeout: 20000 };
     this.expectFall = false;
     this.boredom = Math.max(0, this.boredom - 0.5);
+  }
+
+  // --- edges: lean, peek, dangle, lie, ledge ---
+  // Window sides (and the screen sides) she can lean on from where she stands: [{x (where she stands), dir, edge}]
+  leanSpots() {
+    const b = this.api.body, W = b.world.w, H = b.H, cur = b.plat(b.platform); if (!cur) return [];
+    const d = H * 0.24, out = [];
+    const edges = [{ x: 0, side: 1 }, { x: W, side: -1 }];            // screen sides: the wall is outside
+    for (const s of b.world.sides || []) if (s.y1 <= b.y - H * 0.7 && s.y2 >= b.y - 6) edges.push({ x: s.x, side: s.side });
+    for (const e of edges) {
+      for (const dir of [-1, 1]) {                                    // dir: the edge is on her left (-1) or right (1)
+        const x = e.x - dir * d;
+        if (x < cur.x1 + b.halfWidth || x > cur.x2 - b.halfWidth || x < b.halfWidth || x > W - b.halfWidth) continue;
+        out.push({ x, dir, edge: e.x });
+      }
+    }
+    return out;
+  }
+
+  // Edges she can hide behind and peek out from, on the floor: the screen sides, and window sides with a
+  // window behind them (she hides behind the window): [{edge, open (side she looks out to)}]
+  peekSpots() {
+    const b = this.api.body, W = b.world.w, H = b.H; if (b.platform !== 'floor') return [];
+    const out = [{ edge: 0, open: 1 }, { edge: W, open: -1 }];
+    for (const s of b.world.sides || []) {
+      if (s.y2 < b.y - 12 || s.y1 > b.y - H * 0.9) continue;          // must cover her from the floor up
+      if (s.x < H * 0.6 || s.x > W - H * 0.6) continue;                // too close to the screen side
+      out.push({ edge: s.x, open: s.side });                           // a window's right edge: open to the right
+    }
+    return out;
+  }
+
+  endPeek() {
+    const b = this.api.body;
+    if (b) b.peek = null;
+    this.clip = null;
+  }
+
+  *do_lean() {
+    const b = this.api.body, spots = this.leanSpots();
+    if (!spots.length) return;
+    const t = spots.sort((a, c) => Math.abs(a.x - b.x) - Math.abs(c.x - b.x))[Math.random() < 0.7 ? 0 : Math.floor(Math.random() * spots.length)];
+    yield* this.walkTo(t.x);
+    if (b.state !== 'ground') return;
+    this.pose = 'lean'; this.leanDir = t.dir;
+    yield rand(12, 35) * 1000 / Math.max(0.5, this.B.activity);
+    this.pose = 'stand'; this.leanDir = 0;
+    yield 700;
+    this.boredom = Math.max(0, this.boredom - 0.25);
+  }
+
+  *do_peek() {
+    const b = this.api.body, anim = this.api.anim, spots = this.peekSpots();
+    if (!spots.length) return;
+    const t = pick(spots), H = b.H, open = t.open;
+    // walk up to the edge on the open side, then on past it (behind it: the part past the edge is hidden)
+    yield* this.walkTo(t.edge + open * H * 0.35);
+    if (b.state !== 'ground') return;
+    b.peek = { edge: t.edge }; this.clip = { x: t.edge, hide: -open };
+    const lean = (anim.metrics.peekLean?.[open > 0 ? 'left' : 'right'] || 0.25) * (this.api.ppm?.() || 1);
+    const behind = t.edge + open * (H * 0.07 - lean);               // her head just past the edge
+    b.walkTo(t.edge - open * H * 0.25, true);                       // all the way behind it first...
+    yield { until: () => b.walkTarget === null || b.state !== 'ground', timeout: 10000 };
+    if (b.state !== 'ground') { this.endPeek(); return; }
+    yield rand(400, 1200);
+    b.walkTo(behind, true);                                          // ...then lean out
+    yield { until: () => b.walkTarget === null || b.state !== 'ground', timeout: 6000 };
+    if (b.state !== 'ground') { this.endPeek(); return; }
+    this.pose = 'peek'; this.peekDir = open;
+    yield rand(8, 20) * 1000;
+    this.pose = 'stand'; this.peekDir = 0;
+    yield 900;
+    b.walkTo(t.edge + open * H * 0.4, true);                         // come back out
+    yield { until: () => b.walkTarget === null || b.state !== 'ground', timeout: 10000 };
+    this.endPeek();
+    this.boredom = Math.max(0, this.boredom - 0.4);
+  }
+
+  // Sit on the screen's bottom edge, legs dangling off the screen.
+  *do_dangle() {
+    const b = this.api.body;
+    if (b.platform !== 'floor') return yield* this.do_sit(false);
+    yield* this.walkTo(b.x + rand(-1, 1) * b.H);
+    yield* this.sitDown(true);
+    yield* this.sitAWhile();
+  }
+
+  // Lie on the window top she is on (on her tummy, feet kicking; or on her side).
+  *do_lie() {
+    const b = this.api.body;
+    if (b.platform === 'floor' || !b.fits(b.plat(b.platform), 'lie')) return;
+    if (this.pose === 'stand') {
+      const p = b.plat(b.platform);
+      if (p && p.x2 - p.x1 > b.H) yield* this.walkTo(rand(p.x1 + b.H * 0.4, p.x2 - b.H * 0.4));
+      if (b.fits(p, 'sit')) { yield* this.sitDown(); yield 800; }
+    }
+    yield* this.lieDown();
+    yield rand(25, 70) * 1000;
+    if (this.energy < 0.35 && this.B.sleep) { yield* this.sleepHere(); return; }
+    if (b.fits(b.plat(b.platform), 'stand')) yield* this.getUp();
+    else if (Math.random() < 0.5) { this.pose = 'stand'; this.seat = null; b.letGoLow(); }
+  }
+
+  // Landed on a top with room to sit but not to stand: sit there.
+  *do_perch() { yield* this.sitDown(); yield* this.sitAWhile(); }
+
+  // Hanging from a top edge (caught it, or climbed to a top with no room): hang, look around, then pull up
+  // (room to stand, sit or lie) or let go.
+  *do_ledge() {
+    const b = this.api.body, anim = this.api.anim;
+    yield rand(3, 9) * 1000;
+    if (b.state !== 'hang') return;
+    const p = b.plat(b.platform), best = b.bestPose(p);
+    if (best && Math.random() < 0.75) {
+      if (best === 'stand') {
+        b.pullUp();
+        if (anim.has('pull_up')) yield* this.playOnce('pull_up', { fade: 0.15, fadeOut: 0.35, then: 'idle' });
+        else yield 700;
+      } else { b.pullUp(true); yield* this.sitDown(); yield* this.sitAWhile(); }
+    } else {
+      this.expectFall = true;
+      b.letGo();
+      yield { until: () => b.state !== 'air', timeout: 6000 };
+      this.expectFall = false;
+    }
+  }
+
+  *sitAWhile() {
+    yield rand(25, 70) * 1000;
+    const b = this.api.body;
+    if (this.energy < 0.3 && this.B.sleep) { yield* this.sleepHere(); return; }
+    yield* this.getUp();
+    if (b.state === 'ground') this.boredom = Math.max(0, this.boredom - 0.1);
   }
 
   // Go to the focused window: jump, climb or fly there, then sit on it for a while.

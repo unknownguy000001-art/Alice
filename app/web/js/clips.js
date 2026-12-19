@@ -162,3 +162,40 @@ export function retarget(src, vrm, opts = {}) {
   }
   return new THREE.AnimationClip(opts.name || src.url, to - from, tracks);
 }
+
+const PLACE_JOINTS = ['hips', 'spine', 'chest', 'head', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot', 'leftToes', 'rightToes',
+  'leftLowerLeg', 'rightLowerLeg', 'leftLowerArm', 'rightLowerArm', 'leftUpperLeg', 'rightUpperLeg'];
+const _pv = new THREE.Vector3();
+
+/**
+ * Put a retargeted clip where it belongs on this model, by shifting its hips track up or down:
+ *   'floor': its lowest joint (over the whole clip) a body's thickness above the ground (floor sits, lying);
+ *   'seat':  its mean hips height at 0.6 of the standing hips height (edge sits; the seat drop then puts
+ *            the seat on the edge).
+ * Returns the shift (metres).
+ */
+export function placeClip(clip, vrm, how) {
+  const hipsTrack = clip.tracks.find((t) => t.name === `${nodeName('hips')}.position`);
+  if (!hipsTrack) return 0;
+  const scene = vrm.scene, m = new THREE.AnimationMixer(scene), a = m.clipAction(clip);
+  const y = (b) => { const n = vrm.humanoid.getNormalizedBoneNode(b); return n ? scene.worldToLocal(n.getWorldPosition(_pv)).y : null; };
+  const restHips = vrm.humanoid.normalizedRestPose.hips?.position?.[1] || 0.9;
+  a.play();
+  let low = Infinity, hipsSum = 0, n = 0;
+  const steps = Math.max(2, Math.min(24, Math.round(clip.duration * 4)));
+  for (let i = 0; i <= steps; i++) {
+    m.setTime(Math.min(clip.duration - 1e-3, clip.duration * i / steps));
+    vrm.humanoid.update();                       // normalized -> raw bones
+    scene.updateMatrixWorld(true);
+    for (const j of PLACE_JOINTS) { const v = y(j); if (v !== null && v < low) low = v; }
+    hipsSum += y('hips'); n++;
+  }
+  a.stop(); m.uncacheRoot(scene);
+  vrm.humanoid.resetNormalizedPose();
+  let dy = 0;
+  if (how === 'floor' && Number.isFinite(low)) dy = restHips * 0.1 - low;
+  else if (how === 'seat' && n) dy = restHips * 0.6 - hipsSum / n;
+  const v = hipsTrack.values;
+  for (let i = 1; i < v.length; i += 3) v[i] += dy;
+  return dy;
+}

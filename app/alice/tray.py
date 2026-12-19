@@ -105,7 +105,9 @@ def icon_pixmaps():
 DO = [(20, 'Walk around', 'stroll'), (21, 'Look around', 'gesture'), (22, 'Sit down', 'sit'), (23, 'Sleep', 'sleep'),
       (24, 'Wake up', 'wake'), (25, 'Jump to another window', 'jump'), (26, 'Climb a window', 'climb'),
       (27, 'Hang from the edge', 'hang'), (28, 'Fly around', 'fly'), (29, 'Go to my window', 'visit'),
-      (30, 'Wave', 'greet'), (31, 'Do something cute', 'emote')]
+      (30, 'Wave', 'greet'), (31, 'Do something cute', 'emote'), (32, 'Lean on a window edge', 'lean'),
+      (33, 'Peek from behind an edge', 'peek'), (34, 'Sit on the screen bottom', 'dangle'), (35, 'Lie on a window', 'lie'),
+      (36, 'Dance', 'dance')]
 DO_IDS = {i: what for i, _l, what in DO}
 
 

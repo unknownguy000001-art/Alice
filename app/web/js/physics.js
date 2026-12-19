@@ -10,6 +10,11 @@
 //   hang    hanging from a platform's edge by her hands (y = edge + her reach)
 //   climb   climbing a window side up to its top edge
 //   fly     floating toward a target point, no gravity
+//
+// Room above a window top (Phase 2 round 3): every visible top edge is a platform, however close it is to
+// the screen top (maximized and tiled windows start right under the bar; she may overlap the bar). What
+// fits there decides what she does: stand (0.95 of her height), sit (0.62), lie (0.34), else she can only
+// hang from it. Let go near a top edge, she catches it. Peeking: she may stand past the screen sides.
 
 const FLOOR = 'floor';
 
@@ -43,6 +48,12 @@ export class Body {
   }
 
   get halfWidth() { return this.H * 0.22; }
+  // the ceiling: the screen top (she may overlap the bar) or the bar's bottom
+  get ceilY() { return this.S.bar_overlap === false ? (this.world.top || 0) : 0; }
+  roomAbove(p) { return !p || p.floor ? Infinity : p.y - this.ceilY; }
+  fits(p, what) { return this.roomAbove(p) >= ({ stand: 0.95, sit: 0.62, lie: 0.34 }[what] || 0.95) * this.H; }
+  // the best pose a platform allows: 'stand' | 'sit' | 'lie' | null (hang only)
+  bestPose(p) { return this.fits(p, 'stand') ? 'stand' : this.fits(p, 'sit') ? 'sit' : this.fits(p, 'lie') ? 'lie' : null; }
   get footTol() { return this.H * 0.08; }
   plat(id) { return this.plats.get(id); }
 
@@ -79,7 +90,7 @@ export class Body {
 
   // --- dragging ---
   grabAt(px, py) {
-    this.thrown = false;
+    this.thrown = false; this.peek = null;
     this.state = 'held'; this.platform = null; this.vx = this.vy = 0; this.walkDir = 0; this.walkTarget = null;
     this.jumping = null; this.fly = null;
     this.grab = [px - this.x, py - this.y]; this.samples = [[performance.now(), px, py]];
@@ -106,16 +117,43 @@ export class Body {
     }
     this.thrown = Math.hypot(this.vx, this.vy) > 400;
     this.samples = [];
-    this.events.push({ kind: 'release', vx: Math.round(this.vx), vy: Math.round(this.vy) });
+    this.events.push({ kind: 'release', vx: Math.round(this.vx), vy: Math.round(this.vy), x: Math.round(this.x), y: Math.round(this.y), up: Math.round(this.extentUp || 0), plats: [...this.plats.values()].map((p) => [p.id.slice(-4), Math.round(p.x1), Math.round(p.x2), Math.round(p.y)]) });
+    // let go with a window's top edge at her chest or head: she catches it (not when thrown hard)
+    const ledge = Math.hypot(this.vx, this.vy) < 900 ? this.ledgeNear() : null;
+    if (ledge) this.hangFrom(ledge, 'caught');
+  }
+
+  // A window top edge between her chest and just above her head, under her (for catching it).
+  ledgeNear() {
+    let best = null;
+    const top = this.y - Math.max(this.H * 0.95, this.extentUp || 0) - this.H * 0.15, chest = this.y - this.H * 0.3;
+    for (const p of this.plats.values()) {
+      if (p.floor || this.x < p.x1 + this.halfWidth * 0.3 || this.x > p.x2 - this.halfWidth * 0.3) continue;
+      if (p.y < top || p.y > chest) continue;
+      if (!best || Math.abs(p.y - (this.y - this.hangReach)) < Math.abs(best.y - (this.y - this.hangReach))) best = p;
+    }
+    return best;
+  }
+
+  // Hang from platform p's edge by her hands (caught it, or climbed to a top with no room to stand).
+  hangFrom(p, why) {
+    this.state = 'hang'; this.platform = p.id; this.walkDir = 0; this.walkTarget = null; this.vx = this.vy = 0;
+    this.jumping = null; this.fly = null; this.thrown = false;
+    this.x = Math.max(p.x1 + this.halfWidth * 0.3, Math.min(p.x2 - this.halfWidth * 0.3, this.x));
+    const ny = p.y + this.hangReach;
+    this.lag[1] -= ny - this.y; this.lagTau = 0.12; this.y = ny;
+    this.events.push({ kind: why || 'hanging', platform: p.id, room: this.bestPose(p) });
+    return true;
   }
 
   hop(vy) { if (this.state === 'ground') { this.state = 'air'; this.platform = null; } this.vy = -vy; }
 
   // --- moves the brain asks for ---
-  walkTo(x) {
+  // free: may go past the platform's ends and the screen sides (peeking from behind an edge)
+  walkTo(x, free = false) {
     if (this.state !== 'ground') return;
     const p = this.plat(this.platform), hw = this.halfWidth;
-    const lo = Math.max(p ? p.x1 : 0, hw), hi = Math.min(p ? p.x2 : this.world.w, this.world.w - hw);
+    const lo = free ? -this.H : Math.max(p ? p.x1 : 0, hw), hi = free ? this.world.w + this.H : Math.min(p ? p.x2 : this.world.w, this.world.w - hw);
     this.walkTarget = Math.max(lo, Math.min(hi, x));
   }
   stopWalking() { this.walkDir = 0; this.walkTarget = null; }
@@ -125,7 +163,7 @@ export class Body {
 
   // Plan an aimed jump from (fx, fy) to x on platform `to`: {vx, vy} or null if out of reach.
   planJump(fx, fy, to, x) {
-    const g = this.S.gravity, ceil = (this.world.top || 0) + this.H * 1.05;
+    const g = this.S.gravity, ceil = this.ceilY + this.H * 1.05;
     // apex: a little above the higher end, below the bar (starting right under the bar: no rise at all)
     const top = Math.min(fy, Math.max(ceil, Math.min(fy, to.y) - this.H * 0.35));
     if (fy - top > this.jumpRise + 1 || top > to.y) return null;
@@ -167,13 +205,22 @@ export class Body {
   }
 
   // From a hang: pull back up onto the edge.
-  pullUp() {
+  // allowLow: also onto a top with room only to sit or lie (the brain then sits / lies down there)
+  pullUp(allowLow = false) {
     if (this.state !== 'hang') return false;
     const p = this.plat(this.platform);
+    if (!p || !this.fits(p, allowLow ? 'lie' : 'stand')) return false;   // no room above that edge
     this.state = 'ground';
     this.lag[1] += this.y - p.y; this.lagTau = 0.35; this.y = p.y;
     this.events.push({ kind: 'land', impact: 0, platform: p.id, soft: true });
     return true;
+  }
+
+  // Slide off the front of a top with no room to stand (instead of standing up into the bar).
+  letGoLow() {
+    if (this.state !== 'ground' || this.platform === FLOOR) return;
+    this.skipPlat = this.platform;
+    this.fall('slide-off');
   }
 
   letGo() { if (this.state === 'hang' || this.state === 'climb') { const was = this.state; this.state = 'ground'; this.fall(was === 'hang' ? 'let-go' : 'climb-off'); } }
@@ -195,7 +242,7 @@ export class Body {
     if (this.state !== 'fly') { this.events.push({ kind: 'takeoff' }); this.vx *= 0.5; this.vy = Math.min(this.vy, 0) - 60; }
     this.state = 'fly'; this.platform = null; this.walkDir = 0; this.walkTarget = null; this.jumping = null;
     // free flight stays below the bar; a platform is a safe target already (only made where she fits)
-    const ceil = (this.world.top || 0) + Math.max(this.H * 1.05, this.extentUp || 0) + 4;
+    const ceil = this.ceilY + Math.max(this.H * 1.05, this.extentUp || 0) + 4;
     const p = platform && this.plat(platform);
     this.fly = { x: Math.max(this.halfWidth, Math.min(this.world.w - this.halfWidth, x)),
       y: p ? p.y : Math.max(ceil, Math.min(this.world.h, y)), platform, speed: this.B.fly_speed || 160 };
@@ -233,6 +280,7 @@ export class Body {
 
   stepGround(dt, S, W, hw) {
     const p = this.plats.get(this.platform);
+    const free = !!this.peek;                       // peeking: past the screen sides / platform ends
     if (!p) { this.fall('platform-gone'); return this.step(dt); }
     this.y = p.y;
     if (this.walkTarget !== null) {
@@ -251,8 +299,10 @@ export class Body {
       if (Math.abs(this.vx) < 3) this.vx = 0;
     }
     this.x += this.vx * dt;
-    this.wallClamp(hw, W);
-    if (this.x < p.x1 - this.footTol || this.x > p.x2 + this.footTol) this.fall('edge');
+    if (!free) {
+      this.wallClamp(hw, W);
+      if (this.x < p.x1 - this.footTol || this.x > p.x2 + this.footTol) this.fall('edge');
+    }
     if (Math.abs(this.vx) > 5) this.facing = Math.sign(this.vx);
   }
 
@@ -264,7 +314,7 @@ export class Body {
     this.wallClamp(hw, W);
 
     // ceiling: the reserved bar area at the top (Noctalia), measured at the top of her drawn box
-    const headroom = Math.max(this.H * 0.95, this.extentUp || 0), ceil = this.world.top || 0;
+    const headroom = Math.max(this.H * 0.95, this.extentUp || 0), ceil = this.ceilY;
     if (this.y - headroom < ceil && this.vy < 0) {
       this.y = ceil + headroom;
       this.vy = -this.vy * S.bounce_ceiling;
@@ -276,6 +326,8 @@ export class Body {
       let hit = null;
       for (const p of this.plats.values()) {
         if (this.jumping && p.id === this.jumping.from && p.id !== this.jumping.to) continue;
+        if (!p.floor && !this.fits(p, 'lie')) continue;     // no room on it: she passes in front of it
+        if (p.id === this.skipPlat) continue;                // slid off it
         if (prevY <= p.y + 0.5 && this.y >= p.y && this.x >= p.x1 - this.footTol && this.x <= p.x2 + this.footTol) {
           if (!hit || p.y < hit.y) hit = p;
         }
@@ -293,6 +345,13 @@ export class Body {
     const topY = p.y + this.hangReach;                     // hands reach the top edge here
     this.vy = -(this.B.climb_speed || 45);
     this.y = Math.max(topY, this.y + this.vy * dt);
+    if (this.y <= topY + 0.5 && !this.fits(p, 'stand')) {
+      // no room to stand up there: she stays hanging from the top edge
+      this.y = topY; this.vy = 0;
+      this.x = this.climbSide < 0 ? Math.max(p.x1 + this.halfWidth * 0.6, this.climbX) : Math.min(p.x2 - this.halfWidth * 0.6, this.climbX);
+      this.lag[0] += this.climbX - this.x; this.lagTau = 0.3;
+      return this.hangFrom(p, 'hanging');
+    }
     if (this.y <= topY + 0.5) {
       // pull up onto the top, a little in from the side
       this.state = 'ground'; this.vy = 0;
@@ -328,6 +387,7 @@ export class Body {
 
   land(p) {
     const impact = this.vy;
+    this.skipPlat = null;
     this.y = p.y;
     const aimed = !!this.jumping;
     this.jumping = null;
@@ -340,7 +400,10 @@ export class Body {
     }
     this.vy = 0; this.vx *= aimed ? 0.15 : 0.5; this.thrown = false;
     this.state = 'ground'; this.platform = p.id;
-    this.events.push({ kind: 'land', impact: Math.round(impact), platform: p.id, aimed });
+    // a top with room to sit or lie but not to stand: she lands low and settles into that pose
+    const low = p.floor || this.fits(p, 'stand') ? null : this.fits(p, 'sit') ? 'sit' : 'lie';
+    if (low) this.vx = 0;
+    this.events.push({ kind: 'land', impact: Math.round(impact), platform: p.id, aimed, low });
   }
 
   wallClamp(hw, W) {
@@ -357,6 +420,7 @@ export class Body {
   }
 
   place(x, y) {
+    this.peek = null;
     this.x = x; this.y = y; this.vx = this.vy = 0; this.state = 'air'; this.platform = null; this.lag = [0, 0];
     this.jumping = null; this.fly = null; this.walkTarget = null; this.walkDir = 0;
   }

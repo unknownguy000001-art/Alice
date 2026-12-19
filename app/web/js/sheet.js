@@ -5,7 +5,7 @@
 // One PNG per model: a row per clip, `n` evenly spaced samples (or the given `times`).
 import * as THREE from 'three';
 import { loadAvatar, disposeAvatar } from './avatar.js';
-import { loadSource, retarget } from './clips.js';
+import { loadSource, retarget, placeClip } from './clips.js';
 
 const job = JSON.parse(new URLSearchParams(location.search).get('job'));
 const handler = window.webkit?.messageHandlers?.alice;
@@ -48,6 +48,7 @@ async function run() {
       let clip;
       try {
         clip = retarget(await loadSource(c.url), av.vrm, { from: c.from, to: c.to, inPlaceY: !!c.inPlaceY });
+        if (c.place) c.label += `\nplace ${c.place} ${placeClip(clip, av.vrm, c.place).toFixed(2)}`;
         av.root.rotation.y = c.yaw ?? job.yaw ?? 0;
       } catch (e) { g.fillText(`${c.label}: ${e.message}`, 6, y + 20); continue; }
       c.label.split('\n').forEach((line, i) => g.fillText(line, 6, y + 20 + i * 16));
