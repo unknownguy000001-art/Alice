@@ -96,7 +96,7 @@ class Test:
 
     def start(self):
         with open(os.path.join(ROOT, 'app', 'defaults', 'settings.toml')) as f:
-            txt = f.read().replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', f'hotkey = "{TEST_KEY}"')
+            txt = f.read().replace('wander = true', 'wander = false').replace('intro = true', 'intro = false').replace('hotkey = "SUPER + ALT + A"', f'hotkey = "{TEST_KEY}"')
         txt = txt.replace('video_sites = [', 'video_sites = ["alice-video-test", ')   # the browser test's page
         if self.args.model:
             txt = txt.replace('model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"', f'model = "{self.args.model}"')
@@ -189,7 +189,7 @@ class Test:
             _t, ok = self.step('stroll', 12)
             res['stroll: walks and stops'] = ok
         if want('gesture'):
-            _t, ok = self.step('gesture', 16, 0.8)
+            _t, ok = self.step('gesture', 32, 0.8)          # the longest gesture clip is 25 s
             res['gesture: plays (look around / happy idle)'] = ok
         if want('climb'):
             t0, _ok = self.step('climb', 30, 0.4)

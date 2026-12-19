@@ -297,6 +297,45 @@ was running during the test (it is in the baseline).
 | asleep (mains / battery) | 2.7% / 2.2% | ~0 | 1 |
 
 The cursor near her is the expensive case (every frame at 72): `cursor_fps = 36` would roughly halve it.
+Re-measured idle after every round-4 feature was in: 33.4% mains / 19.0% battery mode (no change).
+
+Fixed in the final test pass: throws had stopped working (the drag-snap change cleared the cursor samples
+before the release speed was computed, so every throw was a drop; `worldtest.py` caught it); she no longer
+picks a window to climb whose top has no room for her (e.g. a tiled window just under the bar: she climbed
+up, found no room and climbed back down), and Tray → Do → Climb picks a window when there is one. The
+world, movement and stay tests start with the intro off (it moves her for a few seconds).
+
+Automated (all PASS, on the real desktop): `stucktest.py` 112/112 (full matrix) and 35/35 (after the parity
+work), `edgetest.py` hands on all four models (0 px), `lifetest.py` full; feature smoke tests (intro, bubbles
+in English and Japanese, hand holding, chibi, right-click menu and Do ▸ Wave from it, scroll resize, window
+sit and edge hide while dragging, dance to music with a silent test stream, Big Screen, screen saver, picture,
+settings window switch → file → live).
+
+**Left for the user to test (round 5)** — restart her first (`./alice restart`): your settings file gets the
+new sections ([look], [interact], [dance], [bigscreen]) automatically.
+1. Intro at start; Tray → Do → Hang / Climb: hands on the edge, calm, and it always ends by itself.
+2. Drag: the spot you hold stays under the cursor; throw. Hips onto a window top (hold ~0.5 s): she sits and
+   stays when let go. A hand to a screen side: she hides and peeks, clings when let go, then climbs down.
+3. Rub the cursor over her head (no click); rest it on her middle; bring it onto one of her hands; scroll.
+4. Right-click her: Chibi mode, Big screen, Take a picture, Model ▸ (Mate Engine's Zome / Lazuli / Aldina).
+5. Tray → Do → Fly ▸: compare the 8 fly clips (the choice is saved).
+6. Play music (Spotify, a browser…): she dances and switches dances; pause: she stops. Bubbles while dancing,
+   dragged or sitting.
+7. Tray → Settings…: change something (e.g. Interactions → message language "ja") and see it apply.
+8. Optional: `[bigscreen] screensaver = true`, `screensaver_minutes = 1`, leave the PC alone.
+
+**Still rough / known limits (round 4):**
+- The cursor moving near her costs ~71% of a core on mains (72 fps); lower `cursor_fps` if that matters.
+- In the power-saver profile WebKit runs at 72 Hz, so `fps_drag = 144` renders 72.
+- Dance to music reads no loudness: an allowed app with an open, unpaused, unmuted stream counts (browsers
+  report pause through MPRIS, so a paused video doesn't).
+- Chibi: hair colliders don't grow with the head, so hair can clip into it on some models.
+- About 1 s of her default pose before the intro clip starts.
+- The settings window is tiled like any window (a float rule would need your Hyprland config).
+- Hand holding needs the cursor right on her hand (~0.1 m, about 15 px at the default size).
+- Big Screen: framing is fixed (head to thighs); dragging is off there (a press is a poke).
+- Noctalia exposes no widget positions; only the bar's rectangle is known.
+- Later: foot IK, blendshape sliders, "sit in the air while held".
 
 ## Next: Phase 3 (Awareness)
 

@@ -713,7 +713,10 @@ function holdHands(dt, now) {
   const host = cursor && now - cursor.t < 3000 ? [cursor.x, cursor.y, cursor.t] : null;
   const h = av.vrm.humanoid, pt = mouseAt && (!host || mouseAt[2] >= host[2]) ? mouseAt : host;
   const idle = S.interact.hand_holding && body.state === 'ground' && brain.pose === 'stand' && !body.walkDir &&
-    !anim.shot && !brain.asleep && !press && !hidden;
+    !anim.shot && !brain.asleep && !press && !hidden && !big.on;
+  const m = 0.1 * PPM, near = pt && pt[0] >= rect.x - m && pt[0] <= rect.x + rect.width + m &&
+    pt[1] >= rect.y - m && pt[1] <= rect.y + rect.height + m;
+  if (!hold.on && hold.w <= 0 && !(idle && near)) return;              // nothing to do (the common case)
   av.root.updateMatrixWorld(true);
   if (!hold.on && idle && pt && now > (hold.coolUntil || 0)) {          // start: the cursor at one of her hands
     for (const side of [-1, 1]) {

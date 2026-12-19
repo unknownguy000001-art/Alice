@@ -190,6 +190,7 @@ export class Body {
   release() {
     if (this.state !== 'held') return;
     const s = this.snap;
+    const [cvx, cvy] = this.releaseVelocity(performance.now());     // before the samples are cleared
     this.snap = null; this.samples = [];
     if (s?.kind === 'sit' && this.plat(s.id)) {                 // stays seated on the window edge
       this.state = 'ground'; this.platform = s.id; this.vx = this.vy = 0;
@@ -204,7 +205,6 @@ export class Body {
       return;
     }
     this.state = 'air';
-    const [cvx, cvy] = this.releaseVelocity(performance.now());
     let vx = cvx * this.S.throw_scale, vy = cvy * this.S.throw_scale;
     const sp = Math.hypot(vx, vy), max = this.S.max_throw_speed;
     if (sp > max) { vx *= max / sp; vy *= max / sp; }

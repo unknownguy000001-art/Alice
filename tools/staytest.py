@@ -68,7 +68,7 @@ class Stay:
         if os.path.exists(LOG):
             os.remove(LOG)
         with open(os.path.join(ROOT, 'app', 'defaults', 'settings.toml')) as f:
-            txt = f.read().replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')
+            txt = f.read().replace('wander = true', 'wander = false').replace('intro = true', 'intro = false').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')
         txt = txt.replace('night_start = 23', 'night_start = 0').replace('night_end = 7', 'night_end = 0')
         if self.a.model:
             txt = txt.replace('model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"', f'model = "{self.a.model}"')

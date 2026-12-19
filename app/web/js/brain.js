@@ -254,6 +254,7 @@ export class Brain {
       if (p.floor || p.id === cur.id || p.wx1 === undefined) continue;
       if (p.y > b.y - b.hangReach * 1.15) continue;          // its top is within reach: jump, don't climb
       if (p.wy2 < b.y - b.H * 0.9) continue;                  // its bottom is out of reach above her
+      if (!b.bestPose(p)) continue;                            // no room up there (a window just under the bar)
       for (const side of [-1, 1]) {
         const corner = side < 0 ? p.x1 <= p.wx1 + 2 : p.x2 >= p.wx2 - 2;   // the top corner on that side is visible
         if (!corner) continue;
@@ -435,7 +436,9 @@ export class Brain {
     const b = this.api.body;
     const opts = this.climbTargets();
     if (!opts.length) { this.api.log('brain', { climb: 'nothing to climb' }); return; }
-    const t = (want && opts.find((o) => o.p?.id === want)) || pick(opts);
+    const wins = opts.filter((o) => o.p);
+    // asked for (tray): a window if there is one (the screen sides end hanging from the bar)
+    const t = (want && opts.find((o) => o.p?.id === want)) || pick(forced && wins.length ? wins : opts);
     yield* this.walkTo(t.x);
     if (b.state !== 'ground' || (t.p && !b.plat(t.p.id))) return;
     if (t.screen) b.climbScreenSide(t.screen); else b.climb(t.p, t.side);
