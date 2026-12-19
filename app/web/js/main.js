@@ -11,6 +11,7 @@ import { Brain } from './brain.js';
 import { Talk } from './talk.js';
 import { Ledge } from './ledge.js';
 import { twoBone, ARM } from './ik.js';
+import { SitLegs } from './legs.js';
 
 let S = boot.settings;
 const ROOT = new URL('../../', location.href);          // repo root (index.html is app/web/index.html)
@@ -466,6 +467,19 @@ function testCommand([cmd, a, b]) {
   lastActivity = performance.now();
 }
 
+// How much her legs are posed by legs.js: seated on an edge (legs over the front), by the sit loop's weight;
+// a seated gesture keeps it; standing up lets go.
+const sitLegs = new SitLegs();
+function edgeSitWeight() {
+  if (S.avatar?.sit_legs === false) return 0;
+  const edge = (body.state === 'ground' && brain.seat === 'edge') || (body.state === 'held' && body.snap?.kind === 'sit');
+  if (!edge || anim.shotName === 'stand_up' || anim.shotName === 'sit_down') return 0;
+  // (all sit layers: when the idle cycling swaps sit clips, the old one fades out as the new one fades in)
+  let w = 0;
+  for (const x of anim.layers) if (!x.once && (x.name === 'sit' || x.name === 'sit_m')) w += x.w;
+  return Math.min(1, w);
+}
+
 // --- frame ---
 let lastFrame = performance.now(), prevX = body.x;
 const stats = { frames: 0, intervals: [], js: [], modes: {}, lastPlan: '' };
@@ -910,6 +924,8 @@ function frame(now) {
   let wx = dx / PPM, wy = (world.h - dy) / PPM;
   av.root.position.set(wx, wy, 0);
   av.root.rotation.y = anim.yaw;
+  // seated on an edge: her legs (knees together, small kicks, ankles crossing now and then), over the clip's
+  sitLegs.update(dt, av.vrm, edgeSitWeight(), LIFE?.liveliness ?? 1);
   // leaning on an edge: her whole body tilts about her feet toward it; flying: she leans into the flight
   const leanTo = brain.pose === 'lean' && body.state === 'ground' ? -brain.leanDir * 0.15 : flightLean(dt);
   leanRoll += (leanTo - leanRoll) * Math.min(1, dt * 3);
@@ -1194,7 +1210,7 @@ setInterval(() => {
     bubble: talk?.visible ? talk.text : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, hangSide: body.hangSide, pull: body.pull?.kind ?? null,
     climbMode: body.wall?.mode ?? null, climbDir: body.state === 'climb' ? body.climbDir : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
-  st.hipJump = stats.hipJump ?? 0;
+  st.hipJump = stats.hipJump ?? 0; st.sitLegs = +sitLegs.w.toFixed(2); st.yaw = +anim.yaw.toFixed(2); st.seat = brain.seat;
   stats.swayMax = 0; stats.hangGap = undefined; stats.hangHands = undefined; stats.hipJump = 0;
   if (stats.frames || S.debug.hud) send('stats', st);
   if (!hud.hidden) hud.textContent = `${st.mode} fps ${st.fps} p99 ${st.p99} js ${st.jsMsP50}ms ${body.state}/${anim.loopName} ${brain.taskName}`;

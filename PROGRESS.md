@@ -361,7 +361,15 @@ Order of work: A1–A8 completely, then B1–B6. **Update this list after every 
   (`--route side|front`, `--pull free|braced`, `--methods slide,drop,reverse,clip`): checks each way and the
   worst one-frame "pop" of her hips (stats `hipJump`; `[debug] jumps = true` logs each one). 15/15 pass.
   No climb-down clip exists in Mate Engine, VRoid packs, free Booth VRMA or the CC0 sets (docs/animation-sources.md).
-- [ ] A3 sitting legs
+- [x] **A3 sitting legs** (legs.js, new): the legs opening and closing came from the sit clips themselves
+  (Mate Engine's PET_SIT_* swing them). Seated on an edge her legs are now posed in the normalized rig, so
+  for every model: knees together, feet a little apart, thighs forward, shins hanging, toes relaxed; small
+  alternating kicks from the knee with pauses; every 9–21 s the ankles cross for 5–12 s. Aimed in her upright
+  frame (not the clip's tilted pelvis); a clip that turns her far sideways keeps pelvis and legs within ±20°
+  of facing you and the spine/chest carry the rest of the turn. Blends in/out on a spring with the sit layers
+  (also while dragged over a window in the sit snap); `[avatar] sit_legs = false` gives the clips' legs back.
+  Test: `python3 tools/sittest.py [--all-models] [--raw]` (films in spike/results/sittest/<model>/): all 7
+  models sit and stay seated; checked by eye.
 - [ ] A4 bar shown/hidden live + desktop-changed events
 - [ ] A5 hand holding
 - [ ] A6 rerun movetest gesture
