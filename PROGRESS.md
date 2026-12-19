@@ -7,9 +7,10 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 
 **Phase 1 (Body): done, tested by the user (2026-12-18), merged into `main`.** Details: `docs/phase1-perf.md`.
 
-**Phase 2 (Movement): built on branch `phase-2-movement` (2026-12-18); round 3 fixes (2026-12-19: windows
-redesign, Mate Engine clips, power-aware smoothness) waiting for the user's test.** See "User test round 3".
-Notes and measurements: `docs/phase2-notes.md`.
+**Phase 2 (Movement): merged into `main` after round 3. Round 4 (Mate Engine parity + the round-3 test
+problems) is on branch `phase-2b-mate-parity`, waiting for the user's test — do not merge before.** See
+"User test round 4" and `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
+when). Notes and measurements: `docs/phase2-notes.md`.
 - Clips from Booth `.vrma` packs (VRoid Project, だらてん, CC0 sets) and Mixamo FBX for every state: idle (7
   variants, cycled), walk, jump (crouch/air/land), fall, land, held, fly (arms out) + float, climb, hang (facing
   the window) + pull-up, sit on edges and on the floor, floor sleep (curled up or lying down), poke (+ annoyed
@@ -237,6 +238,63 @@ Known limits: lying/sleeping clips can put her hair or dress through the edge (n
 only from the floor (screen sides, window sides with a window behind them); window sides for leaning come
 from window rectangles (gaps between tiled windows count as an edge each).
 
+## User test round 4 (2026-12-19) and what followed
+
+Feedback (screenshots in the user's folder): hands above the edge while hanging; bouncing while hanging and
+stuck hanging top right over the bar; climbing partly off screen; awkward flying; dragged she looked bent over.
+New goal: Mate Engine parity (study it completely, write the parity doc, build every "now" item), Mate Engine's
+avatars as local-only model choices, frame-rate targets dividing 144, CPU numbers.
+Licence rules: Mate Engine's code may be read to understand features and timings, never copied or translated;
+its assets stay on the user's PC (converted by setup.sh, git-ignored, credited to Shiny).
+
+Done (branch `phase-2b-mate-parity`, pushed; **not merged**):
+1. **Hanging** (bb2d06c): the hand bones are measured every frame and she is placed so her knuckles sit on
+   the edge (0 px gap on all four models, `edgetest.py --all-models`); a calm hang (small slow sway, legs
+   dangling); every hang ends after 3–6 s: pull up (stand or sit), climb down a side, or drop.
+2. **Climbing**: the bone reaching furthest toward the wall is kept at the edge (no more off screen); a climb
+   always ends (onto the top, hang then pull up, climb back down, or let go); screen sides lead up to the bar.
+   A watchdog restarts an ending for any hang/climb/flight left without a task. `tools/stucktest.py` runs 16
+   activities from 7 kinds of place and fails if she gets stuck (112/112 pass).
+3. **Whole desktop**: monitors, clients, workspaces, layers every refresh; the bar's exact rectangle from its
+   layer (`noctalia-bar-default`, its visible edge at 26 px) is a ledge she can hang from; tiled neighbours
+   with a small gap count as one surface; she rides moved/resized windows and falls if the edge leaves.
+   **Noctalia exposes no widget positions** (v5.8 is a native binary; `noctalia msg status` has no geometry).
+4. **Dragging** like Mate Engine: the grabbed bone stays exactly under the cursor every frame (no spring on
+   her position); only a critically damped body swing from the cursor's speed; Mate Engine's drag clip with
+   0.25 s blends; hair/skirt follow; full frame rate; throws use a least-squares fit of the last 80 ms.
+   (Mate Engine's PET_DRAGGING really is bent ~64° forward: that's its pose, converted faithfully.)
+5. **Flying**: 8 fly clips to compare in Tray → Do → Fly ▸ (licences in `docs/animation-sources.md`); a
+   Bézier path with take-off and arrival from above, trapezoid speed, a lean along the path, one clip per
+   phase (no pose flipping), retargeting if the destination window closes.
+6. **Mate Engine parity, built** (see the doc for timings): clip speeds and idle switch 10 s / 1 s blend;
+   head/spine/eye look blends; Tray → Model (all `models/**.vrm`, by title) + Mate Engine's three avatars
+   copied locally by `tools/mate_engine/avatars.py`; `random_model`; window sitting and edge hiding while
+   dragging; head pat by rubbing; shy reaction on her middle; hand holding (arm IK); scroll-to-resize;
+   intro clip; speech bubbles (own lines, English/Japanese, `app/defaults/messages.json`) with a moving
+   mouth; chibi mode; sparkles; right-click menu on her (the tray menu as a popover); sleep-after-idle timer;
+   **dance to music** (`[dance]`: `pactl subscribe` + MPRIS, no audio read); **Big Screen** and the **screen
+   saver** (Wayland ext-idle-notify, `app/alice/idle.py`); husbando style (`[avatar] style`); "Take a picture
+   of her" (transparent PNG in ~/Pictures/Alice); a first-run hint bubble (`state.json` next to the settings).
+7. **Frame rates**: targets are now 144/72/48/36/24/18/16/12 and are ceilings: the scheduler draws every
+   n-th display refresh, so real rates are always refresh/n (WebKit runs rAF at 72 Hz in the power-saver
+   profile, so there 144 → 72 and 48 → 36).
+
+**CPU (2026-12-19, `tools/perftest.py`, white-hair-top-hat-girl, power-saver profile, AC):** % of one core;
+Hyprland is shown above its baseline without her (8.8% on mains, 7.4% in the battery run). Battery behaviour
+measured as `power_mode = "saver"` (what she does on battery) while plugged in. The user's own Alice instance
+was running during the test (it is in the baseline).
+
+| State | Alice | Hyprland (+) | frames/s |
+|---|---|---|---|
+| idle, mains (idle up to 48 fps) | 32.9% | +4.2 | 29 |
+| idle, battery | 18.4% | +1.8 | 11 |
+| cursor moving near her, mains (`cursor_fps` 72) | 71.1% | +14.0 | 71 |
+| cursor moving near her, battery (×0.5) | 46.2% | +14.5 | 35 |
+| dragging (`fps_drag` 144 → 72 in power-saver) | 93.0% | +13.4 | 70 |
+| asleep (mains / battery) | 2.7% / 2.2% | ~0 | 1 |
+
+The cursor near her is the expensive case (every frame at 72): `cursor_fps = 36` would roughly halve it.
+
 ## Next: Phase 3 (Awareness)
 
 Level 1 + Level 2 signals with reactions (focused app/time in app, idle time, time of day, now playing,
@@ -247,7 +305,7 @@ place to plug awareness in. Optional: ride the window wobble.
 
 ## Switching her model
 
-Set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
+Tray → Model (or right-click her → Model) lists every `.vrm` under `models/`. Or set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
 and save: she reloads live. A missing file is logged (`./alice log`) and she keeps the current model.
 
 ## Hyprland 0.57.2 facts (verified on this machine; don't re-derive)

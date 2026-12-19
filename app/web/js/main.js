@@ -8,6 +8,7 @@ import { Animator } from './motion.js';
 import { Body } from './physics.js';
 import { Scheduler } from './scheduler.js';
 import { Brain } from './brain.js';
+import { Talk } from './talk.js';
 
 let S = boot.settings;
 const ROOT = new URL('../../', location.href);          // repo root (index.html is app/web/index.html)
@@ -25,16 +26,39 @@ const rendererName = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.get
 send('evt', { kind: 'webgl', renderer: rendererName, dpr: devicePixelRatio, css: [innerWidth, innerHeight] });
 
 const scene = new THREE.Scene();
-scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+const ambient = new THREE.AmbientLight(0xffffff, 1.2); scene.add(ambient);
 const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(1, 2, 3); scene.add(sun);
+// Lights ([look]; Mate Engine's light settings and day/night): brightness, a colour, and optionally the time of
+// day: daylight, a warm evening, a dim blue night, a soft dawn (checked once a minute).
+const DAY = [[0, '#a9b6ff', 0.72], [5.5, '#a9b6ff', 0.72], [7, '#ffe2c4', 0.92], [8.5, '#ffffff', 1], [17, '#ffffff', 1],
+  [19, '#ffcf9e', 0.95], [21, '#c9c4ff', 0.82], [23, '#a9b6ff', 0.72], [24, '#a9b6ff', 0.72]];
+const _lc = new THREE.Color(), _lc2 = new THREE.Color();
+function applyLights() {
+  const L = S.look || {};
+  let k = 1; _lc.set(L.light_color || '#ffffff');
+  if (L.day_night) {
+    const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+    let i = 0; while (i < DAY.length - 2 && h >= DAY[i + 1][0]) i++;
+    const [h0, c0, k0] = DAY[i], [h1, c1, k1] = DAY[i + 1], f = (h - h0) / Math.max(1e-6, h1 - h0);
+    _lc2.set(c0).lerp(new THREE.Color(c1), f); _lc.multiply(_lc2); k = k0 + (k1 - k0) * f;
+  }
+  const b = (L.light ?? 1) * k;
+  ambient.color.copy(_lc); ambient.intensity = 1.2 * b * (L.ambient ?? 1);
+  sun.color.copy(_lc); sun.intensity = 2.2 * b;
+}
+setInterval(() => { if (S.look?.day_night) { applyLights(); sched.wake(); } }, 60000);
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
 const sched = new Scheduler(frame);
+applyLights();
 let rect = { x: 0, y: 0, width: 0, height: 0 };        // her input box, logical px
 
 // --- clip map (state -> files) ---
 let animDefs = { states: {} };
 try { animDefs = await (await fetch(new URL('app/defaults/animations.json', ROOT))).json(); }
 catch (e) { send('error', { where: 'animations.json', msg: String(e) }); }
+let talk = null;                              // speech bubbles (talk.js), made once the bubble element exists
+try { talk = new Talk(bubble, await (await fetch(new URL('app/defaults/messages.json', ROOT))).json()); }
+catch (e) { send('error', { where: 'messages.json', msg: String(e) }); talk = new Talk(bubble, {}); }
 
 // --- avatar + sizes ---
 let av = null, anim = null, springDrag = 0;   // springDrag: see springDamp()
@@ -50,17 +74,72 @@ function applyLife() {
   LIFE = lifeProfile();
   if (anim) {
     anim.liveliness = LIFE.liveliness; anim.idleSwitch = LIFE.idle_switch_time; anim.idleFade = LIFE.idle_transition_time;
+    anim.danceSwitch = S.dance.switch ? S.dance.switch_seconds : 0; anim.danceFade = S.dance.transition_seconds;
+    const style = S.avatar.style === 'masculine' ? 'm' : '';
+    if (anim.style !== style) { anim.style = style; const n = anim.loopName; if (n) { anim.loopName = null; anim.play(n, 0.6); } }
     anim.lookBlend = { head: LIFE.head_blend / 0.7, spine: LIFE.spine_blend / 0.5, eye: LIFE.eye_blend };
   }
 }
 LIFE = lifeProfile();
 let H = 0, PPM = 0, CW = 0, CH = 0;                      // her height px, px per metre, canvas size
 let canvasAt = null;                                     // [x, y] of the canvas's top-left, logical px
+// --- Big Screen (Mate Engine's): she fills the screen, framed on her head and upper body, and keeps looking at
+// you; the screen saver is the same with its own clips and ends at any input. Physics and the brain wait.
+const big = { on: false, saver: false, cx: null, cy: 0, timer: 0 };
+function setBig(on, saver = false) {
+  if (on === big.on && (!on || saver === big.saver)) return;
+  canvas.style.transition = 'opacity 0.45s'; canvas.style.opacity = '0';           // a fade (Mate Engine: 1 s)
+  clearTimeout(big.timer);
+  big.timer = setTimeout(() => {
+    big.on = on; big.saver = on && saver; big.cx = null;
+    if (on) { body.stopWalking(); talk.clear(); hold.on = false; anim.endShot(0.3); }
+    layout();
+    canvas.style.transform = 'translate(0px, 0px)';
+    setTimeout(() => { canvas.style.opacity = '1'; }, 60);
+    lastActivity = performance.now(); sched.wake();
+    send('evt', { kind: 'bigscreen', on, saver: big.saver });
+  }, 460);
+  sched.wake();
+}
+// Big Screen camera: 55% of her height fills the screen height, her head near the top; it follows her head
+// slowly. Her input box is her projected bones (her lower part runs off the bottom of the screen).
+const _bv = new THREE.Vector3();
+function bigFrame(dt) {
+  const k = S.avatar.chibi ? CHIBI_BODY : 1;
+  const head = av.vrm.humanoid.getNormalizedBoneNode('head'); head.getWorldPosition(_bv);
+  const ppm = world.h / (av.height * 0.55 * k), top = _bv.y + av.headTop * headScale() * k + 0.04;
+  const tx = _bv.x, ty = top - world.h / 2 / ppm;
+  if (big.cx === null) { big.cx = tx; big.cy = ty; }
+  big.cx += (tx - big.cx) * Math.min(1, dt * 1.5); big.cy += (ty - big.cy) * Math.min(1, dt * 1.5);
+  cam.left = -world.w / 2 / ppm; cam.right = world.w / 2 / ppm; cam.top = world.h / 2 / ppm; cam.bottom = -world.h / 2 / ppm;
+  cam.updateProjectionMatrix();
+  cam.position.set(big.cx, big.cy, 5);
+  renderer.render(scene, cam);
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity;
+  for (const b of BOUND_BONES) {
+    const n = av.vrm.humanoid.getRawBoneNode(b); if (!n) continue;
+    n.getWorldPosition(_bv);
+    const sx = (_bv.x - big.cx) * ppm + world.w / 2, sy = world.h / 2 - (_bv.y - big.cy) * ppm;
+    x1 = Math.min(x1, sx); x2 = Math.max(x2, sx); y1 = Math.min(y1, sy);
+  }
+  const pad = world.h * 0.12;
+  const r = { x: Math.max(0, Math.floor(x1 - pad)), y: Math.max(0, Math.floor(y1 - pad * 1.5)) };
+  r.width = Math.min(world.w, Math.ceil(x2 + pad)) - r.x; r.height = world.h - r.y;
+  if (r.x !== rect.x || r.y !== rect.y || r.width !== rect.width || r.height !== rect.height) { rect = r; send('rect', rect); }
+  if (pictureWanted) takePicture();
+}
+
+// Mate Engine's chibi mode: the body at 0.6 of its size with the head twice as big (feet stay on the ground).
+const CHIBI_BODY = 0.6, CHIBI_HEAD = 2;
+const headScale = () => (S.avatar.chibi ? CHIBI_HEAD : 1);
 function layout() {
-  H = S.avatar.height;
-  PPM = H / av.height;
+  const hs = headScale();
+  PPM = S.avatar.height * (S.avatar.chibi ? CHIBI_BODY : 1) / av.height;
+  H = Math.round(PPM * (av.height + (hs - 1) * av.headTop));          // her real height, big head included
+  av.vrm.humanoid.getRawBoneNode('head')?.scale.setScalar(hs);
   // Big enough for any pose (arms up when hanging: ~1.3 H; arms out: ~1.1 H wide); it follows her body.
-  CW = Math.round(H * 1.3); CH = Math.round(H * 1.6);
+  // Big Screen: the whole screen (the camera frames her head and upper body, see bigFrame).
+  CW = big.on ? world.w : Math.round(H * 1.3); CH = big.on ? world.h : Math.round(H * 1.6);
   canvas.style.width = CW + 'px'; canvas.style.height = CH + 'px';
   renderer.setPixelRatio(S.render.pixel_ratio || devicePixelRatio);
   renderer.setSize(CW, CH, false);
@@ -81,6 +160,14 @@ async function setModel(url) {
   layout();
   send('evt', { kind: 'model', url, ...av.info });
   const a = anim, t0 = performance.now();
+  // Mate Engine's intro: once when she starts or a model loads, as soon as its clip is in (not after all of
+  // them), then idle with a 1 s blend; the brain waits meanwhile
+  a.onLoaded = (state) => {
+    if (state !== 'intro' || a !== anim || !S.avatar.intro || (body && (body.state !== 'ground' || brain?.task))) return;
+    a.once('intro', { fade: 0.2, fadeOut: 1.0 });
+    send('evt', { kind: 'intro', ms: Math.round(performance.now() - t0) });
+    sched.wake();
+  };
   a.load(animDefs, ROOT).then((r) => {
     if (a !== anim) return;                              // the model changed meanwhile
     applyMetrics();
@@ -115,6 +202,7 @@ body.state = 'ground'; body.platform = 'floor';
 let paused = false, hidden = false, screencast = false;
 let lastActivity = performance.now();        // last time anything moved / changed
 let hovering = false;
+let mouseAt = null;                          // [x, y] of the last pointer event over her
 let lastInteraction = performance.now();     // last poke, drag or hover (a greeting after a long gap)
 const pokes = [];                            // times of recent pokes (poked again and again: annoyed)
 let cursor = null;                           // {x, y, t: when it last moved}, from the host (Hyprland)
@@ -139,9 +227,11 @@ const inBody = (x, y) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y 
 addEventListener('mousemove', (e) => {
   const x = e.clientX, y = e.clientY, inside = inBody(x, y);
   lastMouse = performance.now();
+  mouseAt = inside ? [x, y, lastMouse] : null;
   if (inside && !press) patTrack(x, y, lastMouse);
   if (S.debug.log_mouse) send('evt', { kind: 'mousemove', x, y, inBody: inside });
-  if (press && body.state !== 'held' && (Math.hypot(x - press.x, y - press.y) > 6 || performance.now() - press.t > 220)) {
+  if (press && body.state !== 'held' && !big.on && (Math.hypot(x - press.x, y - press.y) > 6 || performance.now() - press.t > 220)) {
+    if (anim.shotName === 'intro') anim.endShot(0.25);
     body.grabAt(press.x, press.y);
     pickGrab(press.x, press.y);
     brain.onEvent({ kind: 'dragstart' });
@@ -168,6 +258,11 @@ addEventListener('mousedown', (e) => {
   press = { x, y, t: performance.now() }; lastMouse = press.t;
 });
 addEventListener('mouseup', () => endPress(true));
+// Right-click on her: the menu (the host shows the tray's menu as a popover there); never WebKit's own menu.
+addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (inBody(e.clientX, e.clientY) && body.state !== 'held') send('menu', { x: Math.round(e.clientX), y: Math.round(e.clientY) });
+});
 // --- head pat: rub the cursor over her head, no click (Mate Engine's rule) ---
 // Over her head (a circle round the head bone), either circling it (540 degrees in all) or wiggling across it
 // (150 px of back and forth with 3+ turns); a pause of 0.6 s or leaving the head starts the count again.
@@ -176,7 +271,7 @@ const pat = { ang: 0, lastAng: null, wig: 0, dir: 0, turns: 0, lastX: null, last
 function patReset() { pat.ang = 0; pat.lastAng = null; pat.wig = 0; pat.dir = 0; pat.turns = 0; pat.lastX = null; }
 function patTrack(x, y, now) {
   if (!S.interact.head_pat || !headAt) return;
-  const r = Math.hypot(x - headAt[0], y - headAt[1]), R = 0.16 * PPM;
+  const r = Math.hypot(x - headAt[0], y - headAt[1]), R = 0.16 * PPM * headScale();
   if (r > R || now - pat.lastT > 600) patReset();
   if (r > R) return;
   pat.lastT = now;
@@ -193,6 +288,7 @@ function patTrack(x, y, now) {
   pat.lastX = x;
   if ((Math.abs(pat.ang) >= 3 * Math.PI || (pat.wig >= 150 && pat.turns >= 3)) && now >= pat.cool) {
     if (!pat.until || now > pat.until) send('evt', { kind: 'headpat', how: Math.abs(pat.ang) >= 3 * Math.PI ? 'circles' : 'wiggle' });
+    if (now > sparkAt) { sparkle(5, '♡♡✦', 0.3); sparkAt = now + 900; }
     pat.until = now + 1200; pat.cool = now + 500;
     pat.ang = 0; pat.wig = 0; pat.turns = 0;
     lastInteraction = now; sched.wake();
@@ -210,25 +306,47 @@ function patStep(now) {
   }
 }
 
+// Sparkles round her (chibi toggle, head pat, dancing; Mate Engine's particles, much simpler): CSS-animated
+// spans that the compositor moves by itself (no frames of ours), removed when their animation ends.
+const SPARK_COLOURS = ['#fff6b0', '#ffd1f0', '#c9f1ff', '#ffffff'];
+function sparkle(n = 14, chars = '✦✦✧', area = 0.85) {
+  if (!S.avatar.particles || !rect.width || hidden) return;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('span');
+    s.className = 'spark'; s.textContent = chars[Math.floor(Math.random() * chars.length)];
+    s.style.left = Math.round(rect.x + Math.random() * rect.width) + 'px';
+    s.style.top = Math.round(rect.y + Math.random() * rect.height * area) + 'px';
+    s.style.setProperty('--dx', Math.round((Math.random() - 0.5) * 60) + 'px');
+    s.style.setProperty('--dy', Math.round(-20 - Math.random() * 50) + 'px');
+    s.style.animationDelay = (Math.random() * 0.6).toFixed(2) + 's';
+    s.style.fontSize = Math.round(10 + Math.random() * 10) + 'px';
+    s.style.color = SPARK_COLOURS[Math.floor(Math.random() * SPARK_COLOURS.length)];
+    s.addEventListener('animationend', () => s.remove());
+    document.body.appendChild(s);
+  }
+}
+let sparkAt = 0;
+
 // Mouse wheel over her: bigger / smaller, 10% a notch (Mate Engine's avatar size), eased; saved when you stop.
 let sizeTarget = 0, sizeSaveAt = 0;
 addEventListener('wheel', (e) => {
   if (!S.interact.scroll_resize || !inBody(e.clientX, e.clientY) || body.state === 'held') return;
   e.preventDefault();
-  sizeTarget = Math.round(Math.max(80, Math.min(600, (sizeTarget || H) * Math.pow(1.1, -Math.sign(e.deltaY)))));
+  sizeTarget = Math.round(Math.max(80, Math.min(600, (sizeTarget || S.avatar.height) * Math.pow(1.1, -Math.sign(e.deltaY)))));
   sched.wake();
 }, { passive: false });
 function resizeStep(dt, now) {
   if (!sizeTarget) return;
-  if (Math.abs(sizeTarget - H) < 0.6) {
-    if (S.avatar.height !== sizeTarget) { S.avatar.height = sizeTarget; layout(); body.configure(S, H); applyMetrics(); }
+  const cur = S.avatar.height;
+  if (Math.abs(sizeTarget - cur) < 0.6) {
+    if (cur !== sizeTarget) { S.avatar.height = sizeTarget; layout(); body.configure(S, H); applyMetrics(); }
     if (!sizeSaveAt) sizeSaveAt = now + 800;
     if (now >= sizeSaveAt) { send('set', { section: 'avatar', key: 'height', value: sizeTarget }); sizeTarget = 0; sizeSaveAt = 0; }
     return;
   }
   sizeSaveAt = 0;
-  S.avatar.height = Math.round(H + (sizeTarget - H) * Math.min(1, dt * 10)) || sizeTarget;
-  if (Math.abs(S.avatar.height - H) < 1) S.avatar.height = sizeTarget;
+  S.avatar.height = Math.round(cur + (sizeTarget - cur) * Math.min(1, dt * 10)) || sizeTarget;
+  if (Math.abs(S.avatar.height - cur) < 1) S.avatar.height = sizeTarget;
   layout(); body.configure(S, H); applyMetrics();
 }
 function endPress(poke) {
@@ -266,7 +384,7 @@ function endPress(poke) {
   }
   sched.wake();
 }
-function pointerLeft() { if (hovering && body.state !== 'held') { hovering = false; mood('happy', 0); sched.wake(); } }
+function pointerLeft() { mouseAt = null; if (hovering && body.state !== 'held') { hovering = false; mood('happy', 0); sched.wake(); } }
 document.documentElement.addEventListener('mouseleave', pointerLeft);
 addEventListener('mouseout', (e) => { if (!e.relatedTarget) pointerLeft(); });
 
@@ -282,14 +400,22 @@ on('power', (m) => {
   power = { ac: !!m.ac, full: !!m.full }; applyLife();
   send('evt', { kind: 'power', ...power, liveliness: LIFE.liveliness }); sched.wake();
 });
+let musicOn = false;                          // an allowed app plays music (the host tells us)
+on('bigscreen', (m) => setBig(!!m.on, !!m.saver));
+on('music', (m) => { musicOn = !!m.playing; brain.onEvent({ kind: 'music', playing: musicOn && S.dance.to_music }); sched.wake(); });
 on('cursor', (m) => { cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
 on('settings', async (m) => {
   const old = S; S = m.settings;
   brain.configure(S);
+  brain.onEvent({ kind: 'music', playing: musicOn && S.dance.to_music });
+  applyLights();
   applyLife();
   hud.hidden = !S.debug.hud;
   if (m.model !== boot.model) { boot.model = m.model; await setModel(m.model); body.configure(S, H); }
-  else if (old.avatar.height !== S.avatar.height || old.render.pixel_ratio !== S.render.pixel_ratio) layout();
+  else if (old.avatar.height !== S.avatar.height || old.render.pixel_ratio !== S.render.pixel_ratio || old.avatar.chibi !== S.avatar.chibi) {
+    layout();
+    if (old.avatar.chibi !== S.avatar.chibi) { sparkle(); mood('happy', 0.8, 1500, 0); }
+  }
   body.configure(S, H);
   applyMetrics();
   if (old.avatar.fly_clip !== S.avatar.fly_clip) anim.force('fly', S.avatar.fly_clip);
@@ -301,7 +427,11 @@ on('command', (m) => {
   else if (m.name === 'hidden') hidden = true;
   else if (m.name === 'shown') { hidden = false; lastActivity = performance.now(); }
   else if (m.name === 'reset') { brain.abort('reset'); body.place(world.w * S.avatar.start_x, world.top + H + 10); lastActivity = performance.now(); }
-  else if (m.name === 'do' && m.what?.startsWith('test:')) testCommand(m.what.slice(5).trim().split(/\s+/));
+  if (m.name === 'picture') pictureWanted = true;
+  if (m.name === 'picture-saved') talk.say(S.interact.message_language === 'ja' ? 'はい、チーズ！（写真を保存したよ）' : 'Say cheese~ (saved to Pictures/Alice)');
+  if (m.name === 'hint') talk.say(m.text);
+  if (m.name === 'do' && anim.shotName === 'intro') anim.endShot(0.4);       // asked to do something: intro ends
+  if (m.name === 'do' && m.what?.startsWith('test:')) testCommand(m.what.slice(5).trim().split(/\s+/));
   else if (m.name === 'do') brain.request(m.what);
   send('evt', { kind: 'command', name: m.name, what: m.what });
   sched.wake();
@@ -327,10 +457,11 @@ const stats = { frames: 0, intervals: [], js: [], modes: {}, lastPlan: '' };
 const wp = new THREE.Vector3();
 const BOUND_BONES = ['head', 'neck', 'hips', 'leftHand', 'rightHand', 'leftLowerArm', 'rightLowerArm',
   'leftFoot', 'rightFoot', 'leftLowerLeg', 'rightLowerLeg', 'leftUpperArm', 'rightUpperArm'];
-const ACTIVE_SHOTS = new Set(['land', 'land_hard', 'poke', 'poke_annoyed', 'headpat', 'crouch', 'fly_land', 'dance']);
+const ACTIVE_SHOTS = new Set(['land', 'land_hard', 'poke', 'poke_annoyed', 'headpat', 'crouch', 'fly_land', 'dance', 'intro']);
 
 // The animation loop for what her body and brain are doing.
 function loopFor(walking) {
+  if (big.on) return big.saver ? (anim.has('saver') ? 'saver' : 'idle') : (anim.has('big') ? 'big' : 'idle');
   switch (body.state) {
     case 'held':
       if (body.snap?.kind === 'sit' && anim.has('sit')) return 'sit';
@@ -557,6 +688,91 @@ function snapCheck(now) {
   }
 }
 
+// --- hand holding (Mate Engine's HandHolder) ---
+// The cursor comes to one of her hands while she stands idle: that hand reaches for it and follows it (two-bone
+// IK on the arm, the elbow down and out; 0.5 s blend in, 0.6 s out, the target eased at 10/s). Lets go when the
+// cursor goes out of reach or she starts doing something.
+const hold = { side: 0, w: 0, t: new THREE.Vector3(), on: false };
+const ARMS = { [-1]: ['leftUpperArm', 'leftLowerArm', 'leftHand'], 1: ['rightUpperArm', 'rightLowerArm', 'rightHand'] };
+const _iS = new THREE.Vector3(), _iE = new THREE.Vector3(), _iW = new THREE.Vector3(), _iT = new THREE.Vector3(),
+  _iD = new THREE.Vector3(), _iP = new THREE.Vector3(), _ia = new THREE.Vector3(), _ib = new THREE.Vector3(),
+  _iq = new THREE.Quaternion(), _iqw = new THREE.Quaternion(), _iqp = new THREE.Quaternion(),
+  _iu0 = new THREE.Quaternion(), _il0 = new THREE.Quaternion(), _iu1 = new THREE.Quaternion(), _il1 = new THREE.Quaternion();
+const _hp = [0, 0];
+function turnBone(bone, from, to) {           // rotate bone (in world space) so `from` points along `to`
+  _ia.copy(from).normalize(); _ib.copy(to).normalize();
+  _iq.setFromUnitVectors(_ia, _ib);
+  bone.getWorldQuaternion(_iqw).premultiply(_iq);
+  bone.parent.getWorldQuaternion(_iqp);
+  bone.quaternion.copy(_iqp.invert().multiply(_iqw));
+  bone.updateMatrixWorld(true);
+}
+function holdHands(dt, now) {
+  if (!av) return;
+  // the pointer: the page's own events while it is over her, else (or if newer) Hyprland's position
+  const host = cursor && now - cursor.t < 3000 ? [cursor.x, cursor.y, cursor.t] : null;
+  const h = av.vrm.humanoid, pt = mouseAt && (!host || mouseAt[2] >= host[2]) ? mouseAt : host;
+  const idle = S.interact.hand_holding && body.state === 'ground' && brain.pose === 'stand' && !body.walkDir &&
+    !anim.shot && !brain.asleep && !press && !hidden;
+  av.root.updateMatrixWorld(true);
+  if (!hold.on && idle && pt && now > (hold.coolUntil || 0)) {          // start: the cursor at one of her hands
+    for (const side of [-1, 1]) {
+      const hand = h.getNormalizedBoneNode(ARMS[side][2]); if (!hand) continue;
+      screenOf(hand, _hp);
+      if (Math.hypot(pt[0] - _hp[0], pt[1] - _hp[1]) < 0.1 * PPM) {
+        hold.on = true; hold.side = side; hand.getWorldPosition(hold.t);
+        send('evt', { kind: 'hand-hold', side }); mood('happy', 0.6); lastInteraction = now;
+        break;
+      }
+    }
+  }
+  if (hold.on) {
+    const u = h.getNormalizedBoneNode(ARMS[hold.side][0]), l = h.getNormalizedBoneNode(ARMS[hold.side][1]);
+    const hd = h.getNormalizedBoneNode(ARMS[hold.side][2]);
+    let keep = idle && !!pt && u && l && hd;
+    if (keep) {
+      u.getWorldPosition(_iS); l.getWorldPosition(_iE); hd.getWorldPosition(_iW);
+      const reach = _iS.distanceTo(_iE) + _iE.distanceTo(_iW);
+      _iT.set(pt[0] / PPM, (world.h - pt[1]) / PPM, _iW.z + 0.05);
+      if (_iT.distanceTo(_iS) > reach * 1.25) keep = false;               // out of reach: let go
+      else hold.t.lerp(_iT, Math.min(1, dt * 10));
+      brain.next = Math.max(brain.next || 0, now + 4000);                  // she stays while you hold her hand
+    }
+    if (!keep) { hold.on = false; hold.coolUntil = now + 1200; mood('happy', 0); send('evt', { kind: 'hand-release' }); }
+  }
+  hold.w = hold.on ? Math.min(1, hold.w + dt / 0.5) : Math.max(0, hold.w - dt / 0.6);
+  if (hold.w <= 0) return;
+  armIK(hold.side, hold.t, hold.w * hold.w * (3 - 2 * hold.w));
+}
+function armIK(side, target, w) {
+  const h = av.vrm.humanoid, [un, ln, hn] = ARMS[side];
+  const u = h.getNormalizedBoneNode(un), l = h.getNormalizedBoneNode(ln), hd = h.getNormalizedBoneNode(hn);
+  if (!u || !l || !hd) return;
+  _iu0.copy(u.quaternion); _il0.copy(l.quaternion);
+  u.getWorldPosition(_iS); l.getWorldPosition(_iE); hd.getWorldPosition(_iW);
+  const a = _iS.distanceTo(_iE), b = _iE.distanceTo(_iW);
+  _iD.copy(target).sub(_iS); let d = _iD.length();
+  if (d < 1e-4) return;
+  d = Math.min(d, (a + b) * 0.995); _iD.normalize();
+  // elbow hint: down, a little back and out to her side
+  const hips = h.getNormalizedBoneNode('hips'); hips.getWorldPosition(_iP);
+  const out = Math.sign(_iS.x - _iP.x) || side;
+  _iP.set(out * 0.5, -1, -0.3).applyQuaternion(av.root.quaternion);
+  _iP.addScaledVector(_iD, -_iP.dot(_iD));
+  if (_iP.lengthSq() < 1e-6) _iP.set(0, -1, 0); else _iP.normalize();
+  const cosA = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d))), sinA = Math.sqrt(1 - cosA * cosA);
+  const elbow = _ia.copy(_iS).addScaledVector(_iD, a * cosA).addScaledVector(_iP, a * sinA);
+  const want = _ib.copy(elbow).sub(_iS), have = _iT.copy(_iE).sub(_iS);
+  turnBone(u, have.clone(), want.clone());
+  l.getWorldPosition(_iE); hd.getWorldPosition(_iW);
+  const goal = _iS.addScaledVector(_iD, d);                   // the hand's target (S + d along the direction)
+  turnBone(l, _iW.clone().sub(_iE), goal.clone().sub(_iE));
+  if (w < 1) {
+    _iu1.copy(u.quaternion); _il1.copy(l.quaternion);
+    u.quaternion.copy(_iu0).slerp(_iu1, w); l.quaternion.copy(_il0).slerp(_il1, w);
+  }
+}
+
 // --- hanging: hands on the edge ---
 // Each frame, after the pose is set, the knuckles (middle-finger base; the hand bone if a model has no
 // finger bones) are measured and she is moved so their midpoint sits on the edge she hangs from, at her
@@ -653,12 +869,15 @@ function frame(now) {
 
   resizeStep(dt, now);
   patStep(now);
+  if ((anim.shotName === 'dance' || anim.loopName === 'dance') && now > sparkAt) { sparkle(3); sparkAt = now + 1400 + Math.random() * 800; }
+  anim.talking = talk.update(now, talkState(), S.interact);
   for (let i = moods.length - 1; i >= 0; i--) if (now >= moods[i].at) { anim.setExpression(moods[i].name, moods[i].value); moods.splice(i, 1); }
 
   // brain + physics (fixed substeps so a long timer frame stays stable)
-  brain.update(now);
+  if (big.on) brain.idleSince = now;
+  else if (anim.shotName !== 'intro') brain.update(now); else brain.idleSince = now;     // the intro isn't idle time
   const wasState = body.state;
-  let left = Math.min(rawDt, 0.1);
+  let left = big.on ? 0 : Math.min(rawDt, 0.1);
   while (left > 1e-6) { const h = Math.min(left, 1 / 120); body.step(h); left -= h; }
   snapCheck(now);
   for (const ev of body.events) onBodyEvent(ev);
@@ -672,7 +891,8 @@ function frame(now) {
   const loop = loopFor(walking);
   const sleepy = loop.startsWith('sleep_') || anim.loopName?.startsWith('sleep_');
   // Mate Engine's drag blends: 0.25 s into the drag clip and 0.25 s back out
-  anim.play(loop, loop === 'held' || wasState === 'held' ? 0.25 : sleepy ? 1.6 : loop === 'walk' || anim.loopName === 'walk' ? 0.25 : 0.3);
+  anim.play(loop, loop === 'held' || wasState === 'held' ? 0.25 : sleepy ? 1.6 : loop === 'walk' || anim.loopName === 'walk' ? 0.25 :
+    loop === 'dance' ? 0.5 : anim.loopName === 'dance' ? 1.0 : 0.3);                // dance: Mate Engine's 0.5 s in, 1 s out
   dragSwingStep(dt);
   const sw = swayStep(dt);
   const face = faceFor(walking), fk = JSON.stringify(face);
@@ -702,12 +922,15 @@ function frame(now) {
   // dragged: the spot you grabbed stays exactly under the cursor, whatever the clip and the swing do
   const dpin = pinGrab(dx, dy);
   if (dpin) { dx += dpin[0]; dy += dpin[1]; wx = dx / PPM; wy = (world.h - dy) / PPM; av.root.position.set(wx, wy, 0); }
+  holdHands(dt, now);
   springDamp(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : body.state === 'held' ? 1 : 0);   // held: the dress hangs down
   hairFollow();
   av.vrm.update(Math.min(dt, 1 / 30));
   av.root.updateMatrixWorld(true);
   if (hang.w > 0.99) checkGrip();
 
+  if (big.on) bigFrame(dt);
+  else {
   // her posed box on screen -> canvas placement (moves only when she nears its edge), camera, input box
   const box = boneBox(dx, dy, wx, wy, dt);
   // Fast moves (falling, thrown, dragged, flying, riding): the canvas follows her every frame, so its
@@ -727,11 +950,13 @@ function frame(now) {
     canvas.style.clipPath = !ck ? '' : brain.clip.hide < 0 ? `inset(0 0 0 ${parseInt(ck)}px)` : `inset(0 ${parseInt(ck)}px 0 0)`;
   }
   updateRect(box, dy, cx, cy);
+  if (pictureWanted) takePicture();
   updateBubble(box);
   if (!hud.hidden) hud.style.transform = `translate(${Math.max(0, box.x1)}px, ${Math.max(0, box.y1 - 18)}px)`;
+  }
 
   // the cursor rests on her a moment while she stands around: a small shy/happy reaction (cooldown 25 s)
-  if (hovering && hoverSince && !press && now - hoverSince > 900 && now > hoverReactAt && body.state === 'ground' &&
+  if (hovering && hoverSince && !press && !hold.on && hold.w === 0 && now - hoverSince > 900 && now > hoverReactAt && body.state === 'ground' &&
       brain.pose === 'stand' && !brain.asleep && !anim.shot && !body.walkDir && anim.has('hover') && LIFE.liveliness > 0) {
     const mid = S.interact.shy_hover && cursor && hipsAt && Math.hypot(cursor.x - hipsAt[0], cursor.y - hipsAt[1]) < H * 0.12;
     if (mid && anim.has('shy')) { anim.once('shy', { fade: 0.25, fadeOut: 0.5 }); mood('happy', 0.5, 1800, 0); mood('surprised', 0.4, 900, 0); }
@@ -749,11 +974,13 @@ function frame(now) {
   const R = S.render, idleFor = now - lastActivity;
   const alive = LIFE.liveliness > 0 && !brain.asleep;     // life layer on: no rest, the idle keeps going
   let kind = 'timer', fps, wait = Infinity;
-  if (body.state === 'held') {
+  if (big.on) {
+    kind = 'raf'; fps = R.fps_big;                  // Big Screen / screen saver: the whole screen, smooth
+  } else if (body.state === 'held') {
     kind = 'raf'; fps = R.fps_drag;                 // dragged: as fast as the cursor (the display rate)
-  } else if (body.state === 'air' || body.lag[0] || body.lag[1] || drag.swing !== 0 || ACTIVE_SHOTS.has(shot) || sizeTarget) {
+  } else if (body.state === 'air' || body.lag[0] || body.lag[1] || drag.swing !== 0 || ACTIVE_SHOTS.has(shot) || sizeTarget || talk.talking || hold.w > 0) {
     kind = 'raf'; fps = R.fps_active;
-  } else if (walking || body.state === 'climb' || body.state === 'fly' || anim.fading || shot || sway.a !== 0) {
+  } else if (walking || body.state === 'climb' || body.state === 'fly' || anim.fading || shot || sway.a !== 0 || anim.loopName === 'dance') {
     kind = 'raf'; fps = shot === 'gesture' ? R.fps_gesture : R.fps_walk;
   } else if (body.state === 'hang') {
     kind = 'raf'; fps = R.fps_gesture;
@@ -835,7 +1062,7 @@ function boneBox(dx, dy, wx, wy, dt) {
     if (pv) { const d = Math.hypot(rx - pv[0], ry - pv[1]); if (d > move) move = d; pv[0] = rx; pv[1] = ry; }
     else prevBone.set(b, [rx, ry]);
     if (sx < x1) x1 = sx; if (sx > x2) x2 = sx; if (sy < y1) y1 = sy; if (sy > y2) y2 = sy;
-    if (b === 'head') { const top = sy - av.headTop * PPM; if (top < y1) y1 = top; headAt = [sx, sy - av.headTop * PPM * 0.45]; }
+    if (b === 'head') { const ht = av.headTop * PPM * headScale(), top = sy - ht; if (top < y1) y1 = top; headAt = [sx, sy - ht * 0.45]; }
     else if (b === 'hips') hipsAt = [sx, sy];
   }
   motionPx = dt > 0 ? move / dt : 0;
@@ -888,13 +1115,50 @@ function updateRect(b, dy, cx, cy) {
 // "z z z" while she sleeps (changes only on the slow rest frames)
 let bubbleText = '';
 function updateBubble(b) {
+  if (talk?.visible) { bubbleText = ''; talk.place(headAt ? headAt[0] : (b.x1 + b.x2) / 2, b.y1, world.w, world.top ?? 0); return; }
   const want = brain.asleep && anim.eyes > 0.9 ? ['z', 'z z', 'z z Z'][Math.floor(performance.now() / 1500) % 3] : '';
   if (want !== bubbleText) { bubbleText = want; bubble.textContent = want; bubble.hidden = !want; }
   if (want) bubble.style.transform = `translate(${Math.round(b.x2 - H * 0.05)}px, ${Math.round(b.y1 - H * 0.02)}px)`;
 }
 
+// What she is doing, for the speech bubbles (talk.js): held, window_sit, sit, dance, or null.
+function talkState() {
+  if (brain.asleep || !LIFE.liveliness || big.on) return null;
+  if (body.state === 'held') return body.snap?.kind === 'sit' ? 'window_sit' : 'held';
+  if (anim.shotName === 'dance' || anim.loopName === 'dance') return 'dance';
+  if (body.state !== 'ground') return null;
+  if (brain.seat === 'edge') return body.platform === 'floor' ? 'sit' : 'window_sit';
+  if (brain.seat === 'floor' || brain.seat === 'lie') return body.platform === 'floor' ? 'sit' : 'window_sit';
+  return null;
+}
+
+// "Take a picture of her" (tray / right-click): the canvas copied right after it was drawn (the WebGL picture
+// is only readable in the same task), cropped to her silhouette, as a transparent PNG; the host saves it to
+// Pictures/Alice.
+let pictureWanted = false;
+function takePicture() {
+  pictureWanted = false;
+  const W = canvas.width, Hc = canvas.height;
+  const c2 = document.createElement('canvas'); c2.width = W; c2.height = Hc;
+  const g = c2.getContext('2d');
+  g.drawImage(canvas, 0, 0);
+  // crop to what was drawn (her whole silhouette: hair, dress and all), plus a few pixels
+  const a = g.getImageData(0, 0, W, Hc).data;
+  let x1 = W, y1 = Hc, x2 = -1, y2 = -1;
+  for (let y = 0; y < Hc; y++) for (let x = 0; x < W; x++) {
+    if (a[(y * W + x) * 4 + 3] > 8) { if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y; }
+  }
+  if (x2 < 0) return;
+  const pad = 4; x1 = Math.max(0, x1 - pad); y1 = Math.max(0, y1 - pad); x2 = Math.min(W - 1, x2 + pad); y2 = Math.min(Hc - 1, y2 + pad);
+  const c3 = document.createElement('canvas'); c3.width = x2 - x1 + 1; c3.height = y2 - y1 + 1;
+  c3.getContext('2d').drawImage(c2, x1, y1, c3.width, c3.height, 0, 0, c3.width, c3.height);
+  send('picture', { data: c3.toDataURL('image/png'), w: c3.width, h: c3.height });
+}
+
 // --- stats, once a second (no rendering of its own) ---
 setInterval(() => {
+  // a bubble times out (or a new line starts) even while she draws no frames
+  if (talk && (talk.visible || talk.state) && talk.update(performance.now(), talk.state, S.interact)) sched.wake();
   const s = stats.intervals.slice().sort((a, b) => a - b), j = stats.js.slice().sort((a, b) => a - b);
   const q = (arr, p) => (arr.length ? +arr[Math.min(arr.length - 1, Math.floor(p * arr.length))].toFixed(2) : 0);
   const expected = stats.lastKind === 'raf' ? 1000 / sched.effective(stats.lastFps) : 0;
@@ -904,7 +1168,9 @@ setInterval(() => {
     state: body.state, loop: anim.loopName, shot: anim.shotName, task: brain.taskName, pose: brain.pose, asleep: brain.asleep,
     energy: +brain.energy.toFixed(2), boredom: +brain.boredom.toFixed(2), screencast,
     clip: anim.loop?.v?.file?.split('/').pop() ?? null, look: [+anim.look.yaw.toFixed(2), +anim.look.pitch.toFixed(2), +anim.look.w.toFixed(2)],
-    hips: hipsAt && hipsAt.map(Math.round), snap: body.snap?.kind ?? null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
+    hips: hipsAt && hipsAt.map(Math.round), snap: body.snap?.kind ?? null, hold: hold.on ? hold.side : 0,
+    hands: av ? ['leftHand', 'rightHand'].map((b) => { const n = av.vrm.humanoid.getNormalizedBoneNode(b); return n ? screenOf(n, [0, 0]).map(Math.round) : null; }) : null,
+    bubble: talk?.visible ? talk.text : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
   stats.swayMax = 0; stats.hangGap = undefined; stats.hangHands = undefined;
   if (stats.frames || S.debug.hud) send('stats', st);

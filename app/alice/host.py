@@ -11,7 +11,7 @@ three.js / three-vrm page in WebKitGTK 6.
 - Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG.
 
 Run it through ./alice (systemd user unit), not directly: see run.py for the environment it needs."""
-import json, os, re, signal, sys, time, urllib.parse
+import json, os, re, signal, subprocess, sys, time, urllib.parse
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -24,6 +24,8 @@ import cairo  # noqa: E402
 from . import settings as cfg, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .tray import Tray  # noqa: E402
+from .idle import IdleWatch  # noqa: E402
+from .settings_window import SettingsWindow  # noqa: E402
 
 WEB = os.path.join(cfg.ROOT, 'app', 'web')
 # socket2 events after which the platforms may have changed
@@ -82,6 +84,10 @@ class Alice:
         self.override = None               # hotkey pressed over that window: stay shown while it is fullscreen
         self.fullscreen = []               # addresses of fullscreen windows on her monitor
         self.mpris_sub = 0
+        self.music_proc = None; self.music_in = None; self.music_id = 0; self.music_on = False
+        self.big = False; self.saver = False
+        self.settings_win = None
+        self.idle_watch = IdleWatch(self.on_idle, self.log)
         self.hotkey = None                 # the key combo we bound in Hyprland (runtime only)
         self.paused = False
         self.page_ready = False
@@ -103,9 +109,10 @@ class Alice:
         self.hypr = Hypr()
 
         css = Gtk.CssProvider()
-        css.load_from_string('window, window.background { background: transparent; }')
+        css.load_from_string('window.alice-overlay, window.alice-overlay.background { background: transparent; }')
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, 800)
         self.win = win = Gtk.ApplicationWindow(application=app, title='alice', decorated=False)
+        win.add_css_class('alice-overlay')      # transparent; the settings window keeps the normal theme
         LS.init_for_window(win)
         LS.set_namespace(win, 'alice')
         LS.set_layer(win, LS.Layer.OVERLAY)
@@ -154,6 +161,8 @@ class Alice:
         self.set_cursor_poll()
         self.tray = Tray(self, self.log) if self.settings['tray']['enabled'] else None
         self.watch_settings()
+        self.watch_music()
+        self.watch_idle()
         secs = float(os.environ.get('ALICE_SECONDS') or 0)
         if secs > 0:
             GLib.timeout_add(int(secs * 1000), self.quit)
@@ -217,6 +226,11 @@ class Alice:
             self.refresh_world()
             self.send('screencast', active=self.screencast)
             self.send('power', ac=self.on_ac, full=self.full_life())
+            if self.music_on:
+                self.send('music', playing=True, app='')
+            if self.big:
+                self.send('bigscreen', on=True, saver=self.saver)
+            self.first_run_hint()
             if self.paused:
                 self.send('command', name='pause')
         elif kind == 'evt':
@@ -224,6 +238,10 @@ class Alice:
             if k == 'mousemove' and not self.settings['debug']['log_mouse']:
                 return
             self.log('evt', **msg)
+        elif kind == 'picture':
+            self.save_picture(msg.get('data', ''))
+        elif kind == 'menu':
+            self.show_menu(int(msg.get('x', 0)), int(msg.get('y', 0)))
         elif kind == 'set':
             # the page changed a setting (scroll-to-resize): written to settings.toml, the watcher reloads it
             key = (msg.get('section'), msg.get('key'))
@@ -367,12 +385,16 @@ class Alice:
         self.log('evt', kind='settings-reloaded', errors=len(errors))
         self.bind_hotkey()
         self.set_cursor_poll()
+        self.watch_music()
+        self.watch_idle()
         if old['avatar']['height'] != self.settings['avatar']['height'] or old['physics'] != self.settings['physics']:
             self.world_key = None
             self.clients_raw = None
         self.model = self.model_url(self.model)
         self.send('settings', settings=self.settings, model=self.model)
         self.refresh_world()
+        if self.settings_win and not self.settings_win.win.is_active():
+            self.settings_win.refresh()                     # the file changed by hand: show it
 
     # --- power: full life on mains power, cheaper on battery ([life] power_mode) ---
     @staticmethod
@@ -510,6 +532,8 @@ class Alice:
         return out
 
     def on_mpris(self, *_a):
+        if self.music_proc:
+            self.music_soon()
         if self.fullscreen and not self.refresh_id:
             self.clients_raw = None               # same windows, different media: re-check anyway
             self.refresh_id = GLib.timeout_add(150, self._refresh_soon)
@@ -628,6 +652,111 @@ class Alice:
         if self.tray:
             self.tray.changed()
 
+    # --- right-click menu on her (Mate Engine's pie menu): the tray's menu as a popover at the cursor ---
+    def show_menu(self, x, y):
+        menu = self.tray or Tray(self, self.log, register=False)
+        if not getattr(self, '_menu_actions', None):
+            group = Gio.SimpleActionGroup()
+            act = Gio.SimpleAction.new('pick', GLib.VariantType.new('i'))
+            act.connect('activate', lambda _a, v: (self.tray or Tray(self, self.log, register=False)).activate(v.get_int32()))
+            group.add_action(act)
+            self.win.insert_action_group('menu', group)
+            self._menu_actions = group
+        # nested: each submenu opens beside it at its own width (sliding pages would all be as wide as the widest)
+        pop = Gtk.PopoverMenu.new_from_model_full(menu.menu_model(), Gtk.PopoverMenuFlags.NESTED)
+        pop.set_parent(self.web)
+        r = Gdk.Rectangle(); r.x, r.y, r.width, r.height = x, y, 1, 1
+        pop.set_pointing_to(r)
+        pop.set_has_arrow(False)
+        pop.connect('closed', lambda p: GLib.idle_add(lambda: (p.unparent(), False)[1]))
+        pop.popup()
+        self.log('evt', kind='menu', x=x, y=y)
+
+    # --- first start: one hint bubble (Mate Engine's tutorial, short); remembered in state.json next to the settings
+    HINT = {'en': "Hi, I'm here! Drag me around, rub my head, or right-click me for the menu.",
+            'ja': 'やっほー！ドラッグで動かしたり、頭をなでたり、右クリックでメニューが出るよ。'}
+
+    def first_run_hint(self):
+        path = os.path.join(os.path.dirname(cfg.user_path()), 'state.json')
+        try:
+            with open(path) as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            state = {}
+        if state.get('hint_shown'):
+            return
+        state['hint_shown'] = True
+        try:
+            with open(path, 'w') as f:
+                json.dump(state, f)
+        except OSError as e:
+            self.log('error', where='state', msg=str(e)); return
+        text = self.HINT.get(self.settings['interact'].get('message_language'), self.HINT['en'])
+        GLib.timeout_add(12000, lambda: (self.send('command', name='hint', text=text), False)[1])
+
+    def open_settings_window(self):
+        if not self.settings_win:
+            self.settings_win = SettingsWindow(self.app, self, self.log)
+        self.settings_win.present()
+
+    # --- Big Screen and the screen saver ([bigscreen]; Mate Engine's) ---
+    def toggle_big(self):
+        self.set_big(not self.big, False)
+
+    def set_big(self, on, saver):
+        if on == self.big and saver == self.saver:
+            return
+        self.big, self.saver = on, on and saver
+        self.log('evt', kind='bigscreen', on=on, saver=self.saver)
+        if self.page_ready:
+            self.send('bigscreen', on=on, saver=self.saver)
+        if self.tray:
+            self.tray.changed()
+
+    def watch_idle(self):
+        b = self.settings['bigscreen']
+        self.idle_watch.start(float(b['screensaver_minutes']) * 60 if b['screensaver'] else 0)
+
+    def on_idle(self, idle):
+        """No keyboard or mouse input for screensaver_minutes: the screen saver; any input ends it."""
+        if idle and not self.big and self.shown and not self.paused and not self.fullscreen:
+            self.set_big(True, True)
+        elif not idle and self.saver:
+            self.set_big(False, False)
+
+    # --- a picture of her (transparent PNG) ---
+    def take_picture(self):
+        self.send('command', name='picture')
+
+    def save_picture(self, data):
+        import base64
+        head, _, b64 = data.partition(',')
+        if head != 'data:image/png;base64' or not b64:
+            self.log('error', where='picture', msg='no picture data'); return
+        folder = os.path.join(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or
+                              os.path.expanduser('~/Pictures'), 'Alice')
+        try:
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, time.strftime('alice-%Y%m%d-%H%M%S.png'))
+            with open(path, 'wb') as f:
+                f.write(base64.b64decode(b64))
+        except (OSError, ValueError) as e:
+            self.log('error', where='picture', msg=str(e)); return
+        self.log('evt', kind='picture-saved', file=os.path.basename(path))
+        self.send('command', name='picture-saved')
+
+    def toggle_setting(self, section, key):
+        """Flip an on/off setting (tray checkmarks): written to settings.toml and applied at once."""
+        value = not bool(self.settings[section].get(key))
+        try:
+            cfg.set_value(section, key, value)
+        except (OSError, KeyError, ValueError) as e:
+            self.log('error', where='settings', msg=str(e)); return
+        self.log('evt', kind='setting', section=section, key=key, value=value)
+        self.reload_settings()
+        if self.tray:
+            self.tray.changed()
+
     @property
     def fly_clip(self):
         return self.settings['avatar'].get('fly_clip', '')
@@ -671,7 +800,118 @@ class Alice:
         # copied locally by tools/mate_engine/avatars.py (models/ is git-ignored)
         return os.path.isfile(os.path.join(cfg.ROOT, 'models', 'mate-engine', 'CREDITS.txt'))
 
+    # --- music: she dances while an allowed app plays audio ([dance], Mate Engine's dance to music) ---
+    # `pactl subscribe` tells us when audio streams appear, change (pause = cork) or go; each time we list
+    # them: an allowed app with a stream that is not paused, muted or at zero volume, whose MPRIS player (if it
+    # has one) says Playing, counts as music. No polling; no audio is read.
+    def watch_music(self):
+        want = bool(self.settings['dance']['to_music'])
+        if want and not self.music_proc:
+            try:
+                self.music_proc = Gio.Subprocess.new(['pactl', 'subscribe'], Gio.SubprocessFlags.STDOUT_PIPE)
+            except GLib.Error as e:
+                self.log('error', where='music', msg=e.message); return
+            self.music_in = Gio.DataInputStream.new(self.music_proc.get_stdout_pipe())
+            self.music_in.read_line_async(GLib.PRIORITY_LOW, None, self._music_line)
+            self.music_mpris()
+            self.music_soon()
+        elif want:
+            self.music_soon()                           # the app list may have changed
+        elif not want and self.music_proc:
+            self.music_proc.force_exit(); self.music_proc = None
+            self.set_music(False, '')
+
+    def music_mpris(self):
+        """Subscribe to MPRIS changes (pause/play in a player without a stream change)."""
+        if self.mpris_sub:
+            return
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+            self.mpris_sub = bus.signal_subscribe(
+                None, 'org.freedesktop.DBus.Properties', 'PropertiesChanged', '/org/mpris/MediaPlayer2',
+                'org.mpris.MediaPlayer2.Player', Gio.DBusSignalFlags.NONE, self.on_mpris)
+        except GLib.Error as e:
+            self.log('error', where='mpris', msg=e.message)
+
+    def _music_line(self, stream, res):
+        try:
+            line, _n = stream.read_line_finish_utf8(res)
+        except GLib.Error:
+            line = None
+        if line is None or not self.music_proc:
+            return                                     # pactl ended (or we stopped it)
+        if 'sink-input' in line:
+            self.music_soon()
+        stream.read_line_async(GLib.PRIORITY_LOW, None, self._music_line)
+
+    def music_soon(self):
+        if not self.music_id:
+            self.music_id = GLib.timeout_add(400, self._music_check)
+
+    def mpris_status(self):
+        """{pid: set of PlaybackStatus} of the MPRIS players."""
+        out = {}
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+            names = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                                  'ListNames', None, None, 0, 500).unpack()[0]
+            for n in names:
+                if not n.startswith('org.mpris.MediaPlayer2.'):
+                    continue
+                try:
+                    st = bus.call_sync(n, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties', 'Get',
+                                       GLib.Variant('(ss)', ('org.mpris.MediaPlayer2.Player', 'PlaybackStatus')),
+                                       None, 0, 300).unpack()[0]
+                    pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                                        'GetConnectionUnixProcessID', GLib.Variant('(s)', (n,)), None, 0, 300).unpack()[0]
+                    out.setdefault(pid, set()).add(st)
+                except GLib.Error:
+                    continue
+        except GLib.Error:
+            pass
+        return out
+
+    def _music_check(self):
+        self.music_id = 0
+        D = self.settings['dance']
+        try:
+            r = subprocess.run(['pactl', '-f', 'json', 'list', 'sink-inputs'], capture_output=True, text=True, timeout=2)
+            streams = json.loads(r.stdout or '[]')
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            self.log('error', where='music', msg=str(e)); return False
+        pats = [re.compile(p, re.I) for p in D['apps']]
+        players = None
+        playing, app = False, ''
+        for s in streams:
+            p = s.get('properties', {})
+            names = [p.get(k, '') for k in ('application.process.binary', 'application.name', 'application.id')]
+            if not any(pt.fullmatch(n) for pt in pats for n in names if n):
+                continue
+            vols = [v.get('value_percent', '100%') for v in (s.get('volume') or {}).values()]
+            if s.get('corked') or s.get('mute') or all(str(v).rstrip('%') in ('0', '0.0') for v in vols):
+                continue
+            if players is None:
+                players = self.mpris_status()
+            pid = int(p.get('application.process.id', 0) or 0)
+            if pid in players and 'Playing' not in players[pid]:
+                continue                               # its player says paused / stopped (stream left open)
+            playing, app = True, names[0] or names[1]
+            break
+        self.set_music(playing, app)
+        return False
+
+    def set_music(self, playing, app):
+        if playing == self.music_on:
+            return
+        self.music_on = playing
+        self.log('evt', kind='music-state', playing=playing, app=app)
+        if self.page_ready:
+            self.send('music', playing=playing, app=app)
+
     def quit(self):
+        self.idle_watch.stop()
+        if self.music_proc:
+            self.music_proc.force_exit(); self.music_proc = None
         self.unbind_hotkey()
         self.log('quit')
         self.app.quit()

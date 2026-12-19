@@ -1,0 +1,74 @@
+{
+  "_comment": [
+    "Speech-bubble lines she says now and then in a state ([interact] random_messages, message_language).",
+    "Our own lines (Mate Engine's idea, not its text). States: held (you are dragging her), window_sit (sitting on a",
+    "window's top edge), sit (sitting on the floor or the screen's edge), dance. Add or change lines freely;",
+    "a character pack can bring its own file later (Phase 7)."
+  ],
+  "en": {
+    "held": [
+      "Whoa, whoa! Not so high!",
+      "Where are we going?",
+      "I can walk, you know...",
+      "Careful, careful!",
+      "Wheee~",
+      "Put me somewhere nice, okay?",
+      "My hair's going everywhere!",
+      "Are you taking me on a trip?"
+    ],
+    "window_sit": [
+      "Good view from up here.",
+      "I'll just sit here and keep you company.",
+      "Is this window important? I'm staying anyway.",
+      "Don't close this one, okay?",
+      "Mind if I watch?",
+      "Comfy spot!"
+    ],
+    "sit": [
+      "Taking a little break.",
+      "Mm... nice and quiet.",
+      "What are you working on?",
+      "I'll be right here.",
+      "Don't forget to drink some water.",
+      "Ahh, my feet needed this."
+    ],
+    "dance": [
+      "I love this song!",
+      "Dance with me!",
+      "One, two, one, two~",
+      "Turn it up!",
+      "How are my moves?"
+    ]
+  },
+  "ja": {
+    "held": [
+      "わわっ、高いよ〜！",
+      "どこに連れてくの？",
+      "自分で歩けるのに…",
+      "そーっとね、そーっと！",
+      "わーい！",
+      "いいところに置いてね？",
+      "髪がぐちゃぐちゃ〜！"
+    ],
+    "window_sit": [
+      "ここ、眺めがいいね。",
+      "ここで見ててあげる。",
+      "このウィンドウ、閉じないでね？",
+      "見ててもいい？",
+      "特等席だよ！"
+    ],
+    "sit": [
+      "ちょっと休憩〜。",
+      "静かでいいね。",
+      "何してるの？",
+      "ここにいるからね。",
+      "お水飲んでね。"
+    ],
+    "dance": [
+      "この曲好き！",
+      "一緒に踊ろ！",
+      "ワン、ツー、ワン、ツー♪",
+      "どう？うまいでしょ？"
+    ]
+  }
+}

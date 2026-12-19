@@ -115,14 +115,37 @@ MODEL_BASE = 300        # Model > n: id MODEL_BASE + n
 
 
 class Tray:
-    def __init__(self, actions, log):
+    def __init__(self, actions, log, register=True):
+        """register=False: only the menu (the right-click menu on her uses it when the tray icon is off)."""
         self.a = actions
         self.log = log
         self.rev = 1
         self.bus = None
         self.name = f'org.kde.StatusNotifierItem-{os.getpid()}-1'
-        self.pixmaps = icon_pixmaps()
-        Gio.bus_get(Gio.BusType.SESSION, None, self._on_bus)
+        self.pixmaps = icon_pixmaps() if register else []
+        if register:
+            Gio.bus_get(Gio.BusType.SESSION, None, self._on_bus)
+
+    def menu_model(self, items=None):
+        """The same menu as a Gio.MenuModel, for the right-click popover on her (actions: menu.pick(id))."""
+        menu, section = Gio.Menu(), Gio.Menu()
+        menu.append_section(None, section)
+        for it in self.items() if items is None else items:
+            p = it[1]
+            if p.get('type') == 'separator':
+                section = Gio.Menu(); menu.append_section(None, section)
+                continue
+            label = p.get('label', '')
+            if p.get('toggle-state'):
+                label = ('● ' if p.get('toggle-type') == 'radio' else '✓ ') + label
+            if len(it) > 2:
+                section.append_submenu(label, self.menu_model(it[2]))
+                continue
+            item = Gio.MenuItem.new(label, None)
+            if p.get('enabled', True) is not False:
+                item.set_action_and_target_value('menu.pick', GLib.Variant('i', it[0]))
+            section.append_item(item)
+        return menu
 
     # --- menu model ---
     def items(self):
@@ -134,7 +157,11 @@ class Tray:
             (9, {'label': 'Do', 'children-display': 'submenu'}, [self.fly_menu() if w == 'fly' else (i, {'label': label})
                                                                   for i, label, w in DO]),
             self.model_menu(),
+            (13, {'label': 'Chibi mode', 'toggle-type': 'checkmark', 'toggle-state': int(bool(a.settings['avatar'].get('chibi')))}),
+            (14, {'label': 'Big screen', 'toggle-type': 'checkmark', 'toggle-state': int(a.big)}),
+            (15, {'label': 'Take a picture of her'}),
             (4, {'type': 'separator'}),
+            (16, {'label': 'Settings…'}),
             (5, {'label': 'Open settings file'}),
             (6, {'label': 'Reload settings'}),
             (10, {'label': 'About and credits', 'children-display': 'submenu'}, [
@@ -174,7 +201,9 @@ class Tray:
 
     def activate(self, item_id):
         fn = {1: self.a.toggle_visible, 2: self.a.toggle_pause, 3: self.a.reset, 5: self.a.open_settings,
-              6: self.a.reload_settings, 8: self.a.quit, 12: self.a.open_credits}.get(item_id)
+              6: self.a.reload_settings, 8: self.a.quit, 12: self.a.open_credits,
+              13: lambda: self.a.toggle_setting('avatar', 'chibi'), 14: self.a.toggle_big, 16: self.a.open_settings_window,
+              15: self.a.take_picture}.get(item_id)
         if item_id in DO_IDS:
             fn = lambda what=DO_IDS[item_id]: self.a.do(what)  # noqa: E731
         elif MODEL_BASE <= item_id < MODEL_BASE + 99:

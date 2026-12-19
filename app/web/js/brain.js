@@ -60,6 +60,9 @@ export class Brain {
   // A body event the brain cares about (main forwards them).
   onEvent(ev) {
     const b = this.api.body;
+    if (ev.kind === 'music') { this.music = !!ev.playing; return; }
+    this.idleSince = performance.now();
+    if (ev.kind === 'dragstart') this.musicAt = performance.now() + 6000;    // picked up: dancing stops a while
     if (ev.kind === 'dragstart' || (ev.kind === 'fall' && !this.expectFall)) this.abort(ev.kind);
     if (ev.kind === 'poke') {
       if (this.asleep) this.abort('woken');
@@ -100,7 +103,7 @@ export class Brain {
     if (this.asleep) { anim.closeEyes(0); this.asleep = false; this.sleepUntil = 0; }
     this.sleepPose = null;
     this.endPeek();
-    if (this.pose === 'lean' || this.pose === 'peek') { this.pose = 'stand'; this.leanDir = 0; this.peekDir = 0; }
+    if (this.pose === 'lean' || this.pose === 'peek' || this.pose === 'dance') { this.pose = 'stand'; this.leanDir = 0; this.peekDir = 0; }
     if (body.state !== 'ground') { this.pose = 'stand'; this.seat = null; }      // picked up, knocked off
     else if (why === 'woken' && this.pose !== 'stand') this.standUp(!lying);
     // on 'request' she keeps her pose: the next task stands up first if it needs to
@@ -135,7 +138,18 @@ export class Brain {
       this.start({ hang: 'ledge', climb: 'wall', fly: 'land' }[body.state], now, false);
       return;
     }
-    if (this.task) return this.run(now);
+    if (this.task) { this.idleSince = now; return this.run(now); }
+    // music playing in an allowed app (the host listens, [dance]): she dances (Mate Engine's dance to music)
+    if (this.music && !this.asleep && body.state === 'ground' && now >= (this.musicAt || 0) && this.api.anim.has('dance')) {
+      this.start('music', now, false); return;
+    }
+    // Mate Engine's "sleep after idle" (off by default): standing around this long with nothing happening
+    this.idleSince ??= now;
+    if (this.asleep) this.idleSince = now;
+    if (B.sleep_after_idle > 0 && B.sleep && !this.asleep && body.state === 'ground' &&
+        now - this.idleSince > B.sleep_after_idle * 1000) {
+      this.idleSince = now; this.start('sleep', now, false); return;
+    }
     if (!B.wander || this.asleep || body.state !== 'ground' || now < this.next) return;
     this.start(this.choose(now), now, false);
   }
@@ -332,6 +346,17 @@ export class Brain {
     if (!this.api.anim.has('dance')) return;
     yield* this.playOnce('dance', { fade: 0.5, fadeOut: 0.8 });
     this.boredom = Math.max(0, this.boredom - 0.5);
+  }
+
+  // Dance while the music plays (switching dances every [dance] switch_seconds, blended); ends 1 s after it stops.
+  *do_music() {
+    const b = this.api.body;
+    this.pose = 'dance';
+    yield { until: () => !this.music || b.state !== 'ground' || this.asleep, timeout: 30 * 60 * 1000 };
+    if (this.pose === 'dance') this.pose = 'stand';
+    this.boredom = 0;
+    this.musicAt = performance.now() + (this.music ? 20000 : 0);    // still playing after 30 min: a break
+    yield 1200;
   }
 
   *do_greet() { yield* this.playOnce('greet', { fade: 0.3, fadeOut: 0.6 }); }

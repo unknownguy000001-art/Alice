@@ -18,7 +18,7 @@ import { bake, POSES } from './procedural.js';
 
 const smooth = (t) => t * t * (3 - 2 * t);
 // loops that change variant now and then
-const CYCLE = new Set(['idle', 'sit', 'sit_floor', 'lie', 'lean', 'held', 'float']);
+const CYCLE = new Set(['idle', 'sit', 'sit_floor', 'lie', 'lean', 'held', 'float', 'dance', 'big', 'saver']);
 const FACE = ['happy', 'surprised', 'relaxed', 'angry', 'sad'];
 // fallback when a state has neither a clip nor a pose of its own
 const FALLBACK = { land_hard: 'land', gesture: null, sit_down: null, stand_up: null, floor_stand_up: null, floor_sit_down: null,
@@ -76,7 +76,7 @@ export class Animator {
       }
       // preferred variants (the Mate Engine clips, when you have converted them) replace the others
       const use = out.some((v) => v.prefer) ? out.filter((v) => v.prefer) : out;
-      if (use.length) { this.variants.set(state, use); loaded.push(state); }
+      if (use.length) { this.variants.set(state, use); loaded.push(state); this.onLoaded?.(state); }
     }));
     this.measure();
     // restart whatever is playing with the real clip
@@ -94,8 +94,11 @@ export class Animator {
   }
 
 
+  // style 'm' (masculine): a state's `<state>_m` variants (Mate Engine's husbando clips) replace its own
+  list(state) { return (this.style === 'm' && this.variants.get(state + '_m')) || this.variants.get(state); }
+
   pick(state) {
-    let list = this.variants.get(state);
+    let list = this.list(state);
     if (!list?.length) {
       const fb = FALLBACK[state];
       if (fb === undefined || fb === null) return null;
@@ -150,17 +153,23 @@ export class Animator {
   }
 
   // a new idle every idleSwitch seconds (Mate Engine: 10), a little uneven, sooner when livelier
-  _cycleGap() { return (this.idleSwitch ?? 10) * (0.85 + Math.random() * 0.3) / Math.max(0.3, this.liveliness); }
+  // dancing: a new dance every danceSwitch seconds (Mate Engine: 15; 0 = keep the same one), not by liveliness
+  _cycleGap() {
+    if (this.loopName === 'dance') return this.danceSwitch > 0 ? this.danceSwitch : 1e9;
+    if (this.loopName === 'big' || this.loopName === 'saver') return 20;       // Mate Engine's BlendTreeLooper: 20 s
+    return (this.idleSwitch ?? 10) * (0.85 + Math.random() * 0.3) / Math.max(0.3, this.liveliness);
+  }
 
   // Blend the current loop into another of its variants (idle, sit, sit_floor), slowly.
   _cycle() {
-    const list = (this.variants.get(this.loopName) || []).filter((v) => v.real);
+    const list = (this.list(this.loopName) || []).filter((v) => v.real);
     const cur = this.loop?.v;
     const others = list.filter((v) => v !== cur);
     if (!others.length) return;
     let r = Math.random() * others.reduce((sum, v) => sum + v.weight, 0), v = others[others.length - 1];
     for (const o of others) { r -= o.weight; if (r <= 0) { v = o; break; } }
-    const fade = this.idleFade ?? 1;                  // Mate Engine: 1 s
+    const fade = this.loopName === 'dance' ? (this.danceFade ?? 2) : this.loopName === 'big' || this.loopName === 'saver' ? 4 :
+      (this.idleFade ?? 1);                                        // Mate Engine: dances 2 s, big screen 4 s, idles 1 s
     for (const l of this.layers) if (!l.once) { l.target = 0; l.fade = fade; }
     this.loop = this._layer(this.loopName, v, false, fade);
     this.cycleUntil = this.t + fade;
@@ -182,6 +191,8 @@ export class Animator {
   }
 
   get shotName() { return this.shot?.name ?? null; }
+  // Cut the one-shot short (blend back to the loop over `fade` seconds).
+  endShot(fade = 0.4) { if (this.shot) { this.shot.target = 0; this.shot.fade = this.shot.fadeOut = fade; } }
 
   // Stop the loop on its current frame (rest) or let it run again.
   rest(on) { this.scaleTarget = on ? 0 : 1; }
@@ -196,7 +207,7 @@ export class Animator {
   // true while something is changing that needs smooth frames (the rest slow-down doesn't count:
   // it must not count as activity, or rest would undo itself)
   get busy() {
-    return this.fading || !!this.shot || Math.abs(this.eyes - this.eyesClosed) > 0.01 ||
+    return this.fading || !!this.shot || this.talking || this.mouth > 0 || Math.abs(this.eyes - this.eyesClosed) > 0.01 ||
       Object.entries(this.expr).some(([n, [c, t]]) => n !== 'blink' && Math.abs(c - Math.min(1, Math.max(t, this.faceBase[n] || 0))) > 0.01);
   }
   // a variant change in an idle loop is slow and needs no extra frames (it isn't 'fading')
@@ -338,6 +349,14 @@ export class Animator {
     const b = this.blinkT >= 0 ? Math.max(0, 1 - Math.abs(this.blinkT - 0.055) / 0.055) : 0;   // 0.11 s
     this.expr.blink[0] = this.expr.blink[1] = Math.max(b, this.eyes);
     const em = this.vrm.expressionManager;
+    // mouth while a speech bubble types out (Mate Engine's Speak layer): open and close at a syllable pace
+    const m = this.talking ? 0.12 + 0.5 * Math.abs(Math.sin(this.t * 10.5)) * (0.65 + 0.35 * Math.sin(this.t * 3.3)) : 0;
+    this.mouth = (this.mouth || 0) + (m - (this.mouth || 0)) * Math.min(1, dt * 20);
+    if (this.mouth < 0.005) this.mouth = 0;
+    if (em && (this.mouth || this._mouthOn)) {
+      em.setValue('aa', this.mouth * 0.75); em.setValue('oh', this.mouth * 0.35 * (0.5 + 0.5 * Math.sin(this.t * 4.1)));
+      this._mouthOn = this.mouth > 0;
+    }
     for (const [name, v] of Object.entries(this.expr)) {
       if (name !== 'blink') {
         const target = Math.min(1, Math.max(v[1], this.faceBase[name] || 0));

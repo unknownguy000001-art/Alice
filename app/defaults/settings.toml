@@ -9,7 +9,17 @@ model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"
 random_model = false  # start with a random model from models/ each time (Mate Engine's "random avatar")
 height = 220          # her on-screen height
 start_x = 0.25        # where she appears, as a fraction of the screen width
+intro = true          # play Mate Engine's intro clip when she starts or a model loads (if converted)
+chibi = false         # chibi mode: a small body with a big head (Tray > Chibi mode)
+particles = true      # little sparkles: chibi on/off, head pats, dancing
+style = "feminine"    # "masculine": Mate Engine's husbando clips for idle, drag, sitting and dancing (if converted)
 fly_clip = ""         # the flying clip, by its label in animations.json (Tray > Do > Fly); "" = the default mix
+
+[look]
+light = 1.0           # brightness of the lights on her (0.3..2)
+ambient = 1.0         # the soft all-round light, relative to the directional one (0..2)
+light_color = "#ffffff"   # the lights' colour, e.g. "#ffe8d0" for warm
+day_night = false     # follow the time of day: daylight, a warm evening, a dim blue night, a soft dawn
 
 [render]
 # Frame rates. Every frame costs CPU in WebKit and in Hyprland whatever is drawn, so she draws only
@@ -26,6 +36,7 @@ fps_rest = 2          # standing still for longer: the clip stops on a frame, br
 fps_sleep = 1         # asleep
 rest_after = 4        # seconds before idle becomes rest
 settle = 1.0          # seconds of 36 fps after a movement ends (hair and skirt settle)
+fps_big = 36          # Big Screen and the screen saver (she fills the screen: each frame costs more)
 fps_screencast = 36   # cap while the screen is recorded or shared (recording halves her rate otherwise)
 gpu = "igpu"          # "igpu" keeps the NVIDIA GPU asleep for AI work; "default" lets the driver pick (restart)
 pixel_ratio = 0       # 0 = WebKit's own (2 at scale 1.5: sharp); 1.5 matches the panel exactly
@@ -89,12 +100,33 @@ fly_speed = 170       # px/s
 sleep = true          # nap when tired, sleep at night
 night_start = 23      # hours (local time) when she goes to sleep...
 night_end = 7         # ...and wakes up
+sleep_after_idle = 0  # seconds: nothing happening this long (no activity, no touch) and she falls asleep
+                      # where she is (Mate Engine's sleep timer: 30). 0 = off: she naps when tired instead
 nap_min = 4           # minutes of a daytime nap
 nap_max = 10
 sleep_pose = "any"    # on the floor: "lie" (lies down), "curl" (head on her knees) or "any"
 awake_minutes = 90    # roughly how long she stays up before she is tired
 sleep_minutes = 20    # how long a full recharge takes
 bored_seconds = 180   # standing around this long makes her fully bored
+
+[dance]
+# Dance to music (Mate Engine's): while one of these apps plays audio she dances, changing dances now and then.
+# Audio is never read: an app counts as playing while its stream is open, not paused, not muted and not at
+# zero volume, and (if it has a media player interface, like browsers) that player says it is playing.
+to_music = true
+apps = ["spotify", "rhythmbox", "lollypop", "amberol", "elisa", "strawberry", "audacious", "deadbeef", "clementine", "cmus", "mpd", "tauon", "quodlibet", "g4music", "youtube.?music.*", "zen.*", "firefox.*", "chrom.*", "brave.*"]
+                      # app names as regular expressions (any case), as `pactl list sink-inputs` shows them
+                      # (application.process.binary / application.name)
+switch = true         # change to another dance now and then ...
+switch_seconds = 15   # ... this often (Mate Engine: 15)
+transition_seconds = 2   # blend between dances (Mate Engine: 2)
+
+[bigscreen]
+# Big Screen (Tray > Big screen, or right-click her): she fills the screen, head and upper body, looking at you.
+# Click-through stays on outside her. The screen saver is the same with its own clips: it starts when you haven't
+# touched the keyboard or mouse for a while (the compositor's idle signal) and ends at the next input.
+screensaver = false
+screensaver_minutes = 10
 
 [hide]
 # She hides (draws nothing) while a fullscreen *video or game* is on her screen, not for every
@@ -121,7 +153,8 @@ shy_hover = true      # the cursor resting on her middle: a shy reaction
 hand_holding = true   # bring the cursor to one of her hands while she stands: she reaches for it and holds on
 window_sit_drag = true    # drag her hips onto a window's top edge and hold a moment: she sits there and rides it
 edge_hide_drag = true     # drag her to a screen side: she hides behind it and peeks out
-random_messages = true    # now and then a speech bubble while she is dragged, sits on a window or dances
+random_messages = true    # now and then a speech bubble while she is dragged, sits (on a window or the floor) or
+                          # dances; the lines are in app/defaults/messages.json (edit freely)
 message_language = "en"   # "en" or "ja"
 
 [tray]

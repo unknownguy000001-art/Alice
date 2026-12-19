@@ -17,9 +17,18 @@
     "  yaw: body turn for lying loops (radians). New loops: lean, peek_left, peek_right, lie; one-shots: hover, fly_land, dance.",
     "  label: a name for the variant in menus (Tray > Do > Fly lists the fly clips; weight 0 = only when picked there).",
     "  speed on Mate Engine clips: the speeds its Animator Controller plays them at (idles x0.4-1, sleep x0.6, window lay x2).",
-    "  shy: the cursor resting on her middle (Mate Engine's 'Intime Region' reaction)."
+    "  shy: the cursor resting on her middle (Mate Engine's 'Intime Region' reaction).",
+    "  intro: plays once when she starts or a model is loaded (Mate Engine's entry state), then idle (1 s blend).",
+    "  *_m (idle_m, held_m, sit_m, dance_m): Mate Engine's husbando set, used instead of the plain state with [avatar] style = \"masculine\".",
+    "  big / saver: Big Screen and the screen saver (Mate Engine's BIG_SCREEN_01 and SCREEN_SAVER_01-04), 20 s each, 4 s blends."
   ],
   "states": {
+    "intro": [
+      {
+        "file": "assets/animations/mate-engine/PET_INTRO/PET_INTRO.vrma",
+        "optional": true
+      }
+    ],
     "idle": [
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE.vrma",
@@ -803,6 +812,123 @@
         "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_7.vrma",
         "optional": true,
         "speed": 1.25
+      }
+    ],
+    "idle_m": [
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE01.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE02.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE03.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE04.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE05.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE06.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE07.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE08.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE09.vrma",
+        "optional": true,
+        "speed": 0.65
+      }
+    ],
+    "held_m": [
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_DRAG.vrma",
+        "optional": true
+      }
+    ],
+    "sit_m": [
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_SITTING.vrma",
+        "optional": true,
+        "place": "seat"
+      }
+    ],
+    "dance_m": [
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/ME_02/HUSBANDO/HUS_DANCE_01.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/ME_02/HUSBANDO/HUS_DANCE_02.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/ME_02/HUSBANDO/HUS_DANCE_03.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/ME_02/HUSBANDO/HUS_DANCE_04.vrma",
+        "optional": true
+      }
+    ],
+    "big": [
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/BIG_SCREEN_01.vrma",
+        "optional": true,
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE.vrma",
+        "optional": true,
+        "speed": 0.4
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_2.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_9.vrma",
+        "optional": true,
+        "speed": 0.75
+      }
+    ],
+    "saver": [
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_04.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_01.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_02.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_03.vrma",
+        "optional": true
       }
     ]
   }
