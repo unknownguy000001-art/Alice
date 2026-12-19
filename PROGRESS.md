@@ -14,8 +14,8 @@ Notes and measurements: `docs/phase2-notes.md`.
   the window) + pull-up, sit on edges and on the floor, floor sleep (curled up or lying down), poke (+ annoyed
   after repeated pokes), fidgets, emotes, greeting wave, seated gestures. Picks and licences:
   `assets/animations/CREDITS.md`. Tested on all four models (VRM 1.0 sample + three VRM 0.x).
-- Life layer (`[life]` settings, `liveliness` 0–2): the idle never freezes (keeps playing at `life_fps`,
-  changes clip every 10–25 s with a 2.5 s blend); eyes, head and upper body follow the cursor (the host reads
+- Life layer (`[life]` settings, `liveliness` 0–2): the idle never freezes (keeps playing at 6–20 fps,
+  following how fast she moves; changes clip every 10–25 s with a 2.5 s blend); eyes, head and upper body follow the cursor (the host reads
   it from Hyprland `cursorpos`, 8 Hz); glances around and at you when the cursor is still; sway spring
   (2.6 Hz, damping 0.35: she leans against acceleration, arms lag, hair/skirt follow); face layer (a smile
   standing, relaxed sitting, effort climbing, ...); fidgets/emotes/seated gestures scaled by liveliness;
@@ -114,17 +114,77 @@ alive enough (Mate Engine feels better); fullscreen hid nothing / must not hide 
 browser (fixed, see `[hide]`); old settings file lacked new keys (fixed: auto-upgrade).
 ## User test round 2 (2026-12-19) and what followed
 
-Sleep spin fixed and SUPER+ALT+A works (confirmed). New bug: she froze after sleeping/lying a while: fixed
-(SIGUSR1, see Known issues 13), `tools/staytest.py` passes (4 min asleep + 4 min sitting, then poke, drag,
-tray, hide/show). Downloads sorted into `assets/animations/` (192 files; 2 unreadable), `.vrma` loading added,
-candidates rendered on the models (`tools/clipsheet.py`), picks wired into `animations.json`, life layer built.
-**Now:** waiting for the user's test of round 2. Phase 2 is not merged yet.
+User confirmed: sleep head spin fixed, SUPER+ALT+A works. Done the same night (commits 06ff7d6, a95038b,
+28b5833 on `phase-2-movement`, pushed; **not merged**):
+
+**1. Freeze fix.** She froze (no clicks, drag, tray; `systemctl stop` needed SIGKILL) after sleeping or lying a
+while. Cause: the round-2 hotkey used a GLib SIGUSR1 handler; WebKit's JavaScriptCore uses SIGUSR1 to suspend
+threads for garbage collection, so the first GC (~80–90 s in) deadlocked the main thread (gdb: main thread in
+`JSC::Heap::acquireAccessSlow`, collector thread blocked). Fix: hotkey and `./alice toggle` call D-Bus
+`dev.alice.<unit>` `/dev/alice/Control` (`Toggle`, `Do(s)`); no signal handlers besides INT/TERM.
+Test: `tools/staytest.py` (asleep N min + sitting N min, host and page probed every 5 s, then poke, drag,
+tray, hide/show, stop). Passed with 4 and 3 minutes.
+
+**2. Downloads.** From `~/Downloads` (untouched; unpacked in a temp folder) into `assets/animations/`
+(192 files, git-ignored): `mixamo/`, `mixamo/gestures/`, `vroid/`, `booth/`, `booth/daraten/`,
+`cc0/{fm,sachi,josie,ai77}`. Unusable: `booth/daraten/blow_kiss.vrma` (VRMA loader: "Invalid path
+translation"), `mixamo/gestures/relieved_sigh.fbx` (FBXLoader: "Unknown property type"); X Bot and Unity-only
+files skipped. Sources and terms per pack: `assets/animations/CREDITS.md`.
+
+**3. `.vrma` loading** (`@pixiv/three-vrm-animation` 3.6.1 in `clips.js`), then every candidate rendered on
+the models (`tools/clipsheet.py`) and picked per job (`app/defaults/animations.json`):
+
+| Job | Picked |
+|---|---|
+| idle (cycles) | booth natural_standing_idle (main, weight 3), sachi idle05, idle04, 02idle, stand01, ai77 shy hands-behind-back, mixamo weight_shift |
+| walk | daraten walk_loop |
+| gesture (fidgets) | mixamo look_around, look_over_shoulder, thinking, gestures/happy_hand_gesture; fm 005_smartphone; ai77 hand-on-cheek, look-around; sachi skirt01, zatu01 (stretch), hima01 (bored); vroid model pose |
+| emote | vroid peace sign, spin; ai77 clap + hop, heart, fist pump, hands near cheeks; sachi happy01 |
+| greet | ai77 big wave, two-hand wave; sachi rightwave1; mixamo waving |
+| poke / poke_annoyed (3 pokes in 6 s) | mixamo surprised, reacting, ai77 cover mouth, shy head-scratch / mixamo annoyed_head_shake, shaking_head_no |
+| sit (edge) / sit_gesture | mixamo sitting_idle, sitting_legs_crossed, daraten sit_idle, sachi sit01 / mixamo sitting_laughing, sitting_clap, sachi sitwave01 |
+| sit_floor | daraten duck_sit_idle, ai77 floor sits (look away, smile ×2) |
+| sleep_sit / sleep_lie (floor) | ai77 head on knees / mixamo laying_sleeping (turned side-on, lowered by a measured floor gap) |
+| jump: crouch / air / land | daraten jump.vrma 0.2–0.62 s / 0.72–0.95 s ping-pong / from 1.0 s (+ mixamo falling_to_landing) |
+| fly / float | sachi 3airplane01, 02 (arms out, when fast and sideways) / mixamo floating |
+| climb | mixamo climbing_up_wall (in place) |
+| hang / pull_up | mixamo braced_hang (from 0.56 s), hanging_idle, facing the window / braced_hang_to_crouch |
+| fall, land_hard, held, sit down/up | mixamo (unchanged from round 1) |
+
+Rejected after rendering: freehang_climb, climbing_ladder, vroid greeting, fm hello and gatan, mixamo
+sitting_idle_floor, sachi idle03, Mixamo Flying, Jump, Jumping Up, Walking, Happy Walk, Bored.
+
+**4. Life layer** (`[life]`: `liveliness` 0–2, `life_fps` 20, `life_fps_min` 6, `smooth_px` 3,
+`look_at_cursor`, `cursor_hz` 8, `glances`; `[behavior] sleep_pose` any|lie|curl): idle cycling, cursor
+look-at (head 45° max, eyes the rest), glances, sway spring, face layer, fidgets/emotes/seated gestures,
+greetings, annoyed pokes. Tray → Do gained "Wave" and "Do something cute". The user's
+`~/.config/alice/settings.toml` got the new keys by the auto-upgrade.
+
+**Automated results that night (all PASS):** `lifetest.py` on the sample, white and Raiden models (clips
+load, idle keeps playing and cycles, look-at left/right/up measured from the head bone, sway, face, wave,
+emote, floor sleep, poke wakes); `movetest.py` full run on green (all steps incl. fullscreen/video/hotkey);
+`movetest.py --only climb,hang` on white (pull-up filmed); `staytest.py`; `spike/clicktest.py alice`;
+`tools/worldtest.py`; `perftest.py` (numbers in `docs/phase2-notes.md`).
+
+**Left for the user to test (round 3):**
+1. Asleep / lying 10+ min, then click, drag, tray: she must respond (the freeze).
+2. Cursor around her: eyes and head follow, within natural limits; she glances around when it is still.
+3. A minute of idle: never frozen, idle clips change smoothly; does 6–20 fps look smooth enough?
+4. Drag + release, walk start/stop: lean and settle (sway).
+5. Poke once; three times quickly (annoyed); poke while sitting on a window edge (seated gesture).
+6. Tray → Do: Wave, Do something cute, Sleep (curled or lying; `sleep_pose` forces one), Hang (pull-up or
+   drop, facing the window), Fly, Jump.
+7. liveliness 0 / 1 / 2: is 1 worth ~17–18% of a core + ~7% Hyprland? (0 = 3.4–5.7%.)
+8. Then decide: merge `phase-2-movement` into `main`.
+
+Known limits: her hair can dip below the floor while lying (no floor collider for spring bones); the
+`settings-upgraded` event is logged by run.py's first load before the re-exec, so it never shows in the log.
 
 ## Next: Phase 3 (Awareness)
 
 Level 1 + Level 2 signals with reactions (focused app/time in app, idle time, time of day, now playing,
 battery, her audio stream muted → she notices, notifications, devices, low battery). Ideas carried over from
-Phase 2: cursor following (needs the cursor position from the host), "sit near my active window" already
+Phase 2: cursor following exists (host sends `cursor`), "sit near my active window" already
 exists as the `visit` activity (attention rises when you switch windows), and the brain's drives are the
 place to plug awareness in. Optional: ride the window wobble.
 
