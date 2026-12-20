@@ -13,6 +13,7 @@
     "Sources and licences: assets/animations/CREDITS.md.",
     "Mate Engine clips (assets/animations/mate-engine/, © Shiny, converted locally by setup.sh; never committed):",
     "  prefer: when any preferred variant of a state loads, the others are dropped; optional: a missing file is not an error.",
+    "  extra: keeps its own (small) weight beside the preferred variants: the Quaternius clips that also play by themselves, rarely.",
     "  place: 'floor' (lowest joint on the ground: floor sits, lying) or 'seat' (hips at sitting height: edge sits).",
     "  yaw: body turn for lying loops (radians). New loops: lean, peek_left, peek_right, lie; one-shots: hover, fly_land, dance.",
     "  label: a name for the variant in menus (Tray > Do > Fly, Sit, Hang, Stand idle...); weight 0 = only when picked there. Labelled",
@@ -23,7 +24,7 @@
     "  intro: plays once when she starts or a model is loaded (Mate Engine's entry state), then idle (1 s blend).",
     "  *_m (idle_m, held_m, sit_m, dance_m): Mate Engine's husbando set, used instead of the plain state with [avatar] style = \"masculine\".",
     "  big / saver: Big Screen and the screen saver (Mate Engine's BIG_SCREEN_01 and SCREEN_SAVER_01-04), 20 s each, 4 s blends.",
-    "Climbing (round 5): climb (labels: Tray > Do > Climb), climb_rev (the climb backwards), climb_down (a real clip, if downloaded),",
+    "Climbing (round 5): climb (labels: Tray > Do > Climb), climb_down (a climbing-down clip, if downloaded),",
     "  slide (sliding down braking with the hands), hang_braced (braced at a window corner), pull_up / pull_free / crouch_up",
     "  (onto a window top: braced hang to crouch, free-hang climb, crouch to stand) and drop (push off): these keep their",
     "  root motion (inPlace: false) and are placed by contacts (ledge.js: hands on the edge, then feet on the top)."
@@ -211,31 +212,36 @@
         "file": "assets/animations/cc0/quaternius/edited/stand_relaxed.vrma",
         "label": "Relaxed (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.3,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/stand_chatting.vrma",
         "label": "Chatting, hands moving (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.3,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/stand_arms_folded.vrma",
         "label": "Arms folded (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.3,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/stand_on_the_phone.vrma",
         "label": "On the phone (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.1,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/lean_forward.vrma",
         "label": "Leaning toward you (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.2,
+        "extra": true
       }
     ],
     "walk": [
@@ -265,19 +271,22 @@
         "file": "assets/animations/cc0/quaternius/ual1/walk_loop.vrma",
         "label": "Casual walk (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.12,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/ual1/walk_formal_loop.vrma",
         "label": "Upright walk (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.12,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/ual1/jog_fwd_loop.vrma",
         "label": "Jog (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.06,
+        "extra": true
       }
     ],
     "fall": [
@@ -787,25 +796,29 @@
         "file": "assets/animations/cc0/quaternius/edited/flinch_body.vrma",
         "label": "Flinch, body (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.4,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/flinch_head.vrma",
         "label": "Flinch, head (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.4,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/shake_head_no.vrma",
         "label": "Shakes her head (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.4,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/knocked_over.vrma",
         "label": "Knocked over, gets up (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.15,
+        "extra": true
       }
     ],
     "headpat": [
@@ -913,13 +926,15 @@
         "file": "assets/animations/cc0/quaternius/edited/snack.vrma",
         "label": "Eats a snack (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.15,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/pick_something_up.vrma",
         "label": "Picks something up (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.15,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/kneel_and_tinker.vrma",
@@ -931,7 +946,8 @@
         "file": "assets/animations/cc0/quaternius/edited/call_out.vrma",
         "label": "Calls out (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.15,
+        "extra": true
       }
     ],
     "emote": [
@@ -987,13 +1003,15 @@
         "file": "assets/animations/cc0/quaternius/edited/thumbs_up.vrma",
         "label": "Thumbs up (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.3,
+        "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/cast_a_spell.vrma",
         "label": "Casts a spell (Quaternius)",
         "optional": true,
-        "weight": 0
+        "weight": 0.1,
+        "extra": true
       }
     ],
     "greet": [
@@ -1209,13 +1227,6 @@
       {
         "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_03.vrma",
         "optional": true
-      }
-    ],
-    "climb_rev": [
-      {
-        "file": "assets/animations/mixamo/climbing_up_wall.fbx",
-        "inPlaceY": true,
-        "reverse": true
       }
     ],
     "climb_down": [

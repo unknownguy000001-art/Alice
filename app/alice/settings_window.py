@@ -19,7 +19,7 @@ SECTIONS = [('avatar', 'Avatar'), ('clips', 'Clips'), ('look', 'Look'), ('intera
 CHOICES = {('life', 'power_mode'): ['auto', 'full', 'saver'], ('behavior', 'sleep_pose'): ['any', 'lie', 'curl'],
            ('avatar', 'style'): ['feminine', 'masculine'], ('interact', 'message_language'): ['en', 'ja'],
            ('avatar', 'climb_route'): ['', 'side', 'front'], ('avatar', 'pull_up'): ['', 'free', 'braced'],
-           ('avatar', 'climb_down'): ['', 'clip', 'slide', 'drop', 'reverse']}
+           ('avatar', 'climb_down'): ['', 'clip', 'slide', 'drop']}
 
 
 def _short(text, n=30):

@@ -419,7 +419,7 @@ export class Body {
 
   // From a hang: climb down. Braced at a corner: down the window side below her hands; hanging in front of a
   // window: down its front (her back to you); the bar: a screen side within reach. mode: how she gets down
-  // ('clip' the climbing-down clip, 'reverse' the climb clip backwards, 'slide' braking with her hands).
+  // ('clip' the climbing-down clip, 'slide' braking with her hands).
   // Returns false when there is no wall to climb down.
   climbDown(mode = 'clip') {
     if (this.state !== 'hang') return false;

@@ -5,7 +5,7 @@ Starts a test instance of her (wandering off; your own Alice may keep running) a
 log and saves screenshots (a film: one picture every 0.25 s while it happens) in spike/results/climbtest/.
 
     python3 tools/climbtest.py [--model PATH] [--only up,down] [--route side|front] [--pull free|braced]
-                               [--methods slide,drop,reverse,clip]
+                               [--methods slide,drop,clip]
 
 - up: Do > Climb: she climbs a window (side or front), pulls herself up onto the top (a pull sequence:
   hands on the edge until her feet are up there) and stands there. Checks: the pull ran and ended on the
@@ -155,7 +155,7 @@ if __name__ == '__main__':
     ap.add_argument('--only')
     ap.add_argument('--route', default='', help='side or front (default: both, her choice)')
     ap.add_argument('--pull', default='', help='free or braced: how she gets onto the top from a front hang')
-    ap.add_argument('--methods', default='slide,drop,reverse')
+    ap.add_argument('--methods', default='slide,drop,clip')
     a = ap.parse_args()
     a.films, a.sleep_pose, a.power = True, None, None
     sys.exit(Climb(a).main())

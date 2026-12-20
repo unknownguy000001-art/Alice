@@ -63,6 +63,7 @@ class Bar(climbtest.Climb):
                        f"state {s.get('state')} platform {s.get('platform')} edge {s.get('hangEdge')}")
             self.check('hands on the bar edge', s.get('hangEdge') is not None and abs(s['hangEdge'] - top) < 2 and abs(s.get('hangGap') or 0) < 3,
                        f"edge {s.get('hangEdge')} gap {s.get('hangGap')}")
+            self.check('hands uncrossed, each on its own side', (s.get('hangOwn') or 0) > 3, f"{s.get('hangOwn')} px")
             self.film('shown', 1.0, 0.25, region='440,0 400x300')
             # 2. hide the bar
             t1 = now_t()

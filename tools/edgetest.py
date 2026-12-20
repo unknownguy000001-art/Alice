@@ -13,18 +13,20 @@ Moves the real pointer (drag + drop). Screenshots in spike/results/edgetest/.
 - catch: dragged up with a top edge at her chest and let go: she catches it and hangs (not a fall)
 - lowtop: a floating window 100 px under the screen top (room to lie, not to stand or sit): caught, then she
   pulls up and lies on it (or lets go)
-- hands: hanging from the bar's edge and from a window's top edge (no cursor needed): the gap between her
-  hands (the drawn knuckles) and the edge, in px, must stay within 3 px; and the hang must end by itself
+- hands: hanging from the bar's edge and from a window's top edge (no cursor needed): the gap between each
+  hand (the drawn knuckles) and the edge must stay within 3 px, her hands must not be crossed; and the hang must end by itself
   (pull up, climb down or drop) within 12 s. --all-models runs this for every .vrm in models/ and prints a
-  table (one Alice start per model)."""
-import argparse, json, os, sys, time
+  table (one Alice start per model, three models at a time side by side, each with its own window, log and
+  output folder: spike/results/edgetest/<model>/)."""
+import argparse, json, os, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import lifetest  # noqa: E402
 from lifetest import events, now_t, wait_for, run  # noqa: E402
 
-lifetest.OUT = OUT = os.path.join(ROOT, 'spike', 'results', 'edgetest')
+lifetest.OUT = OUT = os.environ.get('EDGETEST_OUT') or os.path.join(ROOT, 'spike', 'results', 'edgetest')
+LANE = int(os.environ.get('EDGETEST_X') or 640)          # the middle of the part of the screen this run uses
 lifetest.LOG = os.path.join(OUT, 'alice.jsonl')
 lifetest.SETTINGS = os.path.join(OUT, 'settings.toml')
 
@@ -145,7 +147,9 @@ class Edge(lifetest.Life):
         gaps = [abs(s['hangGap']) for s in self.stats(t0) if s.get('hangGap') is not None and s.get('state') == 'hang']
         g = max(gaps) if gaps else None
         took = round(end[0]['t'] - t_hang, 1) if end else None
-        self.check(f'hands on {where}: gap <= 3 px', g is not None and g <= 3, f'max gap {g} px')
+        own = min((s['hangOwn'] for s in self.stats(t0) if s.get('hangOwn') is not None), default=None)
+        self.check(f'hands on {where}: each within 3 px of the edge', g is not None and g <= 3, f'max gap {g} px')
+        self.check(f'hands on {where}: uncrossed, each on its own side', own is not None and own > 3, f'{own} px to her own side')
         self.check(f'hang from {where} ends by itself', took is not None and took <= 12, f'after {took} s')
         time.sleep(2)
         return g, took
@@ -155,11 +159,11 @@ class Edge(lifetest.Life):
         self.gaps = {}
         top = (events('world') or [{}])[-1].get('top', 26)
         # the bar's lower edge: drop her with her chest at it, in the middle of the screen
-        self.gaps['bar'] = self.hang_gap('the bar', 640, top + st.get('box', [0, 0, 0, 220])[3] * 0.45)
+        self.gaps['bar'] = self.hang_gap('the bar', LANE, top + st.get('box', [0, 0, 0, 220])[3] * 0.45)
         # a window's top edge: a floating test window in the middle with room above it
-        cls = 'alice.test.hands'
-        rule = (f'hl.window_rule({{ name = "alice-test-hands", match = {{ class = "^({cls.replace('.', '\\\\.')})$" }}, '
-                'float = true, move = { 440, 330 }, size = { 400, 300 }, no_initial_focus = true })')
+        cls = f'alice.test.hands{LANE}'
+        rule = (f'hl.window_rule({{ name = "alice-test-hands{LANE}", match = {{ class = "^({cls.replace('.', '\\\\.')})$" }}, '
+                f'float = true, move = {{ {LANE - 200}, 330 }}, size = {{ 400, 300 }}, no_initial_focus = true }})')
         run(['hyprctl', 'eval', rule])
         unit = f'alice-edge-hands-{os.getpid()}'
         run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={unit}', 'python3',
@@ -167,7 +171,7 @@ class Edge(lifetest.Life):
         try:
             if wait_for(lambda: any(c.get('class') == cls for c in json.loads(run(['hyprctl', '-j', 'clients']).stdout or '[]')), 6):
                 time.sleep(1.0)
-                self.gaps['window'] = self.hang_gap('a window top', 640, 330 + st.get('box', [0, 0, 0, 220])[3] * 0.45)
+                self.gaps['window'] = self.hang_gap('a window top', LANE, 330 + st.get('box', [0, 0, 0, 220])[3] * 0.45)
             else:
                 self.check('hands: test window opened', False)
         finally:
@@ -196,17 +200,31 @@ if __name__ == '__main__':
     a = ap.parse_args()
     a.films, a.sleep_pose = True, None
     if a.all_models:
-        import glob
-        rows, ok = [], True
-        for m in sorted(glob.glob(os.path.join(ROOT, 'models', '**', '*.vrm'), recursive=True)):
-            a.model, a.only = os.path.relpath(m, ROOT), 'hands'
-            e = Edge(a)
-            ok = e.main() and ok
-            g = getattr(e, 'gaps', {})
-            rows.append((a.model, g.get('bar'), g.get('window')))
-        print('\n== hands on the edge, per model (max gap px, hang ended after s)')
-        for m, b, w in rows:
-            print(f'  {m:55s} bar {b}   window {w}')
+        import glob, re
+        from concurrent.futures import ThreadPoolExecutor
+        from queue import Queue
+        lanes = Queue()
+        for x in (215, 640, 1065):
+            lanes.put(x)
+
+        def one(m):
+            x, name = lanes.get(), os.path.splitext(os.path.basename(m))[0]
+            try:
+                r = subprocess.run([sys.executable, os.path.abspath(__file__), '--only', 'hands', '--model', os.path.relpath(m, ROOT)],
+                                   env={**os.environ, 'EDGETEST_OUT': os.path.join(OUT, name), 'EDGETEST_X': str(x)},
+                                   capture_output=True, text=True, timeout=300)
+            finally:
+                lanes.put(x)
+            print(f'-- {name}\n{r.stdout}{r.stderr}', flush=True)
+            gaps = re.findall(r'max gap (\S+) px', r.stdout) + ['-', '-']
+            own = re.findall(r'\((\S+) px to her own side', r.stdout) + ['-', '-']
+            return name, r.returncode == 0, gaps, own
+        with ThreadPoolExecutor(3) as ex:
+            rows = list(ex.map(one, sorted(glob.glob(os.path.join(ROOT, 'models', '**', '*.vrm'), recursive=True))))
+        ok = all(r[1] for r in rows)
+        print('\n== hands on the edge, per model (worst gap px; px to her own side)')
+        for m, good, g, o in rows:
+            print(f"  {'PASS' if good else 'FAIL'}  {m:34s} bar {g[0]} / {o[0]}   window {g[1]} / {o[1]}")
     else:
         ok = Edge(a).main()
     print('RESULT', 'PASS' if ok else 'FAIL')

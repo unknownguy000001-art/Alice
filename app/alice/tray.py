@@ -122,8 +122,7 @@ CHOICES = [('climb_route', '', 'Route: up a side or the front'), ('climb_route',
            ('pull_up', '', 'Onto the top: automatic (braced on a window)'), ('pull_up', 'free', 'Onto the top: free-hang climb'),
            ('pull_up', 'braced', 'Onto the top: braced pull-up, crouch, stand'),
            ('climb_down', '', 'Way down: a mix'), ('climb_down', 'clip', 'Way down: climbing-down clip (Mixamo)'),
-           ('climb_down', 'slide', 'Way down: slide, braking with her hands'), ('climb_down', 'drop', 'Way down: let go and land'),
-           ('climb_down', 'reverse', 'Way down: climb clip backwards (old)')]
+           ('climb_down', 'slide', 'Way down: slide, braking with her hands'), ('climb_down', 'drop', 'Way down: let go and land')]
 
 
 # Do > ... submenus that only pick a clip (like Fly): the animation state whose labelled clips they list

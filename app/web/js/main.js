@@ -9,7 +9,7 @@ import { Body } from './physics.js';
 import { Scheduler } from './scheduler.js';
 import { Brain } from './brain.js';
 import { Talk } from './talk.js';
-import { Ledge } from './ledge.js';
+import { Ledge, GRIP_UP } from './ledge.js';
 import { twoBone, ARM } from './ik.js';
 import { SitLegs } from './legs.js';
 
@@ -187,7 +187,8 @@ async function setModel(url) {
 function applyMetrics() {
   const m = anim.metrics;
   body.hangReach = (m.hangReach || av.height * 1.25) * PPM - H * 0.03;   // hands just over the edge
-  const natural = (m.walkSpeed || 0.8) * PPM;                          // px/s at the clip's own pace
+  const wv = anim.loopName === 'walk' ? anim.loop?.v : null;           // the walk she is doing now (each has its pace)
+  const natural = (wv?.walkSpeed || m.walkSpeed || 0.8) * PPM;         // px/s at the clip's own pace
   const want = S.behavior.walk_speed > 0 ? S.behavior.walk_speed : natural;
   anim.walkPace = Math.max(0.6, Math.min(1.5, want / natural));
   body.walkSpeed = natural * anim.walkPace;
@@ -195,7 +196,7 @@ function applyMetrics() {
   // (px/s, 0 = the clip's own pace) speeds the clip up or down to match
   const cn = (anim.peek('climb')?.rate || 0) * PPM, cw = S.behavior.climb_speed > 0 ? S.behavior.climb_speed : cn;
   const cp = cn > 1 ? Math.max(0.5, Math.min(1.8, cw / cn)) : 1;
-  anim.pace = { climb: cp, climb_rev: cp, climb_down: cp };
+  anim.pace = { climb: cp, climb_down: cp };
   body.climbSpeed = cn > 1 ? cn * cp : (S.behavior.climb_speed || 45);
   const dn = (anim.peek('climb_down')?.rate || 0) * PPM;
   body.climbDownSpeedClip = dn > 1 ? dn * cp : body.climbSpeed;
@@ -226,7 +227,7 @@ let hipsAt = null;                           // her hips on screen last frame [x
 const glance = { at: 0, yaw: 0, pitch: 0, w: 0 };
 const sway = { px: null, py: 0, vx: 0, vy: 0, a: 0, aV: 0 };
 let attachedTo = undefined, attachedTop = false;
-let flyFast = false, faceKey = '', lifeFps = 10, leanRoll = 0, clipKey = '';
+let walkV = null, flyFast = false, faceKey = '', lifeFps = 10, leanRoll = 0, clipKey = '';
 let hoverSince = 0, hoverReactAt = 0;        // cursor resting on her: a little reaction (Mate Engine's hover)
 const moods = [];                            // [{at, name, value}] expression changes scheduled ahead
 function mood(name, value, holdMs = 0, after = 0) {
@@ -843,20 +844,22 @@ function armIK(side, target, w) {
 
 // --- hanging: hands on the edge (ledge.js) ---
 const hang = { t0: 0 };
-const GRIP_UP = 0.012;
 const _gv = new THREE.Vector3();
-// The test's check: the drawn hands (raw bones, after spring/IK updates) against the edge, px.
+// The tests' check: each drawn hand (raw bones, after everything) against the edge: how far its knuckles are from
+// it (px), and how far to her own side of the middle of the grip they are (px; below 0: her hands are crossed).
 function checkGrip() {
-  let n = 0, x = 0, y = 0;
+  const p = [];
   for (const side of ['left', 'right']) {
     const b = av.vrm.humanoid.getRawBoneNode(side + 'MiddleProximal') || av.vrm.humanoid.getRawBoneNode(side + 'Hand');
-    if (!b) continue;
-    b.getWorldPosition(_gv); x += _gv.x; y += _gv.y; n++;
+    if (!b) return;
+    b.getWorldPosition(_gv); p.push([_gv.x * PPM, world.h - _gv.y * PPM, _gv.z * PPM]);
   }
-  if (!n) return;
-  const gy = world.h - y / n * PPM, gap = gy - (ledge.edge - GRIP_UP * PPM);
-  if (stats.hangGap === undefined || Math.abs(gap) > Math.abs(stats.hangGap)) stats.hangGap = +gap.toFixed(1);
-  stats.hangEdge = ledge.edge; stats.hangHands = [Math.round(x / n * PPM), Math.round(gy)];
+  const [l, r] = p, y = ledge.edge - GRIP_UP * PPM, gaps = [l[1] - y, r[1] - y];
+  const worst = Math.abs(gaps[0]) > Math.abs(gaps[1]) ? gaps[0] : gaps[1];
+  if (stats.hangGap === undefined || Math.abs(worst) > Math.abs(stats.hangGap)) stats.hangGap = +worst.toFixed(1);
+  const own = ((l[0] - r[0]) * Math.cos(anim.yaw) - (l[2] - r[2]) * Math.sin(anim.yaw)) / 2;
+  if (stats.hangOwn === undefined || own < stats.hangOwn) stats.hangOwn = +own.toFixed(1);
+  stats.hangEdge = ledge.edge; stats.hangHands = [l.slice(0, 2).map(Math.round), r.slice(0, 2).map(Math.round)];
 }
 
 // Climbing: move her sideways so the part of her that reaches furthest toward the wall (hands, knees, feet,
@@ -921,7 +924,7 @@ function frame(now) {
   while (left > 1e-6) { const h = Math.min(left, 1 / 120); body.step(h); left -= h; }
   ledge.tick(dt);
   // climbing down: at the pace of the clip she climbs down with
-  if (body.state === 'climb' && body.climbDir > 0) body.climbDownSpeed = body.wall?.mode === 'clip' && anim.has('climb_down') ? body.climbDownSpeedClip : body.climbSpeed;
+  if (body.state === 'climb' && body.climbDir > 0) body.climbDownSpeed = body.wall?.mode !== 'slide' && anim.has('climb_down') ? body.climbDownSpeedClip : body.climbSpeed;
   snapCheck(now);
   for (const ev of body.events) onBodyEvent(ev);
   body.events.length = 0;
@@ -937,6 +940,7 @@ function frame(now) {
   // Mate Engine's drag blends: 0.25 s into the drag clip and 0.25 s back out
   anim.play(loop, body.state === 'pull' ? ledge.fadeFor('pull') : loop === 'held' || wasState === 'held' ? 0.25 : sleepy ? 1.6 : loop === 'walk' || anim.loopName === 'walk' ? 0.25 :
     loop === 'dance' ? 0.5 : anim.loopName === 'dance' ? 1.0 : 0.3, { hold: ledge.holdStep });   // dance: Mate Engine's 0.5 s in, 1 s out
+  if (anim.loopName === 'walk' && anim.loop.v !== walkV) { walkV = anim.loop.v; applyMetrics(); }   // another walk, another pace
   dragSwingStep(dt);
   const sw = swayStep(dt);
   const face = faceFor(walking), fk = JSON.stringify(face);
@@ -1235,11 +1239,11 @@ setInterval(() => {
     clip: anim.loop?.v?.file?.split('/').pop() ?? null, lastShot: anim.lastShot ?? null, look: [+anim.look.yaw.toFixed(2), +anim.look.pitch.toFixed(2), +anim.look.w.toFixed(2)],
     hips: hipsAt && hipsAt.map(Math.round), snap: body.snap?.kind ?? null, hold: hold.on ? hold.side : 0,
     hands: av ? ['leftHand', 'rightHand'].map((b) => { const n = av.vrm.humanoid.getNormalizedBoneNode(b); return n ? screenOf(n, [0, 0]).map(Math.round) : null; }) : null,
-    bubble: talk?.visible ? talk.text : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
+    bubble: talk?.visible ? talk.text : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangOwn: stats.hangOwn ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, hangSide: body.hangSide, pull: body.pull?.kind ?? null,
     climbMode: body.wall?.mode ?? null, climbDir: body.state === 'climb' ? body.climbDir : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
   st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.sitLegs = +sitLegs.w.toFixed(2);
-  stats.swayMax = 0; stats.hangGap = undefined; stats.hangHands = undefined; stats.hipJump = 0;
+  stats.swayMax = 0; stats.hangGap = stats.hangOwn = stats.hangHands = undefined; stats.hipJump = 0;
   if (stats.frames || S.debug.hud) send('stats', st);
   if (!hud.hidden) hud.textContent = `${st.mode} fps ${st.fps} p99 ${st.p99} js ${st.jsMsP50}ms ${body.state}/${anim.loopName} ${brain.taskName}`;
   sched.lateMs = []; stats.frames = 0; stats.intervals = []; stats.js = []; stats.modes = {};

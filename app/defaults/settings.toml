@@ -20,7 +20,7 @@ pull_up = ""          # onto a window top from a hang in front of it: "free" (fr
                       # wall, pull up to a crouch, stand up); "" = braced on a window, free where nothing is under
                       # the edge. After a side climb it is always braced.
 climb_down = ""       # how she gets down a wall: "clip" (a climbing-down clip, if downloaded), "slide" (slides down,
-                      # braking with her hands), "drop" (lets go and lands), "reverse" (the climb clip backwards); "" = a mix
+                      # braking with her hands), "drop" (lets go and lands); "" = a mix
 sit_legs = true       # seated on an edge: her legs posed for it (knees together, small kicks, ankles crossing);
                       # false = the sit clips' own legs
 

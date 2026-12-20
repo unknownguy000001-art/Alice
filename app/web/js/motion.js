@@ -45,7 +45,8 @@ export class Animator {
     this.t = 0;
     this.extra = { swing: 0, sleepy: 0, breath: 0 };
     this.metrics = {};
-    this._clean = new Map();          // node -> its pose before additive layers (see update)
+    this._clean = new Map();          // every bone -> the pose the clips gave it, before anything is added (see update)
+    for (const b of Object.keys(vrm.humanoid.humanBones)) { const n = this.node(b); if (n) this._clean.set(n, n.quaternion.clone()); }
     this.expr = { happy: [0, 0], surprised: [0, 0], relaxed: [0, 0], angry: [0, 0], sad: [0, 0], blink: [0, 0] };   // [current, target]
     this.faceBase = {};               // per-state expression levels (face layer); moods add on top
     this.liveliness = 1;              // 0: old behaviour (the clip stops at rest); >0: clips keep playing and cycle
@@ -72,17 +73,17 @@ export class Animator {
           if (d.place) placeClip(clip, this.vrm, d.place);
           const drift = clip.userData?.drift || [0, 0, 0], sp = d.speed ?? 1;
           out.push({ clip, weight: d.weight ?? 1, speed: sp, reverse: !!d.reverse, pingpong: !!d.pingpong, real: true,
-            file: d.file, prefer: !!d.prefer, yaw: d.yaw, label: d.label,
+            file: d.file, prefer: !!d.prefer, extra: !!d.extra, yaw: d.yaw, label: d.label,
             // how fast the clip itself travels when played (m/s): a climb moves her at this speed, so hands and
             // feet stay where they grip
             rate: Math.abs(drift[1]) / Math.max(0.05, clip.duration) * sp, rateX: Math.abs(drift[0]) / Math.max(0.05, clip.duration) * sp });
         } catch (e) { if (!d.optional) missing.push(`${state}: ${d.file} (${String(e?.message || e).slice(0, 80)})`); }
       }
       // preferred variants (the Mate Engine clips, when you have converted them) replace the others; the ones with a
-      // label stay, for when you pick them in a menu (weight 0: never by themselves)
+      // label stay, for when you pick them in a menu (weight 0: never by themselves), and `extra` ones keep their weight
       const pref = out.some((v) => v.prefer);
-      const use = pref ? out.filter((v) => v.prefer || v.label) : out;
-      if (pref) for (const v of use) if (!v.prefer) v.weight = 0;
+      const use = pref ? out.filter((v) => v.prefer || v.label || v.extra) : out;
+      if (pref) for (const v of use) if (!v.prefer && !v.extra) v.weight = 0;
       if (use.length) { this.variants.set(state, use); loaded.push(state); this.onLoaded?.(state); }
     }));
     this.measure();
@@ -280,8 +281,8 @@ export class Animator {
       const base = l.name === 'walk' ? this.walkPace : (l.v.speed || 1) * (this.pace?.[l.name] ?? 1);
       l.action.timeScale = (l.v.reverse ? -1 : 1) * base * this.timeScale;
     }
-    // Additive layers must start from the clip's pose every frame. The mixer only writes a bone when
-    // its value changed, so with a stopped clip (rest, sleep) it writes nothing and an additive
+    // Additive layers (and the arm and leg IK) must start from the clip's pose every frame. The mixer only writes
+    // a bone when its value changed, so with a stopped clip (rest, sleep) it writes nothing and an additive
     // rotation would compound frame after frame (the sleep head spin). So: put the clean pose back
     // before the mixer runs, and keep a copy of what it produced before adding anything on top.
     for (const [n, q] of this._clean) n.quaternion.copy(q);
@@ -350,14 +351,13 @@ export class Animator {
   // ease a normalized bone toward its rest pose (identity) by f
   _toward(bone, f) {
     const n = this.node(bone); if (!n) return;
-    if (!this._clean.has(n)) this._clean.set(n, n.quaternion.clone());
     n.quaternion.slerp(_qI, f);
   }
 
-  // multiply a small extra rotation onto a normalized bone (in its local frame)
+  // multiply a small extra rotation onto a normalized bone (in its local frame; gone again next frame)
+  add(bone, x, y, z) { this._rot(bone, x, y, z); }
   _rot(bone, x, y, z) {
     const n = this.node(bone); if (!n) return;
-    if (!this._clean.has(n)) this._clean.set(n, n.quaternion.clone());   // from now on restored every frame
     const s = this.vrm.meta?.metaVersion === '0' ? -1 : 1;
     n.quaternion.multiply(_q.setFromEuler(_e.set(s * x, y, s * z)));
   }
@@ -408,25 +408,28 @@ export class Animator {
       const list = this.variants.get(state), want = this.forced?.[state];
       return (want && list?.find((v) => v.label === want)) || list?.[0];
     };
-    const sample = (state, times, fn) => {
-      const v = main(state); if (!v) return;
+    const sample = (state, times, fn, v = main(state)) => {
+      if (!v) return;
       const a = m.clipAction(v.clip); a.play();
       for (const t of times) { m.setTime(Math.min(t * v.clip.duration, v.clip.duration - 1e-3)); scene.updateMatrixWorld(true); fn(); }
       a.stop(); m.uncacheClip(v.clip);
     };
     const r = {};
-    // walk: median forward speed of the lower foot
-    const steps = 36, sp = [];
-    let prev = null;
-    sample('walk', Array.from({ length: steps + 1 }, (_, i) => i / steps), () => {
-      const l = pos('leftFoot'), rr = pos('rightFoot'); if (!l || !rr) return;
-      const low = l.y < rr.y ? 'l' : 'r', f = low === 'l' ? l : rr;
-      if (prev && prev.low === low) sp.push(Math.abs(f.z - prev.z));
-      prev = { low, z: f.z };
-    });
-    const wd = main('walk')?.clip.duration || 1;
-    sp.sort((a, b) => a - b);
-    r.walkSpeed = sp.length ? sp[Math.floor(sp.length / 2)] * steps / wd : 0.8;
+    // walk: median forward speed of the lower foot, for every walk she may pick (v.walkSpeed)
+    for (const v of this.variants.get('walk') || []) {
+      if (v.walkSpeed !== undefined) continue;
+      const steps = 36, sp = [];
+      let prev = null;
+      sample('walk', Array.from({ length: steps + 1 }, (_, i) => i / steps), () => {
+        const l = pos('leftFoot'), rr = pos('rightFoot'); if (!l || !rr) return;
+        const low = l.y < rr.y ? 'l' : 'r', f = low === 'l' ? l : rr;
+        if (prev && prev.low === low) sp.push(Math.abs(f.z - prev.z));
+        prev = { low, z: f.z };
+      }, v);
+      sp.sort((a, b) => a - b);
+      v.walkSpeed = sp.length ? sp[Math.floor(sp.length / 2)] * steps / v.clip.duration : 0.8;
+    }
+    r.walkSpeed = main('walk')?.walkSpeed ?? 0.8;
     const hips = () => pos('hips').y;
     let a = [];
     sample('idle', [0, 0.5], () => a.push(hips())); r.standHips = a.length ? Math.max(...a) : 0.9;

@@ -503,8 +503,8 @@ export class Brain {
   downMethod() {
     const want = this.api.settings?.()?.avatar?.climb_down || '';
     const a = this.api.anim, b = this.api.body;
-    if (want === 'drop' || want === 'slide' || want === 'reverse') return want;
-    if (want === 'clip') return a.has('climb_down') ? 'clip' : 'reverse';
+    if (want === 'drop' || want === 'slide') return want;
+    if (want === 'clip') return a.has('climb_down') ? 'clip' : 'slide';
     const opts = [['slide', 1], ['drop', b.hangSide ? 1 : 0.6]];
     if (a.has('climb_down')) opts.push(['clip', 2.5]);
     let r = Math.random() * opts.reduce((x, o) => x + o[1], 0);
