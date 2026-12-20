@@ -10,8 +10,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 **Phase 2 (Movement): done, tested by the user (2026-12-20), merged into `main`.** Rounds 1–3 came in with `phase-2-movement`, rounds 4–6 (Mate
 Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
 
-**Phase 3 (Awareness), branch `phase-3`: round 3.0 (setup, memory check, plan) is done; round 3.1 (memory and crashes) is done, tested by the user (2026-12-20). Round 3.2 (the senses, part 1) is under way.**
-The plan, round by round: "Road ahead" at the end of this file. What was done: "Phase 3, round 3.0" and "... 3.1".
+**Phase 3 (Awareness), branch `phase-3`: round 3.0 (setup, memory check, plan) is done; round 3.1 (memory and crashes) is done, tested by the user (2026-12-20). Round 3.2 (the senses, part 1) is built and waits for the user's test. Next: 3.3, after the user's OK.**
+The plan, round by round: "Road ahead" at the end of this file. What was done: "Phase 3, round 3.0", "... 3.1" and "... 3.2".
 
 **Phase 2 in short.** The rounds are below ("User test round 4", "... 5", "... 6"); see also `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
@@ -638,6 +638,37 @@ and the idle and model-switching run were made just before the last small fixes 
 New: `memtest.py --resize`, `edgetest.py --only resize`, the crash part of hosttest; none of them uses the mouse. `paneltest.py` 61/61 after the user's test (its crash check expects her back now).
 After the user's test: a crash she is back from is no error in `./alice check` any more but its own line ("crashes: 1, recovered"); hosttest 31/31.
 
+## Phase 3, round 3.2: the senses, part 1 (2026-12-20; built, waiting for the user's test)
+
+**What she notices** (`app/alice/senses.py`): the app you are in and for how long, apps opening and closing, the workspace; whether you are there (5 minutes without a key or the mouse: away; a
+playing video counts as being there); charger and battery (low from 20 %, very low from 10 %); the processor's temperature (hot: 90 °C in two readings in a row); morning, day, evening, night.
+- An app counts when it has kept the focus for 0.3 s, so alt-tabbing through windows is one event, not five. Another page or window of the same app is still the same app.
+- A sense that is switched off is not looked at and forgets at once what it knew. (Her body still needs to know where the windows are, and the charger for `power_mode`.)
+- The charger is noticed at once now, from the kernel's message; before, it took up to 15 s. Her frame rates follow as fast.
+
+**Awareness tab:** the live list, a switch per sense, "Reacts to it", quiet hours, private apps, private pages. Her bedtime and her quiet hours are the same two settings (`behavior.night_start`, `night_end`), shown on
+both tabs (`panel.TWICE`); the switches are `behavior.sleep` ("she sleeps then") and `awareness.quiet_hours` ("she is quiet then").
+
+**Reactions** (`app/web/js/react.js`): charger in: happy face and the clip "Happy (Sachi)"; battery low: the new mood `tired` (head droops, eyes half closed), "Hand on her cheek", one line (English or Japanese). The user's
+Yawn clip from the download list would fit better, when it is there.
+- At most one in 10 s, the charger at most every 30 s, the battery every 5 minutes. Never while she is dragged, holds your hand, sleeps, or the panel is open: the charger waits up to 10 s for that, the battery up to
+  10 minutes. The clip only when she stands around; sitting, dancing or climbing she keeps on and only her face and the line change. Very low gets past quiet hours and wakes her.
+- New in `act.js`, for every later reaction and the AI: `say` (a line or a text; a text is never logged), `look` (at you, the cursor, a side, a place), `set_mood tired`.
+
+**Nothing private is written down.** A window title is a `senses.Private`: it prints as "(private)" wherever it ends up, the log included. Error lines and printed tracebacks are searched for every title seen lately (the last
+1000). Her page does not get titles any more, except for the live list while it is on the screen. A private app's name does not get into the log either (fullscreen hiding, music, the settings lists).
+- **Private pages** (`awareness.private_titles`) are an addition to the plan: your bank is a page in the browser, and the browser's window class says nothing. A title with one of these words makes it "a private app".
+- The marker test covers windows and a forced error; a song and a notification join it in 3.4, when she starts to listen to them.
+
+**Costs:** nothing measurable. CPU of her own process standing still, senses on and off in turn, 4 x 30 s each: 6.9 % of one core on, 6.8 % off (single slices of the same setting differ by up to 1.7);
+all of her 33.6 and 33.7 %. A reading every 15 s: battery and charger 0.2 ms (the plan said 0.04), temperature 0.02 ms; a window event 0.003 ms.
+
+**The 30-minute idle run** (the code of 3.1, height 220): levelled off. GPU buffers 347 MB after 30 s, 363 after 4.5 minutes, 363 after 30; the last 10 minutes added 0 MB (limit: 5). In total (systemd) 1111 -> 1112 MB
+in those 10 minutes. The growth seen in 3.0 was the start only: nothing to look for before 3.3.
+
+**Tests:** `sensetest.py` 58/58 (new; no mouse, and it leaves the focus alone), acttest 20/20, hosttest 31/31 (at most 9 ms late, 0 stalls). `paneltest.py` not run yet: it needs the real mouse; its rule "every option on one tab"
+holds (checked without her). The upgrade was tried on a copy of the user's settings file: 12 new options, every old value kept.
+
 ## Switching her model
 
 Tray → Model (or right-click her → Model) lists every `.vrm` under `models/`. Or set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
@@ -752,7 +783,7 @@ only 3.8 is longer, because of the full test suite. Every round also: new option
 - Her page comes back by itself after a crash: same place, same model; after 3 crashes in 5 minutes she stays off and says so in a notification (fixed text, no titles).
 - *User tests:* wheel and Size slider, small to large: smooth? sharp again at once when it stops? `./alice check`.
 
-**3.2 The senses, part 1 (M)**
+**3.2 The senses, part 1 (M)** (built 2026-12-20: "Phase 3, round 3.2")
 - `senses.py` with the cheap ones: Hyprland events (app, how long, opened, closed, workspace), idle time (ext-idle-notify, `idle.py`), battery and charger, CPU temperature, time of day.
 - Awareness tab: a switch per sense, private apps, quiet hours (her night's hours, see "Fold in"), and a live list "what she notices now" (on the screen only).
 - Two reactions to prove the chain: charger in (happy), battery low (tired, one line).
