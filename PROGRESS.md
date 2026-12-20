@@ -7,9 +7,10 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 
 **Phase 1 (Body): done, tested by the user (2026-12-18), merged into `main`.** Details: `docs/phase1-perf.md`.
 
-**Phase 2 (Movement): merged into `main` after round 3. Rounds 4–5 (Mate Engine parity, the round-3/4 test
+**Phase 2 (Movement): merged into `main` after round 3. Rounds 4–6 (Mate Engine parity, the round-3/4 test
 problems, motion quality) are on branch `phase-2b-mate-parity`, waiting for the user's test — do not merge
-before.** Round 5 progress: "User test round 5" below. See
+before.** **Continue at "Where we are" in "User test round 6" below** (round 6, sections 1-2 done, section 3 next).
+Round 5 progress: "User test round 5" below. See
 "User test round 4" and `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
 - Clips from Booth `.vrma` packs (VRoid Project, だらてん, CC0 sets) and Mixamo FBX for every state: idle (7
@@ -39,7 +40,7 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 
 ## Start here (new session)
 
-1. Read `CLAUDE.md`, then this file, then `docs/phase1-perf.md` (and `docs/phase0-report.md` if needed).
+1. Read `CLAUDE.md`, then this file (the open work is in "User test round 6" → "Where we are"), then `docs/phase1-perf.md` (and `docs/phase0-report.md` if needed).
 2. `./setup.sh` (npm deps for `app/web`, sample VRM; prints any missing pacman packages).
 3. Check the machine still works before changing anything (both move the real cursor; warn the user):
    ```
@@ -425,10 +426,87 @@ her (hands on the edge, feet on the surface, look-at). A clip that has to be dow
   Known issue (older, reproduced on a2d5424): climbing down a window *side* with the climb clip backwards
   (`climb_down = "reverse"`) draws her ~27 px off for one frame when her hands let go of the edge (climbtest
   `--only down --route side --methods reverse`: 43–51 px, every time). The other three ways are clean (≤ 10 px).
-- [ ] **CHECKPOINT: waiting for the user's feedback on the clips**
-- [ ] 3 hand IK target · [ ] 4 hand holding as an upper-body layer (A5) · [ ] 5 dead blending, spring-bone colliders (B2)
-- [ ] 6 bar detection (bartest 9/9) · [ ] 7 one action interface + `docs/actions.md` · [ ] 8 A6, A8
-- [ ] 9 `docs/future-ideas.md` · [ ] final: climbtest, sittest, bartest, real-desktop test
+- [x] **CHECKPOINT after section 2: the user answered "keep all"** (2026-12-20).
+
+### Where we are (stopped 2026-12-20, continue here)
+
+Sections 1 and 2 are done, committed and pushed on `phase-2b-mate-parity`. **Next: section 3.** Nothing of sections 3-9 is
+started. Don't merge into `main` until the user has tested it.
+
+- **The user's answer to "which clips to keep, which to drop, which should join the automatic mix": "keep all".** So every
+  clip in the menus stays. Not answered: whether the Quaternius clips should also play by themselves. Until the user says so
+  they stay at weight 0 in `animations.json` (they play only when picked).
+- Also not answered: I suggested removing "Way down: climb clip backwards (old)", now that there is a real climbing-down clip.
+  It stays until the user says otherwise.
+- The user's own settings: Zome model, `climb_down = "slide"` (so the new climbing-down clip shows only when picked).
+- Tested: every Quaternius choice and both hang clips on Zome and white-hair-top-hat-girl (`cliptest.py`); climbing and sitting
+  on white-hair-top-hat-girl only. `bartest.py` and `movetest.py` were not run in this round.
+- Tried and left out: Quaternius ClimbUp_1m as a way onto a window top (a one-handed running vault; about 50 px hip jump when
+  it hands over to standing, even with one-handed edge placement).
+
+**Mixamo download list (for the user).** mixamo.com, free Adobe account. Settings: FBX Binary (.fbx), Without Skin, 30 fps,
+Keyframe Reduction none, In Place off. Leave the files in `~/Downloads`, then `python3 tools/import_clips.py`. None of these
+were in `~/Downloads` on 2026-12-20. Names come from public lists of Mixamo's library, not checked on the site itself.
+
+| For | Clip name (description) | What it fixes |
+|---|---|---|
+| hanging | **Drop To Freehang** (Standing Drop To Freehang) | lowering herself from a window top into a hang; most useful |
+| hanging | **Freehang Drop** (Freehang Drop To Standing) | letting go from a hang in front of a window; most useful |
+| hanging | **Left Shimmy**, **Right Shimmy** (free hanging) | moving sideways along the bar |
+| climbing | **Climbing Down** (Climbing Down To Standing) | stepping off the wall at the bottom |
+| climbing | **Idle To Braced Hang** (Jump To A Braced Hang From Standing Idle) | jumping up to grab an edge |
+| climbing | **Braced Hang Hop Up** (... To Another Braced Hang) | a second climbing style; the only one that works as soon as it is imported |
+| edge sitting | **Sitting** (Sitting Looking Side To Side) | a livelier seated idle; rename the file to `Sitting Side To Side.fbx` (she already has another clip called "Sitting") |
+| edge sitting | **Sitting Rubbing Arm**, **Sitting Thumbs Up** | seated gestures |
+| being held | **Being Carried** (Being Picked Up And Carried By Someone) | maybe; it is made for two people |
+
+The others are copied in by the importer but still need wiring up (a state in `animations.json`, where her hands go). Not found
+free anywhere: swinging legs while sitting on an edge, being picked up and dangling. Details: `docs/animation-sources.md`.
+
+### Still to do: sections 3-9 of the round 6 prompt (the user's own words)
+
+Status: [ ] 3 · [ ] 4 · [ ] 5 · [ ] 6 · [ ] 7 · [ ] 8 · [ ] 9 · [ ] "When you're done"
+
+> ## 3. After my feedback: fix the hand IK target (not the solver)
+> Your last debug output showed the problem: shoulder at x≈4.61, hand target at x≈5.08 (0.46 m to the side), distance 0.63 m but the arm is only 0.44 m long. The target point is wrong. Check:
+> - normalized vs raw bones
+> - the update order (IK after the mixer and humanoid update, before spring bones)
+> - the VRM 0.x 180° flip
+> - px vs metres in the grip offset
+> Add a pole vector (elbow back and down) and a slight shoulder lift. bartest's hand gap must reach about 0 px. Remove all debug code when done.
+>
+> ## 4. A5 hand holding, built as an upper-body layer
+> - Build it as a reusable upper-body overlay: arms, hands and spine on top of whatever her lower body is doing (idle, sitting, standing, lying). Later an AI brain will use the same layer to wave, point or gesture while she sits or walks, so keep it general, but don't build those gestures now. Skip the overlay during climbing, flying and falling.
+> - When the cursor comes within about 60 px of her hand, she notices it (eyes and head turn to it), smiles and reaches out.
+> - Her fingers close around the cursor, with a small blush and sometimes a speech bubble.
+> - If I move the cursor slowly sideways, she walks along, led by the hand. If I keep it still, she gently swings our hands. If I pull away fast, she lets go with a little wave or pout.
+> - Add it to Tray → Do.
+>
+> ## 5. Smoothness
+> - Dead blending (theorangeduck.com/page/dead-blending) for interruptions: grabbing her mid-walk or mid-clip, a poke during a clip, a fall that interrupts a climb. Implement it on the normalized bones and check it with your hip-pop measurement. Also get the climbtest side pull-up under the 14 px limit.
+> - Hair and skirt: use three-vrm's built-in spring-bone colliders (a plane if the installed version supports it, otherwise a wide capsule) on the edge she's sitting, hanging or lying on, so they drape over it instead of going through.
+>
+> ## 6. Bar detection
+> My Noctalia is the newer native version (noctalia msg works), not Quickshell. Check its docs and IPC for a bar-visibility event or hook. If there isn't one, poll its status socket about 4 times a second, always, reading the socket directly inside Alice's own process: never start a `noctalia msg` subprocess (or any other subprocess) for each poll. bartest must pass 9/9.
+>
+> ## 7. One action interface
+> Make sure every action she can do (Tray → Do, the right-click menu, the hotkeys, the brain's own choices) goes through one internal command interface (for example do(action, options), go_to(surface), set_mood(name)). A future AI brain will call exactly the same commands. If it's already like that, just document it. Write the list of actions and their options in docs/actions.md. No big rewrite.
+>
+> ## 8. If not done yet
+> A6 (rerun the gesture test) and A8 (exact Hyprland Lua lines to make the settings window float; don't edit my config).
+>
+> ## 9. Notes for later phases (write only, don't build)
+> Create docs/future-ideas.md (and link it from PROGRESS.md) with these ideas and references, marked by phase:
+> - Phase 3 (awareness), cheap sensors instead of screenshots: Hyprland socket2 events, MPRIS over D-Bus (what song is playing), PipeWire audio analysis (dance on the beat), D-Bus notifications, battery/temperature from /sys, idle time. Screenshots plus a small local vision model only when she really needs to see.
+> - Phase 4 (mind): the LLM only chooses high-level actions from docs/actions.md (go somewhere, react, gesture); her body brain and code handle timing, cooldowns and blending. No emotion or gesture tags in every sentence.
+> - Phase 5 (voice): HeadTTS (met4citizen, Kokoro with phoneme timestamps and visemes; check its licence); VOICEVOX audio_query gives exact vowel timings for Japanese lip sync; small head nods driven by voice loudness.
+> - Phase 6 (hands), always behind the permission tiers already planned: playing with windows through Hyprland IPC (moving, nudging, resizing); virtual props and platforms in her scene that collide with real window rectangles; hypruse (MIT, stock Hyprland, the agent works in apps on its own workspaces 99–90 without taking my mouse) and agent-sh/computer-use-linux (MIT) as references.
+>
+> ## When you're done
+> Run climbtest, sittest and bartest, test on my real desktop, update PROGRESS.md, then tell me what changed, what's still rough, and a short list of what to test. Don't merge until I've tested it.
+
+Where to look: section 3: `ledge.js` `handsIK()` and `ledge.grip`, `ik.js` (numbers in round 5's known issues above);
+section 5: round 5's side pull-up spike and the reverse climb-down jump above; section 6: round 5's "Bar hide sometimes seen late".
 
 ## Next: Phase 3 (Awareness)
 
