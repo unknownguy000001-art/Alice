@@ -2,6 +2,8 @@
 the Awareness tab and later the AI read from.
 
     event    {t, what, value, since, weight, ...}     something changed; the last KEEP of them
+             app, opened (at: its address), closed, workspace, switching (many in a minute), long (minutes in one app),
+             away, charger, battery, heat, time
     now()    the situation at this moment; None for a sense that is switched off
 
 All of it lives in memory while she runs. Nothing here is written to a log or a file. Window titles are `Private`: a
@@ -10,7 +12,7 @@ error messages (host.Log). An app on [awareness] private_apps, or a window whose
 "a private app": without its name and its title.
 
 The host feeds it: hear() with Hyprland's events, windows() with its list, laptop() every 15 s or when the charger
-changes, away() from the compositor's idle signal. It never asks for anything by itself and never waits."""
+changes, away() from the compositor's idle signal, tick() every 15 s. It never asks for anything by itself and never waits."""
 import collections, json, re, time
 
 KEEP = 200
@@ -19,6 +21,7 @@ SETTLE_MS = 300                  # a window has to keep the focus this long to c
 VERY_LOW = 10                    # %: this gets past quiet hours
 HOT_TICKS, COOLER = 2, 15        # hot: this many readings in a row; cool again: this many degrees below
 PARTS = [(5, 'morning'), (11, 'day'), (17, 'evening'), (22, 'night')]        # from this hour on
+SWITCHES, SWITCH_S = 8, 60       # this many workspace switches within so many seconds: 'switching' (once a minute at most)
 SENSES = ('apps', 'idle', 'power', 'heat', 'clock')
 
 
@@ -111,6 +114,8 @@ class Senses:
         self.active = ''                      # the address that has the focus now
         self.app = None                       # {cls, title, since}: the app you are in, after SETTLE_MS
         self.space = None                     # {name, since}
+        self.switches = collections.deque(maxlen=SWITCHES); self.dizzy_until = 0
+        self.back_at = 0                      # when you came back to the keyboard (time in an app counts from there)
         self.settling = False
         self.gone = None                      # {on, since}: are you away from the keyboard and mouse?
         self.power = None; self.level = None  # the last reading; 'low' | 'very low' | None
@@ -214,7 +219,7 @@ class Senses:
             self.secrets.add(title)
             self.known['0x' + a.removeprefix('0x')] = (cls, title)
             if self.S['apps']:
-                self.note('opened', self.name(cls, title), 0.3, _value=(cls, Private(title)))
+                self.note('opened', self.name(cls, title), 0.3, at='0x' + a.removeprefix('0x'), _value=(cls, Private(title)))
         elif name == 'closewindow':                        # ADDRESS
             w = self.known.pop('0x' + data.strip().removeprefix('0x'), None)
             if w and self.S['apps']:
@@ -222,8 +227,13 @@ class Senses:
         elif name == 'workspacev2':                        # ID,NAME
             ws = data.partition(',')[2]
             if self.S['apps'] and ws and (not self.space or ws != self.space['name']):
-                self.space = {'name': ws, 'since': self.clock()}
+                t = self.clock()
+                self.space = {'name': ws, 'since': t}
                 self.note('workspace', ws, 0.1)
+                self.switches.append(t)
+                if len(self.switches) == SWITCHES and t - self.switches[0] <= SWITCH_S and t >= self.dizzy_until:
+                    self.dizzy_until = t + SWITCH_S
+                    self.note('switching', SWITCHES, 0.4, seconds=round(t - self.switches[0]))
 
     def _soon(self):
         if not self.settling:
@@ -264,6 +274,9 @@ class Senses:
         if on:
             self.note('away', True, 0.3, since=self.gone['since'])
         else:
+            self.back_at = t
+            if self.app:
+                self.app['long'] = 0                       # (time in the app counts again from now)
             self.note('away', False, 0.7, gone_s=round(t - was['since']))
 
     # --- the laptop ---
@@ -304,6 +317,18 @@ class Senses:
     def is_quiet(self):
         """Quiet hours: she notices, but does not react."""
         return bool(self.S['quiet_hours']) and in_hours(time.localtime(self.clock()).tm_hour, *self.hours)
+
+    def tick(self):
+        """Every 15 s: the time of day, and how long you have been in the same app (without a break away from it)."""
+        self.daytime()
+        a, t = self.app, self.clock()
+        if not a or not self.S['apps'] or (self.gone and self.gone['on']):
+            return
+        minutes = (t - max(a['since'], self.back_at)) / 60
+        every = max(1, self.S['long_minutes'])
+        if minutes >= every * (a.get('long', 0) + 1):
+            a['long'] = int(minutes // every)
+            self.note('long', self.name(a['cls'], a['title']), 0.5, minutes=round(minutes))
 
     def daytime(self):
         hour = time.localtime(self.clock()).tm_hour

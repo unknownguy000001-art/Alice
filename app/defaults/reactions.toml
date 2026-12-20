@@ -1,0 +1,110 @@
+# What Alice does when she notices something (app/alice/senses.py). Plain text: edit freely.
+# Your own changes are best kept in ~/.config/alice/reactions.toml (Settings > Awareness > "Her reactions file"):
+# a [name] there with a name from here changes only the fields you give it, `off = true` switches one off, a new
+# name adds one. She reads both files again when you save. Mistakes are shown in her log and skipped.
+#
+# How often she may react at all is the strength in the settings (Quick and Awareness tabs): Focus at most once in
+# 10 minutes and without speech bubbles, Cozy once in 2 minutes, Playful once in 30 seconds. Never while you drag
+# her, hold her hand or have the settings open, and not in quiet hours, unless a reaction is urgent.
+#
+# on            what she noticed: app (you are in another app), opened, closed (a window), workspace, switching (many
+#               workspaces in a minute), long (a long time in one app), away (true: you left, false: you are back),
+#               charger (true: in), battery ("low", "very low"), heat (true: the processor is hot), time ("morning",
+#               "day", "evening", "night")
+# value         only when it is this
+# at_least      only when its numbers are at least these: gone_s (seconds you were away), minutes (in one app)
+# mood          her face: happy, surprised, relaxed, angry, sad, tired; mood_seconds (4), mood_level (0 to 1, 0.8)
+# clip          "action: clip label", or only the action: gesture, emote, greet, react or dance (the labels are in
+#               app/defaults/animations.json); only when she stands around with nothing to do
+# look          where she looks a moment: "window" (the one it is about), "you", "cursor", "left", "right";
+#               look_seconds (2.5)
+# line          a kind of line from app/defaults/messages.json, in her speech bubble (never in Focus)
+# cooldown      seconds before this one may come again
+# keep          seconds it may wait while she can't show it (dragged, the panel open); 0: now or never
+# urgent        true: past the strength's limit, quiet hours and her sleep (it wakes her)
+
+[charger_in]
+on = "charger"
+value = true
+mood = "happy"
+mood_seconds = 5
+clip = "emote: Happy (Sachi, CC0)"
+cooldown = 30
+keep = 10
+
+[battery_low]
+on = "battery"
+value = "low"
+mood = "tired"
+mood_seconds = 10
+clip = "gesture: Yawn (Mixamo)"
+line = "battery_low"
+cooldown = 300
+keep = 600
+
+[battery_very_low]
+on = "battery"
+value = "very low"
+mood = "tired"
+mood_seconds = 10
+clip = "gesture: Yawn (Mixamo)"
+line = "battery_very_low"
+urgent = true
+keep = 1800
+
+[window_opened]
+on = "opened"
+look = "window"
+look_seconds = 2.5
+mood = "surprised"
+mood_level = 0.35
+mood_seconds = 1.5
+cooldown = 120
+
+[long_in_one_app]
+on = "long"
+mood = "relaxed"
+clip = "gesture: Stretches her arms (Mixamo)"
+line = "break_offer"
+cooldown = 1800
+keep = 300
+
+[welcome_back]
+on = "away"
+value = false
+at_least = { gone_s = 300 }
+mood = "happy"
+mood_seconds = 3
+clip = "greet"
+line = "welcome_back"
+cooldown = 600
+keep = 30
+
+[hot]
+on = "heat"
+value = true
+mood = "tired"
+mood_level = 0.5
+mood_seconds = 6
+clip = "gesture: Hand on her cheek (CC0)"
+line = "hot"
+cooldown = 1800
+keep = 120
+
+[late]
+on = "time"
+value = "night"
+mood = "tired"
+mood_seconds = 8
+clip = "gesture: Yawn (Mixamo)"
+line = "late"
+cooldown = 3600
+keep = 900
+
+[dizzy]
+on = "switching"
+mood = "surprised"
+mood_seconds = 2
+clip = "react: Shakes her head (Quaternius)"
+line = "dizzy"
+cooldown = 600

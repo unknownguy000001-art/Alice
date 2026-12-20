@@ -951,6 +951,18 @@
         "optional": true,
         "weight": 0.15,
         "extra": true
+      },
+      {
+        "file": "assets/animations/mixamo/yawn.fbx",
+        "label": "Yawn (Mixamo)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mixamo/arm_stretching.fbx",
+        "label": "Stretches her arms (Mixamo)",
+        "optional": true,
+        "weight": 0
       }
     ],
     "emote": [

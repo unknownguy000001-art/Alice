@@ -37,6 +37,8 @@ ACTIVITY = ('behavior.activity', 'Activity', 'How often she gets up to something
 WANDER = ('behavior.wander', 'Does things by herself', 'Off: she stays where she is until you move her or ask for something.', {})
 CURSOR = ('life.look_at_cursor', 'Watches the cursor', 'Her eyes, head and upper body follow it.', {})
 MUSIC = ('dance.to_music', 'Dances to music', 'While a music app plays.', {})
+STRENGTH = ('awareness.strength', 'How often she reacts', 'To what she notices. Focus: once in 10 minutes at most, without speech bubbles. Cozy: once in 2 minutes. Playful: once in 30 seconds.',
+            {'choices': [('focus', 'Focus'), ('cozy', 'Cozy'), ('playful', 'Playful')]})
 TALK = ('interact.random_messages', 'Speech bubbles', 'A line now and then while she is dragged, sits or dances.', {})
 PRESET = {'kind': 'preset', 'label': 'Frame rate', 'note': 'Sets all the frame rates at once.',
           'presets': [{'id': i, 'label': label, 'values': preset_keys(v)} for i, label, v in PRESETS]}
@@ -49,7 +51,7 @@ def buttons(*names):
 TABS = [
     ('quick', 'Quick', 'The settings you change most.', [
         ('How alive she is', [LIVE, PRESET, POWER, {'kind': 'live'}]),
-        ('Her', [SIZE, ACTIVITY, WANDER, CURSOR, MUSIC, TALK]),
+        ('Her', [SIZE, ACTIVITY, WANDER, STRENGTH, CURSOR, MUSIC, TALK]),
         ('Now', [buttons('pause', 'hide', 'bigscreen', 'picture', 'reset')]),
     ]),
     ('models', 'Models', 'Click one and she changes into it. Put your own .vrm files into the models folder.', [
@@ -143,11 +145,13 @@ TABS = [
                          ('awareness.battery_low', 'The battery is low from', '', {'min': 5, 'max': 50, 'step': 1, 'unit': '%'}),
                          ('awareness.heat', 'How warm the processor is', '', {}),
                          ('awareness.hot_degrees', 'It is hot from', '', {'min': 60, 'max': 100, 'step': 1, 'unit': '°C'}),
-                         ('awareness.clock', 'The time of day', '', {})]),
-        ('She shows it', [('awareness.react', 'Reacts to it', 'Now: happy when the charger goes in, tired when the battery is low.', {}),
+                         ('awareness.clock', 'The time of day', '', {}),
+                         ('awareness.long_minutes', 'A long time in one app', 'Then she offers you a break.', {'min': 10, 'max': 180, 'step': 5, 'unit': 'min'})]),
+        ('She shows it', [('awareness.react', 'Reacts to it', 'Off: she only notices. What she does: her reactions file.', {}), STRENGTH,
                           ('awareness.quiet_hours', 'Quiet at night', 'In these hours she notices, but doesn’t react. A nearly empty battery still counts.', {}),
                           ('behavior.night_start', 'From', 'The same hours as her bedtime (Behaviour).', HOUR),
-                          ('behavior.night_end', 'To', '', HOUR)]),
+                          ('behavior.night_end', 'To', '', HOUR),
+                          buttons('open-reactions')]),
         ('Private apps', [('awareness.private_apps', '', 'She only knows “a private app” is open: not its name, not its title. Names, or patterns such as bitwarden.*', {'kind': 'list', 'suggest': 'windows', 'hint': 'open now'})]),
         ('Private pages', [('awareness.private_titles', '', 'The same for every window with one of these in its title, such as your bank’s page in the browser.', {'kind': 'list'})]),
     ]),

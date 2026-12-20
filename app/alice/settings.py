@@ -71,6 +71,7 @@ CHANGED = [
     ('life', 'plugged_life_fps_min', 15, 16),
     ('physics', 'throw_scale', 0.8, 1.0),       # a throw leaves at the cursor's real speed
     ('behavior', 'climb_speed', 45, 0),         # 2026-12-20: 0 = the clip's own pace (no slipping on the wall)
+    ('awareness', 'private_titles', ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)'], ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)', '\\bbanque\\b', 'navigation privée']),     # 2026-12-20: French
 ]
 
 

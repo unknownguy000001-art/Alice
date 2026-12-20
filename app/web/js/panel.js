@@ -28,7 +28,7 @@ const ICONS = {          // 20 x 20, strokes
 const W = 500, MAXH = 590, GAP = 16, EDGE = 8;       // her panel, logical px; distance to her and to the screen's edges
 const BUTTONS = {        // name: [label, the state (from the host) that makes it "on", label while on]
   pause: ['Pause', 'paused', 'Go on'], hide: ['Hide her'], bigscreen: ['Big screen', 'big', 'End big screen'], picture: ['Take a picture'],
-  reset: ['Put her back'], 'open-models': ['Open the models folder'], rescan: ['Look again'], restart: ['Restart her'], quit: ['Quit'],
+  reset: ['Put her back'], 'open-models': ['Open the models folder'], 'open-reactions': ['Her reactions file'], rescan: ['Look again'], restart: ['Restart her'], quit: ['Quit'],
   'open-settings': ['Settings file'], 'open-pictures': ['Pictures'], credits: ['Credits'], 'reset-all': ['Reset everything'],
 };
 
@@ -512,6 +512,10 @@ export class Panel {
       line('heat', 'heat', 'Processor', n.heat ? `${n.heat.temp} °C` : '–', n.heat?.hot ? 'hot' : ''),
       line('time', 'clock', 'Time', n.time ? n.time.part : '–', ''),
     ];
+    const S = this.c.settings().awareness, last = this.c.reacted?.()[0];
+    rows.push(h('div', { class: `now${S.react ? '' : ' off'}`, t: 'aware:reacts' }, h('span', {}, 'Reacts'),
+      h('div', {}, h('b', {}, S.react ? { focus: 'Focus', cozy: 'Cozy', playful: 'Playful' }[S.strength] || S.strength : 'no'),
+        last && h('small', {}, `last: ${last.name.replace(/_/g, ' ')}`)), h('small', {}, last ? `${span(Date.now() / 1000 - last.at / 1000)} ago` : '')));
     if (n.quiet) rows.push(h('div', { class: 'now', t: 'aware:quiet' }, h('span', {}, 'Quiet hours'), h('div', {}, h('b', {}, 'now')), h('small', {}, 'she doesn’t react')));
     const past = m.events.slice(-8).reverse().map((e) => h('div', { class: 'past' }, h('small', {}, new Date(e.t * 1000).toLocaleTimeString('en-GB')), h('span', {}, happened(e))));
     el.replaceChildren(...rows, h('div', { class: 'lately', t: 'aware:lately' }, past.length ? past : h('small', {}, 'Nothing has changed yet.')));

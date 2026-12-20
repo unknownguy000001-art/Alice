@@ -142,6 +142,9 @@ power = true          # the charger and the battery
 heat = true           # how warm the processor is
 clock = true          # morning, day, evening, night
 react = true          # she shows it (a happy face when the charger goes in); off: she only notices
+strength = "cozy"     # how often she may react: "focus" (at most once in 10 minutes, no speech bubbles), "cozy" (once in
+                      # 2 minutes), "playful" (once in 30 seconds). What she does: app/defaults/reactions.toml
+long_minutes = 50     # this long in one app without a break away: she offers you one
 quiet_hours = true    # from behavior.night_start to night_end she notices but doesn't react (a nearly empty battery
                       # still counts)
 away_minutes = 5      # no key and no mouse for this long: you are away
@@ -150,7 +153,7 @@ hot_degrees = 90      # °C: the processor is hot from here on
 # Apps she only knows as "a private app": not their name, not their window's title. Window classes as in
 # [hide], as regular expressions, any case.
 private_apps = ["org\\.keepassxc\\.KeePassXC", "keepassxc", "(com\\.)?bitwarden.*", "1password", "proton-?pass", "enpass", "org\\.gnome\\.(seahorse|World\\.Secrets).*", "org\\.kde\\.kwalletmanager.*", ".*pinentry.*", "gcr-prompter", ".*polkit.*"]
-private_titles = ["\\bbank(ing)?\\b", "paypal", "private browsing", "incognito", "inkognito", "privater? (modus|tab|fenster)"]   # the same
+private_titles = ["\\bbank(ing)?\\b", "paypal", "private browsing", "incognito", "inkognito", "privater? (modus|tab|fenster)", "\\bbanque\\b", "navigation privée"]   # the same
                       # for any window whose title has one of these in it: a bank's page in your browser
 
 [dance]

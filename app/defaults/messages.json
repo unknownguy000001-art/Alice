@@ -6,7 +6,7 @@
     "a character pack can bring its own file later (Phase 7).",
     "One-off reactions: bar_hidden / bar_shown (the bar hid or came back while she was up at the top); hand_offer (Do >",
     "Hold my hand), hand_hold (she has your hand), hand_wave / hand_pout (you let go); battery_low /",
-    "battery_very_low (she noticed, [awareness])."
+    "battery_very_low, break_offer, welcome_back, hot, late, dizzy (what she noticed: app/defaults/reactions.toml)."
   ],
   "en": {
     "held": [
@@ -83,6 +83,31 @@
       "The battery is almost empty! Plug it in, please!",
       "Charger, quick! We're about to go dark!",
       "Almost no power left. Save your work, okay?"
+    ],
+    "break_offer": [
+      "You've been at it for a while. Stretch with me?",
+      "Time for a little break? Your eyes will thank you.",
+      "Mmh~ let's stretch! Just for a minute."
+    ],
+    "welcome_back": [
+      "Welcome back!",
+      "There you are! I missed you.",
+      "Oh, you're back~"
+    ],
+    "hot": [
+      "Phew, it's getting hot in here...",
+      "The laptop's really warm. Is it working hard?",
+      "So hot... maybe give it a rest?"
+    ],
+    "late": [
+      "It's getting late...",
+      "Mmh... isn't it almost bedtime?",
+      "Don't stay up too long, okay?"
+    ],
+    "dizzy": [
+      "Whoa, slow down! I'm getting dizzy~",
+      "So many workspaces... my head's spinning!",
+      "Wait, wait, where are we going?"
     ]
   },
   "ja": {
@@ -156,6 +181,31 @@
       "バッテリーがもうほとんどないよ！充電して！",
       "充電器、はやく！画面が消えちゃう！",
       "もう電池がないよ。保存しておいてね？"
+    ],
+    "break_offer": [
+      "ずっとがんばってるね。一緒にのびーってしよ？",
+      "ちょっと休憩しない？目も疲れちゃうよ。",
+      "んー、のびのびしよ！1分だけ。"
+    ],
+    "welcome_back": [
+      "おかえり！",
+      "あ、戻ってきた！さみしかったよ。",
+      "おかえりなさい〜"
+    ],
+    "hot": [
+      "ふぅ、なんだか暑くなってきた…",
+      "パソコン、すごく熱いよ。がんばりすぎ？",
+      "あつい…ちょっと休ませてあげたら？"
+    ],
+    "late": [
+      "もう遅い時間だね…",
+      "んー…そろそろ寝る時間じゃない？",
+      "夜ふかししすぎないでね？"
+    ],
+    "dizzy": [
+      "わわっ、ゆっくり！目が回るよ〜",
+      "ワークスペースいっぱい…頭がくらくら！",
+      "まってまって、どこ行くの？"
     ]
   }
 }

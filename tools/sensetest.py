@@ -5,10 +5,11 @@ private is ever written down.
     python3 tools/sensetest.py [--model models/x.vrm] [--rules]      --rules: only the part without her (2 s)
 
 1. The rules, without her: apps, private ones, away, charger, battery, heat, day parts, switches; what a reading costs.
-2. The limits on her reactions (react.js), with a clock of its own.
+2. Her reactions file (app/defaults/reactions.toml, yours over it), and the limits (react.js, every strength) with a clock of its own.
 3. Her log refuses private texts, also inside an error.
 4. Live, with a pretended battery and charger ($ALICE_SYS): she is happy when the charger goes in, tired when the battery
-   is low, quiet in quiet hours (an almost empty battery still counts), the live list, a sense switched off, a private app.
+   is low, quiet in quiet hours (an almost empty battery still counts), looks at a window that opens, waves when you are
+   back, your reactions file read again when you save it, the live list, a sense switched off, a private app.
 5. A window with a marker as its title, an error that contains it: the marker is in no file she writes; neither is any
    title of the windows that are open now.
 
@@ -19,39 +20,73 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'app')]
 import hosttest, lifetest  # noqa: E402
 from lifetest import events, now_t, wait_for, run  # noqa: E402
-from alice import host as alice_host, laptop, senses, settings as cfg  # noqa: E402
+from alice import host as alice_host, laptop, reactions, senses, settings as cfg  # noqa: E402
 
 OUT = os.path.join(ROOT, 'spike', 'results', 'sensetest')
 hosttest.OUT = lifetest.OUT = OUT
 lifetest.LOG, lifetest.SETTINGS = os.path.join(OUT, 'alice.jsonl'), os.path.join(OUT, 'settings.toml')
 SYS = os.path.join(OUT, 'sys')
 MARK = 'ZEBRA-7731 my secret page'
-REACT = '''
+REACT = """
 import { React } from '%s';
-let busy = null, asleep = false, calm = true, on = true;
-const done = [], log = [];
-const act = { do: (a, o) => done.push(a + (o.line ? ':' + o.line : '')), set_mood: (m) => done.push(m) };
-const make = () => new React({ act, settings: () => ({ awareness: { react: on }, interact: { random_messages: true } }), busy: (u) => (asleep && !u ? 'asleep' : busy), calm: () => calm, asleep: () => asleep, log: (_k, d) => log.push(d) });
+const LIST = %s;
+let busy = null, asleep = false, calm = true, on = true, strength = 'cozy', speech = true;
+const done = [];
+const act = { do: (a, o) => done.push(a + (o.line ? ':' + o.line : '') + (o.at ? '@' + o.at : '')), set_mood: (m) => done.push(m) };
+const make = () => { const r = new React({ act, settings: () => ({ awareness: { react: on, strength }, interact: { random_messages: speech } }),
+  busy: (u) => (asleep && !u ? 'asleep' : busy), calm: () => calm, asleep: () => asleep, log: () => {} }); r.setList(LIST); return r; };
 const charger = { what: 'charger', value: true }, low = { what: 'battery', value: 'low' }, empty = { what: 'battery', value: 'very low' };
 const out = {}, take = (k) => { out[k] = done.splice(0).join(' '); };
-let r = make(), t = 1e6;
+let r = make(), t = 1e7;
 r.notice(charger, false, t); take('charger');
-r.notice(charger, false, t + 5e3); take('again after 5 s');
+r.notice(charger, false, t + 5e3); take('charger again after 5 s');
 r.notice({ what: 'charger', value: false }, false, t + 6e3); take('charger out');
-r.notice(low, false, t + 7e3); take('battery 7 s later'); r.tick(t + 11e3); take('... after the pause');
+r.notice(low, false, t + 7e3); take('battery 7 s later (Cozy)'); r.tick(t + 60e3); take('... after a minute'); r.tick(t + 128e3); take('... after 2 minutes');
 r = make(); busy = 'held'; r.notice(low, false, t); r.tick(t + 60e3); take('dragged'); busy = null; r.tick(t + 61e3); take('let go');
 r = make(); busy = 'held'; r.notice(charger, false, t); busy = null; r.tick(t + 20e3); take('charger, let go 20 s later');
 r = make(); r.notice(low, true, t); take('quiet hours'); r.notice(empty, true, t + 1e3); take('quiet hours, nearly empty');
 r = make(); asleep = true; r.notice(low, false, t); take('asleep'); r.notice(empty, false, t); take('asleep, nearly empty'); asleep = false;
 r = make(); calm = false; r.notice(low, false, t); take('busy with something'); calm = true;
 r = make(); busy = 'held'; r.notice(low, false, t); r.notice(charger, false, t + 2e3); busy = null; r.tick(t + 4e3); take('low while dragged, then plugged in');
-on = false; r = make(); r.notice(charger, false, t); take('switched off');
+r = make(); r.notice({ what: 'opened', value: 'Foot', at: '0xabc' }, false, t); take('a window opens');
+r.notice({ what: 'opened', value: 'Foot', at: '0xdef' }, false, t + 200e3); take('... and another, 200 s later');
+r = make(); r.notice({ what: 'away', value: false, gone_s: 100 }, false, t); take('back after 100 s');
+r.notice({ what: 'away', value: false, gone_s: 400 }, false, t + 1e3); take('back after 400 s');
+r = make(); r.notice({ what: 'long', value: 'Foot', minutes: 50 }, false, t); take('50 minutes in one app');
+r = make(); r.notice({ what: 'switching', value: 8 }, false, t); take('many workspaces');
+r = make(); r.notice({ what: 'time', value: 'night' }, false, t); take('22:00');
+r = make(); r.notice({ what: 'heat', value: true, temp: 93 }, false, t); take('hot');
+r = make(); r.notice({ what: 'workspace', value: '2' }, false, t); take('one workspace switch');
+strength = 'focus'; r = make(); r.notice(low, false, t); take('Focus: battery low'); r.notice(charger, false, t + 300e3); r.tick(t + 300e3); take('Focus: charger 5 minutes later');
+r.tick(t + 601e3); take('... after 10 minutes'); r.notice(empty, false, t + 602e3); take('Focus: nearly empty');
+strength = 'playful'; r = make(); r.notice(charger, false, t); take('Playful: charger'); r.notice(low, false, t + 1e3); r.tick(t + 25e3); take('Playful: battery low 25 s after');
+r.tick(t + 31e3); take('... 31 s after');
+strength = 'cozy'; speech = false; r = make(); r.notice(low, false, t); take('speech bubbles off'); speech = true;
+on = false; r = make(); r.notice(charger, false, t); take('switched off'); on = true;
+// what an event costs her: one nothing reacts to, and one a reaction waits for
+let t0 = performance.now(); r = make();
+for (let i = 0; i < 20000; i++) r.notice({ what: 'workspace', value: '1' }, false, t + i);
+out.cost_none = (performance.now() - t0) / 20;
+t0 = performance.now(); busy = 'held';
+for (let i = 0; i < 20000; i++) { r.notice({ what: 'opened', value: 'Foot', at: '0x1' }, false, t + i * 200e3); r.tick(t + i * 200e3 + 1); }
+out.cost_react = (performance.now() - t0) / 20; done.length = 0;
 console.log(JSON.stringify(out));
-'''
-WANT = {'charger': 'happy emote', 'again after 5 s': '', 'charger out': '', 'battery 7 s later': '', '... after the pause': 'tired gesture say:battery_low',
-        'dragged': '', 'let go': 'tired gesture say:battery_low', 'charger, let go 20 s later': '', 'quiet hours': '', 'quiet hours, nearly empty': 'tired gesture say:battery_very_low',
-        'asleep': '', 'asleep, nearly empty': 'wake tired say:battery_very_low', 'busy with something': 'tired say:battery_low',
-        'low while dragged, then plugged in': 'happy emote', 'switched off': ''}
+"""
+WANT = {'charger': 'happy emote', 'charger again after 5 s': '', 'charger out': '', 'battery 7 s later (Cozy)': '', '... after a minute': '',
+        '... after 2 minutes': 'tired gesture say:battery_low', 'dragged': '', 'let go': 'tired gesture say:battery_low', 'charger, let go 20 s later': '',
+        'quiet hours': '', 'quiet hours, nearly empty': 'tired gesture say:battery_very_low', 'asleep': '', 'asleep, nearly empty': 'wake tired say:battery_very_low',
+        'busy with something': 'tired say:battery_low', 'low while dragged, then plugged in': 'happy emote', 'a window opens': 'surprised look@0xabc',
+        '... and another, 200 s later': 'surprised look@0xdef', 'back after 100 s': '', 'back after 400 s': 'happy greet say:welcome_back',
+        '50 minutes in one app': 'relaxed gesture say:break_offer', 'many workspaces': 'surprised react say:dizzy', '22:00': 'tired gesture say:late',
+        'hot': 'tired gesture say:hot', 'one workspace switch': '', 'Focus: battery low': 'tired gesture', 'Focus: charger 5 minutes later': '',
+        '... after 10 minutes': '', 'Playful: charger': 'happy emote', 'Focus: nearly empty': 'tired gesture say:battery_very_low', 'Playful: battery low 25 s after': '',
+        '... 31 s after': 'tired gesture say:battery_low', 'speech bubbles off': 'tired gesture', 'switched off': ''}
+
+
+def clips(state):
+    with open(os.path.join(ROOT, 'app', 'defaults', 'animations.json')) as f:
+        d = json.load(f)['states'].get(state, [])
+    return [(x['label'], os.path.isfile(os.path.join(ROOT, x['file']))) for x in d if x.get('label')]
 
 
 class Feed:
@@ -91,7 +126,7 @@ class Test(hosttest.Host):
     def rules(self):
         f = Feed()
         f.open('aa', 'firefox', 'News, and more'); f.open('bb', 'foot', 'shell')
-        self.check('windows open: noticed', f.take() == [('opened', 'Firefox'), ('opened', 'Foot')])
+        self.check('windows open: noticed, with where they are', f.take() == [('opened', 'Firefox'), ('opened', 'Foot')] and f.s.recent(1)[0]['at'] == '0xbb')
         f.focus('aa', settle=0.1); f.focus('bb', settle=0.1); f.focus('aa')
         self.check('alt-tab through three: only where you stop counts', f.take() == [('app', 'Firefox')])
         f.go(600); f.s.hear('windowtitlev2', 'aa,Another page'); f.go(1)
@@ -115,6 +150,28 @@ class Test(hosttest.Host):
         f.S['awareness']['private_apps'] = ['news.*']; f.s.configure(f.S)
         self.check('an app made private later: gone from what she had noticed', not any(x in repr(f.s.view()).lower() for x in ('newsreader', 'morning')) and senses.PRIVATE_APP in repr(f.s.recent()))
 
+        f = Feed(); f.open('aa', 'foot', 'x'); f.focus('aa'); f.take()
+        for _ in range(4 * 49):
+            f.go(15); f.s.tick()
+        a = f.take()
+        for _ in range(8 * 3):
+            f.go(15); f.s.tick()
+        b = f.take()
+        f.s.away(True, 300); f.go(1200); f.s.away(False); f.take()
+        for _ in range(4 * 30):
+            f.go(15); f.s.tick()
+        c = f.take()
+        for _ in range(4 * 21):
+            f.go(15); f.s.tick()
+        self.check('50 minutes in one app: once; a break away starts it again', (a, b, c, f.take()) == ([], [('long', 'Foot')], [], [('long', 'Foot')]))
+        f = Feed()
+        for i in range(7):
+            f.s.hear('workspacev2', f'{i % 2 + 1},{i % 2 + 1}'); f.go(8)
+        a = f.take()
+        f.s.hear('workspacev2', '9,9'); f.go(1)
+        for i in range(10):
+            f.s.hear('workspacev2', f'{i % 2 + 1},{i % 2 + 1}'); f.go(1)
+        self.check('8 workspaces in a minute: dizzy, then not again for a minute', ('switching', 8) not in a and [x for x in f.take() if x[0] == 'switching'] == [('switching', 8)])
         f = Feed(); f.s.away(True, 300); f.go(1200); f.s.away(False)
         e = f.s.recent(1)[0]
         self.check('you go away and come back', f.take() == [('away', True), ('away', False)] and e['gone_s'] == 1500, e['gone_s'])
@@ -158,11 +215,40 @@ class Test(hosttest.Host):
         self.check('every reading is short', max(c.values()) < 2, ', '.join(f'{k} {v:.3f} ms' for k, v in c.items()))
 
     # --- 2 ---
-    def limits(self):
-        p = subprocess.run(['node', '--input-type=module', '-e', REACT % ('file://' + os.path.join(ROOT, 'app', 'web', 'js', 'react.js'))], capture_output=True, text=True, timeout=20)
+    def reactions_file(self):
+        out, problems = reactions.load(clips)
+        self.check('reactions.toml: every reaction is fine, every clip and line is there (English and Japanese)', not problems and len(out) == 9 and not any(r.get('missing') for r in out),
+                   problems or [r['missing'] for r in out if r.get('missing')])
+        os.makedirs(OUT, exist_ok=True)
+        os.environ['ALICE_SETTINGS'] = os.path.join(OUT, 'settings.toml')
+        try:
+            path = reactions.user_path()
+            if os.path.exists(path):
+                os.remove(path)
+            reactions.make_user_file()
+            self.check('your own file starts with examples only', reactions.load(clips)[0] == out)
+            with open(path, 'a') as f:
+                f.write('\n[window_opened]\noff = true\n[late]\nline = ""\n[mine]\non = "away"\nvalue = false\nmood = "happy"\n'
+                        '[bad1]\non = "rain"\n[bad2]\non = "charger"\nclip = "gesture: Juggling"\n[bad3]\non = "charger"\nmood = "hungry"\n[bad4]\non = "app"\ncooldown = -5\n')
+            mine, problems = reactions.load(clips)
+            names = [r['name'] for r in mine]
+            late = next(r for r in mine if r['name'] == 'late')
+            self.check('... yours over it: one off, one changed, one new, four mistakes told and skipped',
+                       'window_opened' not in names and 'line' not in late and late.get('clip') and 'mine' in names and len(problems) == 4 and not any(n.startswith('bad') for n in names), problems)
+        finally:
+            os.environ.pop('ALICE_SETTINGS')
+            if os.path.exists(path):
+                os.remove(path)                    # (the live part reads this folder's reactions.toml)
+        return out
+
+    def limits(self, out):
+        p = subprocess.run(['node', '--input-type=module', '-e', REACT % ('file://' + os.path.join(ROOT, 'app', 'web', 'js', 'react.js'), json.dumps(out))],
+                           capture_output=True, text=True, timeout=20)
         got = json.loads(p.stdout) if p.returncode == 0 else {}
         for k, want in WANT.items():
             self.check(f'reaction, {k}: {want or "none"}', got.get(k) == want, '' if got.get(k) == want else got.get(k, p.stderr[-300:]))
+        self.check('an event costs her next to nothing', got.get('cost_none', 99) < 20 and got.get('cost_react', 99) < 50,
+                   f"{got.get('cost_none', 0):.2f} µs when nothing reacts, {got.get('cost_react', 0):.2f} µs with a reaction (in Node)")
 
     # --- 3 ---
     def log(self):
@@ -216,6 +302,7 @@ class Test(hosttest.Host):
     def happens(self, name, pred, **laptop_now):
         """the pretended laptop changes: her 'react' line"""
         t, n = now_t(), len(events('react'))
+        self.do('test:reactfree')
         self.fake(**laptop_now); self.do('test:laptop')
         e = wait_for(lambda: next(iter(events('react')[n:]), None), 5)
         self.check(name, bool(e) and pred(e), {k: v for k, v in (e or {}).items() if k in ('to', 'clip', 'line', 'not')})
@@ -243,15 +330,18 @@ class Test(hosttest.Host):
         want = act.get('class') and senses.app_label(act['class'])
         self.check('she knows the app you are in, the battery, the temperature', (n['app'] or {}).get('name') in (want, senses.PRIVATE_APP) if want else n['app'] is None, [n['battery'], n['heat'], n['time']])
 
-        t = self.happens('the charger goes in: she is happy', lambda e: e['to'] == 'charger' and e.get('clip') is True, charger=True)
+        t = self.happens('the charger goes in: she is happy', lambda e: e['to'] == 'charger_in' and e.get('clip') is True, charger=True)
         self.check('... the clip comes through act.js, by her senses', wait_for(lambda: [e for e in events('brain', since=t) if e.get('start') == 'emote' and e.get('by') == 'sense'], 5) and
                    self.stat(lambda s: (s.get('lastShot') or s.get('shot')) and 'happy01' in json.dumps(s), 6, t))
         self.fake(charger=False); self.do('test:laptop'); wait_for(lambda: self.senses()['now']['charger']['on'] is False, 3)
-        self.happens('... out and in again at once: not a second time', lambda e: e.get('not') == 'not again so soon', charger=True)
+        n = len(events('react'))
+        self.fake(charger=True); self.do('test:laptop')
+        e = wait_for(lambda: next(iter(events('react')[n:]), None), 5)
+        self.check('... out and in again at once: not a second time', bool(e) and e.get('not') == 'not again so soon', e)
         self.fake(charger=False); self.do('test:laptop')
         wait_for(lambda: self.stat(lambda s: not s.get('shot') and s['task'] == 'rest', 2, now_t() - 2), 20)
         t, n = now_t(), len(events('react'))
-        self.fake(percent=15); self.do('test:laptop')
+        self.do('test:reactfree'); self.fake(percent=15); self.do('test:laptop')
         e = wait_for(lambda: next((e for e in events('react')[n:] if 'line' in e), None), 15)
         self.check('the battery is low: tired, with one line', bool(e) and e['line'] == 'battery_low', e and {k: e.get(k) for k in ('to', 'clip', 'line')})
         s = self.stat(lambda s: s.get('bubble') and s.get('tired', 0) > 0.5, 8, t)
@@ -260,6 +350,7 @@ class Test(hosttest.Host):
 
         self.set(('night_start = 0', 'night_start = 0  # quiet all day:'), ('night_end = 0', 'night_end = 24'))
         self.happens('quiet hours: the charger goes in, she only notices', lambda e: e.get('not') == 'quiet hours', charger=True)
+        self.fake(percent=12); self.do('test:laptop')
         self.happens('... a battery that is nearly empty still counts', lambda e: e.get('line') == 'battery_very_low', charger=False, percent=8)
         self.set(('night_end = 24', 'night_end = 0'))
 
@@ -270,17 +361,32 @@ class Test(hosttest.Host):
         self.do('look at=left seconds=3')
         self.check('look: she turns her head there', self.stat(lambda s: s['look'][2] > 0.3 and s['look'][0] < -0.4, 5, t), [s['look'] for s in events(typ='stats', since=t)][-3:])
 
+        wait_for(lambda: self.stat(lambda s: not s.get('shot'), 2, now_t() - 2), 20)
+        n = len(events('look'))
+        self.do('test:reactfree')
         unit, c = self.window(1, 'float = true, move = { 60, 60 }, size = { 300, 160 }', MARK)
         cls, name = c['class'], senses.app_label(c['class'])
+        e = wait_for(lambda: next((e for e in events('look')[n:] if e.get('by') == 'sense'), None), 4)
+        self.check('a window opens: she looks at it', bool(e) and e['at'] == c['address'], e)
         self.check('a window opens: noticed', wait_for(lambda: any(e['what'] == 'opened' and e['value'] == name for e in self.senses()['recent']), 3), name)
         self.do('test:private-error')
         e = wait_for(lambda: next((e for e in events(typ='error') if 'KeyError' in e.get('msg', '')), None), 4)
         self.check('an error with its title in it: logged without it', bool(e) and '(private)' in e['msg'], e and e['msg'])
 
+        n = len(events('react'))
+        self.do('test:reactfree'); self.do('test:back')
+        e = wait_for(lambda: next((e for e in events('react')[n:] if e['to'] == 'welcome_back'), None), 5)
+        self.check('you are back after 10 minutes: she waves', bool(e) and e.get('clip') is True and e.get('line') == 'welcome_back', e)
+        t = now_t()
+        with open(os.path.join(OUT, 'reactions.toml'), 'w') as f:
+            f.write('[welcome_back]\noff = true\n[oops]\non = "rain"\n')
+        e = wait_for(lambda: next((e for e in events('reactions', since=t)), None), 4)
+        self.check('your reactions file saved: read again, the mistake told', bool(e) and e['count'] == 8 and e['problems'] == 1 and any('rain' in x.get('msg', '') for x in events(typ='error')), e)
+        os.remove(os.path.join(OUT, 'reactions.toml'))
         self.do('settings tab=awareness')
         u = wait_for(lambda: (x := self.ui('aware:power')).get('found') and '8 %' in x.get('text', '') and x, 6) or {}
         self.check('the live list on the Awareness tab', bool(u), u.get('text'))
-        print('        ' + ' | '.join(str(self.ui(f'aware:{k}').get('text')) for k in ('app', 'space', 'you', 'heat', 'time')))
+        print('        ' + ' | '.join(str(self.ui(f'aware:{k}').get('text')) for k in ('app', 'space', 'you', 'heat', 'time', 'reacts')))
         if self.a.shot:
             run(['grim', '-o', 'eDP-1', os.path.join(OUT, 'panel.png')])
         self.stop(unit)
@@ -298,7 +404,7 @@ class Test(hosttest.Host):
         s = self.senses()
         self.check('apps switched off: she forgets them and looks no more', s['now']['app'] is None and not any(e['what'] in ('app', 'opened', 'closed') for e in s['recent']), f"{before} -> {len(s['recent'])} events")
         self.loop('with her senses')
-        errs = [e for e in events(typ='error') if 'KeyError' not in e.get('msg', '')]
+        errs = [e for e in events(typ='error') if 'KeyError' not in e.get('msg', '') and 'rain' not in e.get('msg', '')]
         self.check('no other errors', not errs, errs[0].get('msg') if errs else '')
 
     def nothing_written(self):
@@ -313,7 +419,7 @@ class Test(hosttest.Host):
         print('== Alice senses test', flush=True)
         os.makedirs(OUT, exist_ok=True)
         try:
-            self.rules(); self.limits(); self.log()
+            self.rules(); self.limits(self.reactions_file()); self.log()
             if not self.a.rules:
                 self.live(); self.nothing_written()
         finally:

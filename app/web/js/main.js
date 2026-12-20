@@ -276,7 +276,6 @@ let paused = false, hidden = false, screencast = false;
 let lastActivity = performance.now();        // last time anything moved / changed
 let hovering = false;
 let mouseAt = null;                          // [x, y] of the last pointer event over her
-let lastInteraction = performance.now();     // last poke, drag or hover (a greeting after a long gap)
 const pokes = [];                            // times of recent pokes (poked again and again: annoyed)
 let cursor = null;                           // {x, y, t: when it last moved}, from the host (Hyprland)
 let headAt = null;                           // her head on screen last frame [x, y]
@@ -326,19 +325,13 @@ addEventListener('mousemove', (e) => {
     pickGrab(press.x, press.y);
     brain.onEvent({ kind: 'dragstart' });
     send('evt', { kind: 'dragstart' });
-    lastInteraction = performance.now();
     mood('surprised', 0.35); mood('happy', 0.3);
   }
   if (body.state === 'held') { body.dragTo(x, y); sched.wake(); }
   if (inside !== hovering) {
     hovering = inside; mood('happy', inside && !brain.asleep ? 0.45 : 0); sched.wake();
     hoverSince = inside ? performance.now() : 0;
-    if (inside) {
-      const gap = performance.now() - lastInteraction;
-      if (gap > 120000 && LIFE.liveliness > 0 && body.state === 'ground' && brain.pose === 'stand' && !brain.asleep &&
-          !brain.busyTask && !anim.shot && anim.has('greet')) anim.once('greet', { fade: 0.3, fadeOut: 0.6 });
-      lastInteraction = performance.now();
-    }
+    // (the wave when you come back is a reaction now: [welcome_back] in reactions.toml, from the away sense)
   }
 });
 addEventListener('mousedown', (e) => {
@@ -381,7 +374,7 @@ function patTrack(x, y, now) {
     if (now > sparkAt) { sparkle(5, '♡♡✦', 0.3); sparkAt = now + 900; }
     pat.until = now + 1200; pat.cool = now + 500;
     pat.ang = 0; pat.wig = 0; pat.turns = 0;
-    lastInteraction = now; sched.wake();
+    sched.wake();
   }
 }
 // In the frame: while being patted she laughs (the whole body when she stands idle, a smile otherwise).
@@ -458,7 +451,6 @@ function endPress(poke) {
     send('evt', { kind: 'poke', asleep: wasAsleep, head: onHead });
     brain.onEvent({ kind: 'poke', head: onHead });
     const now = performance.now();
-    lastInteraction = now;
     pokes.push(now); while (pokes.length && now - pokes[0] > 6000) pokes.shift();
     const annoyed = !wasAsleep && !onHead && pokes.length >= 3 && anim.has('poke_annoyed');
     if (body.state === 'ground' && brain.pose === 'stand' && !wasAsleep) {
@@ -519,10 +511,10 @@ function sayIt({ text, line }) {
 let gaze = null;                              // { point() -> [x, y] on the screen, until }
 function lookThere(at, ms) {
   const side = { you: [0, 0], left: [-2, 0], right: [2, 0], up: [0, -1.2], down: [0, 0.9] }[at];
-  const place = side || at === 'cursor' ? null : brain.surface(at);
-  if (!side && !place && !(at === 'cursor' && cursor)) return false;
-  gaze = { until: performance.now() + ms, point: side ? () => [headAt[0] + side[0] * H, headAt[1] + side[1] * H]
-    : place ? () => [(place.x1 + place.x2) / 2, place.y] : () => [cursor.x, cursor.y] };
+  const window = /^0x[0-9a-f]+$/i.test(at);           // (a window that has just opened: her world may not have it yet)
+  if (!side && !window && !(at === 'cursor' ? cursor : brain.surface(at))) return false;
+  const place = () => { const p = brain.surface(at); return p && [(p.x1 + p.x2) / 2, p.y]; };
+  gaze = { until: performance.now() + ms, point: side ? () => [headAt[0] + side[0] * H, headAt[1] + side[1] * H] : at === 'cursor' ? () => [cursor.x, cursor.y] : place };
   lastActivity = performance.now(); sched.wake();
   return true;
 }
@@ -532,6 +524,8 @@ const react = new React({ act, settings: () => S, log: (k, d) => send('evt', { k
     : big.on ? 'big screen' : anim.shotName === 'intro' ? 'intro' : !av || (body.state !== 'ground' && body.state !== 'hang') ? 'on the move' : brain.asleep && !urgent ? 'asleep' : null),
   calm: () => body.state === 'ground' && brain.pose === 'stand' && (!brain.task || ['rest', 'stand', 'stroll', 'gesture', 'emote'].includes(brain.taskName)) });
 on('sense', (m) => { react.notice(m.event, m.quiet); sched.wake(); });
+on('reactions', (m) => react.setList(m.list));
+panel.c.reacted = () => react.lately;
 on('aware', (m) => panel.setAware(m));
 on('screencast', (m) => { screencast = !!m.active; });
 on('power', (m) => {
@@ -596,6 +590,7 @@ on('command', (m) => {
 //   catch X Y   put her there and let go as if dropped: she catches an edge at her chest if there is one
 //   hover X Y   flying, hovering at (X, Y)
 //   blush L     cheeks at level L (0..1)
+//   reactfree   her reactions forget when the last ones were (no waiting for the strength's limit and cooldowns)
 //   fall        she loses her hold: falls from whatever she does (climbing, hanging, ...)
 //   shot STATE NAME   play a one-shot clip of that state, the one whose file name has NAME in it
 //   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
@@ -624,6 +619,7 @@ function testCommand([cmd, a, b, ...more]) {
     step();
     return;
   }
+  if (cmd === 'reactfree') { react.last = -1e9; react.at.clear(); return; }      // (tests: no waiting for the strength's limit)
   if (cmd === 'blush') { av.blush?.set(+a || 0); lastActivity = performance.now(); return; }
   if (cmd === 'fall') { brain.abort('test'); body.fall('test'); lastActivity = performance.now(); return; }
   if (cmd === 'shot') { anim.once(a, { fade: 0.3, fadeOut: 0.5, match: b && new RegExp(b) }); lastActivity = performance.now(); return; }
@@ -737,7 +733,8 @@ function lookTarget(now) {
   if (gaze && now > gaze.until) gaze = null;
   let w = { held: 0.7, air: 0.5, fly: 0.5 }[body.state] ?? (body.walkDir ? 0.4 : brain.pose === 'stand' ? 1 : 0.9);
   if (anim.shot) w *= anim.shotName === 'gesture' || anim.shotName === 'emote' ? 0.25 : 0.4;   // the clip moves her head
-  if (gaze) return { ...lookYawPitch(...gaze.point()), w: Math.max(w, 0.6) * live };       // (asked to: also while a clip plays)
+  const there = gaze?.point();
+  if (there) return { ...lookYawPitch(...there), w: Math.max(w, 0.6) * live };       // (asked to: also while a clip plays)
   const recent = cursor && (now - cursor.t < 6000 || hovering);
   if (L.look_at_cursor && recent) {
     return { ...lookYawPitch(cursor.x, cursor.y), w: w * live };
@@ -935,7 +932,7 @@ function pointer() {
 const upper = new UpperBody();
 const hands = new HandHold({ av: () => av, anim: () => anim, body, brain: () => brain, upper, talk, settings: () => S, ppm: () => PPM, H: () => H, world,
   pointer, head: () => headAt, canStart: (active) => (active || (!press && !panel.hot)) && !hidden && !big.on && LIFE.liveliness > 0,
-  mood, blush: (level, ms) => av.blush?.set(level, ms), log: (k, d) => { if (d.state === 'hold' || d.held) lastInteraction = performance.now(); send('evt', { kind: k, ...d }); } });
+  mood, blush: (level, ms) => av.blush?.set(level, ms), log: (k, d) => send('evt', { kind: k, ...d }) });
 brain.api.hands = hands;
 
 // --- hanging: hands on the edge (ledge.js) ---

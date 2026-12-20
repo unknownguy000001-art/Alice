@@ -10,8 +10,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 **Phase 2 (Movement): done, tested by the user (2026-12-20), merged into `main`.** Rounds 1–3 came in with `phase-2-movement`, rounds 4–6 (Mate
 Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
 
-**Phase 3 (Awareness), branch `phase-3`: round 3.0 (setup, memory check, plan) is done; round 3.1 (memory and crashes) is done, tested by the user (2026-12-20). Round 3.2 (the senses, part 1) is built and waits for the user's test. Next: 3.3, after the user's OK.**
-The plan, round by round: "Road ahead" at the end of this file. What was done: "Phase 3, round 3.0", "... 3.1" and "... 3.2".
+**Phase 3 (Awareness), branch `phase-3`: round 3.0 (setup, memory check, plan) is done; round 3.1 (memory and crashes) is done, tested by the user (2026-12-20). Round 3.2 (the senses, part 1) is done, tested by the user. Round 3.3 (reactions, how often she reacts) is built and waits for the user's test. Next: 3.4, after the user's OK.**
+The plan, round by round: "Road ahead" at the end of this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
 **Phase 2 in short.** The rounds are below ("User test round 4", "... 5", "... 6"); see also `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
@@ -73,7 +73,8 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/alice/memory.py` | how much memory she uses (PSS, GPU buffers, systemd's total and peak); used by her log (a `memory` line a minute), `./alice check` and `memtest.py` |
 | `app/alice/senses.py` | **what she notices** (Phase 3): every sense reports here; `now()`, the last 200 events, private apps; in memory only. `Private` and `Secrets` keep titles out of the log |
 | `app/alice/laptop.py` | charger, battery, CPU temperature from `/sys`; the kernel's message when the charger goes in or out (`$ALICE_SYS`: a pretended laptop for tests) |
-| `app/web/js/react.js` | what she shows of it: a face, a clip, a line through `act.js`; the limits that keep it from being annoying |
+| `app/defaults/reactions.toml`, `app/alice/reactions.py` | **her reactions** to what she notices, plain text; yours in `~/.config/alice/reactions.toml` over it (checked, read again when saved) |
+| `app/web/js/react.js` | what she shows of it: a face, a look, a clip, a line through `act.js`; the strength (Focus, Cozy, Playful) and the limits that keep it from being annoying |
 | `app/check.py` | `./alice check` |
 | `app/alice/settings.py` | defaults + user TOML merge with type checks; `set_values` (checked, all or nothing, comments kept); paths (`~/.config/alice`, `~/.local/state/alice`) |
 | `app/alice/panel.py` | **what is on the settings panel**: tabs, groups, the control for each option, ranges, presets. An option of `settings.toml` that is not described here still shows up by itself |
@@ -94,7 +95,7 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/web/build-html.mjs` | writes `index.html` and `sheet.html` (import map + CSP hash; no inline CSS/JS) |
 | `app/web/js/act.js` | the one command interface: `do(action, options)`, `go_to(surface)`, `set_mood(name)`; list: `docs/actions.md` |
 | `app/web/js/drape.js` | hair and skirt lie on the edge she is on: one extra spring-bone collider, shaped like a ledge |
-| `docs/future-ideas.md` | ideas and references for Phases 3-6 (nothing built) |
+| `docs/future-ideas.md` | ideas for Phases 3-7; Phase 3 is being built from it |
 | `tools/worldtest.py` | automated world test (see above) |
 | `tools/bartest.py`, `tools/blendtest.py`, `tools/acttest.py` | the bar shown/hidden (fingers measured in real pixels); interruptions, dead blending against cross-fades; the command interface |
 | `tools/movetest.py`, `tools/perftest.py`, `tools/clipsheet.py` | Phase 2 tests (see `docs/phase2-notes.md`) |
@@ -638,7 +639,7 @@ and the idle and model-switching run were made just before the last small fixes 
 New: `memtest.py --resize`, `edgetest.py --only resize`, the crash part of hosttest; none of them uses the mouse. `paneltest.py` 61/61 after the user's test (its crash check expects her back now).
 After the user's test: a crash she is back from is no error in `./alice check` any more but its own line ("crashes: 1, recovered"); hosttest 31/31.
 
-## Phase 3, round 3.2: the senses, part 1 (2026-12-20; built, waiting for the user's test)
+## Phase 3, round 3.2: the senses, part 1 (2026-12-20; done, tested by the user)
 
 **What she notices** (`app/alice/senses.py`): the app you are in and for how long, apps opening and closing, the workspace; whether you are there (5 minutes without a key or the mouse: away; a
 playing video counts as being there); charger and battery (low from 20 %, very low from 10 %); the processor's temperature (hot: 90 °C in two readings in a row); morning, day, evening, night.
@@ -669,6 +670,37 @@ in those 10 minutes. The growth seen in 3.0 was the start only: nothing to look 
 **Tests:** `sensetest.py` 58/58 (new; no mouse, and it leaves the focus alone), acttest 20/20, hosttest 31/31 (at most 9 ms late, 0 stalls). `paneltest.py` 61/61 with the real mouse (143 options, the panel costs her
 no frames). The upgrade was tried on a copy of the user's settings file: 12 new options, every old value kept.
 
+## Phase 3, round 3.3: reactions, and how often she reacts (2026-12-20; built, waiting for the user's test)
+
+**Her reactions are a plain text file:** `app/defaults/reactions.toml`, one `[name]` each: `on` (the event), `value`, `at_least`, `mood`, `clip` ("action: label"), `look`, `line`, `cooldown`, `keep`, `urgent`.
+The file itself explains every field. Your own `~/.config/alice/reactions.toml` goes over it: a name from there changes only the fields you give, `off = true` switches one off, a new name adds one.
+Settings > Awareness > "Her reactions file" makes it (examples only, all commented out) and opens it. She reads both again when you save; a mistake is a line in her log and in the panel,
+and only that reaction is skipped. A clip whose file is not there (a fresh checkout without the Mixamo downloads): the reaction stays, without its clip.
+
+**How often** (`awareness.strength`, on the Quick and Awareness tabs): **Focus** at most one reaction in 10 minutes, without speech bubbles; **Cozy** (default) one in 2 minutes; **Playful** one in 30 seconds.
+Urgent ones (an almost empty battery) get past it. Starting values, to be tuned with the user's evening test. The live list shows the strength and her last reaction ("last: welcome back, 3 min ago").
+
+| Reaction | When | What she does |
+|---|---|---|
+| `charger_in` | the charger goes in | happy, "Happy (Sachi)" |
+| `battery_low` / `battery_very_low` | 20 % / 10 % | tired, **Yawn (Mixamo)**, a line; very low is urgent |
+| `window_opened` | a window opens | looks at it for 2.5 s, a little surprised; no clip, no line |
+| `long_in_one_app` | 50 minutes in one app without a break away (`awareness.long_minutes`) | **Arm Stretching (Mixamo)**, offers a break |
+| `welcome_back` | you are back after 5 minutes or more | happy, waves, "Welcome back!" |
+| `hot` | the processor stays at 90 °C or more | tired face, hand on her cheek, a line |
+| `late` | 22:00 | tired, **Yawn**, "It's getting late..." |
+| `dizzy` | 8 workspaces within a minute | surprised, shakes her head (Quaternius), a line |
+
+- **Folded in:** the wave when you come back used to come when the mouse touched her after 2 minutes without contact; now it is `welcome_back`, from the away sense (the old one is gone, so there is one wave, not two).
+- New in her senses: `long` (counted from your last break away, again every 50 minutes) and `switching`; `opened` carries the window's address, so that she can look at it.
+- New lines (English and Japanese): break_offer, welcome_back, hot, late, dizzy. Yawn and Arm Stretching are gesture clips with weight 0: never picked at random, only by a reaction. Sad Idle is imported for 3.5.
+- The user's second MotionDa downloads (WalkLoop, JogLoop, Jump, BlowKiss) are byte for byte the ones in use since 2026-12-19; the licence in them (readme of 2026-11-03) is in `assets/animations/CREDITS.md`.
+- `private_titles` has "banque" and "navigation privée" now; a user list that was never changed moves to the new default by itself (`settings.CHANGED`).
+
+**Costs:** no new readings (the 15 s tick also checks the time in one app: a subtraction). One event in `react.js` against the real list: 0.5 µs when nothing reacts, 1.1 µs with a reaction (Node).
+
+**Tests:** `sensetest.py` 85/85 (new in it: the reactions file and yours over it, every strength against the real list, a window she looks at, the wave when you are back, your file read again when saved,
+the cost of an event), acttest 20/20, hosttest 31/31 (at most 11 ms late, 0 stalls). The panel's rules hold (checked without her: 146 options, each on its tab); `paneltest.py` needs the real mouse: not run yet.
 ## Switching her model
 
 Tray → Model (or right-click her → Model) lists every `.vrm` under `models/`. Or set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
@@ -791,7 +823,7 @@ only 3.8 is longer, because of the full test suite. Every round also: new option
   321 -> 353 MB in 4 minutes. If the last 10 minutes add less than 5 MB it has levelled off; if not, finding the cause comes before 3.3.
 - *User tests:* the live list while switching apps; unplug and plug in; switch a sense off; add a private app.
 
-**3.3 Reactions and how strongly she interrupts (M)**
+**3.3 Reactions and how strongly she interrupts (M)** (built 2026-12-20: "Phase 3, round 3.3")
 - `app/defaults/reactions.toml`, plain text: event, condition, action, line, cooldown. Your own file can override it.
 - Interaction strength on the Quick tab: **Focus** (at most 1 reaction in 10 minutes, body only, no bubbles, no sounds), **Cozy** (1 in 2 minutes; default), **Playful** (1 in 30 seconds).
   Starting values: tuned in this round's test.
@@ -841,7 +873,7 @@ only 3.8 is longer, because of the full test suite. Every round also: new option
 |---|---|---|
 | windows, apps, workspaces | Hyprland's socket, already read | about 0 extra |
 | idle time, time of day | a Wayland event (ext-idle-notify, `idle.py`); a clock | about 0 |
-| battery, charger | a file, every 15 s | 0.04 ms per read, measured: about 0 |
+| battery, charger | a file, every 15 s | 0.2 ms per read, measured: about 0 |
 | CPU temperature | a file, every 15 s | 0.02 ms per read, measured: about 0. The RTX is never asked: that would wake it |
 | music: song, play, pause | D-Bus events | about 0 |
 | notifications | D-Bus events | about 0 |

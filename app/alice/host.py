@@ -23,7 +23,7 @@ gi.require_version('WebKit', '6.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Gtk4LayerShell as LS, WebKit  # noqa: E402
 import cairo  # noqa: E402
 
-from . import laptop, memory, models, noctalia, panel, senses, settings as cfg, world  # noqa: E402
+from . import laptop, memory, models, noctalia, panel, reactions, senses, settings as cfg, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
@@ -199,7 +199,8 @@ class Alice:
 
         self.app.connect('shutdown', lambda _a: self.unbind_hotkey())
         self.on_ac = True
-        for part in (self.own_control, self.start_tray, self.start_world, self.watch_settings, self.bind_hotkey,
+        self.reactions = []
+        for part in (self.load_reactions, self.own_control, self.start_tray, self.start_world, self.watch_settings, self.bind_hotkey,
                      self.start_power, self.set_cursor_poll, self.watch_music, self.watch_idle, self.start_beat, self.start_memory):
             try:                                 # each on its own: one that fails never takes the others with it
                 part()
@@ -334,6 +335,7 @@ class Alice:
             self.refresh_world()
             self.send('screencast', active=self.screencast)
             self.send('power', ac=self.on_ac, full=self.full_life())
+            self.send('reactions', list=self.reactions)
             if self.music_on:
                 self.send('music', playing=True)
             if self.big:
@@ -441,6 +443,27 @@ class Alice:
         self.aware_shown = bool(on)
         self.aware_soon()
 
+    def load_reactions(self, watch=True):
+        """app/defaults/reactions.toml with your own file over it; read again when you save yours."""
+        seen = {}
+        self.reactions, problems = reactions.load(lambda s: seen.setdefault(s, self.state_clips(s)))
+        for p in problems:
+            self.log('error', where='reactions', msg=p)
+        missing = [r['missing'] for r in self.reactions if r.get('missing')]
+        self.log('evt', kind='reactions', count=len(self.reactions), problems=len(problems), **({'clips_not_there': sorted(set(missing))} if missing else {}))
+        if problems and self.panel_open:
+            self.send('note', text=f'Her reactions file: {problems[0]}', keys=[])
+        self.send('reactions', list=self.reactions)
+        if watch:
+            self.mon_reactions = Gio.File.new_for_path(reactions.user_path()).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            self.reactions_timer = 0
+
+            def changed(*_a):
+                if self.reactions_timer:
+                    GLib.source_remove(self.reactions_timer)
+                self.reactions_timer = GLib.timeout_add(250, lambda: (setattr(self, 'reactions_timer', 0), self.load_reactions(False), False)[2])
+            self.mon_reactions.connect('changed', changed)
+
     def on_away(self, away):
         self.senses.away(away, float(self.settings['awareness']['away_minutes']) * 60)
 
@@ -518,6 +541,7 @@ class Alice:
     def panel_do(self, name, what=None):
         act = {'pause': self.toggle_pause, 'hide': self.toggle_visible, 'bigscreen': self.toggle_big, 'picture': self.take_picture, 'reset': self.reset,
                'autostart': self.toggle_autostart, 'restart': self.restart, 'quit': self.quit, 'open-settings': self.open_settings, 'credits': self.open_credits,
+               'open-reactions': lambda: self.open_path(reactions.make_user_file()),
                'open-models': lambda: self.open_path(os.path.join(cfg.ROOT, 'models')), 'open-pictures': lambda: self.open_path(self.pictures()),
                'rescan': lambda: setattr(self, '_models', None), 'models': self.scan_models, 'suggest': lambda: self.suggest(what),
                'show': lambda: self.do(what or ''), 'aware': lambda: self.aware_show(what == 'on')}.get(name)
@@ -834,7 +858,7 @@ class Alice:
         """The laptop's state, every 15 s and when the charger goes in or out."""
         power = laptop.read_power()
         self.senses.laptop(power, laptop.cpu_temp() if self.settings['awareness']['heat'] else None)
-        self.senses.daytime()
+        self.senses.tick()
         ac = power['charger']
         if ac != self.on_ac:
             self.on_ac = ac
@@ -1069,8 +1093,9 @@ class Alice:
            'resume': lambda a: a._set_paused(False), 'reset': lambda a: a.reset(), 'picture': lambda a: a.take_picture(),
            'bigscreen': lambda a: a.toggle_big()}
 
-    # tools/sensetest.py: read the (pretended) laptop now; fail with a window's title in the error, as other code might
-    TEST = {'test:laptop': lambda a: a.power_soon(), 'test:private-error': lambda a: {}[next(reversed(a.senses.known.values()))[1]]}
+    # tools/sensetest.py: read the (pretended) laptop now; you were away for 10 minutes and are back; fail with a window's title in the error, as other code might
+    TEST = {'test:laptop': lambda a: a.power_soon(), 'test:back': lambda a: (a.senses.away(True, 600), a.senses.away(False)),
+            'test:private-error': lambda a: {}[next(reversed(a.senses.known.values()))[1]]}
 
     def state_clips(self, state):
         """[(label, file exists)] of a state's labelled clips in animations.json (Tray > Do > Fly / Climb)."""

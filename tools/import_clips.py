@@ -26,6 +26,8 @@ MIXAMO = {
     'Idle To Braced Hang': 'idle_to_braced_hang.fbx', 'Left Shimmy': 'left_shimmy.fbx', 'Right Shimmy': 'right_shimmy.fbx',
     'Sitting Side To Side': 'sitting_side_to_side.fbx', 'Sitting Rubbing Arm': 'sitting_rubbing_arm.fbx', 'Sitting Thumbs Up': 'sitting_thumbs_up.fbx',
     'Being Carried': 'being_carried.fbx',
+    # her reactions (Phase 3): a yawn (late, low battery), a stretch (the break offer), and later sad while muted (3.5)
+    'Yawn': 'yawn.fbx', 'Arm Stretching': 'arm_stretching.fbx', 'Sad Idle': 'sad_idle.fbx',
     # already used (in case you set up a fresh checkout)
     'Climbing Up Wall': 'climbing_up_wall.fbx', 'Climbing Ladder': 'climbing_ladder.fbx',
     'Freehang Climb': 'freehang_climb.fbx', 'Braced Hang': 'braced_hang.fbx',

@@ -1,50 +1,72 @@
-// What she shows of what she notices: the host's senses (app/alice/senses.py) send each event here, and the few kinds
-// in REACTIONS get a face, a clip and sometimes a line, all through act.js like everything else she does.
+// What she shows of what she notices. The host sends every event of her senses (app/alice/senses.py) and the list of
+// reactions (app/defaults/reactions.toml with your own file over it, checked by app/alice/reactions.py). This picks the
+// reaction and plays it through act.js like everything else she does: a face, a look, a clip, a line.
 //
 // So that it never gets annoying:
-//   - one limit for all of them together (GAP) and a cooldown for each kind
-//   - never while you drag her, hold her hand or have the settings open, nor while she sleeps. What still matters a
-//     moment later waits for that (`keep`), the rest is dropped
-//   - in quiet hours, and while she sleeps, only what is urgent
-//   - the clip only when she stands around with nothing to do; otherwise just the face and the line
-export const REACTIONS = {
-  charger: { when: (e) => e.value === true, mood: ['happy', 5], clip: ['emote', 'Happy (Sachi, CC0)'], cooldown: 30, keep: 10 },
-  battery: { when: () => true, mood: ['tired', 10], clip: ['gesture', 'Hand on her cheek (CC0)'], cooldown: 300, keep: 600,
-    line: (e) => (e.value === 'very low' ? 'battery_very_low' : 'battery_low'), urgent: (e) => e.value === 'very low' },
-};
-const GAP = 10;                     // s between any two reactions
+//   - the strength ([awareness] strength): at most one reaction in `gap` seconds; Focus without speech bubbles
+//   - a cooldown for each reaction
+//   - never while you drag her, hold her hand or have the settings open, nor while she sleeps: what still matters a
+//     moment later waits for that (`keep` seconds), the rest is dropped
+//   - in quiet hours only what is urgent; urgent also gets past the strength's limit and wakes her
+//   - the clip only when she stands around with nothing to do; otherwise just the face, the look and the line
+export const STRENGTH = { focus: { gap: 600, lines: false }, cozy: { gap: 120, lines: true }, playful: { gap: 30, lines: true } };
 
 export class React {
   // c: { act, settings(), busy(urgent) why she can't show anything right now or null, calm() free for a whole clip,
   //      asleep(), log(kind, data) }
-  constructor(c) { this.c = c; this.last = -1e9; this.at = new Map(); this.waiting = null; }
+  constructor(c) { this.c = c; this.list = []; this.last = -1e9; this.at = new Map(); this.waiting = null; this.lately = []; }
 
-  notice(e, quiet, now = performance.now()) {
-    const r = REACTIONS[e.what];
-    if (e.what === 'charger') this.waiting = null;            // (plugged in or out: what waited is out of date)
-    if (!r || !r.when(e)) return;
-    const urgent = !!r.urgent?.(e), no = (why) => this.c.log('react', { to: e.what, not: why });
-    if (!this.c.settings().awareness.react) return no('switched off');
-    if (quiet && !urgent) return no('quiet hours');
-    if (!urgent && now - (this.at.get(e.what) ?? -1e9) < r.cooldown * 1000) return no('not again so soon');
-    this.waiting = { e, r, urgent, until: now + r.keep * 1000 };
-    this.tick(now);
-    if (this.waiting) no(`waits: ${this.c.busy(urgent) || 'just did another'}`);
+  setList(list) { this.list = list || []; }
+  strength() { return STRENGTH[this.c.settings().awareness.strength] || STRENGTH.cozy; }
+
+  matches(r, e) {
+    if (r.on !== e.what || ('value' in r && r.value !== e.value)) return false;
+    return Object.entries(r.at_least || {}).every(([k, v]) => e[k] >= v);
   }
 
-  // called when something new came, and once a second
+  notice(e, quiet, now = performance.now()) {
+    // (what waits is out of date: the charger went in or out, or the same kind of thing happened again)
+    if (this.waiting && (e.what === 'charger' || e.what === this.waiting.e.what) && !this.waiting.r.urgent) this.waiting = null;
+    const hits = this.list.filter((r) => this.matches(r, e));
+    if (!hits.length) return;
+    const no = (r, why) => this.c.log('react', { to: r.name, not: why });
+    if (!this.c.settings().awareness.react) return no(hits[0], 'switched off');
+    const r = hits.find((x) => x.urgent || now - (this.at.get(x.name) ?? -1e9) >= x.cooldown * 1000);
+    if (!r) return no(hits[0], 'not again so soon');
+    if (quiet && !r.urgent) return no(r, 'quiet hours');
+    if (this.waiting?.r.urgent && !r.urgent) return no(r, 'an urgent one waits');
+    this.waiting = { e, r, until: now + r.keep * 1000 };
+    const why = this.blocked(r, now);
+    if (!why) return this.show(now);
+    if (!r.keep) this.waiting = null;
+    no(r, `${r.keep ? 'waits' : 'not now'}: ${why}`);
+  }
+
+  blocked(r, now) {
+    return this.c.busy(r.urgent) || (!r.urgent && now - this.last < this.strength().gap * 1000 ? 'too soon after another' : null);
+  }
+
+  // once a second: what waits, if it can be shown now
   tick(now = performance.now()) {
     const w = this.waiting;
     if (!w) return;
     if (now > w.until || !this.c.settings().awareness.react) { this.waiting = null; return; }
-    if (this.c.busy(w.urgent) || (!w.urgent && now - this.last < GAP * 1000)) return;
-    this.waiting = null; this.last = now; this.at.set(w.e.what, now);
-    const { act } = this.c, { r, e } = w, asleep = this.c.asleep(), calm = !asleep && this.c.calm();
+    if (!this.blocked(w.r, now)) this.show(now);
+  }
+
+  show(now) {
+    const { e, r } = this.waiting;
+    this.waiting = null; this.last = now; this.at.set(r.name, now);
+    const { act } = this.c, asleep = this.c.asleep(), calm = !asleep && this.c.calm();
     if (asleep) act.do('wake', {}, 'sense');
-    act.set_mood(r.mood[0], { seconds: r.mood[1] }, 'sense');
-    if (calm) act.do(r.clip[0], { clip: r.clip[1] }, 'sense');
-    const speaks = r.line && (w.urgent || this.c.settings().interact.random_messages !== false);
-    if (speaks) act.do('say', { line: r.line(e) }, 'sense');
-    this.c.log('react', { to: e.what, clip: calm, line: speaks ? r.line(e) : null });
+    if (r.mood) act.set_mood(r.mood, { level: r.mood_level ?? 0.8, seconds: r.mood_seconds ?? 4 }, 'sense');
+    const at = r.look === 'window' ? e.at : r.look;
+    if (at) act.do('look', { at, seconds: r.look_seconds ?? 2.5 }, 'sense');
+    const clip = calm && r.clip;
+    if (clip) act.do(clip[0], clip[1] ? { clip: clip[1] } : {}, 'sense');
+    const speaks = !!r.line && (r.urgent || (this.strength().lines && this.c.settings().interact.random_messages !== false));
+    if (speaks) act.do('say', { line: r.line }, 'sense');
+    this.lately = [{ name: r.name, at: Date.now() }, ...this.lately].slice(0, 5);
+    this.c.log('react', { to: r.name, clip: !!clip, line: speaks ? r.line : null, look: at ? r.look : null });
   }
 }
