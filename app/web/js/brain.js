@@ -27,6 +27,7 @@ export class Brain {
     this.pose = 'stand'; this.asleep = false; this.seat = null;   // seat: 'edge' | 'floor'
     this.sleepPose = null;            // asleep on the floor: 'sleep_sit' (head on knees) | 'sleep_lie'
     this.task = null; this.taskName = 'rest'; this.wait = null;
+    this.focus = false;            // a focus session's work time (round 3.7): she sits quietly on your window, nothing else
     this.next = performance.now() + 5000;
     this.last = performance.now();
     this.requested = null;
@@ -164,13 +165,13 @@ export class Brain {
     }
     if (this.task) { this.idleSince = now; return this.run(now); }
     // music playing in an allowed app (the host listens, [dance]): she dances (Mate Engine's dance to music)
-    if (this.music && !this.asleep && body.state === 'ground' && now >= (this.musicAt || 0) && this.api.anim.has('dance')) {
+    if (this.music && !this.focus && !this.asleep && body.state === 'ground' && now >= (this.musicAt || 0) && this.api.anim.has('dance')) {
       this.start('music', now, false); return;
     }
     // Mate Engine's "sleep after idle" (off by default): standing around this long with nothing happening
     this.idleSince ??= now;
     if (this.asleep) this.idleSince = now;
-    if (B.sleep_after_idle > 0 && B.sleep && !this.asleep && body.state === 'ground' &&
+    if (B.sleep_after_idle > 0 && B.sleep && !this.asleep && !this.focus && body.state === 'ground' &&
         now - this.idleSince > B.sleep_after_idle * 1000) {
       this.idleSince = now; this.api.act.do('sleep', {}, 'her'); return;
     }
@@ -221,6 +222,10 @@ export class Brain {
 
   choose() {
     const { body } = this.api, B = this.B, e = this.energy, bo = this.boredom, act = B.activity;
+    if (this.focus) {                            // a focus session: over to your window and sit there; nothing else
+      const a = this.activePlatform(), pose = body.bestPose(body.plat(body.platform));
+      return a && a.id !== body.platform ? 'visit' : pose === 'sit' || pose === 'stand' ? 'sit' : 'rest';
+    }
     const onWindow = body.platform !== 'floor';
     const opts = [['rest', 1.0]];
     if (body.room(-1) + body.room(1) > body.H * 0.6) opts.push(['stroll', (0.35 + bo * 0.5) * e * act]);
@@ -429,6 +434,10 @@ export class Brain {
         if (p && p.x2 - p.x1 > b.H) yield* this.walkTo(rand(p.x1 + b.H * 0.4, p.x2 - b.H * 0.4));
       }
       yield* this.sitDown();
+    }
+    if (this.focus) {                            // a focus session: she sits quietly until its break (or its end)
+      yield { until: () => !this.focus, timeout: 4 * 3600000 };
+      return;
     }
     // sitting a while; on a window edge she sometimes laughs, claps or waves (liveliness)
     let left = this.stay(25, 70);

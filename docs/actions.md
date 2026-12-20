@@ -80,6 +80,25 @@ closes it).
 
 The hotkey (`[hide] hotkey`) is D-Bus `Toggle`: hide her, or show her even over the fullscreen window that hid her.
 
+## Alarms, timers, focus sessions
+
+Also through `do` (D-Bus `Do`, Tray > Timers, the right-click menu, the panel's Timers tab). The app keeps the time
+(`app/alice/timers.py`, kept in `alarms.toml` next to your settings file); she only calls you.
+
+| Command | What happens | Options |
+|---|---|---|
+| `timer` | rings so many minutes from now (`timer 10`) | `minutes` (`[timers] timer_minutes`), or `seconds` |
+| `alarm` | rings the next time the clock shows this (`alarm 7:30`) | `at` |
+| `focus` | a focus session: work, a break, so many rounds; while you work she sits on your window and reacts as in Focus | `work`, `pause` (minutes), `rounds` (`[timers]`) |
+| `dismiss` | stops what rings (one click on her does the same, not in its first 1.5 s) | |
+| `cancel` | cancels what is set: one (`cancel t3`), a kind (`cancel focus`) or everything (`cancel all`) | `what` |
+
+A wrong one is refused (an `act-refused` line in the log, with why). What is set is in `Status` under `timers`.
+
+```
+gdbus call --session --dest dev.alice.alice --object-path /dev/alice/Control --method dev.alice.Control.Do "timer 25"
+```
+
 ## Adding one
 
 Write `*do_name(forced, options)` in `brain.js` (`say` and `look` need nothing from her body: `act.js` does them itself), add it to `ACTIONS` in `act.js` with its options and to the table above,

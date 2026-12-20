@@ -12,7 +12,8 @@ Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. 
 
 **Phase 3 (Awareness), branch `phase-3`: rounds 3.0 (setup, memory check, plan), 3.1 (memory and crashes) and 3.2 (the senses, part 1) are done and tested by the user (2026-12-20).
 Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; the user's evening test of it is still open. Now: rounds 3.4-3.7 built in one go.
-Built so far: 3.4 (music titles and notifications), 3.5 (her own sound), 3.6 (music in two tiers). Next: 3.7 (alarms, timers, Focus mode).**
+Built so far: 3.4 (music titles and notifications), 3.5 (her own sound), 3.6 (music in two tiers), 3.7 (alarms, timers, Focus mode): all of 3.4-3.7.
+Next: the user's choice of tests from the test menu (the report and menu were given at the end of the run), then 3.8. Do not start 3.8 before the user says so.**
 Rounds 3.4-3.7 are built in one run without stopping (the user's decision, 2026-12-20): see "Rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
 this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
@@ -79,6 +80,7 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/alice/media.py` | the media players (MPRIS, all asynchronous, kept up to date by their signals: reading them never waits) and notifications (a D-Bus connection of its own that becomes a monitor; only app and urgency) |
 | `app/alice/sound.py`, `app/defaults/sounds.json` | her own sound: the host side (may she now, which file, pitch, volume) and the player, run as its own process (mixes, feeds `paplay`: the stream "Alice" in the mixer); which file for what |
 | `app/alice/listen.py` | her ear (round 3.6): its own process on one music app's stream (`parec --monitor-stream`); loudness, bass, beat and tempo, speech or music; says beat / calm / none twice a second |
+| `app/alice/timers.py` | alarms, timers, focus sessions (round 3.7): what is set, the wall clock, ringing and dismissing, missed ones, `alarms.toml` |
 | `tools/synth.py` | made-up sounds for testing her ear: a beat, calm chords, a speech-like voice, a soft beat (nothing real) |
 | `tools/import_sounds.py` | copies her sounds in from the downloaded packs (only confirmed licences) into `assets/sounds/` (git-ignored) + `CREDITS.md` |
 | `tools/fakeplayer.py` | a media player for the tests: says on D-Bus that it plays a song (no sound, no window) |
@@ -811,6 +813,50 @@ dancing; then made-up music fed to her ear (`ALICE_EAR_FILE`, tests only) while 
 "She listens" off → she dances as before; the app stops → her ear stops. Full `sensetest.py` 141/141, hosttest 31/31, acttest 20/20, `paneltest.py --static` 5/5 (160 options).
 - WirePlumber now also remembers "Alice (test, listening)" and the fake "alicetest-music" from the tests.
 
+## Phase 3, round 3.7: alarms, timers, Focus mode (2026-12-20; built, not tested by the user yet)
+
+**What you can set** (`app/alice/timers.py`): a **timer** (minutes or seconds), an **alarm** (a clock time: the next time the clock shows it, today or tomorrow; one-off), a
+**focus session** (`[timers] focus_minutes` / `break_minutes` / `focus_rounds`, 25/5 x4). From:
+- **Tray > Timers** (also the right-click menu, the same menu): Timer 1 / 5 / 10 / 15 / 25 / 60 minutes, Focus session (or Stop the focus session), Set an alarm… (opens the
+  panel's Timers tab: a time needs typing), Cancel all. While something rings, **Stop the alarm** is the first item of the menu.
+- **The panel: a new Timers tab** (between Sound and Frame rates): what is set with a live countdown and Cancel; a minutes field + "Start a timer", a time field + "Set the alarm",
+  "Start / Stop the focus session", "Stop the alarm" while one rings; then the focus and ringing settings.
+- **D-Bus** `Do`: `timer 10`, `timer seconds=30`, `alarm 7:30`, `focus`, `focus work=50 pause=10 rounds=2`, `dismiss`, `cancel t3` / `cancel focus` / `cancel all`
+  (docs/actions.md, new section). `Status` has `timers`.
+
+**Ringing:** her sound player rings (alarm, timer: "confirmation" sounds every 1.6 s; the break: every 2 s; back to work: twice) at `[timers] volume`, **also in Focus, in quiet
+hours and when she is muted** (`[timers] sound = false`: she only calls you). She calls you: an alarm or timer, she waves, says a line and looks at you, then every 9 s she
+calls out ("Calls out (Quaternius)") with a line, while she is free. If she is hidden (a fullscreen video), a notification "Your alarm" / "Your timer" as well.
+- **One click on her stops it** (instead of a poke), but not in the first 1.5 s: a click already on its way is still a poke. Also Tray > Stop the alarm, the panel, `Do "dismiss"`.
+- Nobody comes: it stops after `[timers] ring_seconds` (60).
+
+**Focus session:** while you work she reacts as in **Focus** (`host.focusing`: the strength's limits, no sounds of her own), goes over to the window you are using (`visit`)
+and **sits there quietly** until the break: no wandering, gestures, dancing or swaying, no falling asleep by herself (brain.js `focus`). At the **break** it rings, she gets up,
+**stretches** ("Stretches her arms (Mixamo)") and calls you ("Break time! Stretch with me~"); Focus is off, she is free. **Back to work**: a short call, Focus again, over to your
+window. After the last round: "All done!" and she is herself again. A timer or alarm during a session rings all the same.
+
+**They survive a restart:** `alarms.toml` next to the settings file (`~/.config/alice/alarms.toml`; tests: their own folder). Only kinds and times (no labels), rewritten whole on each change.
+A focus session that was running when she restarted goes on.
+
+**Missed ones:** time is the wall clock, looked at when the next one is due and at least every 30 s (GLib's timers stand still while the laptop sleeps), and at once when logind
+says the laptop woke up (`PrepareForSleep`, system bus). One that came due more than 90 s before it could ring (the laptop slept, or she was not running) is **told, not rung**:
+a line ("An alarm went off while I was away... sorry!") as soon as her page is there, and a notification with its time ("Your alarm at 07:30 went off while I was away.").
+A focus session the laptop slept through is over (told the same way).
+
+**Settings and panel:** `[timers]` gained `ring_seconds`, `timer_minutes`, `focus_minutes`, `break_minutes`, `focus_rounds` (with `sound`, `volume` from 3.5; these two moved from
+the Sound tab to the new Timers tab). 165 options. New lines (English, Japanese): alarm_ring, timer_done, focus_start, focus_break, focus_back, focus_done, alarm_missed.
+- **Differs from the plan:** "Set an alarm" in the tray opens the panel (a tray menu can't take a typed time). Alarms are one-off (no repeating days, no snooze, no labels): not
+  asked for, easy to add later. Missed ones also get a notification (she may be hidden), and a ringing alarm too when she is hidden.
+
+**Tests (silent, no mouse, no keys):** `sensetest.py --rules`: clock times (7:30, 19:05; 24:00 or 7:5 refused), the next one (today / tomorrow), set + mistakes told, the file
+brings them back with nothing but kinds and times, a broken file. `sensetest.py --timers` (new; also part of the full run): a 3 s timer rings and she calls you; a click on her
+(`test:click`: the page's own click path, no mouse) in the first 1.5 s is a poke, the next stops it; nobody comes: stops after ring_seconds; the tray over D-Bus
+(`dbusmenu.GetLayout` + `Event`): Timers > Timer: 1 minute; an alarm in 2 h, a wrong time refused; "the laptop slept 5 minutes" (`test:slept`): the timer is told (line +
+notification, closed again by the test), not rung, the alarm stays; a restart: the alarm is still there, one that came due meanwhile is told when her page is there; cancel all;
+a focus session of 6 s / 3 s x2: Focus (a poke sound refused), she goes to your window, a timer rings anyway, the break rings with a stretch and a line, round 2, the end.
+Full `sensetest.py` 162/162 (rules, live, ear, timers; main loop at most 11 ms late; the marker title in none of her files), hosttest 31/31, acttest 20/20,
+`paneltest.py --static` 5/5 (165 options).
+
 ## Switching her model
 
 Tray → Model (or right-click her → Model) lists every `.vrm` under `models/`. Or set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
@@ -979,7 +1025,7 @@ Every round also: new options on the settings panel, its own automated test, thi
 - A podcast or a voice is not music: even the gentle sway starts only after a music-like signal (a steady rhythm, or a spectrum like music's). Tested with speech, calm music and a strong beat.
 - *User tests:* a calm song, a song with a strong beat, a podcast (no dancing), pause.
 
-**3.7 Alarms, timers, Focus mode (M)**
+**3.7 Alarms, timers, Focus mode (M)** (built 2026-12-20: "Phase 3, round 3.7")
 - Tray, right-click, panel and D-Bus: a timer, an alarm, a focus session (25/5, adjustable). She sits quietly on your window, strength is Focus meanwhile; at the break she stretches and calls you.
 - Alarms, timers and the break call always make a sound, also in Focus and in quiet hours, unless that is switched off.
 - One click on her dismisses a ringing alarm or break call (instead of a poke), but not in the first 1-2 s, so that a click already on its way doesn't.

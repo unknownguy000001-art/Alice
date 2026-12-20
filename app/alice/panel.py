@@ -177,8 +177,16 @@ TABS = [
                   ('sound.chime', 'Some reactions', 'The charger goes in, you are back, she can be heard again.', {})]),
         ('In the mixer', [('sound.keep_open', 'Her stream stays open', 'An open stream keeps the sound chip awake. Closed, she is not in the mixer until her next sound: use the mute switch here or in the tray.',
                            {'choices': [('mains', 'On mains power'), ('always', 'Always'), ('short', '30 s after a sound')]})]),
-        ('Alarms and timers', [('timers.sound', 'They ring', 'Also in Focus and in quiet hours. Off: she only shows it.', {}),
-                               ('timers.volume', 'How loud', '', {'min': 0, 'max': 1, 'step': 0.05, 'scale': 100, 'unit': '%'})]),
+    ]),
+    ('timers', 'Timers', 'A timer, an alarm or a focus session (also Tray > Timers, or right-click her). They survive a restart. While one rings, one click on her stops it.', [
+        (None, [{'kind': 'timers'}]),
+        ('Focus sessions', [('timers.focus_minutes', 'Work', 'While you work she sits quietly on your window and reacts as in Focus.', {'min': 1, 'max': 120, 'step': 1, 'unit': 'min'}),
+                            ('timers.break_minutes', 'Break', 'She stretches and calls you.', {'min': 1, 'max': 60, 'step': 1, 'unit': 'min'}),
+                            ('timers.focus_rounds', 'Rounds', '', {'min': 1, 'max': 12, 'step': 1})]),
+        ('Ringing', [('timers.sound', 'They ring', 'Also in Focus, in quiet hours and when she is muted. Off: she only calls you.', {}),
+                     ('timers.volume', 'How loud', '', {'min': 0, 'max': 1, 'step': 0.05, 'scale': 100, 'unit': '%'}),
+                     ('timers.ring_seconds', 'Rings for', 'When nobody comes.', {'min': 10, 'max': 600, 'step': 5, 'unit': 's'}),
+                     ('timers.timer_minutes', 'A timer without a length', 'D-Bus “timer” on its own.', {'min': 1, 'max': 240, 'step': 1, 'unit': 'min'})]),
     ]),
     ('rates', 'Frame rates', 'More frames look smoother and cost more CPU. Her real rate is always the display’s divided by a whole number.', [
         (None, [PRESET, POWER, {'kind': 'live'}]),
@@ -251,7 +259,7 @@ TABS = [
 
 # the tab of an option that is not described above, by its section
 HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour',
-        'dance': 'music', 'sound': 'sound', 'timers': 'sound', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
+        'dance': 'music', 'sound': 'sound', 'timers': 'timers', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
 NOT_ROWS = {'avatar.model'}                        # the cards on the Models tab
 TWICE = {'behavior.night_start', 'behavior.night_end'}       # her night is also her quiet hours: Behaviour and Awareness
 

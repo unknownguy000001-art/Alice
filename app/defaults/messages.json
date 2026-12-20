@@ -131,6 +131,40 @@
     "volume_up": [
       "Whoa, that's loud!",
       "Eek, too loud!"
+    ],
+    "alarm_ring": [
+      "It's time! Your alarm!",
+      "Hey! Hey! The alarm's going off!",
+      "Wake up, it's time~!"
+    ],
+    "timer_done": [
+      "Time's up!",
+      "Ding! Your timer's done.",
+      "That's the timer!"
+    ],
+    "focus_start": [
+      "Okay, focus time. I'll be quiet.",
+      "Let's do this. I'll sit right here.",
+      "Focus mode! Not a peep from me."
+    ],
+    "focus_break": [
+      "Break time! Stretch with me~",
+      "You did it! Take a little break.",
+      "Mmmh, stretch! Break time!"
+    ],
+    "focus_back": [
+      "Back to it! You've got this.",
+      "Break's over. Let's go!",
+      "Okay, focus again. I'm right here."
+    ],
+    "focus_done": [
+      "All done! You worked so hard.",
+      "That was the last one. Great job!",
+      "Finished! Time for a real break."
+    ],
+    "alarm_missed": [
+      "An alarm went off while I was away... sorry!",
+      "You missed one while I was gone. I couldn't call you!"
     ]
   },
   "ja": {
@@ -252,6 +286,40 @@
     "volume_up": [
       "わっ、大きい！",
       "ひゃっ、うるさすぎ！"
+    ],
+    "alarm_ring": [
+      "時間だよ！アラーム鳴ってる！",
+      "ねえねえ！アラームだよ！",
+      "起きて～、時間だよ！"
+    ],
+    "timer_done": [
+      "時間だよ！",
+      "ピピッ！タイマー終わったよ。",
+      "タイマー、終わり！"
+    ],
+    "focus_start": [
+      "よし、集中タイム。静かにしてるね。",
+      "がんばろ。ここに座ってるね。",
+      "集中モード！もう黙ってるね。"
+    ],
+    "focus_break": [
+      "休憩だよ！一緒にのびのび～",
+      "がんばったね！ちょっと休もう。",
+      "んーっ、のびー！休憩！"
+    ],
+    "focus_back": [
+      "さ、続き！きっとできるよ。",
+      "休憩おわり。いこっ！",
+      "また集中ね。ここにいるよ。"
+    ],
+    "focus_done": [
+      "おわり！すっごくがんばったね。",
+      "最後のひとつ、終わったよ。えらい！",
+      "完了！ちゃんと休んでね。"
+    ],
+    "alarm_missed": [
+      "いない間にアラームが鳴っちゃった…ごめんね！",
+      "いない間にひとつ鳴ってたよ。呼べなかった…"
     ]
   }
 }

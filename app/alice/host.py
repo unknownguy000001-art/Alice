@@ -23,7 +23,7 @@ gi.require_version('WebKit', '6.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Gtk4LayerShell as LS, WebKit  # noqa: E402
 import cairo  # noqa: E402
 
-from . import laptop, media, memory, models, noctalia, panel, reactions, senses, settings as cfg, sound, world  # noqa: E402
+from . import laptop, media, memory, models, noctalia, panel, reactions, senses, settings as cfg, sound, timers, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
@@ -125,6 +125,9 @@ class Alice:
         self.music_proc = None; self.music_in = None; self.music_id = 0; self.music_on = False
         self.ear = None; self.ear_idx = None; self.tier = 'none'; self.ear_fails = []     # listening to the music (listen.py, round 3.6)
         self.heard = {}                                 # what her ear said last (numbers only: loudness, beat, ...)
+        self.focusing = False                           # a focus session's work time (round 3.7): she reacts as in Focus, makes no sounds
+        self.timers = timers.Timers(self, os.path.join(os.path.dirname(cfg.user_path()), 'alarms.toml'))
+        self.missed_list = []                           # missed alarms to tell, as soon as her page is there
         self.big = False; self.saver = False
         self.rect = None                   # her input box (the page reports it)
         self.panel_open = False; self.panel_rect = None; self.panel_want = None    # the settings panel, in the page
@@ -208,7 +211,8 @@ class Alice:
         self.on_ac = True
         self.reactions = []
         for part in (self.load_reactions, self.own_control, self.start_tray, self.start_world, self.watch_settings, self.bind_hotkey,
-                     self.start_power, self.set_cursor_poll, self.start_media, self.start_sound, self.watch_music, self.watch_idle, self.start_beat, self.start_memory):
+                     self.start_power, self.set_cursor_poll, self.start_media, self.start_sound, self.watch_music, self.watch_idle, self.start_beat, self.start_memory,
+                     self.timers.start):
             try:                                 # each on its own: one that fails never takes the others with it
                 part()
             except Exception:  # noqa: BLE001
@@ -278,6 +282,7 @@ class Alice:
                 'panel': self.panel_open, 'keyboard': LS.get_keyboard_mode(self.win).name, 'focus': self.win.is_active(), 'region': len(self.region()),
                 'bar': bool(w.get('bar')), 'on': self.standing, 'late': round(self.late, 3), 'late_at': self.late_at, 'stalls': self.stalls,
                 'senses': {'now': self.senses.now(), 'recent': self.senses.recent(20), 'count': len(self.senses.events)},
+                'timers': self.timers.view(),
                 'music': {'playing': self.music_on, 'tier': self.tier, 'ear': bool(self.ear), 'on': self.ear_idx, 'heard': self.heard},
                 'sound': {'player': bool(self.sound.proc), 'stream': self.sound.pid, 'kinds': len(self.sound.files), 'silent': self.sound.silent},
                 'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
@@ -347,6 +352,14 @@ class Alice:
             self.send('reactions', list=self.reactions)
             if self.music_on:
                 self.send('music', playing=True, tier=self.tier, bpm=self.bpm())
+            self.send('timers', **self.timers.view())
+            if self.focusing:
+                self.send('focus', on=True, start=False)
+            if self.timers.ringing:
+                self.send('ring', on=True, what=self.timers.ringing['what'])
+            for kind, clock in self.missed_list:
+                self.send('missed', what=kind, clock=clock)
+            self.missed_list = []
             if self.big:
                 self.send('bigscreen', on=True, saver=self.saver)
             self.first_run_hint()
@@ -366,6 +379,10 @@ class Alice:
             if k in sound.KINDS and k not in sound.ALARMS:
                 why = self.sound.play(k)
                 self.log('evt', kind='sound', what=k, **({'not': why} if why else {}))
+        elif kind == 'dismiss':                       # a click on her while an alarm rings
+            why = self.timers.dismiss('click')
+            if why:
+                self.log('evt', kind='ring-not-stopped', why=why)
         elif kind == 'picture':
             self.save_picture(msg.get('data', ''))
         elif kind == 'menu':
@@ -566,7 +583,10 @@ class Alice:
                'open-reactions': lambda: self.open_path(reactions.make_user_file()),
                'open-models': lambda: self.open_path(os.path.join(cfg.ROOT, 'models')), 'open-pictures': lambda: self.open_path(self.pictures()),
                'rescan': lambda: setattr(self, '_models', None), 'models': self.scan_models, 'suggest': lambda: self.suggest(what),
-               'show': lambda: self.do(what or ''), 'aware': lambda: self.aware_show(what == 'on')}.get(name)
+               'show': lambda: self.do(what or ''), 'aware': lambda: self.aware_show(what == 'on'),
+               'timer': lambda: self.do('timer', minutes=what), 'alarm': lambda: self.do('alarm', at=what or ''), 'dismiss': lambda: self.do('dismiss'),
+               'focus': lambda: self.do('cancel', what='focus') if self.timers.focus_item() else self.do('focus'),
+               'cancel': lambda: self.do('cancel', what=what or ''), 'timers': lambda: self.timers_changed()}.get(name)
         if act:
             self.log('evt', kind='panel-do', name=name, what=what)
             act()
@@ -1097,7 +1117,8 @@ class Alice:
                 self.log('error', where='do', msg=str(e)); return
             for w in words:
                 k, eq, v = w.partition('=')
-                options[k if eq else {'go_to': 'surface', 'set_mood': 'name', 'say': 'text', 'look': 'at'}.get(what, 'clip')] = v if eq else w
+                options[k if eq else {'go_to': 'surface', 'set_mood': 'name', 'say': 'text', 'look': 'at', 'timer': 'minutes', 'alarm': 'at',
+                                      'cancel': 'what'}.get(what, 'clip')] = v if eq else w
         said = {k: senses.Private(v) if k == 'text' else v for k, v in options.items()}        # (what she is to say may hold a title)
         self.log('evt', kind='do', what=what, **({'options': said} if said else {}))
         if what == 'settings':                   # 'settings', 'settings tab=models', 'settings close'
@@ -1106,6 +1127,14 @@ class Alice:
             return
         if what in self.APP:
             self.APP[what](self); return
+        if what in self.TIMER_DO:                      # alarms, timers, focus (timers.py): the app's own, not her body's
+            t = self.timers
+            why = {'timer': lambda: t.timer(options.get('minutes'), options.get('seconds')), 'alarm': lambda: t.alarm(options.get('at', '')),
+                   'focus': lambda: t.focus(options.get('work'), options.get('pause'), options.get('rounds')),
+                   'dismiss': lambda: t.dismiss(), 'cancel': lambda: t.cancel(options.get('what', ''))}[what]()
+            if why:
+                self.log('evt', kind='act-refused', what=what, error=why)
+            return
         if what.startswith('test:sound '):            # tools/sensetest.py: one of her sounds, as if her page asked for it
             k = what.split()[1]
             why = self.sound.play(k) if k not in sound.ALARMS else (None if self.sound.ring('test', k, times=1) else 'silent')
@@ -1125,13 +1154,16 @@ class Alice:
         if self.paused != on:
             self.toggle_pause()
 
+    TIMER_DO = ('timer', 'alarm', 'focus', 'dismiss', 'cancel')
     APP = {'show': lambda a: a._set_visible(True), 'hide': lambda a: a._set_visible(False), 'pause': lambda a: a._set_paused(True),
            'resume': lambda a: a._set_paused(False), 'reset': lambda a: a.reset(), 'picture': lambda a: a.take_picture(),
            'bigscreen': lambda a: a.toggle_big()}
 
     # tools/sensetest.py: read the (pretended) laptop now; you were away for 10 minutes and are back; fail with a window's title in the error, as other code might
     TEST = {'test:laptop': lambda a: a.power_soon(), 'test:back': lambda a: (a.senses.away(True, 600), a.senses.away(False)),
-            'test:private-error': lambda a: {}[next(reversed(a.senses.known.values()))[1]]}
+            'test:private-error': lambda a: {}[next(reversed(a.senses.known.values()))[1]],
+            # as if the laptop had slept 5 minutes: everything set came due that much earlier, and logind says it woke up
+            'test:slept': lambda a: ([x.update(at=x['at'] - 300) for x in a.timers.items], a.timers.check())}
 
     def state_clips(self, state):
         """[(label, file exists)] of a state's labelled clips in animations.json (Tray > Do > Fly / Climb)."""
@@ -1467,6 +1499,39 @@ class Alice:
             break
         self.set_music(playing, app, idx)
 
+    # --- alarms, timers, focus sessions (timers.py) ---
+    def set_focus(self, on, item):
+        """A focus session's work time starts (on) or ends (a break, its end, cancelled)."""
+        was, self.focusing = self.focusing, bool(on)
+        if was != self.focusing:
+            self.log('evt', kind='focus', on=self.focusing, **({'round': item['round'], 'rounds': item['rounds'], 'phase': item['phase']} if item else {}))
+            if self.page_ready:
+                self.send('focus', on=self.focusing, start=bool(on and item and item['round'] == 1 and item['phase'] == 'work'))
+            self.sound.configure()
+
+    def timers_changed(self):
+        if self.page_ready:
+            self.send('timers', **self.timers.view())
+        self.menus_changed()
+
+    def on_ring(self, r, how=None):
+        """Something rings now (r), or stopped ringing (how)."""
+        if self.page_ready:
+            self.send('ring', on=bool(r), what=r and r['what'], how=how)
+            self.send('timers', **self.timers.view())
+        if r and not self.shown and r['what'] in ('alarm', 'timer'):
+            self.notify('Alice', 'Your alarm' if r['what'] == 'alarm' else 'Your timer')   # (hidden behind a fullscreen window: the sound and this)
+        self.menus_changed()
+
+    def on_missed(self, kind, clock):
+        """One came due while the laptop slept or she wasn't running: she tells you, and a notification says when."""
+        self.notify('Alice', {'alarm': f'Your alarm at {clock} went off while I was away.', 'timer': f'Your timer ran out at {clock}, while I was away.',
+                              'focus': 'Your focus session ended while I was away.'}[kind])
+        if self.page_ready:
+            self.send('missed', what=kind, clock=clock)
+        else:
+            self.missed_list.append((kind, clock))
+
     # --- her own stream (sound.py): muted or turned down in the mixer, she notices ---
     def start_sound(self):
         self.sound.configure()
@@ -1589,6 +1654,7 @@ class Alice:
             self.set_tier('none')
 
     def quit(self):
+        self.timers.stop()
         self.idle_watch.stop(); self.away_watch.stop(); self.notes.stop(); self.sound.close(); self.ear_stop(keep=True)
         if self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None

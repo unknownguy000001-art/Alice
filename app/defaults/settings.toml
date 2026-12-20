@@ -191,9 +191,16 @@ keep_open = "mains"   # her stream stays in the mixer: "mains" (on battery it cl
                       # keeps the sound chip awake), "always", or "short" (always closes 30 s after her last sound)
 
 [timers]
-# Alarms, timers and focus sessions (round 3.7).
-sound = true          # they ring, also in Focus and in quiet hours (false: she only shows it)
+# Alarms, timers and focus sessions: Tray (or right-click her) > Timers, the panel's Timers tab, or D-Bus (docs/actions.md).
+# What is set is kept in alarms.toml next to this file, so it survives a restart; one that came due while the laptop
+# slept (or she was not running) she tells you about when she can.
+sound = true          # they ring, also in Focus, in quiet hours and when she is muted (false: she only calls you)
 volume = 0.8          # how loud they ring (0..1)
+ring_seconds = 60     # how long one rings when nobody comes (one click on her stops it)
+timer_minutes = 5     # a timer without a length (D-Bus "timer")
+focus_minutes = 25    # a focus session: work this long ...
+break_minutes = 5     # ... then a break this long ...
+focus_rounds = 4      # ... this many times. While you work she sits quietly on your window and reacts as in Focus.
 
 [bigscreen]
 # Big Screen (Tray > Big screen, or right-click her): she fills the screen, head and upper body, looking at you.

@@ -228,6 +228,7 @@ class Test(hosttest.Host):
 
         self.media_rules()
         self.ear_rules()
+        self.timer_rules()
 
         def cost(fn, n=400):
             t = time.perf_counter()
@@ -665,6 +666,145 @@ class Test(hosttest.Host):
         kept = [len(d) for d in (e.rms, e.flux, e.bass)]
         self.check('... what she keeps: three numbers per piece, the last 8 s', max(d.maxlen for d in (e.rms, e.flux, e.bass)) * listen.BLOCK_S <= 8.01 and kept == [0, 0, 0])
 
+    def timer_rules(self):
+        """timers.py without her: clock times, the next one, the file"""
+        from alice import timers
+        ok = [timers.parse_clock(x) for x in ('7:30', '07:30', '19:05', '0:00', '23:59')] == [(7, 30), (7, 30), (19, 5), (0, 0), (23, 59)]
+        bad = [timers.parse_clock(x) for x in ('24:00', '7:60', '7', '7:5', 'seven', '', '-1:30')]
+        self.check('alarms: a time like 7:30 or 19:05, nothing else', ok and not any(bad))
+        now = time.mktime((2026, 12, 20, 10, 0, 0, 0, 0, -1))
+        a, b = timers.next_at(11, 15, now), timers.next_at(9, 0, now)
+        self.check('... the next time the clock shows it: today, or tomorrow when it has passed', a - now == 4500 and time.localtime(b)[2:5] == (21, 9, 0), (a - now, time.localtime(b)[2:5]))
+        class H:
+            settings = {'timers': {'timer_minutes': 5, 'focus_minutes': 25, 'break_minutes': 5, 'focus_rounds': 4, 'ring_seconds': 60}}
+            focusing = False
+            def __init__(s): s.logged = []
+            def log(s, *a, **k): s.logged.append((a, k))
+            def timers_changed(s): pass
+            def set_focus(s, on, x): s.focusing = on
+        path = os.path.join(OUT, 'rules-alarms.toml')
+        if os.path.exists(path):
+            os.remove(path)
+        h = H(); t = timers.Timers(h, path)
+        t.arm = lambda: None
+        errs = [t.timer(minutes=10), t.alarm('6:45'), t.focus(), t.timer(minutes='x'), t.timer(seconds=0), t.alarm('25:00'), t.alarm('06:45'), t.focus(work=500)]
+        self.check('... set: a timer, an alarm, a focus session; mistakes told', errs[:3] == [None] * 3 and all(errs[3:]) and h.focusing, errs[3:])
+        t2 = timers.Timers(h, path); t2.load()
+        self.check('... the file brings them back (a restart), with nothing but kinds and times', [x['kind'] for x in t2.items] == ['timer', 'alarm', 'focus'] and
+                   set().union(*[x.keys() for x in t2.items]) <= set(timers.FIELDS) and t2.n == 3, open(path).read().count('[[alarm]]'))
+        with open(path, 'w') as f:
+            f.write('[[alarm]]\nid = "t9"\nkind = "nuke"\nat = 1\n[[alarm]]\nkind = "timer"\n')
+        t2.load()
+        self.check('... a file with mistakes in it: those are left out', t2.items == [])
+
+    def timers_live(self):
+        """alarms, timers and focus sessions live (silent: a test plays at volume 0). D-Bus Do, the tray over D-Bus, a click on her as the page
+        gets it (no mouse), the file and a restart, one missed while the laptop slept."""
+        alarms = os.path.join(OUT, 'alarms.toml')
+        if os.path.exists(alarms):
+            os.remove(alarms)
+        self.start(ALICE_SYS=SYS, ALICE_SOUND_SHORT=4)
+        if not self.stat(lambda s: s['state'] == 'ground' and s['pose'] == 'stand' and not s.get('shot'), 40):
+            raise RuntimeError('she never stood')
+        self.set(('ring_seconds = 60', 'ring_seconds = 8'))
+        T = lambda: self.status().get('timers') or {}                           # noqa: E731
+        ev = lambda k, since, **w: next((x for x in events(k, since=since) if all(x.get(a) == b for a, b in w.items())), None)   # noqa: E731
+        # a timer: it rings, she calls you; a click at once is still a poke, the next one stops it
+        t = now_t()
+        self.do('timer seconds=3')
+        st = T()
+        self.check('a timer (D-Bus Do "timer seconds=3"): set, and in alarms.toml', len(st.get('items', [])) == 1 and os.path.exists(alarms) and 'kind = "timer"' in open(alarms).read(), st)
+        r = wait_for(lambda: ev('ring', t, what='timer'), 6)
+        said = wait_for(lambda: ev('say', t, line='timer_done'), 4)
+        self.check('... it rings (silently in a test) and she calls you', r and r['sounded'] and said, r)
+        self.do('test:click')
+        time.sleep(0.4)
+        self.check('... a click in the first 1.5 s is still a poke: it rings on', ev('poke', t) and T().get('ringing') and not ev('ring-stopped', t))
+        time.sleep(1.4)
+        self.do('test:click')
+        s = wait_for(lambda: ev('ring-stopped', t), 3)
+        self.check('... the next click on her stops it', s and s['how'] == 'click' and not T().get('ringing'), s)
+        # nobody comes: it gives up
+        t = now_t()
+        self.do('timer seconds=1')
+        s = wait_for(lambda: ev('ring-stopped', t), 14)
+        self.check('... nobody comes: it stops by itself after ring_seconds (8 s in the test)', s and s['how'] == 'nobody came' and 7 <= s['after'] <= 10, s)
+        # the tray (over D-Bus, as the bar clicks it): Timers > Timer: 1 minute, then Cancel all
+        sni = ['gdbus', 'call', '--session', '--dest', f'org.kde.StatusNotifierItem-{self.pid}-1', '--object-path', '/MenuBar']
+        got = run(sni + ['--method', 'com.canonical.dbusmenu.GetLayout', '--', '0', '-1', '@as []'])
+        layout = got.stdout
+        run(sni + ['--method', 'com.canonical.dbusmenu.Event', '700', 'clicked', '<"">', '0'])
+        it = wait_for(lambda: T().get('items'), 3) or []
+        self.check('the tray (and right-click): Timers > Timer: 1 minute', "'Timers'" in layout and "'Timer: 1 minute'" in layout and len(it) == 1 and 55 <= it[0]['left'] <= 60,
+                   (it, len(layout), got.stderr[:160], layout[layout.find('Timer'):][:60]))
+        # an alarm, then a restart: still there
+        hm = time.strftime('%H:%M', time.localtime(time.time() + 7200))
+        self.do(f'alarm {hm}')
+        self.do('alarm 25:61')
+        refused = wait_for(lambda: ev('act-refused', t, what='alarm'), 3)
+        items = T().get('items', [])
+        self.check('an alarm (D-Bus Do "alarm HH:MM"): the next time the clock shows it; a wrong time is refused',
+                   any(x['kind'] == 'alarm' and x['clock'] == hm and 7000 < x['left'] <= 7200 for x in items) and refused, (items, refused and refused['error']))
+        # a missed one: as if the laptop slept 5 minutes past the timer
+        t = now_t()
+        self.do('test:slept')
+        m = wait_for(lambda: ev('alarm-missed', t), 4)
+        said = wait_for(lambda: ev('say', t, line='alarm_missed'), 4)
+        note = wait_for(lambda: ev('notified', t), 4)
+        if note:
+            run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.Notifications', '--object-path', '/org/freedesktop/Notifications',
+                 '--method', 'org.freedesktop.Notifications.CloseNotification', str(note['id'])])
+        items = T().get('items', [])
+        self.check('the laptop slept past the timer: it is told (a line, a notification), not rung; the alarm (later) stays',
+                   m and m['what'] == 'timer' and said and note and not ev('ring', t) and [x['kind'] for x in items] == ['alarm'], (m, bool(said), bool(note)))
+        self.stop(self.unit)
+        time.sleep(1)
+        with open(alarms) as f:
+            kept = f.read()
+        with open(alarms, 'a') as f:                                # and one that came due while she was not running
+            f.write(f'[[alarm]]\nid = "t77"\nkind = "timer"\nat = {time.time() - 600}\nseconds = 60\n')
+        self.start(ALICE_SYS=SYS, ALICE_SOUND_SHORT=4)
+        m = wait_for(lambda: ev('alarm-missed', 0), 10)
+        said = wait_for(lambda: ev('say', 0, line='alarm_missed'), 40)
+        items = T().get('items', [])
+        note = wait_for(lambda: ev('notified', 0), 3)
+        if note:
+            run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.Notifications', '--object-path', '/org/freedesktop/Notifications',
+                 '--method', 'org.freedesktop.Notifications.CloseNotification', str(note['id'])])
+        self.check('a restart: the alarm is still set; one that came due meanwhile is told as soon as her page is there',
+                   'kind = "alarm"' in kept and [x['kind'] for x in items] == ['alarm'] and m and m.get('at_start') and said, (items, m))
+        if not self.stat(lambda s: s['state'] == 'ground' and not s.get('shot'), 40):
+            raise RuntimeError('she never stood after the restart')
+        self.set(('ring_seconds = 60', 'ring_seconds = 8'))
+        self.do('cancel all')
+        self.check('... cancel all', wait_for(lambda: T().get('items') == [], 3))
+        # a focus session: 6 s of work, 3 s of break, two rounds
+        t = now_t()
+        self.do('focus work=0.1 pause=0.05 rounds=2')
+        f = wait_for(lambda: ev('focus', t, on=True), 3)
+        go = wait_for(lambda: [x for x in events('brain', since=t) if x.get('start') == 'visit' or x.get('visit')], 4)
+        self.do('test:sound poke')
+        q = wait_for(lambda: ev('sound', t, what='poke'), 3)
+        self.check('a focus session (D-Bus Do "focus"): she reacts as in Focus, makes no sounds, goes over to your window', f and q and q.get('not') == 'focus' and go and
+                   wait_for(lambda: ev('say', t, line='focus_start'), 3), (bool(f), q, go and go[0]))
+        self.do('timer seconds=1')
+        r = wait_for(lambda: ev('ring', t, what='timer'), 4)
+        self.check('... a timer during it rings all the same', r and r['sounded'], r)
+        self.do('dismiss')
+        b = wait_for(lambda: ev('ring', t, what='focus_break'), 10)
+        stretch = wait_for(lambda: [x for x in events('brain', since=t) if x.get('start') == 'gesture' and 'Stretch' in str(x.get('options'))], 4)
+        self.check('... the break: it rings, she stretches and calls you, Focus is over for now', b and b['sounded'] and stretch and ev('focus', t, on=False) and
+                   ev('say', t, line='focus_break'), (b, bool(stretch)))
+        back = wait_for(lambda: ev('ring', t, what='focus_back'), 8)
+        self.check('... back to work: round 2, Focus again', back and ev('focus', t, on=True, round=2) and ev('say', t, line='focus_back'))
+        done = wait_for(lambda: ev('ring', t, what='focus_done'), 10)
+        self.check('... the last round is over: done, she is herself again', done and not T().get('items') and not T().get('focusing') and ev('say', t, line='focus_done'))
+        self.do('dismiss')
+        s = self.status()
+        self.check('her main loop never waited', s.get('took', 1) < 0.2, s.get('took'))
+        if os.path.exists(alarms):
+            os.remove(alarms)
+
     def music_live(self):
         """[dance] listen: a fake music app (a stream of silence, "alicetest-music"), her ear on that stream only, then made-up music
         fed to her ear (tools/synth.py, through ALICE_EAR_FILE): a beat (she dances), calm (she sways), speech (neither). Silent."""
@@ -752,13 +892,17 @@ class Test(hosttest.Host):
         os.makedirs(OUT, exist_ok=True)
         try:
             self.rules(); self.limits(self.reactions_file()); self.log()
-            if self.a.music:                                   # (only her ear: start her, then the music part)
+            if self.a.timers:                                  # (only alarms, timers, focus)
+                self.fake(charger=False, percent=60)
+                self.timers_live()
+            elif self.a.music:                                 # (only her ear: start her, then the music part)
                 self.fake(charger=False, percent=60)
                 self.start(ALICE_SYS=SYS, ALICE_SOUND_SHORT=4, ALICE_EAR_FILE=EAR)
                 wait_for(lambda: self.stat(lambda s: s['state'] == 'ground' and not s.get('shot'), 2), 40)
                 self.music_live()
             elif not self.a.rules:
                 self.live(); self.nothing_written()
+                self.timers_live()                     # (its own start: a restart is part of it)
         finally:
             for u in self.units:
                 self.stop(u)
@@ -771,5 +915,6 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--model'); ap.add_argument('--root', default=ROOT); ap.add_argument('--rules', action='store_true')
     ap.add_argument('--music', action='store_true', help='the rules, then only the live part about her ear (round 3.6)')
+    ap.add_argument('--timers', action='store_true', help='the rules, then only the live part about alarms, timers, focus (round 3.7)')
     ap.add_argument('--shot', action='store_true', help='a picture of the screen with the Awareness tab (spike/results/, never committed)')
     sys.exit(Test(ap.parse_args()).main())

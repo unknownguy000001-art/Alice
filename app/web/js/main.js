@@ -443,6 +443,8 @@ function endPress(poke) {
     const sp = Math.hypot(body.vx, body.vy);
     send('evt', { kind: 'dragend', vx: Math.round(body.vx), vy: Math.round(body.vy) });
     mood('happy', 0); mood('surprised', sp > 600 ? 0.8 : 0.3);
+  } else if (poke && ringing && ringing.what !== 'focus_back' && performance.now() - ringing.since > RING_GUARD_MS) {
+    send('dismiss', {});                            // one click on her while it rings: it stops (instead of a poke)
   } else if (poke) {
     // A click without a drag: poke. She reacts where she stands; no hop (a hop made her land, and the
     // landing clip replaced the reaction). On the head it is a pat: she laughs / smiles instead.
@@ -541,10 +543,48 @@ let musicOn = false;                          // an allowed app plays music (the
 let musicTier = 'none';                       // what she hears ([dance] listen): beat (dance), calm (sway), none
 const groove = { w: 0, phase: 0 };            // the sway to calm music (an overlay on her idle or sitting clip)
 let musicBpm = 0;                             // its tempo, when her ear found a steady one
-let focusing = false;                         // a focus session runs (round 3.7): she reacts as in Focus
+let focusing = false;                         // a focus session's work time (round 3.7): she reacts as in Focus, sits on your window
+let ringing = null;                           // an alarm, a timer or a break call rings: { what, since, timer }
+const RING_GUARD_MS = 1500;                   // a click this soon after it starts is still a poke (it was on its way already)
+const CALL_LINE = { alarm: 'alarm_ring', timer: 'timer_done', focus_done: 'focus_done', focus_break: 'focus_break', focus_back: 'focus_back' };
 on('bigscreen', (m) => setBig(!!m.on, !!m.saver));
 on('music', (m) => { musicOn = !!m.playing; musicTier = musicOn ? m.tier || 'beat' : 'none'; musicBpm = m.bpm || 0; brain.onEvent({ kind: 'music', playing: dancing() }); sched.wake(); });
 function dancing() { return musicOn && musicTier === 'beat' && S.dance.to_music; }
+
+// --- alarms, timers, focus sessions (the host's timers.py keeps the time; here only what she does) ---
+on('timers', (m) => panel.setTimers?.(m));
+on('focus', (m) => {
+  focusing = brain.focus = !!m.on;
+  if (focusing) {
+    if (brain.asleep) act.do('wake', {}, 'you');
+    act.do('visit', {}, 'you');                     // over to your window (if there is one she can sit on), then she sits there
+    if (m.start) act.do('say', { line: 'focus_start' }, 'you');
+  }
+  sched.wake();
+});
+on('ring', (m) => {
+  clearInterval(ringing?.timer);
+  if (!m.on) {
+    if (ringing && ['click', 'you'].includes(m.how)) mood('happy', 0.8, 1800, 0);
+    ringing = null; return;
+  }
+  ringing = { what: m.what, since: performance.now() };
+  callYou(m.what, true);
+  if (m.what !== 'focus_back')                      // again now and then while it rings, when she is free
+    ringing.timer = setInterval(() => { if (ringing && !brain.busyTask && body.state === 'ground') callYou(ringing.what, false); }, 9000);
+});
+on('missed', () => { act.do('say', { line: 'alarm_missed' }, 'you'); mood('sad', 0.5, 3000, 0); });
+// She calls you: an alarm or timer (waves, then calls out), a break (stretches, then calls), back to work (over to your window)
+function callYou(what, first) {
+  if (brain.asleep) act.do('wake', {}, 'you');
+  if (what === 'focus_back') { /* the 'focus' message already sent her over to your window */ }
+  else if (what === 'focus_break' && first) act.do('gesture', { clip: 'Stretches her arms (Mixamo)' }, 'you').ok || act.do('gesture', { clip: 'Stretch (Sachi, CC0)' }, 'you');
+  else if (first && anim.has('greet')) act.do('greet', {}, 'you');
+  else act.do('gesture', { clip: 'Calls out (Quaternius)' }, 'you').ok || act.do('greet', {}, 'you');
+  act.do('say', { line: CALL_LINE[what] }, 'you');
+  act.do('look', { at: 'you', seconds: 3 }, 'you');
+  mood(what === 'focus_back' || what === 'focus_done' ? 'happy' : 'surprised', 0.7, 2500, 0);
+}
 on('cursor', (m) => { cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
 on('settings', async (m) => { await applySettings(m.settings, m.model); panel.settings(); });
 // next: the settings; on top of them what you are changing on the panel right now (a preview: nothing is saved yet)
@@ -629,6 +669,7 @@ function testCommand([cmd, a, b, ...more]) {
     step();
     return;
   }
+  if (cmd === 'click') { press = { x: rect.x + rect.width / 2, y: rect.y + rect.height * 0.6 }; endPress(true); return; }   // (tests: a click on her, no mouse)
   if (cmd === 'reactfree') { react.last = -1e9; react.at.clear(); return; }      // (tests: no waiting for the strength's limit)
   if (cmd === 'blush') { av.blush?.set(+a || 0); lastActivity = performance.now(); return; }
   if (cmd === 'fall') { brain.abort('test'); body.fall('test'); lastActivity = performance.now(); return; }
@@ -707,7 +748,7 @@ function loopFor(walking) {
 function grooveStep(dt, walking) {
   const rest = body.state === 'ground' && !walking && !anim.shotName && !brain.asleep && brain.taskName !== 'music' &&
     ['idle', 'sit', 'sit_floor', 'lean'].includes(anim.loopName);
-  const want = musicOn && musicTier === 'calm' && S.dance.to_music && rest ? 1 : 0;
+  const want = musicOn && musicTier === 'calm' && S.dance.to_music && rest && !focusing ? 1 : 0;
   groove.w += Math.sign(want - groove.w) * Math.min(Math.abs(want - groove.w), dt / (want ? 2 : 1));
   if (groove.w <= 0) { groove.phase = 0; return null; }
   const bpm = musicBpm >= 60 && musicBpm <= 180 ? musicBpm : 0;

@@ -15,6 +15,7 @@ const ICONS = {          // 20 x 20, strokes
   touch: 'M8 11V4.500a1.300 1.300 0 0 1 2.600 0V9l4 .9c.9.200 1.400 1 1.300 1.900l-.5 3.300c-.2 1.100-1 1.900-2.100 1.900H9.800c-.7 0-1.300-.3-1.700-.8L4.700 12.300c-.9-1.100.5-2.500 1.600-1.700z',
   awareness: 'M2.500 10c1.800-3.200 4.300-4.900 7.500-4.900s5.700 1.700 7.500 4.900c-1.800 3.200-4.300 4.900-7.500 4.900s-5.700-1.700-7.500-4.900zM10 7.600a2.400 2.400 0 1 0 0 4.800 2.400 2.400 0 0 0 0-4.800z',
   music: 'M8 14.500V4.500L16 3v10M8 14.500a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM16 13a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+  timers: 'M10 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM10 7v3.500l2.500 1.500M8 2h4',
   sound: 'M3 8h3l4-3.500v11L6 12H3zM13 7.500a3.500 3.500 0 0 1 0 5M15.500 5a7 7 0 0 1 0 10',
   rates: 'M4 15a7 7 0 1 1 12 0M10 12l3.200-4.200',
   screen: 'M3 4h14v9H3zM7.500 16.500h5M10 13v3.500',
@@ -330,7 +331,7 @@ export class Panel {
 
   row(r) {
     const make = { switch: 'asSwitch', slider: 'asSlider', hue: 'asSlider', choice: 'asChoice', clip: 'asClip', color: 'asColor', list: 'asList', text: 'asText' }[r.kind];
-    if (!make) return { buttons: () => this.asButtons(r), models: () => this.asModels(), preset: () => this.asPreset(r), live: () => this.asLive(), aware: () => this.asAware(), state: () => this.asState(r) }[r.kind]();
+    if (!make) return { buttons: () => this.asButtons(r), models: () => this.asModels(), preset: () => this.asPreset(r), live: () => this.asLive(), aware: () => this.asAware(), timers: () => this.asTimers(), state: () => this.asState(r) }[r.kind]();
     const ctl = this[make](r);                   // { el, update(), wide, leave() }
     const back = h('button', { class: 'back', title: 'Back to how it came', t: `reset:${r.key}`, onclick: () => {
       const was = this.get(r.key); this.save(r.key, r.default); this.say(`${r.label || 'List'}: back to how it came`, { undo: { [r.key]: was } }); } }, icon('reset'));
@@ -501,6 +502,36 @@ export class Panel {
     return this.awareEl;
   }
   setAware(m) { this.aware = m; this.paintAware(); }
+
+  // alarms, timers, a focus session (the host's timers.py): what is set, with a countdown, and new ones
+  asTimers() {
+    const list = h('div', { class: 'aware', t: 'timers' });
+    const mins = h('input', { type: 'number', min: 1, max: 1440, value: 5, class: 'num', t: 'timer:minutes' });
+    const clock = h('input', { type: 'time', value: '07:30', t: 'alarm:at' });
+    const focus = h('button', { class: 'btn', t: 'button:focus', onclick: () => this.c.send('panel-do', { name: 'focus' }) }, 'Start a focus session');
+    const two = (n) => String(n).padStart(2, '0');
+    const left = (s) => { s = Math.max(0, Math.round(s)); const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60); return hh ? `${hh}:${two(mm)}:${two(s % 60)}` : `${mm}:${two(s % 60)}`; };
+    const what = (x) => x.kind === 'alarm' ? `Alarm at ${x.clock}` : x.kind === 'timer' ? `Timer, rings at ${x.at}` :
+      `Focus: ${x.phase === 'work' ? 'work' : 'a break'}, round ${x.round} of ${x.rounds}`;
+    const paint = () => {
+      const m = this.timers || { items: [] }, age = (performance.now() - (this.timersAt || 0)) / 1000;
+      const rows = m.items.map((x) => h('div', { class: 'now', t: `timer:${x.id}` }, h('span', {}, { alarm: 'Alarm', timer: 'Timer', focus: 'Focus' }[x.kind]),
+        h('div', {}, h('b', {}, left(x.left - age)), h('small', {}, what(x))),
+        h('button', { class: 'btn', t: `cancel:${x.id}`, onclick: () => this.c.send('panel-do', { name: 'cancel', what: x.id }) }, 'Cancel')));
+      const ring = m.ringing && h('button', { class: 'btn careful', t: 'button:dismiss', onclick: () => this.c.send('panel-do', { name: 'dismiss' }) }, 'Stop the alarm');
+      list.replaceChildren(...[ring, ...rows].filter(Boolean), ...(rows.length || ring ? [] : [h('small', {}, 'Nothing is set.')]));
+      focus.textContent = m.items.some((x) => x.kind === 'focus') ? 'Stop the focus session' : 'Start a focus session';
+    };
+    const tick = setInterval(paint, 1000);
+    this.rows.push({ any: true, update() {}, leave: () => { clearInterval(tick); this.paintTimers = null; } });
+    this.paintTimers = paint; paint();
+    this.c.send('panel-do', { name: 'timers' });           // (the host sends what is set now)
+    const start = h('div', { class: 'row wide' }, h('div', { class: 'text' }, h('span', { class: 'name' }, 'New'), h('small', {}, 'A timer of so many minutes, an alarm at a time (the next time the clock shows it).')),
+      h('div', { class: 'seg' }, mins, h('button', { class: 'btn', t: 'button:timer', onclick: () => this.c.send('panel-do', { name: 'timer', what: String(mins.value) }) }, 'Start a timer'),
+        clock, h('button', { class: 'btn', t: 'button:alarm', onclick: () => this.c.send('panel-do', { name: 'alarm', what: clock.value }) }, 'Set the alarm'), focus));
+    return h('div', {}, list, start);
+  }
+  setTimers(m) { this.timers = m; this.timersAt = performance.now(); this.paintTimers?.(); }
   paintAware() {
     const el = this.awareEl, m = this.aware;
     if (!el) return;

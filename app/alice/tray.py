@@ -137,6 +137,8 @@ CHOICES = [('climb_route', '', 'Route: up a side or the front'), ('climb_route',
 # title. Keyed by the Do entry they replace; the ones with no entry of their own ('+...') go at the end.
 # ids: CLIP_BASE + 100 * n (automatic), + 1 + k (clip k), + 99 (the "now" line when it has no id of its own).
 CLIP_BASE = 1000
+TIMER_BASE = 700        # Timers > a timer of TIMER_MINUTES[n]: TIMER_BASE + n; + 50.. the rest of the Timers menu
+TIMER_MINUTES = (1, 5, 10, 15, 25, 60)
 CLIP_MENUS = [('stroll', 'walk', 'stroll', 'Walk'), ('sit', 'sit', 'dangle', 'Sit on an edge'), ('hang', 'hang', 'hang', 'Hang from an edge'),
               ('lean', 'lean', 'lean', 'Lean on a window edge'), ('gesture', 'gesture', 'gesture', 'Look around, fidget'),
               ('emote', 'emote', 'emote', 'Do something cute'), ('dance', 'dance', 'dance', 'Dance'),
@@ -183,10 +185,12 @@ class Tray:
         a = self.a
         return [
             *([(60, {'label': 'Bring her back (she crashed)'})] if a.off else []),
+            *([(TIMER_BASE + 50, {'label': 'Stop the alarm'})] if a.timers.ringing else []),
             (1, {'label': 'Hide Alice' if a.visible else 'Show Alice'}),
             (2, {'label': 'Resume' if a.paused else 'Pause'}),
             (3, {'label': 'Reset position'}),
             (9, {'label': 'Do', 'children-display': 'submenu'}, self.do_menu()),
+            self.timer_menu(),
             self.model_menu(),
             (13, {'label': 'Chibi mode', 'toggle-type': 'checkmark', 'toggle-state': int(bool(a.settings['avatar'].get('chibi')))}),
             (14, {'label': 'Big screen', 'toggle-type': 'checkmark', 'toggle-state': int(a.big)}),
@@ -202,6 +206,18 @@ class Tray:
             (7, {'type': 'separator'}),
             (8, {'label': 'Quit Alice'}),
         ]
+
+    def timer_menu(self):
+        """Timers: a timer of so many minutes, a focus session (or stop it), an alarm (on the panel: a time needs typing), cancel"""
+        t, T = self.a.timers, self.a.settings['timers']
+        f = t.focus_item()
+        kids = [(TIMER_BASE + n, {'label': f'Timer: {m} minute{"s" if m > 1 else ""}'}) for n, m in enumerate(TIMER_MINUTES)]
+        kids += [(TIMER_BASE + 40, {'type': 'separator'}),
+                 (TIMER_BASE + 51, {'label': 'Stop the focus session'} if f else
+                  {'label': f'Focus session ({T["focus_minutes"]:g}/{T["break_minutes"]:g} minutes)'}),
+                 (TIMER_BASE + 52, {'label': 'Set an alarm…'}),
+                 *([(TIMER_BASE + 53, {'label': f'Cancel all ({len(t.items)})'})] if t.items else [])]
+        return (TIMER_BASE + 49, {'label': 'Timers', 'children-display': 'submenu'}, kids)
 
     def do_menu(self):
         own = {'fly': self.fly_menu, 'climb': self.climb_menu, 'climbdown': self.down_menu}
@@ -295,6 +311,14 @@ class Tray:
               61: lambda: self.a.toggle_setting('sound', 'muted'),
               17: self.a.toggle_autostart, 60: lambda: self.a.come_back(asked=True),
               15: self.a.take_picture}.get(item_id)
+        if TIMER_BASE <= item_id < TIMER_BASE + len(TIMER_MINUTES):
+            m = TIMER_MINUTES[item_id - TIMER_BASE]
+            fn = lambda: self.a.do(f'timer minutes={m}')  # noqa: E731
+        elif item_id in (TIMER_BASE + 50, TIMER_BASE + 51, TIMER_BASE + 52, TIMER_BASE + 53):
+            fn = {TIMER_BASE + 50: lambda: self.a.do('dismiss'),
+                  TIMER_BASE + 51: lambda: self.a.do('cancel focus' if self.a.timers.focus_item() else 'focus'),
+                  TIMER_BASE + 52: lambda: self.a.open_panel('timers'),
+                  TIMER_BASE + 53: lambda: self.a.do('cancel all')}[item_id]
         if item_id in DO_IDS:
             fn = lambda what=DO_IDS[item_id]: self.a.do(what)  # noqa: E731
         elif MODEL_BASE <= item_id < MODEL_BASE + 99:
