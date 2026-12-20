@@ -16,8 +16,10 @@ fetches the project-local pieces; it never installs system packages itself, it p
 | `nodejs`, `npm` | fetch three.js / three-vrm, generate `index.html` | 1 |
 | `mesa`, `vulkan-intel` | iGPU rendering (default) | all |
 | `nvidia-utils`, `nvidia-prime` | dGPU for AI work | 4+ |
+| `libpulse` (`pactl`; with `pipewire-pulse`) | dance to music: which apps play audio (`pactl subscribe`, `list sink-inputs`); without it she just doesn't dance to music | 2 |
 
-All of the above are installed on the dev machine. Phases 1 and 2 added no system packages.
+All of the above are installed on the dev machine. Phases 1 and 2 added no system packages. The screen saver
+uses the compositor's `ext_idle_notifier_v1` (Hyprland has it) over its own Wayland connection: no package.
 
 ## Optional (Phase 0 comparison spikes and tests)
 
@@ -27,6 +29,7 @@ All of the above are installed on the dev machine. Phases 1 and 2 added no syste
 | `godot` (4.8) | stack (c) spike |
 | `grim` | screenshots when checking poses (`tools/movetest.py`) |
 | `wf-recorder` | reproducing the screen-recording frame-rate drop |
+| `blender` (4.2+, tested with 5.3.1) | importing and editing animation clips (`tools/blender/`, `tools/import_clips.py`); not needed to run Alice. `setup.sh` adds the **VRM format** add-on (saturday06, MIT) to your Blender user folder |
 
 ## Project-local (fetched by `setup.sh`, git-ignored)
 
@@ -45,6 +48,9 @@ pick any character, search the clip name, **Download → Format: FBX Binary, Ski
 Keyframe Reduction: none**, and rename the file as in the CREDITS table. `./setup.sh` lists what is missing.
 Without them she still works: a state with no clip falls back to another state's clip or a code-made pose.
 Which file plays for which state: `app/defaults/animations.json`.
+
+**Quaternius Universal Animation Library 1 and 2** (CC0): the Standard zips from quaternius.com in `~/Downloads`, then
+`python3 tools/import_clips.py` (needs Blender; about 5 minutes, once).
 
 **Avatars**: your own `.vrm` files in `models/` (see `models/MODELS.md` locally for their licenses).
 

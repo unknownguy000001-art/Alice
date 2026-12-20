@@ -118,6 +118,7 @@ characters/<id>/
 
 ## Working rules for Claude Code
 
+- **Clips first, code second:** for any motion problem, first find a real clip (Mate Engine, Quaternius, Mixamo, Booth, VRoid), fix or adapt it in Blender with the `tools/blender` scripts if needed, and use runtime code only to place her in the world (hands on edges, feet on surfaces, look-at) and for subtle procedural overlays (breathing, sway, eye darts, voice nods). If a needed clip must be downloaded by me, give me an exact list instead of faking it with code.
 - Commit to git after each working step with clear messages. Keep a `PROGRESS.md` with what's done, what's next and known bugs, so a new session can resume.
 - Ask before installing system packages (`pacman`/`paru`) or editing my Hyprland/Noctalia config — show the exact change. Never edit `~/.config/hypr` directly without asking; prefer a separate sourced file.
 - Write a `setup.sh` + `DEPENDENCIES.md` so the project works on my other SSD.

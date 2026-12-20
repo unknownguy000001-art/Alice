@@ -1,0 +1,140 @@
+{
+  "_comment": [
+    "Speech-bubble lines she says now and then in a state ([interact] random_messages, message_language).",
+    "Our own lines (Mate Engine's idea, not its text). States: held (you are dragging her), window_sit (sitting on a",
+    "window's top edge), sit (sitting on the floor or the screen's edge), dance. Add or change lines freely;",
+    "a character pack can bring its own file later (Phase 7).",
+    "One-off reactions: bar_hidden / bar_shown (the bar hid or came back while she was up at the top); hand_offer (Do >",
+    "Hold my hand), hand_hold (she has your hand), hand_wave / hand_pout (you let go)."
+  ],
+  "en": {
+    "held": [
+      "Whoa, whoa! Not so high!",
+      "Where are we going?",
+      "I can walk, you know...",
+      "Careful, careful!",
+      "Wheee~",
+      "Put me somewhere nice, okay?",
+      "My hair's going everywhere!",
+      "Are you taking me on a trip?"
+    ],
+    "window_sit": [
+      "Good view from up here.",
+      "I'll just sit here and keep you company.",
+      "Is this window important? I'm staying anyway.",
+      "Don't close this one, okay?",
+      "Mind if I watch?",
+      "Comfy spot!"
+    ],
+    "sit": [
+      "Taking a little break.",
+      "Mm... nice and quiet.",
+      "What are you working on?",
+      "I'll be right here.",
+      "Don't forget to drink some water.",
+      "Ahh, my feet needed this."
+    ],
+    "dance": [
+      "I love this song!",
+      "Dance with me!",
+      "One, two, one, two~",
+      "Turn it up!",
+      "How are my moves?"
+    ],
+    "bar_hidden": [
+      "Whoa, where did the bar go?",
+      "Hey! I was holding on to that!",
+      "The bar just vanished..."
+    ],
+    "bar_shown": [
+      "Oh, the bar's back.",
+      "Hi again, bar!",
+      "Something to hold on to again."
+    ],
+    "hand_offer": [
+      "Give me your hand?",
+      "Here, take my hand!",
+      "Hold hands with me?"
+    ],
+    "hand_hold": [
+      "Got you~",
+      "Your hand's warm.",
+      "Don't let go, okay?",
+      "Where shall we go?",
+      "Hehe..."
+    ],
+    "hand_wave": [
+      "See you!",
+      "Bye-bye, hand!",
+      "Come back soon~"
+    ],
+    "hand_pout": [
+      "Hmph.",
+      "Hey! I wasn't done!",
+      "So rude..."
+    ]
+  },
+  "ja": {
+    "held": [
+      "わわっ、高いよ〜！",
+      "どこに連れてくの？",
+      "自分で歩けるのに…",
+      "そーっとね、そーっと！",
+      "わーい！",
+      "いいところに置いてね？",
+      "髪がぐちゃぐちゃ〜！"
+    ],
+    "window_sit": [
+      "ここ、眺めがいいね。",
+      "ここで見ててあげる。",
+      "このウィンドウ、閉じないでね？",
+      "見ててもいい？",
+      "特等席だよ！"
+    ],
+    "sit": [
+      "ちょっと休憩〜。",
+      "静かでいいね。",
+      "何してるの？",
+      "ここにいるからね。",
+      "お水飲んでね。"
+    ],
+    "dance": [
+      "この曲好き！",
+      "一緒に踊ろ！",
+      "ワン、ツー、ワン、ツー♪",
+      "どう？うまいでしょ？"
+    ],
+    "bar_hidden": [
+      "あれ、バーが消えた？",
+      "わっ、つかんでたのに！",
+      "バー、どこ行ったの？"
+    ],
+    "bar_shown": [
+      "あ、バーが戻ってきた。",
+      "おかえり、バー！",
+      "またつかまれるね。"
+    ],
+    "hand_offer": [
+      "手、つなご？",
+      "はい、手！",
+      "手をつないでくれる？"
+    ],
+    "hand_hold": [
+      "つかまえた〜",
+      "手、あったかいね。",
+      "離さないでね？",
+      "どこ行こっか？",
+      "えへへ…"
+    ],
+    "hand_wave": [
+      "またね！",
+      "ばいばい、またつなごうね。",
+      "すぐ戻ってきてね〜"
+    ],
+    "hand_pout": [
+      "むぅ。",
+      "まだつないでたかったのに！",
+      "ひどいなぁ…"
+    ]
+  }
+}

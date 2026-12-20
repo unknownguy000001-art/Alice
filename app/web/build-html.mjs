@@ -10,13 +10,13 @@ const map = JSON.stringify({ imports: {
   '@pixiv/three-vrm-animation': './node_modules/@pixiv/three-vrm-animation/lib/three-vrm-animation.module.js',
 } });
 const hash = createHash('sha256').update(map).digest('base64');
-const page = (title, body) => `<!DOCTYPE html>
+const page = (title, body, css = '') => `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-${hash}'; connect-src 'self' file: data: blob:; img-src 'self' data: blob:">
 <title>${title}</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css">${css}
 <script type="importmap">${map}</script>
 </head>
 <body>
@@ -27,7 +27,7 @@ ${body}
 writeFileSync(new URL('./index.html', import.meta.url), page('alice', `<canvas id="c"></canvas>
 <div id="bubble" hidden></div>
 <div id="hud" hidden></div>
-<script type="module" src="js/main.js"></script>`));
+<script type="module" src="js/main.js"></script>`, '\n<link rel="stylesheet" href="panel.css">'));
 writeFileSync(new URL('./sheet.html', import.meta.url), page('alice clip sheet', `<canvas id="c"></canvas>
 <script type="module" src="js/sheet.js"></script>`));
 console.log('index.html + sheet.html written, importmap hash', hash);

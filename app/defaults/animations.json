@@ -13,30 +13,55 @@
     "Sources and licences: assets/animations/CREDITS.md.",
     "Mate Engine clips (assets/animations/mate-engine/, © Shiny, converted locally by setup.sh; never committed):",
     "  prefer: when any preferred variant of a state loads, the others are dropped; optional: a missing file is not an error.",
+    "  extra: keeps its own (small) weight beside the preferred variants: the Quaternius clips that also play by themselves, rarely.",
+    "  calm: the idles she stands in while she holds your hand (no twirls, hands free).",
     "  place: 'floor' (lowest joint on the ground: floor sits, lying) or 'seat' (hips at sitting height: edge sits).",
-    "  yaw: body turn for lying loops (radians). New loops: lean, peek_left, peek_right, lie; one-shots: hover, fly_land, dance."
+    "  yaw: body turn for lying loops (radians). New loops: lean, peek_left, peek_right, lie; one-shots: hover, fly_land, dance.",
+    "  label: a name for the variant in menus (Tray > Do > Fly, Sit, Hang, Stand idle...); weight 0 = only when picked there. Labelled",
+    "  variants stay in the menus when preferred ones replace them in the automatic mix.",
+    "  Quaternius clips (cc0/quaternius/, CC0): edited/ = adapted in Blender, see tools/blender/recipes.json.",
+    "  speed on Mate Engine clips: the speeds its Animator Controller plays them at (idles x0.4-1, sleep x0.6, window lay x2).",
+    "  shy: the cursor resting on her middle (Mate Engine's 'Intime Region' reaction).",
+    "  intro: plays once when she starts or a model is loaded (Mate Engine's entry state), then idle (1 s blend).",
+    "  *_m (idle_m, held_m, sit_m, dance_m): Mate Engine's husbando set, used instead of the plain state with [avatar] style = \"masculine\".",
+    "  big / saver: Big Screen and the screen saver (Mate Engine's BIG_SCREEN_01 and SCREEN_SAVER_01-04), 20 s each, 4 s blends.",
+    "Climbing (round 5): climb (labels: Tray > Do > Climb), climb_down (a climbing-down clip, if downloaded),",
+    "  slide (sliding down braking with the hands), hang_braced (braced at a window corner), pull_up / pull_free / crouch_up",
+    "  (onto a window top: braced hang to crouch, free-hang climb, crouch to stand) and drop (push off): these keep their",
+    "  root motion (inPlace: false) and are placed by contacts (ledge.js: hands on the edge, then feet on the top)."
   ],
   "states": {
+    "intro": [
+      {
+        "file": "assets/animations/mate-engine/PET_INTRO/PET_INTRO.vrma",
+        "optional": true
+      }
+    ],
     "idle": [
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.4,
+        "label": "Idle 1 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_01.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "label": "Idle U1 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_02.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "label": "Idle U2 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_03.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "label": "Idle U3 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_04.vrma",
@@ -47,12 +72,14 @@
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_2.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "label": "Idle 2 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_14.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_4.vrma",
@@ -74,22 +101,26 @@
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_15.vrma",
         "prefer": true,
         "optional": true,
-        "weight": 0.5
+        "weight": 0.5,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_13.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_9.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.75
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_12.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_6.vrma",
@@ -100,12 +131,14 @@
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_10.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.85
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_11.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "speed": 0.4
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_7.vrma",
@@ -150,10 +183,13 @@
       },
       {
         "file": "assets/animations/booth/natural_standing_idle.vrma",
-        "weight": 3
+        "weight": 3,
+        "label": "Natural standing (Booth)",
+        "calm": true
       },
       {
-        "file": "assets/animations/cc0/sachi/idle05.vrma"
+        "file": "assets/animations/cc0/sachi/idle05.vrma",
+        "label": "Idle 05 (Sachi, CC0)"
       },
       {
         "file": "assets/animations/cc0/sachi/idle04.vrma"
@@ -162,7 +198,8 @@
         "file": "assets/animations/cc0/sachi/02idle.vrma"
       },
       {
-        "file": "assets/animations/cc0/ai77/idle/standing_shyly_hands_clasped_behind_the_back_gently_swayin.vrma"
+        "file": "assets/animations/cc0/ai77/idle/standing_shyly_hands_clasped_behind_the_back_gently_swayin.vrma",
+        "label": "Shy, hands behind her back (CC0)"
       },
       {
         "file": "assets/animations/cc0/sachi/stand01.vrma",
@@ -170,17 +207,89 @@
       },
       {
         "file": "assets/animations/mixamo/weight_shift.fbx",
-        "weight": 0.5
+        "weight": 0.5,
+        "label": "Weight shift (Mixamo)"
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/stand_relaxed.vrma",
+        "label": "Relaxed (Quaternius)",
+        "optional": true,
+        "weight": 0.3,
+        "extra": true,
+        "calm": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/stand_chatting.vrma",
+        "label": "Chatting, hands moving (Quaternius)",
+        "optional": true,
+        "weight": 0.3,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/stand_arms_folded.vrma",
+        "label": "Arms folded (Quaternius)",
+        "optional": true,
+        "weight": 0.3,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/stand_on_the_phone.vrma",
+        "label": "On the phone (Quaternius)",
+        "optional": true,
+        "weight": 0.1,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/lean_forward.vrma",
+        "label": "Leaning toward you (Quaternius)",
+        "optional": true,
+        "weight": 0.2,
+        "extra": true
       }
     ],
     "walk": [
       {
         "file": "assets/animations/mate-engine/PET_LOCOMOTION/walk_cycle_sexy_02_light.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "label": "Walk (Mate Engine)"
       },
       {
-        "file": "assets/animations/booth/daraten/walk_loop.vrma"
+        "file": "assets/animations/booth/daraten/walk_loop.vrma",
+        "label": "Simple walk (Booth)"
+      },
+      {
+        "file": "assets/animations/mixamo/female_walk.fbx",
+        "label": "Female walk (Mixamo)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mixamo/happy_walk.fbx",
+        "label": "Happy walk (Mixamo)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/ual1/walk_loop.vrma",
+        "label": "Casual walk (Quaternius)",
+        "optional": true,
+        "weight": 0.12,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/ual1/walk_formal_loop.vrma",
+        "label": "Upright walk (Quaternius)",
+        "optional": true,
+        "weight": 0.12,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/ual1/jog_fwd_loop.vrma",
+        "label": "Jog (Quaternius)",
+        "optional": true,
+        "weight": 0.06,
+        "extra": true
       }
     ],
     "fall": [
@@ -192,10 +301,30 @@
       {
         "file": "assets/animations/mate-engine/PET_MISC/PET_DRAGGING.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "label": "Dragged (Mate Engine)"
       },
       {
-        "file": "assets/animations/mixamo/treading_water.fbx"
+        "file": "assets/animations/mixamo/treading_water.fbx",
+        "label": "Treading Water (Mixamo)"
+      },
+      {
+        "file": "assets/animations/mixamo/hanging_idle.fbx",
+        "label": "Dangling by the hands (Mixamo)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mixamo/floating.fbx",
+        "label": "Floating (Mixamo)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/air_tread.vrma",
+        "label": "Paddling in the air (Quaternius)",
+        "optional": true,
+        "weight": 0
       }
     ],
     "float": [
@@ -211,11 +340,58 @@
     "fly": [
       {
         "file": "assets/animations/cc0/sachi/3airplane01.vrma",
+        "label": "Airplane, arms out (Sachi 01, CC0)",
         "weight": 2
       },
       {
         "file": "assets/animations/cc0/sachi/3airplane02.vrma",
-        "from": 1.5
+        "from": 1.5,
+        "label": "Airplane, gliding (Sachi 02, CC0)"
+      },
+      {
+        "file": "assets/animations/cc0/sachi/3airplane05.vrma",
+        "label": "Airplane 05 (Sachi, CC0)",
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mixamo/flying.fbx",
+        "label": "Superhero (Mixamo: Flying)",
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mate-engine/U_MOTIONS/Float_v3.vrma",
+        "label": "Float v3 (Mate Engine)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mate-engine/U_MOTIONS/Float_2.vrma",
+        "label": "Float 2 (Mate Engine)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_INTRO/PET_INTRO_LOOP.vrma",
+        "label": "Intro float (Mate Engine)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mixamo/floating.fbx",
+        "label": "Floating (Mixamo)",
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/air_swim.vrma",
+        "label": "Swimming through the air (Quaternius)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/air_tread.vrma",
+        "label": "Paddling in the air (Quaternius)",
+        "optional": true,
+        "weight": 0
       }
     ],
     "fly_land": [
@@ -226,18 +402,20 @@
     ],
     "hang": [
       {
-        "file": "assets/animations/mixamo/braced_hang.fbx",
-        "from": 0.56,
-        "weight": 2
+        "file": "assets/animations/mixamo/hanging_idle.fbx",
+        "label": "Hanging Idle (Mixamo)"
       },
       {
-        "file": "assets/animations/mixamo/hanging_idle.fbx"
+        "file": "assets/animations/mixamo/hanging_idle_knees_up.fbx",
+        "label": "Hanging Idle, knees up (Mixamo)",
+        "optional": true,
+        "weight": 0
       }
     ],
     "pull_up": [
       {
         "file": "assets/animations/mixamo/braced_hang_to_crouch.fbx",
-        "inPlaceY": true
+        "inPlace": false
       }
     ],
     "sit": [
@@ -245,25 +423,29 @@
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_01.vrma",
         "prefer": true,
         "optional": true,
-        "place": "seat"
+        "place": "seat",
+        "label": "Sit 1 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_03.vrma",
         "prefer": true,
         "optional": true,
-        "place": "seat"
+        "place": "seat",
+        "label": "Sit 3 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_SMOOTHIE_01.vrma",
         "prefer": true,
         "optional": true,
-        "place": "seat"
+        "place": "seat",
+        "label": "Sit, smoothie (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/suwari1.vrma",
         "prefer": true,
         "optional": true,
-        "place": "seat"
+        "place": "seat",
+        "label": "Sit 5 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/suwari1_copy.vrma",
@@ -275,25 +457,29 @@
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/suwari3.vrma",
         "prefer": true,
         "optional": true,
-        "place": "seat"
+        "place": "seat",
+        "label": "Sit 6 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_02.vrma",
         "prefer": true,
         "optional": true,
-        "place": "seat"
+        "place": "seat",
+        "label": "Sit 2 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_04.vrma",
         "prefer": true,
         "optional": true,
-        "place": "seat"
+        "place": "seat",
+        "label": "Sit 4 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/sit_1.vrma",
         "prefer": true,
         "optional": true,
-        "place": "seat"
+        "place": "seat",
+        "label": "Sit 7 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/PET_SITTING_DEMO_2.vrma",
@@ -304,16 +490,34 @@
       },
       {
         "file": "assets/animations/mixamo/sitting_idle.fbx",
-        "weight": 2
+        "weight": 2,
+        "label": "Sitting Idle (Mixamo)"
       },
       {
-        "file": "assets/animations/mixamo/sitting_legs_crossed.fbx"
+        "file": "assets/animations/mixamo/sitting_legs_crossed.fbx",
+        "label": "Legs crossed (Mixamo)"
       },
       {
-        "file": "assets/animations/booth/daraten/sit_idle.vrma"
+        "file": "assets/animations/booth/daraten/sit_idle.vrma",
+        "label": "Simple sit (Booth)"
       },
       {
-        "file": "assets/animations/cc0/sachi/sit01.vrma"
+        "file": "assets/animations/cc0/sachi/sit01.vrma",
+        "label": "Sit 01 (Sachi, CC0)"
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/ual1/sitting_idle_loop.vrma",
+        "label": "Sitting still (Quaternius)",
+        "optional": true,
+        "weight": 0,
+        "place": "seat"
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/ual1/sitting_talking_loop.vrma",
+        "label": "Sitting, chatting (Quaternius)",
+        "optional": true,
+        "weight": 0,
+        "place": "seat"
       }
     ],
     "sit_floor": [
@@ -321,31 +525,36 @@
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_05.vrma",
         "prefer": true,
         "optional": true,
-        "place": "floor"
+        "place": "floor",
+        "label": "Floor 1 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_07.vrma",
         "prefer": true,
         "optional": true,
-        "place": "floor"
+        "place": "floor",
+        "label": "Floor 2 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/WINDOW_LAY_10.vrma",
         "prefer": true,
         "optional": true,
-        "place": "floor"
+        "place": "floor",
+        "label": "Floor 5 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/WINDOW_LAY_8.vrma",
         "prefer": true,
         "optional": true,
-        "place": "floor"
+        "place": "floor",
+        "label": "Floor 3 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/WINDOW_LAY_9.vrma",
         "prefer": true,
         "optional": true,
-        "place": "floor"
+        "place": "floor",
+        "label": "Floor 4 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY_6.vrma",
@@ -384,16 +593,26 @@
       },
       {
         "file": "assets/animations/booth/daraten/duck_sit_idle.vrma",
-        "weight": 2
+        "weight": 2,
+        "label": "Duck sit (Booth)"
       },
       {
-        "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_look_awa.vrma"
+        "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_look_awa.vrma",
+        "label": "Looking away (CC0)"
       },
       {
-        "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_smile_ge.vrma"
+        "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_smile_ge.vrma",
+        "label": "Smiling (CC0)"
       },
       {
         "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_smile_ha.vrma"
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/ual1/crouch_idle_loop.vrma",
+        "label": "Crouching (Quaternius)",
+        "optional": true,
+        "weight": 0,
+        "place": "floor"
       }
     ],
     "sleep_sit": [
@@ -408,7 +627,8 @@
         "prefer": true,
         "optional": true,
         "place": "floor",
-        "yaw": 0
+        "yaw": 0,
+        "speed": 0.6
       },
       {
         "file": "assets/animations/mixamo/laying_sleeping.fbx",
@@ -421,7 +641,8 @@
         "prefer": true,
         "optional": true,
         "place": "floor",
-        "weight": 2
+        "weight": 2,
+        "speed": 2
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_06.vrma",
@@ -455,15 +676,24 @@
       {
         "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_1.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "label": "Pose 1 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_3.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "label": "Idle 3 (Mate Engine)"
       },
       {
-        "file": "assets/animations/booth/natural_standing_idle.vrma"
+        "file": "assets/animations/booth/natural_standing_idle.vrma",
+        "label": "Natural standing (Booth)"
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/stand_arms_folded.vrma",
+        "label": "Arms folded (Quaternius)",
+        "optional": true,
+        "weight": 0
       }
     ],
     "peek_left": [
@@ -481,7 +711,28 @@
     "climb": [
       {
         "file": "assets/animations/mixamo/climbing_up_wall.fbx",
-        "inPlaceY": true
+        "inPlaceY": true,
+        "label": "Wall climb (Mixamo: Climbing Up Wall)"
+      },
+      {
+        "file": "assets/animations/mixamo/climbing_ladder.fbx",
+        "inPlaceY": true,
+        "label": "Hand over hand (Mixamo: Climbing Ladder)",
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/mixamo/braced_hang_hop_up.fbx",
+        "inPlaceY": true,
+        "label": "Hop up, braced (Mixamo: Braced Hang Hop Up)",
+        "weight": 0,
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mixamo/climbing.fbx",
+        "inPlaceY": true,
+        "label": "Climbing (Mixamo: Climbing)",
+        "weight": 0,
+        "optional": true
       }
     ],
     "jump": [
@@ -521,24 +772,56 @@
       {
         "file": "assets/animations/mixamo/surprised.fbx",
         "to": 2.2,
-        "weight": 2
+        "weight": 2,
+        "label": "Surprised (Mixamo)"
       },
       {
         "file": "assets/animations/cc0/ai77/standing/standing_cover_the_mouth_with_both_hands_in_surprise_and_ta.vrma",
         "from": 0.3,
         "to": 3.6,
-        "weight": 2
+        "weight": 2,
+        "label": "Hands over her mouth (CC0)"
       },
       {
         "file": "assets/animations/mate-engine/PET_MISC/PET_SHY_POINT.vrma",
         "optional": true,
         "from": 0.3,
-        "to": 5.5
+        "to": 5.5,
+        "label": "Shy (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_3.vrma",
         "optional": true,
-        "to": 3.5
+        "to": 3.5,
+        "label": "Pose 3 (Mate Engine)"
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/flinch_body.vrma",
+        "label": "Flinch, body (Quaternius)",
+        "optional": true,
+        "weight": 0.4,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/flinch_head.vrma",
+        "label": "Flinch, head (Quaternius)",
+        "optional": true,
+        "weight": 0.4,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/shake_head_no.vrma",
+        "label": "Shakes her head (Quaternius)",
+        "optional": true,
+        "weight": 0.4,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/knocked_over.vrma",
+        "label": "Knocked over, gets up (Quaternius)",
+        "optional": true,
+        "weight": 0.15,
+        "extra": true
       }
     ],
     "headpat": [
@@ -568,44 +851,63 @@
         "optional": true
       }
     ],
+    "shy": [
+      {
+        "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_3.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_MISC/HoverReaction.vrma",
+        "optional": true
+      }
+    ],
     "gesture": [
       {
-        "file": "assets/animations/mixamo/look_around.fbx"
+        "file": "assets/animations/mixamo/look_around.fbx",
+        "label": "Look around (Mixamo)"
       },
       {
-        "file": "assets/animations/mixamo/look_over_shoulder.fbx"
+        "file": "assets/animations/mixamo/look_over_shoulder.fbx",
+        "label": "Over her shoulder (Mixamo)"
       },
       {
-        "file": "assets/animations/mixamo/thinking.fbx"
+        "file": "assets/animations/mixamo/thinking.fbx",
+        "label": "Thinking (Mixamo)"
       },
       {
-        "file": "assets/animations/cc0/fm/005_smartphone.vrma"
+        "file": "assets/animations/cc0/fm/005_smartphone.vrma",
+        "label": "Smartphone (fumi2kick, CC0)"
       },
       {
-        "file": "assets/animations/cc0/ai77/standing/standing_with_one_hand_on_the_cheek_tilting_the_head_and_sm.vrma"
+        "file": "assets/animations/cc0/ai77/standing/standing_with_one_hand_on_the_cheek_tilting_the_head_and_sm.vrma",
+        "label": "Hand on her cheek (CC0)"
       },
       {
         "file": "assets/animations/cc0/ai77/idle/standing_look_around_from_side_to_side_as_if_searching_the.vrma"
       },
       {
-        "file": "assets/animations/cc0/sachi/skirt01.vrma"
+        "file": "assets/animations/cc0/sachi/skirt01.vrma",
+        "label": "Skirt (Sachi, CC0)"
       },
       {
         "file": "assets/animations/cc0/sachi/zatu01.vrma",
         "from": 3.0,
         "to": 28.0,
-        "weight": 0.5
+        "weight": 0.5,
+        "label": "Stretch (Sachi, CC0)"
       },
       {
         "file": "assets/animations/cc0/sachi/hima01.vrma",
-        "weight": 0.5
+        "weight": 0.5,
+        "label": "Bored (Sachi, CC0)"
       },
       {
         "file": "assets/animations/mixamo/gestures/happy_hand_gesture.fbx"
       },
       {
         "file": "assets/animations/vroid/vrma_06_model_pose.vrma",
-        "weight": 0.5
+        "weight": 0.5,
+        "label": "Model pose (VRoid)"
       },
       {
         "file": "assets/animations/mate-engine/PET_BIG_SCREEN/BIG_SCREEN_01.vrma",
@@ -622,36 +924,71 @@
       {
         "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_04.vrma",
         "optional": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/snack.vrma",
+        "label": "Eats a snack (Quaternius)",
+        "optional": true,
+        "weight": 0.15,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/pick_something_up.vrma",
+        "label": "Picks something up (Quaternius)",
+        "optional": true,
+        "weight": 0.15,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/kneel_and_tinker.vrma",
+        "label": "Kneels and tinkers (Quaternius)",
+        "optional": true,
+        "weight": 0
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/call_out.vrma",
+        "label": "Calls out (Quaternius)",
+        "optional": true,
+        "weight": 0.15,
+        "extra": true
       }
     ],
     "emote": [
       {
         "file": "assets/animations/vroid/vrma_03_peace_sign.vrma",
         "from": 0.8,
-        "to": 10.5
+        "to": 10.5,
+        "label": "Peace sign (VRoid)"
       },
       {
-        "file": "assets/animations/vroid/vrma_05_spin.vrma"
+        "file": "assets/animations/vroid/vrma_05_spin.vrma",
+        "label": "Spin (VRoid)"
       },
       {
-        "file": "assets/animations/cc0/ai77/standing/standing_clap_happily_and_make_a_small_jump_in_place.vrma"
+        "file": "assets/animations/cc0/ai77/standing/standing_clap_happily_and_make_a_small_jump_in_place.vrma",
+        "label": "Clap and jump (CC0)"
       },
       {
-        "file": "assets/animations/cc0/ai77/standing/standing_with_one_hand_making_a_small_heart_gesture_near_the.vrma"
+        "file": "assets/animations/cc0/ai77/standing/standing_with_one_hand_making_a_small_heart_gesture_near_the.vrma",
+        "label": "Small heart (CC0)"
       },
       {
-        "file": "assets/animations/cc0/ai77/standing/standing_make_a_small_double_fist_pump_with_a_joyful_expres.vrma"
+        "file": "assets/animations/cc0/ai77/standing/standing_make_a_small_double_fist_pump_with_a_joyful_expres.vrma",
+        "label": "Fist pump (CC0)"
       },
       {
-        "file": "assets/animations/cc0/ai77/standing/standing_with_both_hands_near_the_cheeks_smiling_brightly_w.vrma"
+        "file": "assets/animations/cc0/ai77/standing/standing_with_both_hands_near_the_cheeks_smiling_brightly_w.vrma",
+        "label": "Hands on her cheeks (CC0)"
       },
       {
         "file": "assets/animations/cc0/sachi/happy01.vrma",
-        "weight": 0.5
+        "weight": 0.5,
+        "label": "Happy (Sachi, CC0)"
       },
       {
         "file": "assets/animations/mate-engine/PET_MISC/PET_HAPPY.vrma",
-        "optional": true
+        "optional": true,
+        "label": "Happy (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_2.vrma",
@@ -664,6 +1001,20 @@
         "optional": true,
         "to": 5.0,
         "weight": 0.5
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/thumbs_up.vrma",
+        "label": "Thumbs up (Quaternius)",
+        "optional": true,
+        "weight": 0.3,
+        "extra": true
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/cast_a_spell.vrma",
+        "label": "Casts a spell (Quaternius)",
+        "optional": true,
+        "weight": 0.1,
+        "extra": true
       }
     ],
     "greet": [
@@ -694,7 +1045,8 @@
       },
       {
         "file": "assets/animations/cc0/sachi/sitwave01.vrma",
-        "to": 10.0
+        "to": 10.0,
+        "place": "seat"
       }
     ],
     "sit_down": [
@@ -728,27 +1080,204 @@
     "dance": [
       {
         "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING.vrma",
-        "optional": true
+        "optional": true,
+        "label": "Dance 1 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_10.vrma",
-        "optional": true
+        "optional": true,
+        "label": "Dance 10 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_11.vrma",
-        "optional": true
+        "optional": true,
+        "label": "Dance 11 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_13.vrma",
-        "optional": true
+        "optional": true,
+        "label": "Dance 13 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_9.vrma",
-        "optional": true
+        "optional": true,
+        "label": "Dance 9 (Mate Engine)"
       },
       {
         "file": "assets/animations/mate-engine/PET_DANCING/PET_DANCING_7.vrma",
+        "optional": true,
+        "speed": 1.25,
+        "label": "Dance 7 (Mate Engine)"
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/groove.vrma",
+        "label": "Groove (Quaternius)",
+        "optional": true,
+        "weight": 0
+      }
+    ],
+    "idle_m": [
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE01.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE02.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE03.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE04.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE05.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE06.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE07.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE08.vrma",
+        "optional": true,
+        "speed": 0.65
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_IDLE09.vrma",
+        "optional": true,
+        "speed": 0.65
+      }
+    ],
+    "held_m": [
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_DRAG.vrma",
         "optional": true
+      }
+    ],
+    "sit_m": [
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/HUSBANDO/HUS_SITTING.vrma",
+        "optional": true,
+        "place": "seat"
+      }
+    ],
+    "dance_m": [
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/ME_02/HUSBANDO/HUS_DANCE_01.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/ME_02/HUSBANDO/HUS_DANCE_02.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/ME_02/HUSBANDO/HUS_DANCE_03.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_DANCING/ME_02/HUSBANDO/HUS_DANCE_04.vrma",
+        "optional": true
+      }
+    ],
+    "big": [
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/BIG_SCREEN_01.vrma",
+        "optional": true,
+        "weight": 2
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE.vrma",
+        "optional": true,
+        "speed": 0.4
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_2.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_9.vrma",
+        "optional": true,
+        "speed": 0.75
+      }
+    ],
+    "saver": [
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_04.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_01.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_02.vrma",
+        "optional": true
+      },
+      {
+        "file": "assets/animations/mate-engine/PET_BIG_SCREEN/SCREEN_SAVER_03.vrma",
+        "optional": true
+      }
+    ],
+    "climb_down": [
+      {
+        "file": "assets/animations/mixamo/climbing_down_wall.fbx",
+        "inPlaceY": true,
+        "optional": true,
+        "label": "Mixamo: Climbing Down Wall"
+      }
+    ],
+    "hang_braced": [
+      {
+        "file": "assets/animations/mixamo/braced_hang.fbx",
+        "from": 0.56,
+        "pingpong": true,
+        "speed": 0.6
+      }
+    ],
+    "slide": [
+      {
+        "file": "assets/animations/mixamo/braced_hang.fbx",
+        "from": 0.56,
+        "pingpong": true,
+        "speed": 0.35
+      }
+    ],
+    "pull_free": [
+      {
+        "file": "assets/animations/mixamo/freehang_climb.fbx",
+        "inPlace": false
+      }
+    ],
+    "crouch_up": [
+      {
+        "file": "assets/animations/mixamo/falling_to_landing.fbx",
+        "from": 0.45
+      }
+    ],
+    "drop": [
+      {
+        "file": "assets/animations/mixamo/braced_hang_drop.fbx",
+        "inPlaceY": true
+      }
+    ],
+    "shimmy": [
+      {
+        "file": "assets/animations/mixamo/braced_hang_shimmy.fbx"
       }
     ]
   }

@@ -31,7 +31,7 @@ async function run() {
     scene.add(av.root);
     av.root.rotation.y = job.yaw || 0;
     const h = av.height * 1.25;
-    cam.top = h * 0.88; cam.bottom = -h * 0.12; cam.left = -h * CW / CH / 2; cam.right = h * CW / CH / 2;
+    const fr = job.frame || [0.88, -0.12], fw = h * (fr[0] - fr[1]) * CW / CH / 2; cam.top = h * fr[0]; cam.bottom = h * fr[1]; cam.left = -fw + (job.cx || 0) * h; cam.right = fw + (job.cx || 0) * h;
     cam.position.set(0, 0, 5); cam.updateProjectionMatrix();
     const cols = Math.max(...job.clips.map((c) => c.times?.length || c.n || 6));
     const sheet = document.createElement('canvas');
@@ -47,7 +47,7 @@ async function run() {
       g.fillStyle = '#fff'; g.font = '13px sans-serif';
       let clip;
       try {
-        clip = retarget(await loadSource(c.url), av.vrm, { from: c.from, to: c.to, inPlaceY: !!c.inPlaceY });
+        clip = retarget(await loadSource(c.url), av.vrm, { from: c.from, to: c.to, inPlaceY: !!c.inPlaceY, inPlace: c.inPlace });
         if (c.place) c.label += `\nplace ${c.place} ${placeClip(clip, av.vrm, c.place).toFixed(2)}`;
         av.root.rotation.y = c.yaw ?? job.yaw ?? 0;
       } catch (e) { g.fillText(`${c.label}: ${e.message}`, 6, y + 20); continue; }

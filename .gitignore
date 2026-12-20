@@ -74,5 +74,15 @@ spike/godot/_vendor/
 spike/godot/addons/
 spike/godot/.godot/
 
-# --- Mate Engine clips converted locally (© Shiny, personal non-commercial use): never commit ---
-/assets/animations/mate-engine/
+# --- Animation clips: downloaded/converted on each PC, never committed ---
+# Everything under assets/animations/ is ignored (whatever a folder is called, e.g. a renamed
+# mate-engine/ folder with Shiny's clips), except the text files listed below.
+/assets/animations/**
+!/assets/animations/**/
+!/assets/animations/CREDITS.md
+!/assets/animations/README.md
+# The CC0 (public domain) clips all live under cc0/, and nothing else does. To publish them in this repo one day,
+# uncomment the next line (it un-ignores cc0/ only; Mixamo, Booth, VRoid and Mate Engine clips stay ignored):
+#!/assets/animations/cc0/**
+# Folders re-ignored by name anyway (belt and braces: © Shiny, personal non-commercial use only)
+/assets/animations/mate-engine*/**

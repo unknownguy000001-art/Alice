@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Click probe: an ordinary window placed *under* the overlay that logs every press and scroll
-it receives (JSON lines on stdout). If a click aimed at it arrives, it went through the overlay."""
+"""Click probe: an ordinary window placed *under* the overlay that logs every press, scroll
+and key it receives (JSON lines on stdout). If a click aimed at it arrives, it went through the overlay."""
 import json, sys, time, gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, GLib
+gi.require_version('Gdk', '4.0')
+from gi.repository import Gdk, Gtk, GLib
 
 SECS = float(sys.argv[1]) if len(sys.argv) > 1 else 30
 APP_ID = sys.argv[2] if len(sys.argv) > 2 else 'alice.spike.probe'
@@ -23,7 +24,9 @@ def activate(app):
     click.connect('pressed', lambda g, n, x, y: log(kind='press', button=g.get_current_button(), x=round(x), y=round(y)))
     scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.BOTH_AXES)
     scroll.connect('scroll', lambda c, dx, dy: (log(kind='scroll', dx=dx, dy=dy), False)[1])
-    win.add_controller(click); win.add_controller(scroll)
+    keys = Gtk.EventControllerKey()
+    keys.connect('key-pressed', lambda c, val, code, st: (log(kind='key', key=Gdk.keyval_name(val)), False)[1])
+    win.add_controller(click); win.add_controller(scroll); win.add_controller(keys)
     win.connect('map', lambda w: log(kind='mapped'))
     win.present()
     GLib.timeout_add(int(SECS * 1000), app.quit)

@@ -79,7 +79,7 @@ class Life:
             if f.endswith('.png') or f.endswith('.jsonl'):
                 os.remove(os.path.join(OUT, f))
         with open(os.path.join(ROOT, 'app', 'defaults', 'settings.toml')) as f:
-            txt = f.read().replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')
+            txt = f.read().replace('wander = true', 'wander = false').replace('jumps = false', 'jumps = true').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""')
         if self.a.sleep_pose:
             txt = txt.replace('sleep_pose = "any"', f'sleep_pose = "{self.a.sleep_pose}"')
         if getattr(self.a, 'power', None):
@@ -194,7 +194,26 @@ class Life:
                    f'fps {fps}, power {pw[-1] if pw else "none"}')
         self.pointer(5, 5)
 
+    def set_clip(self, state, label):
+        """pick a clip of a state ([clips] in the settings; '' = the automatic mix), applied live"""
+        out, sec = [], None
+        for line in open(SETTINGS).read().splitlines():
+            if line.startswith('['):
+                sec = line.strip()
+            if sec == '[clips]' and line.split('=')[0].strip() == state:
+                line = f'{state} = "{label}"'
+            out.append(line)
+        with open(SETTINGS, 'w') as f:
+            f.write('\n'.join(out) + '\n')
+
     def look(self):
+        # an idle that doesn't turn her round by itself (some of Mate Engine's twirl), and no clip over it (the intro)
+        self.set_clip('idle', 'Natural standing (Booth)')
+        wait_for(lambda: not self.state().get('shot') and 'natural' in (self.state().get('clip') or ''), 20)
+        self._look()
+        self.set_clip('idle', '')
+
+    def _look(self):
         st = self.state()
         head = st.get('head')
         if not head:

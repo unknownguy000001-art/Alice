@@ -44,7 +44,7 @@ def candidates(log):
     # Phase 1 app: test settings (no wandering, mouse logging on) written next to the log.
     alice_settings = os.path.join(RES, 'clicktest-alice-settings.toml')
     with open(os.path.join(os.path.dirname(HERE), 'app', 'defaults', 'settings.toml')) as f:
-        txt = f.read().replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""').replace('log_mouse = false', 'log_mouse = true')
+        txt = f.read().replace('wander = true', 'wander = false').replace('hotkey = "SUPER + ALT + A"', 'hotkey = ""').replace('log_mouse = false', 'log_mouse = true').replace('intro = true', 'intro = false')
     with open(alice_settings, 'w') as f:
         f.write(txt)
     return {
@@ -107,7 +107,15 @@ def main():
              f'-pStandardError=file:{log[:-6]}.stderr', *IGPU_ONLY, *extra, *cmd])
     if r.returncode:
         print(r.stderr); sys.exit(1)
-    time.sleep(6)
+    if name == 'alice':                # until her clips are loaded (her page is busy before that) and she stands, nothing else playing
+        end, ready = time.time() + 40, False
+        while time.time() < end and not ready:
+            time.sleep(0.2)
+            at = next((e['t'] for e in read(log) if e.get('kind') == 'clips'), None)
+            st = [e for e in read(log) if e.get('type') == 'stats' and at is not None and e['t'] > at]
+            ready = bool(st) and st[-1].get('state') == 'ground' and not st[-1].get('shot')
+    else:
+        time.sleep(6)
 
     rect = fixed_rect
     if rect is None:
@@ -138,6 +146,9 @@ def main():
         vp.move(px, py); vp.scroll(2); time.sleep(0.4)
         results['2 scroll passes through'] = len(probe_events('scroll')) > n0
 
+        if fixed_rect is None:         # (where she is now: she sways)
+            rect = [e for e in read(log) if e.get('type') == 'rect'][-1]
+            bx, by = (rect['x'] + rect['width'] / 2) / scale, (rect['y'] + rect['height'] * 0.55) / scale
         for dy in (0, 3, -3, 0):
             vp.move(bx, by + dy); time.sleep(0.05)
         n0, p0 = len([e for e in cand_events('mousedown') if e.get('inBody')]), len(probe_events('press'))

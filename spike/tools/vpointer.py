@@ -131,6 +131,50 @@ class VirtualPointer:
         self.button('left', False)
 
 
+def keymap_text():
+    """The machine's default keyboard as a text Wayland understands (libxkbcommon, which every compositor has)."""
+    import ctypes
+    x = ctypes.CDLL('libxkbcommon.so.0')
+    for f in ('xkb_context_new', 'xkb_keymap_new_from_names', 'xkb_keymap_get_as_string'):
+        getattr(x, f).restype = ctypes.c_void_p
+    x.xkb_keymap_new_from_names.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
+    x.xkb_keymap_get_as_string.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    names = (ctypes.c_char_p * 5)(None, None, b'us', None, None)
+    return ctypes.string_at(x.xkb_keymap_get_as_string(x.xkb_keymap_new_from_names(x.xkb_context_new(0), names, 0), 1)) + b'\0'
+
+
+class VirtualKeyboard:
+    """Keys through the compositor's normal path (zwp_virtual_keyboard_v1): they go to whatever has the keyboard focus,
+    so check what that is before every key. US layout: letters, digits and the names in KEYS."""
+    KEYS = {'esc': 1, 'enter': 28, 'backspace': 14, 'tab': 15, 'space': 57, 'down': 108, 'up': 103, 'left': 105, 'right': 106, '-': 12, '.': 52, '/': 53,
+            **{c: 2 + i for i, c in enumerate('1234567890')}, **{c: 16 + i for i, c in enumerate('qwertyuiop')},
+            **{c: 30 + i for i, c in enumerate('asdfghjkl')}, **{c: 44 + i for i, c in enumerate('zxcvbnm')}}
+
+    def __init__(self):
+        import array, tempfile
+        self.w = w = Wayland()
+        g = w.globals()
+        if 'zwp_virtual_keyboard_manager_v1' not in g:
+            raise SystemExit('compositor does not offer zwp_virtual_keyboard_manager_v1')
+        seat = w.bind(g['wl_seat'][0], 'wl_seat', 1)
+        mgr = w.bind(g['zwp_virtual_keyboard_manager_v1'][0], 'zwp_virtual_keyboard_manager_v1', 1)
+        self.kb = w.new_id()
+        w.send(mgr, 0, 'uu', seat, self.kb)                 # create_virtual_keyboard(seat, id)
+        text = keymap_text()
+        with tempfile.TemporaryFile() as f:
+            f.write(text); f.flush()
+            msg = struct.pack('<II', self.kb, ((8 + 8) << 16) | 0) + struct.pack('<II', 1, len(text))   # keymap(xkb_v1, fd, size)
+            w.s.sendmsg([msg], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array('i', [f.fileno()]))])
+            w.roundtrip()
+        self.t0 = time.monotonic()
+
+    def press(self, key):
+        t = lambda: int((time.monotonic() - self.t0) * 1000) & 0xffffffff
+        self.w.send(self.kb, 1, 'uuu', t(), self.KEYS[key], 1); self.w.roundtrip()
+        time.sleep(0.02)
+        self.w.send(self.kb, 1, 'uuu', t(), self.KEYS[key], 0); self.w.roundtrip()
+
+
 def main(argv):
     if not argv or argv[0] in ('-h', '--help'):
         print(__doc__); return

@@ -4,7 +4,7 @@ The user file starts as a copy of the defaults. Settings added in later versions
 user's file (with their comment, the user's own values and comments untouched), so the file always shows
 every setting. Unknown keys and wrongly typed values are reported and ignored, so a typo never stops her
 from starting."""
-import datetime, os, re, shutil, tomllib
+import datetime, json, math, os, re, shutil, struct, tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULTS = os.path.join(ROOT, 'app', 'defaults', 'settings.toml')
@@ -61,17 +61,50 @@ def _default_lines():
     return out
 
 
+# Defaults that changed: (section, key, old default, new default). A user value still equal to the old
+# default (never touched) moves to the new one; a value you chose stays.
+CHANGED = [
+    ('render', 'fps_idle', 10, 12),             # 2026-12-19: every rate divides 144 (the panel's refresh)
+    ('life', 'life_fps', 20, 18),
+    ('life', 'cursor_fps', 60, 72),             # 60 always ran at 72 (every 2nd refresh): now says so
+    ('life', 'plugged_life_fps', 45, 48),       # likewise 45 ran at 48
+    ('life', 'plugged_life_fps_min', 15, 16),
+    ('physics', 'throw_scale', 0.8, 1.0),       # a throw leaves at the cursor's real speed
+    ('behavior', 'climb_speed', 45, 0),         # 2026-12-20: 0 = the clip's own pace (no slipping on the wall)
+]
+
+
+def _migrate(lines, user, defaults):
+    changed = []
+    for sec, key, old, new in CHANGED:
+        if (user.get(sec) or {}).get(key) != old:
+            continue
+        start = next((i for i, l in enumerate(lines) if (m := _SECTION.match(l)) and m.group(1) == sec), None)
+        if start is None:
+            continue
+        end = next((i for i in range(start + 1, len(lines)) if _SECTION.match(lines[i])), len(lines))
+        new_line = next((ls[0] for k, ls in defaults.get(sec, []) if k == key), f'{key} = {new!r}')
+        for i in range(start + 1, end):
+            if (m := _KEY.match(lines[i])) and m.group(1) == key:
+                lines[i] = new_line
+                changed.append(f'{sec}.{key}: {old} -> {new}')
+                break
+    return changed
+
+
 def upgrade(path):
-    """Add settings that are new in the defaults to the user's file. Returns the added 'section.key's."""
+    """Add settings that are new in the defaults to the user's file, and move untouched values whose
+    default changed (CHANGED). Returns what was added / changed."""
     try:
         text = open(path).read()
         user = tomllib.loads(text)
     except (OSError, tomllib.TOMLDecodeError):
         return []                                 # broken file: leave it alone (load() reports it)
     lines = text.splitlines()
-    added = []
+    defaults = _default_lines()
+    added = _migrate(lines, user, defaults)
     stamp = f'# added by Alice {datetime.date.today().isoformat()} (new setting)'
-    for sec, keys in _default_lines().items():
+    for sec, keys in defaults.items():
         have = user.get(sec)
         missing = [(k, ls) for k, ls in keys if not isinstance(have, dict) or k not in have]
         if not missing:
@@ -86,6 +119,7 @@ def upgrade(path):
                 end -= 1
             lines[end:end] = new
         added += [f'{sec}.{k}' for k, _ls in missing]
+        user.setdefault(sec, {})
     if added:
         backup = path + '.before-upgrade'
         if not os.path.exists(backup):
@@ -116,6 +150,173 @@ def load():
     except (OSError, tomllib.TOMLDecodeError) as e:
         errors.append(f'{p}: {e} (using defaults)')
     return s, errors
+
+
+def _toml_value(v):
+    if isinstance(v, bool):
+        return 'true' if v else 'false'
+    if isinstance(v, (int, float)):
+        return repr(v)
+    if isinstance(v, str):
+        return '"' + v.replace('\\', '\\\\').replace('"', '\\"') + '"'
+    if isinstance(v, list):
+        return '[' + ', '.join(_toml_value(x) for x in v) + ']'
+    raise TypeError(f'cannot write {v!r}')
+
+
+def defaults():
+    with open(DEFAULTS, 'rb') as f:
+        return tomllib.load(f)
+
+
+# lists of regular expressions (app names, page addresses): a broken one is refused
+PATTERNS = {('dance', 'apps'), ('hide', 'video_sites'), ('hide', 'always_apps'), ('hide', 'never_apps'), ('hide', 'game_apps')}
+
+
+def coerce(section, key, value, base=None):
+    """`value` as the type this setting has in the defaults; raises KeyError / ValueError with a reason to show."""
+    base = base or defaults()
+    if key not in base.get(section, {}) or isinstance(base[section][key], dict):
+        raise KeyError(f'{section}.{key}')
+    want = base[section][key]
+    if isinstance(want, bool):
+        if not isinstance(value, bool):
+            raise ValueError('must be on or off')
+        return value
+    if isinstance(want, (int, float)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError('must be a number')
+        if isinstance(want, int):                  # (a whole number stays one; a fraction you want is kept)
+            return int(value) if float(value).is_integer() else round(value, 4)
+        return round(float(value), 4)
+    if isinstance(want, list):
+        if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+            raise ValueError('must be a list of words')
+        out = list(dict.fromkeys(x.strip() for x in value if x.strip()))
+        if (section, key) in PATTERNS:
+            for x in out:
+                try:
+                    re.compile(x)
+                except re.error as e:
+                    raise ValueError(f'"{x}" is not a valid pattern ({e})') from None
+        return out
+    if not isinstance(value, str) or any(ord(c) < 32 for c in value):
+        raise ValueError('must be a text')
+    return value
+
+
+def _put(lines, section, key, value):
+    """Change one setting in `lines` (in place), keeping its comment; its value may run over several lines."""
+    start = next((i for i, l in enumerate(lines) if (m := _SECTION.match(l)) and m.group(1) == section), None)
+    if start is None:
+        raise KeyError(section)
+    end = next((i for i in range(start + 1, len(lines)) if _SECTION.match(lines[i])), len(lines))
+    for i in range(start + 1, end):
+        m = _KEY.match(lines[i])
+        if not m or m.group(1) != key:
+            continue
+        last = i                                   # (a list written over several lines: up to its last one)
+        while last + 1 < end:
+            try:
+                tomllib.loads('\n'.join(lines[i:last + 1]))
+                break
+            except tomllib.TOMLDecodeError:
+                last += 1
+        old, comment = lines[i], ''
+        if last == i:
+            # the value runs to a '#' that is not inside a string
+            rest, q, j = old[m.end():], None, 0
+            while j < len(rest):
+                ch = rest[j]
+                if q:
+                    if ch == '\\' and q == '"':
+                        j += 1                     # (an escaped character)
+                    elif ch == q:
+                        q = None
+                elif ch in '"\'':
+                    q = ch
+                elif ch == '#':
+                    comment = rest[j:]
+                    break
+                j += 1
+        new = f'{old[:m.end()]} {_toml_value(value)}'
+        if comment:                                # keep the comment in its column
+            new = new.ljust(len(old) - len(comment) - 1) + ' ' + comment
+        lines[i:last + 1] = [new]
+        return
+    raise KeyError(f'{section}.{key}')
+
+
+def set_values(changes):
+    """Change settings in the user's file, [(section, key, value)], keeping comments and everything else as written
+    (the panel and the tray write through this; the file stays the source of truth). All or nothing: the new text is
+    read back before it replaces the file. Returns the values as written."""
+    base = defaults()
+    changes = [(s, k, coerce(s, k, v, base)) for s, k, v in changes]
+    path = user_path()
+    load()                                         # makes sure the file exists and has every key
+    with open(path) as f:
+        lines = f.read().splitlines()
+    for s, k, v in changes:
+        _put(lines, s, k, v)
+    text = '\n'.join(lines) + '\n'
+    back = tomllib.loads(text)                     # still valid TOML, and it says what it should
+    for s, k, v in changes:
+        if back[s][k] != v:
+            raise ValueError(f'{s}.{k} could not be written')
+    tmp = path + '.tmp'
+    with open(tmp, 'w') as f:
+        f.write(text)
+    os.replace(tmp, path)
+    return changes
+
+
+def set_value(section, key, value):
+    set_values([(section, key, value)])
+
+
+def vrm_json(path):
+    """(the JSON part of a .vrm, where its binary part starts in the file); raises OSError / ValueError."""
+    with open(path, 'rb') as f:
+        head = f.read(20)
+        if len(head) < 20 or head[:4] != b'glTF':
+            raise ValueError('not a .vrm (glTF binary) file')
+        total, n = struct.unpack('<II', head[8:16])
+        if os.path.getsize(path) < total:
+            raise ValueError('the file is cut off (a download that stopped?)')
+        try:
+            return json.loads(f.read(n)), 20 + n + 8
+        except ValueError:
+            raise ValueError('the file is damaged') from None
+
+
+def vrm_meta(path):
+    """Title, author and licence fields from a .vrm's own metadata (VRM 0.x or 1.0); {} if unreadable."""
+    try:
+        j, _bin = vrm_json(path)
+    except (OSError, ValueError):
+        return {}
+    ext = j.get('extensions', {})
+    if 'VRMC_vrm' in ext:
+        m = ext['VRMC_vrm'].get('meta', {})
+        return {'title': m.get('name') or '', 'author': ', '.join(m.get('authors') or [])}
+    m = ext.get('VRM', {}).get('meta', {})
+    return {'title': m.get('title') or '', 'author': m.get('author') or ''}
+
+
+def models():
+    """Every .vrm under models/: [(path relative to the repo, title, author)], sorted by path."""
+    base = os.path.join(ROOT, 'models')
+    out = []
+    for d, _dirs, files in os.walk(base):
+        for f in files:
+            if f.lower().endswith('.vrm'):
+                p = os.path.join(d, f)
+                m = vrm_meta(p)
+                junk = lambda v: not v or v.strip() in ('0', '-', 'unknown') or len(v.strip()) < 2   # noqa: E731
+                title, author = m.get('title') or '', m.get('author') or ''
+                out.append((os.path.relpath(p, ROOT), os.path.splitext(f)[0] if junk(title) else title, '' if junk(author) else author))
+    return sorted(out)
 
 
 def model_path(s):

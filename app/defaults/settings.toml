@@ -6,21 +6,61 @@
 [avatar]
 # Path to a .vrm (VRM 0.x or 1.0). Relative paths start at the repo root; ~ is allowed.
 model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"
+random_model = false  # start with a random model from models/ each time (Mate Engine's "random avatar")
 height = 220          # her on-screen height
 start_x = 0.25        # where she appears, as a fraction of the screen width
+intro = true          # play Mate Engine's intro clip when she starts or a model loads (if converted)
+chibi = false         # chibi mode: a small body with a big head (Tray > Chibi mode)
+particles = true      # little sparkles: chibi on/off, head pats, dancing
+style = "feminine"    # "masculine": Mate Engine's husbando clips for idle, drag, sitting and dancing (if converted)
+fly_clip = ""         # the flying clip, by its label in animations.json (Tray > Do > Fly); "" = the default mix
+climb_clip = ""       # the climbing clip, by its label in animations.json (Tray > Do > Climb); "" = the default
+climb_route = ""      # how she climbs a window: "side" (up its side, side-on), "front" (up its front, back to you), "" = both
+pull_up = ""          # onto a window top from a hang in front of it: "free" (free-hang climb) or "braced" (feet on the
+                      # wall, pull up to a crouch, stand up); "" = braced on a window, free where nothing is under
+                      # the edge. After a side climb it is always braced.
+climb_down = ""       # how she gets down a wall: "clip" (a climbing-down clip, if downloaded), "slide" (slides down,
+                      # braking with her hands), "drop" (lets go and lands); "" = a mix
+sit_legs = true       # seated on an edge: her legs posed for it (knees together, small kicks, ankles crossing);
+                      # false = the sit clips' own legs
+
+[clips]
+# Which clip she uses for each thing, by its label in animations.json (Tray > Do > the thing); "" = the automatic mix.
+# (Flying and climbing have theirs in [avatar]: fly_clip, climb_clip.)
+idle = ""             # standing around
+walk = ""
+sit = ""              # on a window edge or the screen bottom, legs over the front
+sit_floor = ""
+hang = ""             # hanging in front of a window or from the bar
+lean = ""             # leaning on a window side
+held = ""             # dragged by the mouse
+poke = ""             # the reaction to a poke
+gesture = ""          # fidgets: looking around, stretching, thinking
+emote = ""            # "do something cute"
+dance = ""
+
+[look]
+light = 1.0           # brightness of the lights on her (0.3..2)
+ambient = 1.0         # the soft all-round light, relative to the directional one (0..2)
+light_color = "#ffffff"   # the lights' colour, e.g. "#ffe8d0" for warm
+day_night = false     # follow the time of day: daylight, a warm evening, a dim blue night, a soft dawn
 
 [render]
 # Frame rates. Every frame costs CPU in WebKit and in Hyprland whatever is drawn, so she draws only
-# what changes: full rate while moving, low rates while standing still. On a 144 Hz panel use rates
-# that divide 144 evenly (72, 48, 36, 24, ...); in the power-saver profile WebKit runs at 72.
-fps_active = 72       # dragged, thrown, falling, jumping, riding a window, landing and poke reactions
+# what changes: full rate while moving, low rates while standing still. Moving frames are locked to the
+# display: she draws every n-th refresh, so the real rate is always 144/n on a 144 Hz panel (144, 72, 48,
+# 36, 24, 18, 16, 12, ...; any other number is rounded to the nearest of these). In the power-saver profile
+# WebKit refreshes at 72: 72, 36, 24, 18, 12. Rates of 12 and below run on timers (no refresh loop: cheaper).
+fps_drag = 144        # being dragged: every refresh, so the spot you hold stays exactly under the cursor
+fps_active = 72       # thrown, falling, jumping, riding a window, landing and poke reactions
 fps_walk = 36         # walking, climbing, flying, sitting down / standing up
 fps_gesture = 24      # idle gestures (looking around, ...) and hanging
-fps_idle = 10         # standing, for `rest_after` seconds after something happened
+fps_idle = 12         # standing, for `rest_after` seconds after something happened
 fps_rest = 2          # standing still for longer: the clip stops on a frame, breathing only (blinks still play smoothly)
 fps_sleep = 1         # asleep
 rest_after = 4        # seconds before idle becomes rest
-settle = 1.0          # seconds of 30 fps after a movement ends (hair and skirt settle)
+settle = 1.0          # seconds of 36 fps after a movement ends (hair and skirt settle)
+fps_big = 36          # Big Screen and the screen saver (she fills the screen: each frame costs more)
 fps_screencast = 36   # cap while the screen is recorded or shared (recording halves her rate otherwise)
 gpu = "igpu"          # "igpu" keeps the NVIDIA GPU asleep for AI work; "default" lets the driver pick (restart)
 pixel_ratio = 0       # 0 = WebKit's own (2 at scale 1.5: sharp); 1.5 matches the panel exactly
@@ -29,26 +69,33 @@ antialias = true      # (restart)
 [life]
 liveliness = 1.0      # 0 = still: the idle stops on a frame after a few seconds (lowest CPU); 1 = alive: the idle
                       # keeps playing and changes clip now and then, she follows the cursor, fidgets; up to 2 = more
-life_fps = 20         # most frames per second while she idles alive (times liveliness, at most 60), on battery ...
+life_fps = 18         # most frames per second while she idles alive (times liveliness, at most 72), on battery ...
 life_fps_min = 6      # ... and the fewest: the rate follows how fast her body moves on screen
 smooth_px = 3.0       # aim: no part of her jumps more than this many pixels per frame (lower = smoother, more CPU)
 look_at_cursor = true # her eyes, head and upper body follow the mouse pointer
+head_blend = 0.7      # how much her head and neck follow it (0..1.4; Mate Engine's default 0.7) ...
+spine_blend = 0.5     # ... her upper body (0..1; Mate Engine: 0.5) ...
+eye_blend = 1.0       # ... and her eyes (0..1; Mate Engine: 1)
 cursor_hz = 8         # how often the host reads the cursor position (Hyprland), per second, while it is still ...
 cursor_hz_active = 60 # ... and while it moves (for 1.5 s after), so her head follows it smoothly
-cursor_fps = 60       # frames per second while the cursor moves near her / she follows it (no stutter)
+cursor_fps = 72       # frames per second while the cursor moves near her / she follows it (no stutter)
 power_mode = "auto"   # auto: full life on mains power, cheaper on battery; "full": always full; "saver": always cheap
-plugged_life_fps = 45 # full life: most idle frames per second (life_fps is used on battery / saver) ...
-plugged_life_fps_min = 15  # ... the fewest (life_fps_min on battery / saver) ...
+plugged_life_fps = 48 # full life: most idle frames per second (life_fps is used on battery / saver) ...
+plugged_life_fps_min = 16  # ... the fewest (life_fps_min on battery / saver) ...
 plugged_smooth_px = 1.5  # ... and the smoothness aim (smooth_px on battery / saver)
 battery_liveliness = 0.7 # on battery / saver: liveliness multiplied by this ...
 battery_fps_scale = 0.5  # ... and cursor_fps, cursor_hz_active multiplied by this
 glances = true        # when the cursor is still she looks around now and then (and at you)
+idle_switch_time = 10.0     # seconds between idle clips (Mate Engine: 10; divided by liveliness)
+idle_transition_time = 1.0  # seconds to blend from one idle into the next (Mate Engine: 1)
+hair_motion = 0.35    # how much of her movement across the screen her hair and skirt feel (0..1; Mate Engine:
+                      # 0.35); falling and flying use at least 0.7, so hair streams
 
 [physics]
 gravity = 2200        # px/s^2
 air_drag = 0.6        # horizontal slow-down in the air, 1/s
 ground_friction = 7.0 # how fast a slide stops after landing, 1/s
-throw_scale = 0.8     # release speed = cursor speed x this
+throw_scale = 1.0     # release speed = the cursor's speed over the last 80 ms x this
 max_throw_speed = 2000
 bounce_floor = 0.12   # restitution when landing hard (0 = never bounces)
 bounce_min_speed = 1300  # landings slower than this never bounce
@@ -70,19 +117,40 @@ walk_max = 5
 jump = true           # jump between windows
 jump_height = 1.2     # highest jump, in her heights
 climb = true          # climb window sides
-climb_speed = 45      # px/s
+climb_speed = 0       # px/s; 0 = as fast as the climbing clip climbs (her hands and feet don't slip)
 hang = true           # hang from window edges
 fly = true            # fly around when bored
 fly_speed = 170       # px/s
 sleep = true          # nap when tired, sleep at night
 night_start = 23      # hours (local time) when she goes to sleep...
 night_end = 7         # ...and wakes up
+sleep_after_idle = 0  # seconds: nothing happening this long (no activity, no touch) and she falls asleep
+                      # where she is (Mate Engine's sleep timer: 30). 0 = off: she naps when tired instead
 nap_min = 4           # minutes of a daytime nap
 nap_max = 10
 sleep_pose = "any"    # on the floor: "lie" (lies down), "curl" (head on her knees) or "any"
 awake_minutes = 90    # roughly how long she stays up before she is tired
 sleep_minutes = 20    # how long a full recharge takes
 bored_seconds = 180   # standing around this long makes her fully bored
+
+[dance]
+# Dance to music (Mate Engine's): while one of these apps plays audio she dances, changing dances now and then.
+# Audio is never read: an app counts as playing while its stream is open, not paused, not muted and not at
+# zero volume, and (if it has a media player interface, like browsers) that player says it is playing.
+to_music = true
+apps = ["spotify", "rhythmbox", "lollypop", "amberol", "elisa", "strawberry", "audacious", "deadbeef", "clementine", "cmus", "mpd", "tauon", "quodlibet", "g4music", "youtube.?music.*", "zen.*", "firefox.*", "chrom.*", "brave.*"]
+                      # app names as regular expressions (any case), as `pactl list sink-inputs` shows them
+                      # (application.process.binary / application.name)
+switch = true         # change to another dance now and then ...
+switch_seconds = 15   # ... this often (Mate Engine: 15)
+transition_seconds = 2   # blend between dances (Mate Engine: 2)
+
+[bigscreen]
+# Big Screen (Tray > Big screen, or right-click her): she fills the screen, head and upper body, looking at you.
+# Click-through stays on outside her. The screen saver is the same with its own clips: it starts when you haven't
+# touched the keyboard or mouse for a while (the compositor's idle signal) and ends at the next input.
+screensaver = false
+screensaver_minutes = 10
 
 [hide]
 # She hides (draws nothing) while a fullscreen *video or game* is on her screen, not for every
@@ -100,9 +168,31 @@ game_apps = ["steam_app_.*", "gamescope", "steam_proton", ".*\\.exe", "Minecraft
 hotkey = "SUPER + ALT + A"   # hide/show her (also over a fullscreen video); "" = no hotkey. Added to Hyprland
                              # at runtime only (your config files are not touched); skipped if already bound.
 
+[interact]
+# How she reacts to your mouse (Mate Engine's interactions, rebuilt; Mate Engine ships window sitting and the
+# random messages off, here they start on so you can try them).
+scroll_resize = true  # mouse wheel over her: bigger / smaller (10% a notch; saved as avatar.height)
+head_pat = true       # rub the cursor over her head (circles or back and forth, no click): she smiles, laughs
+shy_hover = true      # the cursor resting on her middle: a shy reaction
+hand_holding = true   # bring the cursor to one of her hands: she looks, reaches out and holds on; move it slowly and
+                      # she walks along, keep it still and she swings your hands, pull away fast and she lets go
+hand_notice_px = 60   # how close the cursor has to come to her hand before she notices it
+window_sit_drag = true    # drag her hips onto a window's top edge and hold a moment: she sits there and rides it
+edge_hide_drag = true     # drag her to a screen side: she hides behind it and peeks out
+random_messages = true    # now and then a speech bubble while she is dragged, sits (on a window or the floor) or
+                          # dances; the lines are in app/defaults/messages.json (edit freely)
+message_language = "en"   # "en" or "ja"
+
+[panel]
+# The settings panel itself (Tray > Settings, or right-click her).
+theme = "dark"        # "dark" or "light"
+hue = 325             # its colour on the colour wheel, in degrees (0 = red, 120 = green, 240 = blue, 325 = pink)
+saturation = 1.0      # how strong that colour is (0 = grey .. 1.5)
+
 [tray]
 enabled = true
 
 [debug]
 hud = false           # frame-rate readout above her
 log_mouse = false     # log every mouse move over her (tests only; noisy)
+jumps = false         # log every frame her hips jump (tests only)

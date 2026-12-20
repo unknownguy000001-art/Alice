@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Run one of the Blender tools headless:  tools/blender/run <convert|edit|sheet|check> [arguments]   (-h: help)
+# Needs Blender 4.2+ (pacman: blender) and the "VRM format" add-on (setup.sh shows how; tools/blender/README.md).
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+tool="${1:-}"; shift || true
+if [[ -z "$tool" || ! -f "$here/$tool.py" || "$tool" == lib ]]; then
+  echo "usage: tools/blender/run <convert|edit|sheet|check> [arguments]   (-h for each tool's help)" >&2; exit 2
+fi
+# Blender prints a lot of its own lines; keep ours ("| ..."), warnings and tracebacks (ALICE_BLENDER_LOG=1: everything).
+if [[ -n "${ALICE_BLENDER_LOG:-}" ]]; then
+  exec blender --background --python-exit-code 1 --python "$here/$tool.py" -- "$@"
+fi
+log="$(mktemp)"; trap 'rm -f "$log"' EXIT
+code=0
+blender --background --python-exit-code 1 --python "$here/$tool.py" -- "$@" >"$log" 2>&1 || code=$?
+grep '^| ' "$log" | cut -c3- || true
+if ((code)); then grep -v '^| ' "$log" | tail -n 25 >&2; fi
+exit "$code"
