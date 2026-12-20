@@ -666,8 +666,8 @@ all of her 33.6 and 33.7 %. A reading every 15 s: battery and charger 0.2 ms (th
 **The 30-minute idle run** (the code of 3.1, height 220): levelled off. GPU buffers 347 MB after 30 s, 363 after 4.5 minutes, 363 after 30; the last 10 minutes added 0 MB (limit: 5). In total (systemd) 1111 -> 1112 MB
 in those 10 minutes. The growth seen in 3.0 was the start only: nothing to look for before 3.3.
 
-**Tests:** `sensetest.py` 58/58 (new; no mouse, and it leaves the focus alone), acttest 20/20, hosttest 31/31 (at most 9 ms late, 0 stalls). `paneltest.py` not run yet: it needs the real mouse; its rule "every option on one tab"
-holds (checked without her). The upgrade was tried on a copy of the user's settings file: 12 new options, every old value kept.
+**Tests:** `sensetest.py` 58/58 (new; no mouse, and it leaves the focus alone), acttest 20/20, hosttest 31/31 (at most 9 ms late, 0 stalls). `paneltest.py` 61/61 with the real mouse (143 options, the panel costs her
+no frames). The upgrade was tried on a copy of the user's settings file: 12 new options, every old value kept.
 
 ## Switching her model
 
