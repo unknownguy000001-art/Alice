@@ -702,7 +702,7 @@ only 3.8 is longer, because of the full test suite. Every round also: new option
 
 **3.1 Memory and crashes (S)**
 - Resize fix: while the wheel or the slider changes her size, the canvas is scaled with CSS; `renderer.setSize` once, 200 ms after the last change.
-  Passes when the peak of `memtest.py --resize` (new) stays within 150 MB of what her largest size needs anyway (today: up to 2.6 GB more).
+  Passes when the peak of `memtest.py --resize` (new) stays within 150 MB of what her largest size needs anyway (today: up to 2.4 GB more).
 - Memory once a minute in her log: PSS, GPU buffers, systemd's total and peak, size, model. `./alice check` shows the current figures. Read in a thread (23 ms per large process).
 - Her page comes back by itself after a crash: same place, same model; after 3 crashes in 5 minutes she stays off and says so in a notification.
 - *User tests:* wheel and Size slider, small to large: smooth? sharp again at once when it stops? `./alice check`.
