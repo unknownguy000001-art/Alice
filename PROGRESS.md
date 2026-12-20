@@ -700,7 +700,7 @@ Urgent ones (an almost empty battery) get past it. Starting values, to be tuned 
 **Costs:** no new readings (the 15 s tick also checks the time in one app: a subtraction). One event in `react.js` against the real list: 0.5 µs when nothing reacts, 1.1 µs with a reaction (Node).
 
 **Tests:** `sensetest.py` 85/85 (new in it: the reactions file and yours over it, every strength against the real list, a window she looks at, the wave when you are back, your file read again when saved,
-the cost of an event), acttest 20/20, hosttest 31/31 (at most 11 ms late, 0 stalls). The panel's rules hold (checked without her: 146 options, each on its tab); `paneltest.py` needs the real mouse: not run yet.
+the cost of an event), acttest 20/20, hosttest 31/31 (at most 11 ms late, 0 stalls). The panel's rules hold (checked without her: 145 options, each on its tab); `paneltest.py` needs the real mouse: not run yet.
 ## Switching her model
 
 Tray → Model (or right-click her → Model) lists every `.vrm` under `models/`. Or set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
