@@ -59,12 +59,18 @@ export class Talk {
     this.el.textContent = ''; this.el.hidden = true; this.el.classList.remove('speech');
   }
 
-  // Above her head, centred on it, kept on screen (below the bar).
-  place(headX, topY, W, top) {
+  // Above her head, centred on it, kept on screen (below the bar). No room above her (hanging at the top of the
+  // screen): beside her head, on the side with more room, so it doesn't cover her. box: her drawn box.
+  place(head, box, W, top) {
     if (!this.text) return;
-    const w = this.el.offsetWidth, h = this.el.offsetHeight;
-    const x = Math.round(Math.max(4, Math.min(W - w - 4, headX - w / 2)));
-    const y = Math.round(Math.max(top + 4, topY - h - 10));
+    const w = this.el.offsetWidth, h = this.el.offsetHeight, headX = head ? head[0] : (box.x1 + box.x2) / 2;
+    let x = Math.max(4, Math.min(W - w - 4, headX - w / 2)), y = box.y1 - h - 10;
+    if (y < top + 4) {
+      const right = W - box.x2 >= box.x1;
+      x = right ? Math.min(W - w - 4, box.x2 + 8) : Math.max(4, box.x1 - w - 8);
+      y = Math.max(top + 4, (head ? head[1] : box.y1 + (box.y2 - box.y1) * 0.25) - h / 2);
+    }
+    x = Math.round(x); y = Math.round(y);
     this.el.style.transform = `translate(${x}px, ${y}px)`;
   }
 }

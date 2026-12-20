@@ -76,25 +76,11 @@ def hide_reason(c, settings, media=None):
     return None
 
 
-def noctalia_bar_config():
-    """Noctalia's bar thickness and scale from its config (~/.config/noctalia/config.toml), for a bar that
-    reserves no space (then the reserved top doesn't give its visible edge). {} if unreadable."""
-    try:
-        import tomllib
-        with open(os.path.expanduser('~/.config/noctalia/config.toml'), 'rb') as f:
-            c = tomllib.load(f)
-        b = (c.get('bar') or {}).get('default') or {}
-        return {'bar_thickness': float(b.get('thickness', 0)) or None, 'bar_scale': float(b.get('scale', 1) or 1),
-                'bar_margin': float(b.get('margin_edge', 0) or 0)}
-    except (OSError, ValueError, TypeError, ImportError):
-        return {}
-
-
 def bar_rect(layers, monitor, top, w, shell=None):
     """The bar's rectangle on this monitor (monitor-local logical px), or None: a layer on the top or
     overlay level, at the top edge, at least half the screen wide; its bottom (its visible edge) is the
-    reserved top, or from Noctalia's thickness when it reserves none. None while Noctalia says it is hidden
-    (its layer stays mapped then)."""
+    reserved top, or Noctalia's thickness when it reserves none. None while it is hidden (its layer stays mapped
+    then; shell: see host.shell_state)."""
     if shell and not shell.get('bar_visible', True):
         return None
     mx, my = monitor['x'], monitor['y']
@@ -110,9 +96,7 @@ def bar_rect(layers, monitor, top, w, shell=None):
         return None
     y2 = top
     if y2 <= 0:
-        t = (shell or {}).get('bar_thickness')
-        sc = monitor.get('scale') or 1
-        y2 = round((t * (shell.get('bar_scale') or 1) + (shell.get('bar_margin') or 0)) / sc) if t else best['h']
+        y2 = round((shell or {}).get('bar_size') or best['h'])
     return {'x1': best['x'] - mx, 'x2': best['x'] - mx + best['w'], 'y1': 0, 'y2': y2, 'ns': best['namespace']}
 
 

@@ -9,7 +9,7 @@ import { Body } from './physics.js';
 import { Scheduler } from './scheduler.js';
 import { Brain } from './brain.js';
 import { Talk } from './talk.js';
-import { Ledge, GRIP_UP } from './ledge.js';
+import { Ledge } from './ledge.js';
 import { UpperBody } from './upper.js';
 import { HandHold } from './handhold.js';
 import { SitLegs } from './legs.js';
@@ -228,7 +228,7 @@ let headAt = null;                           // her head on screen last frame [x
 let hipsAt = null;                           // her hips on screen last frame [x, y]
 const glance = { at: 0, yaw: 0, pitch: 0, w: 0 };
 const sway = { px: null, py: 0, vx: 0, vy: 0, a: 0, aV: 0 };
-let attachedTo = undefined, attachedTop = false;
+let attachedTo = undefined;
 let walkV = null, flyFast = false, faceKey = '', lifeFps = 10, leanRoll = 0, clipKey = '';
 let hoverSince = 0, hoverReactAt = 0;        // cursor resting on her: a little reaction (Mate Engine's hover)
 const moods = [];                            // [{at, name, value}] expression changes scheduled ahead
@@ -415,11 +415,13 @@ on('world', (m) => {
 });
 // The desktop changed under her (the host diffs its worlds): the bar shown or hidden, the workspace, the
 // monitors. Up at the top when the bar goes or comes, she notices (the hang itself moves in physics.js).
+let barLine = '';
 on('desktop', (m) => {
   brain.onEvent({ kind: 'desktop', ...m });
+  if (m.what === 'bar' && barLine && talk.text === barLine) talk.clear();        // (it says the opposite of what is there now)
   if (m.what === 'bar' && !m.moved && nearTop()) {
     mood('surprised', 0.75, 1400, 0);
-    reactLine(m.visible ? 'bar_shown' : 'bar_hidden');
+    reactLine(m.visible ? 'bar_shown' : 'bar_hidden'); barLine = talk.text;
   }
   send('evt', { kind: 'desktop-seen', what: m.what, near: nearTop(), state: body.state });
   sched.wake();
@@ -778,8 +780,8 @@ brain.api.hands = hands;
 // --- hanging: hands on the edge (ledge.js) ---
 const hang = { t0: 0 };
 const _gv = new THREE.Vector3();
-// The tests' check: each drawn hand (raw bones, after everything) against the edge: how far its knuckles are from
-// it (px), and how far to her own side of the middle of the grip they are (px; below 0: her hands are crossed).
+// The tests' check: each drawn hand (raw bones, after everything) against where it should hold: how far its knuckles
+// are from there (px), and how far to her own side of the middle of the grip they are (px; below 0: her hands are crossed).
 function checkGrip() {
   const p = [];
   for (const side of ['left', 'right']) {
@@ -787,7 +789,7 @@ function checkGrip() {
     if (!b) return;
     b.getWorldPosition(_gv); p.push([_gv.x * PPM, world.h - _gv.y * PPM, _gv.z * PPM]);
   }
-  const [l, r] = p, y = ledge.edge - GRIP_UP * PPM, gaps = [l[1] - y, r[1] - y];
+  const [l, r] = p, y = ledge.edge, gaps = [l[1] - y + ledge.up.left * PPM, r[1] - y + ledge.up.right * PPM];
   const worst = Math.abs(gaps[0]) > Math.abs(gaps[1]) ? gaps[0] : gaps[1];
   if (stats.hangGap === undefined || Math.abs(worst) > Math.abs(stats.hangGap)) stats.hangGap = +worst.toFixed(1);
   const own = ((l[0] - r[0]) * Math.cos(anim.yaw) - (l[2] - r[2]) * Math.sin(anim.yaw)) / 2;
@@ -863,8 +865,7 @@ function frame(now) {
   body.events.length = 0;
   // tell the host what she is attached to (it polls window geometry faster while that is a floating window)
   const att = body.state === 'fly' ? body.fly?.platform ?? null : ['ground', 'hang', 'climb', 'pull'].includes(body.state) ? body.platform : null;
-  const top = att !== null && nearTop();
-  if (att !== attachedTo || top !== attachedTop) { attachedTo = att; attachedTop = top; send('attach', { platform: att, state: body.state, top }); }
+  if (att !== attachedTo) { attachedTo = att; send('attach', { platform: att, state: body.state }); }
 
   // holding hands: where her hand goes, and walking along with you (before the walk loop is picked)
   hands.update(dt, now);
@@ -1124,7 +1125,7 @@ function updateRect(b, dy, cx, cy) {
 // "z z z" while she sleeps (changes only on the slow rest frames)
 let bubbleText = '';
 function updateBubble(b) {
-  if (talk?.visible) { bubbleText = ''; talk.place(headAt ? headAt[0] : (b.x1 + b.x2) / 2, b.y1, world.w, world.top ?? 0); return; }
+  if (talk?.visible) { bubbleText = ''; talk.place(headAt, b, world.w, world.top ?? 0); return; }
   const want = brain.asleep && anim.eyes > 0.9 ? ['z', 'z z', 'z z Z'][Math.floor(performance.now() / 1500) % 3] : '';
   if (want !== bubbleText) { bubbleText = want; bubble.textContent = want; bubble.hidden = !want; }
   if (want) bubble.style.transform = `translate(${Math.round(b.x2 - H * 0.05)}px, ${Math.round(b.y1 - H * 0.02)}px)`;

@@ -18,7 +18,10 @@
 import * as THREE from 'three';
 import { twoBone, ARM } from './ik.js';
 
-export const GRIP_UP = 0.012;     // knuckles this far above the edge (metres): fingers over it
+const GRIP_UP = 0.012;            // knuckles this far above a window's top edge (metres): fingers over it
+const HOOK = 0.018;               // a bar is gripped from below: only the fingertips reach over its lower edge, by this much
+const FINGER = 0.009;             // half a finger's thickness (metres)
+const TIPS = ['Index', 'Middle', 'Ring', 'Little'].flatMap((f) => ['Proximal', 'Intermediate', 'Distal'].map((j) => f + j));
 const SHOULDER_LIFT = 0.14;       // shoulders raised a little while she holds on (radians)
 const SIDES = ['left', 'right'];
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -41,6 +44,8 @@ export class Ledge {
     this.edge = 0;                // the edge's y (screen px)
     this.seq = null;              // running pull sequence {kind, steps, i, t}
     this.grip = null;             // per hand: how far to her left of the grip's middle its knuckles are (metres)
+    this.up = { left: GRIP_UP, right: GRIP_UP };   // where each hand's knuckles go, above the edge (metres)
+    this.under = 0; this.underV = 0;               // 1: holding a bar's lower edge, 0: a window's top (eased)
     this.lockX = null;            // feet contact x (screen px)
     this.gap = null;              // (tests) knuckles' distance from the edge before the fix, px
     this.prevSole = null;
@@ -61,6 +66,24 @@ export class Ledge {
     }
     return n ? out.multiplyScalar(1 / n) : null;
   }
+  // How high each hand's knuckles go: over a window's top edge, or below a bar's lower edge so that only the tips
+  // of her fingers hook over it (how far they reach up depends on the clip's hand and the model).
+  updateUp(dt, p) {
+    const h = this.av.vrm.humanoid, to = p?.ledge ? 1 : 0;
+    if (this.wH < 0.05) { this.under = to; this.underV = 0; } else [this.under, this.underV] = spring(this.under, this.underV, to, 14, dt);
+    for (const s of SIDES) {
+      const k = this.knuckle(s); if (!k) continue;
+      let top = 0;
+      if (this.under > 0) {
+        k.getWorldPosition(_k);
+        for (const t of TIPS) { const b = h.getNormalizedBoneNode(s + t); if (b) top = Math.max(top, b.getWorldPosition(_v).y - _k.y); }
+        top += FINGER;
+      }
+      this.up[s] = GRIP_UP + (HOOK - top - GRIP_UP) * this.under;
+    }
+  }
+  get upMid() { return (this.up.left + this.up.right) / 2; }
+
   // Where each hand holds on, in her frame. While the hang fades in (and she turns) it is where the clip puts the
   // hand; then it stays, so the hands don't slide along the edge. Always on the hand's own side, and at least as
   // far apart as her shoulders (some clips hold the hands close together).
@@ -264,6 +287,7 @@ export class Ledge {
     av.root.updateMatrixWorld(true);
     const g = this.knuckles(_g); if (!g) return null;
     if (this.wH > 0) this.updateGrip(g, loopW); else this.grip = null;
+    this.updateUp(dt, b.plat(b.platform));
     const so = this.soles();
     const gx = g.x * ppm, gy = H - g.y * ppm;
     // where the knuckles go: front hang: centred on her (physics x); side: on the corner of the window
@@ -272,7 +296,7 @@ export class Ledge {
     if (b.state === 'hang' || b.state === 'pull') this.side = b.hangSide;          // (climbing down: the side she hung on)
     const side = b.state === 'climb' ? this.side || 0 : b.hangSide;
     if (side && p && p.wx1 !== undefined) ex = (side < 0 ? p.wx1 : p.wx2) - side * 0.015 * ppm;
-    const ey = this.edge - GRIP_UP * ppm;
+    const ey = this.edge - this.upMid * ppm;
     this.gap = gy - ey;
     const oH = [(ex - gx), (ey - gy) - this.reachUp(g, (ex - gx) / ppm) * ppm];
     let ox = oH[0] * this.wH, oy = oH[1] * this.wH;
@@ -285,13 +309,13 @@ export class Ledge {
       if (!st.anchor) {
         // the offset that puts the clip's *first* knuckles on the edge (they have moved a little by now)
         const d = this.knuckleMoved(anchor.v, anchor.t);
-        st.anchor = { ox: oH[0] + (d ? d[0] : 0), oy: oH[1] + (d ? d[1] : 0), t: anchor.t };
+        st.anchor = { ox: oH[0] + (d ? d[0] : 0), oy: oH[1] + (d ? d[1] : 0), t: anchor.t, up: this.upMid };
         // (what that differs from where she was placed up to now eases out: switching at once popped her hips)
         const l = this.lastOff || [st.anchor.ox, st.anchor.oy];
         st.anchor.from = [l[0] - st.anchor.ox, l[1] - st.anchor.oy];
       }
       const A = st.anchor, sEnd = anchor.v.path?.soleEnd ?? 0;
-      const corr = (sEnd + GRIP_UP) * ppm * smooth((anchor.t - A.t) / Math.max(0.1, anchor.tl - A.t));
+      const corr = (sEnd + A.up) * ppm * smooth((anchor.t - A.t) / Math.max(0.1, anchor.tl - A.t));
       const e = 1 - smooth((anchor.t - A.t) / 0.35);
       ox = A.ox + A.from[0] * e; oy = A.oy + corr + A.from[1] * e;
       this.handsY = true;                 // the arm IK keeps the hands on the edge's height, where the clip puts them
@@ -316,7 +340,7 @@ export class Ledge {
     this.lastOff = [ox, oy];
     // learn the hang reach from the picture (origin to knuckles), so physics and the next frames agree
     if (b.state === 'hang' && this.wH > 0.9) {
-      const reach = (av.root.position.y - g.y) * -ppm + GRIP_UP * ppm;
+      const reach = (av.root.position.y - g.y) * -ppm + this.upMid * ppm;
       if (reach > this.c.H() * 0.5 && reach < this.c.H() * 1.6) b.hangReach += (reach - b.hangReach) * Math.min(1, dt * 4);
     }
     return [ox, oy];
@@ -332,7 +356,7 @@ export class Ledge {
       k.getWorldPosition(_k); e.getWorldPosition(_h); u.getWorldPosition(_s);
       const L = (l.position.length() + e.position.length()) * u.getWorldScale(_v).x * 0.99;
       // the wrist's target against the shoulder, once she has been moved (the hand keeps its turn)
-      const tx = this.gripX(s, g.x) - _k.x + _h.x - _s.x, ty = g.y - _k.y + _h.y - _s.y, tz = _h.z - _s.z;
+      const tx = this.gripX(s, g.x) - _k.x + _h.x - _s.x, ty = g.y + this.up[s] - this.upMid - _k.y + _h.y - _s.y, tz = _h.z - _s.z;
       const flat = tx * tx + tz * tz;
       up = Math.max(up, ty - Math.sqrt(Math.max(0, L * L - flat)));
     }
@@ -359,12 +383,12 @@ export class Ledge {
     const av = this.av, h = av.vrm.humanoid, ppm = this.c.ppm(), H = this.c.world.h;
     av.root.updateMatrixWorld(true);
     const g = this.knuckles(_g); if (!g) return;
-    const gx = g.x, ey = (H - this.edge) / ppm + GRIP_UP;     // the grip's middle, the height of the knuckle line
+    const gx = g.x, ey = (H - this.edge) / ppm;              // the grip's middle, the height of the edge
     for (const s of SIDES) {
       const k = this.knuckle(s), hand = h.getNormalizedBoneNode(s + 'Hand'); if (!k || !hand) continue;
       k.getWorldPosition(_k); hand.getWorldPosition(_h); hand.getWorldQuaternion(_hq);
       // (a pull clip that is placed by its own root motion: only onto the edge's height, where the clip has it)
-      _v.set(this.handsY ? _k.x : this.gripX(s, gx), ey, _k.z).sub(_k).add(_h);
+      _v.set(this.handsY ? _k.x : this.gripX(s, gx), ey + this.up[s], _k.z).sub(_k).add(_h);
       _hint.set(s === 'left' ? 0.4 : -0.4, -1, -0.6).applyQuaternion(av.root.quaternion);
       twoBone(h, ARM[s], _v, _hint, w);
       hand.parent.getWorldQuaternion(_pq);

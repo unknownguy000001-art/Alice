@@ -11,7 +11,7 @@ three.js / three-vrm page in WebKitGTK 6.
 - Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG.
 
 Run it through ./alice (systemd user unit), not directly: see run.py for the environment it needs."""
-import json, os, re, signal, subprocess, sys, time, urllib.parse
+import json, os, re, signal, socket, subprocess, sys, time, urllib.parse
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -106,6 +106,8 @@ class Alice:
         self.refresh_id = 0
         self.cursor_id = 0
         self.cursor_last = None
+        self.bar_vis = self.bar_status()         # is the bar shown (Noctalia; None: not running)
+        self.bar_top = None; self.bar_settles = 0.0; self.bar_size = 0; self.bar_misses = 0
         self.hypr = Hypr()
 
         css = Gtk.CssProvider()
@@ -156,6 +158,7 @@ class Alice:
         self.app.connect('shutdown', lambda _a: self.unbind_hotkey())
         self.refresh_world()
         self.set_poll()
+        GLib.timeout_add(self.BAR_POLL_MS, self.bar_tick)
         self.on_ac = self.read_power()
         GLib.timeout_add_seconds(15, self._power_tick)
         self.set_cursor_poll()
@@ -251,10 +254,8 @@ class Alice:
                 except (OSError, KeyError, ValueError, TypeError) as e:
                     self.log('error', where='settings', msg=str(e))
         elif kind == 'attach':
-            # the platform she is on, hangs from, climbs, or flies to (the poll rate depends on it); near the
-            # top of the screen the bar showing or hiding matters, so the desktop is read more often there
+            # the platform she is on, hangs from, climbs, or flies to (the poll rate depends on it)
             self.standing = msg.get('platform')
-            self.near_top = bool(msg.get('top'))
             self.set_poll()
         elif kind in ('stats', 'error'):
             self.log(kind, **msg)
@@ -310,7 +311,7 @@ class Alice:
         self.refresh_world()
         return False
 
-    def refresh_world(self):
+    def refresh_world(self, force=False):
         """Read monitors, layers and clients (one IPC round each, ~0.1 ms) and send the world when it changed."""
         try:
             raw_m = self.hypr.request('j/monitors')
@@ -319,7 +320,7 @@ class Alice:
         except (OSError, ValueError) as e:
             self.log('error', where='hypr', msg=str(e)); return
         both = (raw_m, raw_l, raw)
-        if both == self.clients_raw and self.world_key is not None:
+        if both == self.clients_raw and self.world_key is not None and not force:
             return
         self.clients_raw = both
         try:
@@ -330,7 +331,7 @@ class Alice:
             self.log('error', where='hypr', msg=str(e)); return
         self.monitor_name = self.monitor['name']
         media = self.playing_media() if any(c.get('fullscreen') == 2 for c in clients) else None
-        shell = self.shell_status()
+        shell = self.shell_state()
         w = world.build(clients, self.monitor, self.settings, self.settings['avatar']['height'], media, layers, mons, shell)
         self.fullscreen = w['fullscreen']
         self.set_hide(w.pop('hide'))
@@ -345,33 +346,67 @@ class Alice:
                      fullscreen=w['fullscreen'])
         self.set_poll()
 
-    def shell_status(self):
-        """Noctalia's own state (its IPC socket: send "status", close the write side, read JSON): is the bar shown,
-        is a panel open. No compositor event says when the bar hides, so it is read with every world refresh
-        (~0.1 ms). None when Noctalia isn't running (another bar: only its layer and the reserved space count)."""
+    # --- the bar (Noctalia) ---
+    # Nothing announces that the bar hides or shows: Noctalia 5.8 has no hook for it (`noctalia msg config-get hooks`
+    # lists them all) and its layer stays mapped. So its status is read from its own socket, here in this process,
+    # four times a second (~0.2 ms each). Hyprland's side (reserved space, window positions) changes at once, the
+    # status 50-160 ms later: for that moment the reserved space is the truth, after it the status is.
+    BAR_POLL_MS, BAR_SETTLE = 250, 0.4
+
+    @staticmethod
+    def noctalia(command):
+        """One command to Noctalia's IPC socket (what `noctalia msg` does): the reply, or None (not running)."""
         path = os.path.join(os.environ.get('XDG_RUNTIME_DIR', ''), f"noctalia-{os.environ.get('WAYLAND_DISPLAY', 'wayland-1')}.sock")
-        if not os.path.exists(path):
-            return None
-        import socket
         try:
             with socket.socket(socket.AF_UNIX) as so:
                 so.settimeout(0.05)
                 so.connect(path)
-                so.sendall(b'status')
+                so.sendall(command.encode())
                 so.shutdown(socket.SHUT_WR)
                 data = b''
-                while len(data) < 8192:
+                while len(data) < 65536:
                     chunk = so.recv(4096)
                     if not chunk:
                         break
                     data += chunk
-            st = json.loads(data)
+            return data.decode()
         except (OSError, ValueError):
             return None
-        if not hasattr(self, 'bar_cfg'):
-            self.bar_cfg = world.noctalia_bar_config()
-        return {'bar_visible': bool(st.get('barVisible', True)), 'panel_open': bool(st.get('panelOpen')),
-                'panel': st.get('activePanelId'), **(self.bar_cfg or {})}
+
+    def bar_status(self):
+        """Noctalia's barVisible, or None when it isn't running (another bar: only its layer counts)."""
+        try:
+            return bool(json.loads(self.noctalia('status') or 'null')['barVisible'])
+        except (ValueError, KeyError, TypeError):
+            return None
+
+    def bar_tick(self):
+        if self.shown and not self.paused:
+            vis = self.bar_status()
+            self.bar_misses = self.bar_misses + 1 if vis is None else 0
+            if vis is None and self.bar_misses < 8:                # one late answer doesn't mean it is gone
+                vis = self.bar_vis
+            if vis != self.bar_vis:
+                self.bar_vis = vis
+                self.refresh_world(force=True)
+        return True
+
+    def shell_state(self):
+        """What world.build needs to know about the bar: is it shown, how thick is it. None without Noctalia."""
+        if self.bar_vis is None:
+            return None
+        now, top = time.monotonic(), (self.monitor.get('reserved') or [0, 0])[1]
+        if top != self.bar_top:
+            if self.bar_top is not None:
+                self.bar_settles = now + self.BAR_SETTLE
+                GLib.timeout_add(int(self.BAR_SETTLE * 1000) + 30, lambda: (self.bar_tick(), self.refresh_world(force=True), False)[2])
+            self.bar_top = top
+            try:                                                   # (its settings may have changed: ask again)
+                num = lambda k: float(self.noctalia(f'config-get bar.default.{k}'))
+                self.bar_size = num('thickness') + num('margin_edge')
+            except (ValueError, TypeError):
+                pass                                               # no answer: keep what it was
+        return {'bar_visible': top > 0 if now < self.bar_settles else self.bar_vis, 'bar_size': self.bar_size}
 
     def desktop_changes(self, old, new):
         """Tell her what changed on the desktop since the last world, as 'desktop' events: the bar shown or
@@ -405,7 +440,7 @@ class Alice:
         elif moving:
             ms = 100
         elif st and st != 'floor':
-            ms = 250 if getattr(self, 'near_top', False) else 300
+            ms = 300
         else:
             ms = 1000
         if ms == self.poll_ms:
