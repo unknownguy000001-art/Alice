@@ -295,12 +295,17 @@ class PanelTest(hosttest.Host):
         return os.path.abspath(self.a.model)
 
     # --- 4 ---
+    def landed(self, x):
+        """she stands at x: by what she says from now on (her last word may be from before she was moved)"""
+        t0 = now_t()
+        return wait_for(lambda: [s for s in events(typ='stats', since=t0) if s.get('state') == 'ground' and not s.get('shot') and s.get('hips') and abs(s['hips'][0] - x) < 60], 8)
+
     def places(self):
         for name, x in (('far right', 1180), ('far left', 90), ('in the middle', 640)):
             self.do('settings close')
             wait_for(lambda: not self.status().get('panel'), 2)
             self.do(f'test:place {x} 600')
-            wait_for(lambda: self.stat('state') == 'ground' and abs(self.rect()[0] - x) < 40, 6)
+            self.landed(x)
             self.do('settings')
             wait_for(lambda: self.status().get('region') == 2, 3)
             her, p = self.boxes()
@@ -468,7 +473,7 @@ class PanelTest(hosttest.Host):
             errs = [e for e in events(typ='error') if e.get('where') != 'model']
             self.check('no errors in her log', not errs, [f"{e.get('where')}: {e.get('msg')}"[:200] for e in errs[:3]] if errs else '')
             self.crash()
-        except (RuntimeError, IndexError, KeyError, TypeError, StopIteration) as e:
+        except (RuntimeError, IndexError, KeyError, TypeError, AttributeError, StopIteration) as e:
             self.check('test ran to the end', False, f'{type(e).__name__}: {e}')
         finally:
             for u in reversed(self.units):

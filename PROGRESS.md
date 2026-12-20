@@ -491,14 +491,35 @@ floating window, lying on a window: all fine). **Waiting for the user's test of 
   Two other things held up her main loop 0.2-0.4 s: the tray icon (built byte by byte each time the bar asked) and
   `pactl` (waited for); now at most ~12 ms. Test: `python3 tools/hosttest.py`. **After a restart, `./alice check`, not the log, says that she is fine.**
 
-**Test results (Lazuli unless noted, 2026-12-20):** after the fix: hosttest 17/17 (1/17 on the code before it) and 18/18 on the
+**Test results for section 10 (2026-12-20, the full suite, one test after another):** clicktest 4/4; hosttest 18/18; paneltest 60/60; acttest 20/20;
+handtest 13/13; worldtest 8/8; bartest 17/17; lifetest 13/13; movetest 18/18; blendtest 7/7; edgetest 63/63 (all models); climbtest side 15/15 and
+front 15/15; sittest 6/6; cliptest all 103 clips of the menus; stucktest 114/114; staytest 14/14 (asleep 4 min, sitting 4 min); `./alice check` clean
+on the user's own Alice. Failures on the way, all in the tests themselves: clicktest clicked during her entrance (it moves her); cliptest
+ordered a lean while she was still on a window top; paneltest looked for a portrait that was already there.
+
+**CPU (perftest, Lazuli, power-saver profile, AC, liveliness 1; % of one core, fps):** standing 37 % (27 fps), the same with the panel open 41 % (30 fps):
+the same cost per frame; sitting 36 % (28); asleep 5 % (1); living by herself 36 % (26); cursor moving beside her 91 % (71); dragged 108 % (69). Her
+frame rate with the cursor moving is the same with the panel open or closed (71-73 fps).
+
+**What the user should test (section 10):**
+1. Right-click her → Settings…; also Tray → Settings…. Is it beside her, readable, nice to look at? Looks → This menu: theme and colour.
+2. Type in "Find a setting", press Esc, then type in a normal window: the keys must go there at once.
+3. Drag the Size slider: she grows while you drag. Reset it with the small arrow, then Undo.
+4. Quick: liveliness, and Saver / Balanced / Smooth / Maximum, while watching "fps now".
+5. Models: pick another one; one without a picture gets a portrait when she faces you.
+6. Open it with her at the far left, far right and hanging from the bar; drag it by its header; click a window beside it.
+
+**Earlier test results (checkpoint 2, Lazuli unless noted, 2026-12-20):** after the fix: hosttest 17/17 (1/17 on the code before it) and 18/18 on the
 sample; bartest 17/17; worldtest all passed (sample). Before it: climbtest side 15/15 and front 15/15 (all ways down, no pop over 14 px); sittest
 6/6, Zome 6/6; bartest 17/17 (also on the VRM 1.0 sample); handtest 13/13; movetest gesture 2/2 (A6); lifetest 13/13; edgetest 9/9;
 acttest 20/20; blendtest 7/7 (Lazuli and the sample). Cloth through the edge with the ledge off / on: Lazuli 75 / 0 px, Aldina 87 / 0,
 Raiden 141 / 0, Zome 85 / 13, green hair 55 / 14, sample 9 / 1, white hair 0 / 0 (Zome and green hair: 1-3 tails on bones that are
-themselves under the edge). Not rerun: stucktest, staytest, cliptest.
+themselves under the edge).
 
 **Known rough spots:**
+- If her page crashes she does not come back by herself (`./alice restart`); her clicks and the keyboard are given back.
+- The RTX was awake during the whole CPU run, already in the 20 s before she was started: something else kept it on, not looked into.
+- The models' half-downloaded files are greyed out on the Models tab, but a path typed into `settings.toml` by hand is not checked.
 - Dead blending does not lower the measured pop (2-7 px, the cross-fades had 0-9): its gain is that the interrupted clip really
   stops. Before, a gesture kept playing while she was dragged.
 - CPU: 33-46 % of a core standing or sitting (perftest, liveliness 1, 21-32 fps), the same before and after this session
