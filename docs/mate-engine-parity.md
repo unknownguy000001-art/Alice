@@ -76,7 +76,7 @@ Four layers: Base (body), Face (expression clips), Speak (mouth while a message 
 | Right-click radial menu (Tasty Pie Menu) | Right-click opens a pie menu at her head (follows the head), items: settings, models, chibi, big screen, dance, AI chat… | done: right-click on her opens the tray menu as a popover at the cursor (GTK PopoverMenu) | done |
 | Chibi mode (`ChibiToggle`) | Toggle: armature ×0.6, head ×2 (big head, small body), feet put back on the ground, a sound + sparkle particles (4 s). | done: body ×0.6, head ×2, feet on the ground, sparkles; Tray → Chibi mode, `[avatar] chibi` | done |
 | Bubble sit (`AvatarBubbleHandler`) | While dragging, press Space: she sits in a floating seat object attached to her (Sitting state). | missing | later (a right-click "sit in the air while held" item; low value) |
-| Drag sounds (`AvatarDragSoundHandler`) | A sound on drag start and stop, pitch randomized (−40 %…+20 %). | missing | P5 (audio output with Alice's own mixer stream) |
+| Drag sounds (`AvatarDragSoundHandler`) | A sound on drag start and stop, pitch randomized (−40 %…+20 %). | missing | P3 (her own mixer stream; `docs/future-ideas.md`) |
 | Food system (`AvatarFoodController`, Steam early access) | Middle-click near her head: a food item follows the cursor, she eats it (Eat layer). | missing; the eat/drink clips are empty in the public repo | skip now (no clips, Steam-only); maybe P3 as an interaction with our own clips |
 | Movement/hand tracking blocked while a menu is open (`MenuActions`) | She stays where she is while a menu is open. | done: while the settings panel is open she starts nothing by herself; orders, dragging and poking still work | done |
 
@@ -104,7 +104,7 @@ Four layers: Base (body), Face (expression clips), Speak (mouth while a message 
 | Particles (`AvatarParticleHandler`) | Particle themes (Standard, Dance Trail Blue, …) on bones during states (dance trails, chibi sparkle). | done (simple): CSS sparkles on the chibi toggle, hearts on head pats, sparkles while dancing; `[avatar] particles` | done |
 | Accessories (`AccessoiresHandler`) | Steam DLC halos (Flower, Sakura, Retro) on the head bone. | missing | skip (Steam DLC assets, not in the free set) |
 | Foot IK (`IKFix`, setting "Inverse Kinematics Feet") | Feet planted on the ground per state. | missing: no visible problem so far (the floor gap is measured per model and clip) | later, if feet float or sink |
-| Blendshape manager | Sliders for every blendshape of the model, saved per model. | missing | later (settings panel, per model) |
+| Blendshape manager | Sliders for every blendshape of the model, saved per model. | missing | P4 or later, per model (`docs/future-ideas.md`) |
 | Menu colour / saturation (`ThemeManager`) | UI hue and saturation. | done, plus dark and light: `[panel] theme`, `hue`, `saturation` | done |
 | Hide while covered (`blockWhenCovered`) | Hover reactions off when another window covers her. | n/a (Alice is an overlay above all windows) | — |
 

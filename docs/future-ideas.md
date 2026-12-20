@@ -21,6 +21,15 @@ Read them inside her own process, as the bar's state is: no subprocess per poll.
 **Screenshots only when she really needs to see** something: one picture and a small local vision model, behind the
 blocklist, the pause hotkey and the visible indicator of `CLAUDE.md`.
 
+The user's ideas (2026-12-20):
+
+- **Small sound effects**: drag, head pat, landing, alarm. Each with a slight pitch variation, through her own audio stream (so
+  she can be muted in the mixer and notice it), with a volume setting.
+- **Music in two tiers**, by loudness and beat energy: a gentle sway for quiet or calm music, a full dance when there is a
+  strong beat.
+- **Alarms, timers and a Focus/Pomodoro mode**: she sits quietly on your window and reminds you to take breaks.
+- **Interaction strength** on the Quick tab: Focus / Cozy / Playful. It controls how often she interrupts you.
+
 ## Phase 4: Mind
 
 - **The LLM only picks high-level actions** from `docs/actions.md`: go somewhere, react, gesture, set a mood. It calls
@@ -29,6 +38,19 @@ blocklist, the pause hotkey and the visible indicator of `CLAUDE.md`.
   She keeps living when the LLM is slow, wrong or offline.
 - **No emotion or gesture tags in every sentence.** A reaction now and then, when it means something.
 - Ready for it: the upper-body layer (`upper.js`) can reach, point or wave on top of sitting and walking.
+
+The user's ideas (2026-12-20):
+
+- **"Listening" and "Thinking" upper-body poses** while the AI or the voice is working. Listening: she leans in, eyes on you, small
+  nods. Thinking: head tilt, hand to chin.
+- **A bond that grows slowly** and warms her tone, based on how you spend time together. No unlock levels, and no rewards that
+  push you to use her more.
+- **A short nightly diary** of the day, read back the next day for continuity. Stored only on this PC, easy to read and to
+  delete, and it follows the blocklist and the privacy rules.
+
+### Phase 4 and later
+
+- **Expression tuning per model** (the user's idea, 2026-12-20): blendshape calibration for blush, smile and closed eyes.
 
 ## Phase 5: Voice
 
@@ -49,3 +71,8 @@ Always behind the permission tiers of `CLAUDE.md` (free / ask / never), the acti
   - `hypruse` (github.com/IlyasKhallouki/hypruse): stock Hyprland; the agent works in apps on its own workspaces, 99 down
     to 90, without taking your mouse.
   - `agent-sh/computer-use-linux` (github.com/agent-sh/computer-use-linux): a Rust MCP server, Wayland first.
+
+## Phase 7: Packs + vision
+
+- **Combo actions between two characters** when several run at once (the user's idea, 2026-12-20): waving at each other, reacting
+  when one is picked up.

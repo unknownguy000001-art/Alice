@@ -7,12 +7,12 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 
 **Phase 1 (Body): done, tested by the user (2026-12-18), merged into `main`.** Details: `docs/phase1-perf.md`.
 
-**Phase 2 (Movement): merged into `main` after round 3. Rounds 4–6 (Mate Engine parity, the round-3/4 test
-problems, motion quality) are on branch `phase-2b-mate-parity`, waiting for the user's test — do not merge
-before.** **Continue at "Where we are" in "User test round 6" below** (round 6, sections 1-10 done; checkpoint 2 tested by the user;
-section 10, the settings panel, waits for the user's test). What comes after that: "Road ahead" at the end of this file.
-Round 5 progress: "User test round 5" below. See
-"User test round 4" and `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
+**Phase 2 (Movement): done, tested by the user (2026-12-20), merged into `main`.** Rounds 1–3 came in with `phase-2-movement`, rounds 4–6 (Mate
+Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
+
+**Phase 3 (Awareness): not started. The user plans it first.** Ideas: "Road ahead" at the end of this file and `docs/future-ideas.md`.
+
+**Phase 2 in short.** The rounds are below ("User test round 4", "... 5", "... 6"); see also `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
 - Clips from Booth `.vrma` packs (VRoid Project, だらてん, CC0 sets) and Mixamo FBX for every state: idle (7
   variants, cycled), walk, jump (crouch/air/land), fall, land, held, fly (arms out) + float, climb, hang (facing
@@ -41,7 +41,7 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 
 ## Start here (new session)
 
-1. Read `CLAUDE.md`, then this file (the open work is in "User test round 6" → "Where we are"), then `docs/phase1-perf.md` (and `docs/phase0-report.md` if needed).
+1. Read `CLAUDE.md`, then this file (what comes next: "Road ahead" at its end; what was done last: "User test round 6" → "Where we are"), then `docs/phase1-perf.md` (and `docs/phase0-report.md` if needed).
 2. `./setup.sh` (npm deps for `app/web`, sample VRM; prints any missing pacman packages).
 3. Check the machine still works before changing anything (both move the real cursor; warn the user):
    ```
@@ -137,7 +137,7 @@ browser (fixed, see `[hide]`); old settings file lacked new keys (fixed: auto-up
 ## User test round 2 (2026-12-19) and what followed
 
 User confirmed: sleep head spin fixed, SUPER+ALT+A works. Done the same night (commits 06ff7d6, a95038b,
-28b5833 on `phase-2-movement`, pushed; **not merged**):
+28b5833 on `phase-2-movement`, pushed; merged into `main` since):
 
 **1. Freeze fix.** She froze (no clicks, drag, tray; `systemctl stop` needed SIGKILL) after sleeping or lying a
 while. Cause: the round-2 hotkey used a GLib SIGUSR1 handler; WebKit's JavaScriptCore uses SIGUSR1 to suspend
@@ -212,7 +212,7 @@ automatic mode (full on mains, cheaper on battery); more frames while the cursor
 **Correction:** Mate Engine's animations may be used for personal, non-commercial use with credit to Shiny
 (its LICENSE.md, read and confirmed); its code must not be copied.
 
-Done (branch `phase-2-movement`, pushed; **not merged**):
+Done (branch `phase-2-movement`, pushed; merged into `main` since):
 1. **Poke / hard fall** (a020f3a): a poke no longer hops (the hop's landing played `land`); head pokes get a
    head-pat reaction; only thrown landings bounce; land_hard starts at the impact; the canvas follows her
    every frame in fast moves (no picture/position desync).
@@ -267,7 +267,7 @@ avatars as local-only model choices, frame-rate targets dividing 144, CPU number
 Licence rules: Mate Engine's code may be read to understand features and timings, never copied or translated;
 its assets stay on the user's PC (converted by setup.sh, git-ignored, credited to Shiny).
 
-Done (branch `phase-2b-mate-parity`, pushed; **not merged**):
+Done (branch `phase-2b-mate-parity`, pushed; merged into `main` since):
 1. **Hanging** (bb2d06c): the hand bones are measured every frame and she is placed so her knuckles sit on
    the edge (0 px gap on all four models, `edgetest.py --all-models`); a calm hang (small slow sway, legs
    dangling); every hang ends after 3–6 s: pull up (stand or sit), climb down a side, or drop.
@@ -445,11 +445,10 @@ her (hands on the edge, feet on the surface, look-at). A clip that has to be dow
   `--only down --route side --methods reverse`: 43–51 px, every time). The other three ways are clean (≤ 10 px).
 - [x] **CHECKPOINT after section 2: the user answered "keep all"** (2026-12-20).
 
-### Where we are (2026-12-20, third session of the day: continue here)
+### Where we are (2026-12-20, the end of Phase 2)
 
-Sections 1-10 are done and pushed on `phase-2b-mate-parity`. Checkpoint 2 was tested by the user (dragging onto edges, hanging, riding a
-floating window, lying on a window: all fine). **Waiting for the user's test of section 10, the settings panel.** Don't merge into
-`main` before that.
+Sections 1-10 are done, tested by the user and merged into `main`. Checkpoint 2: dragging onto edges, hanging, riding a floating window, lying on a
+window: all fine. Section 10, the settings panel (2026-12-20): everything works.
 
 - [x] **10 The settings panel** (right-click her or Tray → Settings…). 12 tabs: Quick, Models, Looks, Life, Behaviour, Moves, Touch, Music,
   Frame rates, Screen, Physics, System. Liveliness, the frame-rate presets and power mode are at the top of Quick, with the rate she runs at now.
@@ -501,7 +500,7 @@ ordered a lean while she was still on a window top; paneltest looked for a portr
 the same cost per frame; sitting 36 % (28); asleep 5 % (1); living by herself 36 % (26); cursor moving beside her 91 % (71); dragged 108 % (69). Her
 frame rate with the cursor moving is the same with the panel open or closed (71-73 fps).
 
-**What the user should test (section 10):**
+**What the user tested (section 10), all fine:**
 1. Right-click her → Settings…; also Tray → Settings…. Is it beside her, readable, nice to look at? Looks → This menu: theme and colour.
 2. Type in "Find a setting", press Esc, then type in a normal window: the keys must go there at once.
 3. Drag the Size slider: she grows while you drag. Reset it with the small arrow, then Undo.
@@ -669,20 +668,18 @@ and save: she reloads live. A missing file is logged (`./alice log`) and she kee
 
 ## Road ahead
 
-**Before Phase 2 can be merged into `main`:**
-1. The user's test of the settings panel (list in "Where we are"), and fixes for what it finds. The rest of the branch was
-   tested at checkpoint 2 (dragging onto edges, hanging, riding a floating window, lying on a window: all fine).
-2. **Track `assets/animations/cc0/` in git?** The user decides; the repo is public and its history is permanent. All of it is CC0, so it is
-   allowed. Suggestion: yes, but only the 54 files `animations.json` uses (12.8 MB, not all 234 files = 50 MB; `.git` is 5 MB now), as its
-   own commit. A fresh checkout then stands, walks, waves and sits with real clips. It would still need the downloads for 35
-   states with no CC0 clip (falling, jumping, climbing, hanging, lying, pokes' second step, big screen).
-3. Merge with `--no-ff`, then `./setup.sh`, `./alice check` and hosttest on a fresh clone (best on the other SSD).
-4. Can wait: the Mixamo clips on the download list (drop to a hang, shimmy), foot IK, blendshape sliders.
+**Phase 2 is merged (2026-12-20).** Left over from it:
+- **`assets/animations/` stays fully git-ignored for now, CC0 clips included** (the user's decision, 2026-12-20). A fresh checkout needs the downloads:
+  `DEPENDENCIES.md`, `assets/animations/CREDITS.md`.
+- Not tried yet: `./setup.sh`, `./alice check` and hosttest on a fresh clone (best on the other SSD).
+- Can wait: the Mixamo clips on the download list (drop to a hang, shimmy), foot IK.
+
+**The user plans Phase 3 before anything of it is built.** The two parts below are suggestions; the user's own ideas are in `docs/future-ideas.md`.
 
 **Phase 3, awareness (how I'd do it):**
 - One new module, `app/alice/senses.py`: every signal becomes one small event `{what, value, since}`. Inside her process, by events (Hyprland
   socket, D-Bus for media and notifications, the existing `IdleWatch`, UPower for the battery), never by starting a program per poll.
-- Her own audio stream named "Alice" comes first (it is silent until Phase 5): without it nothing of hers can be muted.
+- Her own audio stream named "Alice" comes first, with the small sound effects on it: without it nothing of hers can be muted.
 - A table in plain text (`reactions.toml`: event, condition, action from `docs/actions.md` or an upper-body gesture, cooldown) instead of
   code, with one limit on how often she reacts at all. A new Awareness tab on the panel: each sense on or off, quiet hours.
 - Titles and notification texts stay in memory only: never in the log, never in the repo.
