@@ -183,6 +183,12 @@ random_messages = true    # now and then a speech bubble while she is dragged, s
                           # dances; the lines are in app/defaults/messages.json (edit freely)
 message_language = "en"   # "en" or "ja"
 
+[panel]
+# The settings panel itself (Tray > Settings, or right-click her).
+theme = "dark"        # "dark" or "light"
+hue = 325             # its colour on the colour wheel, in degrees (0 = red, 120 = green, 240 = blue, 325 = pink)
+saturation = 1.0      # how strong that colour is (0 = grey .. 1.5)
+
 [tray]
 enabled = true
 

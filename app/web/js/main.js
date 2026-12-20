@@ -14,6 +14,7 @@ import { Ledge } from './ledge.js';
 import { UpperBody } from './upper.js';
 import { HandHold } from './handhold.js';
 import { SitLegs } from './legs.js';
+import { Panel } from './panel.js';
 
 let S = boot.settings;
 const ROOT = new URL('../../', location.href);          // repo root (index.html is app/web/index.html)
@@ -242,12 +243,27 @@ function mood(name, value, holdMs = 0, after = 0) {
   if (holdMs) moods.push({ at: performance.now() + holdMs, name, value: after });
 }
 
+// --- the settings panel (panel.js), beside her ---
+// While it is open she stays where she is (Mate Engine does the same) unless you ask her for something or move her.
+const panel = new Panel({ send, settings: () => S, preview: () => applySettings(S), world, box: () => rect, height: () => H, head: () => headAt,
+  held: () => press !== null || body.state === 'held', power: () => power, wearing: () => wearing, portrait: (path) => { portraitOf = path; portraitAt = performance.now(); sched.wake(); },
+  model: () => ({ name: /\p{L}/u.test(av?.info.name || '') ? av.info.name : wearing.split('/').pop().replace(/\.vrm$/i, ''), tris: av?.info.tris }),       // (a file may call itself "0")
+  opened: () => { brain.stayPut = true; if (brain.task && body.state === 'ground' && ['stroll', 'visit'].includes(brain.taskName)) brain.abort('panel'); sched.wake(); },
+  closed: () => { brain.stayPut = false; brain.next = Math.max(brain.next, performance.now() + 4000); portraitOf = null; } });
+let wearing = S.avatar.model;                 // the model she has on (as settings.toml names it)
+on('panel', (m) => panel.show(m));
+on('panel-state', (m) => panel.setState(m.state));
+on('models', (m) => panel.setModels(m.models));
+on('suggest', (m) => panel.suggest(m));
+on('note', (m) => panel.refused(m));
+
 // --- input: drag, throw, poke, hover ---
 let press = null;                             // {x, y, t} while the button is down on her
 let lastMouse = 0;                            // time of the last mouse event (stale-press guard)
 const inBody = (x, y) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
 
 addEventListener('mousemove', (e) => {
+  if (panel.owns(e) && !press && body.state !== 'held') { pointerLeft(); return; }      // on the settings panel, not on her
   const x = e.clientX, y = e.clientY, inside = inBody(x, y);
   lastMouse = performance.now();
   mouseAt = inside ? [x, y, lastMouse] : null;
@@ -275,8 +291,8 @@ addEventListener('mousemove', (e) => {
   }
 });
 addEventListener('mousedown', (e) => {
-  const x = e.clientX, y = e.clientY, inside = inBody(x, y);
-  send('evt', { kind: 'mousedown', x, y, inBody: inside, button: e.button });
+  const x = e.clientX, y = e.clientY, inside = inBody(x, y) && !panel.owns(e);
+  send('evt', { kind: 'mousedown', x, y, inBody: inside, button: e.button, panel: panel.owns(e) });
   if (!inside || e.button !== 0) return;
   press = { x, y, t: performance.now() }; lastMouse = press.t;
 });
@@ -284,7 +300,7 @@ addEventListener('mouseup', () => endPress(true));
 // Right-click on her: the menu (the host shows the tray's menu as a popover there); never WebKit's own menu.
 addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  if (inBody(e.clientX, e.clientY) && body.state !== 'held') send('menu', { x: Math.round(e.clientX), y: Math.round(e.clientY) });
+  if (inBody(e.clientX, e.clientY) && !panel.owns(e) && body.state !== 'held') send('menu', { x: Math.round(e.clientX), y: Math.round(e.clientY) });
 });
 // --- head pat: rub the cursor over her head, no click (Mate Engine's rule) ---
 // Over her head (a circle round the head bone), either circling it (540 degrees in all) or wiggling across it
@@ -353,7 +369,7 @@ let sparkAt = 0;
 // Mouse wheel over her: bigger / smaller, 10% a notch (Mate Engine's avatar size), eased; saved when you stop.
 let sizeTarget = 0, sizeSaveAt = 0;
 addEventListener('wheel', (e) => {
-  if (!S.interact.scroll_resize || !inBody(e.clientX, e.clientY) || body.state === 'held') return;
+  if (!S.interact.scroll_resize || panel.owns(e) || !inBody(e.clientX, e.clientY) || body.state === 'held') return;
   e.preventDefault();
   sizeTarget = Math.round(Math.max(80, Math.min(600, (sizeTarget || S.avatar.height) * Math.pow(1.1, -Math.sign(e.deltaY)))));
   sched.wake();
@@ -450,14 +466,23 @@ let musicOn = false;                          // an allowed app plays music (the
 on('bigscreen', (m) => setBig(!!m.on, !!m.saver));
 on('music', (m) => { musicOn = !!m.playing; brain.onEvent({ kind: 'music', playing: musicOn && S.dance.to_music }); sched.wake(); });
 on('cursor', (m) => { cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
-on('settings', async (m) => {
-  const old = S; S = m.settings;
+on('settings', async (m) => { await applySettings(m.settings, m.model); panel.settings(); });
+// next: the settings; on top of them what you are changing on the panel right now (a preview: nothing is saved yet)
+async function applySettings(next, model = boot.model) {
+  const old = S; S = panel.overlay(next);
   brain.configure(S);
   brain.onEvent({ kind: 'music', playing: musicOn && S.dance.to_music });
   applyLights();
   applyLife();
   hud.hidden = !S.debug.hud;
-  if (m.model !== boot.model) { boot.model = m.model; await setModel(m.model); body.configure(S, H); }
+  if (model !== boot.model) {
+    const before = boot.model, name = S.avatar.model; boot.model = model;
+    try { await setModel(model); wearing = name; panel.modelDone(); } catch (e) {       // a damaged file: she keeps the one she has
+      if (boot.model === model) boot.model = before;
+      send('error', { where: 'model', msg: String(e?.message || e) }); panel.modelDone(String(e?.message || e));
+    }
+    body.configure(S, H);
+  }
   else if (old.avatar.height !== S.avatar.height || old.render.pixel_ratio !== S.render.pixel_ratio || old.avatar.chibi !== S.avatar.chibi) {
     layout();
     if (old.avatar.chibi !== S.avatar.chibi) { sparkle(); mood('happy', 0.8, 1500, 0); }
@@ -470,8 +495,9 @@ on('settings', async (m) => {
   if (picked) anim.measure();                // another walk has another pace, another hang another reach
   applyMetrics();
   lastActivity = performance.now(); sched.wake();
-});
+}
 on('command', (m) => {
+  if (m.name === 'hidden' || m.name === 'panel-close') panel.close();
   if (m.name === 'pause') { paused = true; body.stopWalking(); }
   else if (m.name === 'resume') { paused = false; lastActivity = performance.now(); }
   else if (m.name === 'hidden') hidden = true;
@@ -481,7 +507,9 @@ on('command', (m) => {
   if (m.name === 'picture-saved') talk.say(S.interact.message_language === 'ja' ? 'はい、チーズ！（写真を保存したよ）' : 'Say cheese~ (saved to Pictures/Alice)');
   if (m.name === 'hint') talk.say(m.text);
   if (m.name === 'do' && anim.shotName === 'intro') anim.endShot(0.4);       // asked to do something: intro ends
-  if (m.name === 'do' && m.what?.startsWith('test:')) testCommand(m.what.slice(5).trim().split(/\s+/));
+  if (m.name === 'do' && m.what?.startsWith('test:ui ')) send('evt', { kind: 'ui', ...panel.probe(m.what.slice(8)), panel: panel.rect() });
+  else if (m.name === 'do' && m.what?.startsWith('test:set ')) { const [, k, v] = /^test:set (\S+) (.*)$/.exec(m.what); panel.save(k, JSON.parse(v)); }
+  else if (m.name === 'do' && m.what?.startsWith('test:')) testCommand(m.what.slice(5).trim().split(/\s+/));
   else if (m.name === 'do') act.do(m.what, m.options || {});
   send('evt', { kind: 'command', name: m.name, what: m.what });
   sched.wake();
@@ -495,6 +523,8 @@ on('command', (m) => {
 //   fall        she loses her hold: falls from whatever she does (climbing, hanging, ...)
 //   shot STATE NAME   play a one-shot clip of that state, the one whose file name has NAME in it
 //   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
+//   ui NAME     where that part of the settings panel is (a 'ui' event; panel.js probe)
+//   set KEY V    change a setting as the panel does (V: JSON)
 //   hold S      her brain does nothing for S seconds (she stays where she is: a hang goes on)
 function testCommand([cmd, a, b]) {
   if (cmd === 'blush') { av.blush?.set(+a || 0); lastActivity = performance.now(); return; }
@@ -800,7 +830,7 @@ function pointer() {
 }
 const upper = new UpperBody();
 const hands = new HandHold({ av: () => av, anim: () => anim, body, brain: () => brain, upper, talk, settings: () => S, ppm: () => PPM, H: () => H, world,
-  pointer, head: () => headAt, canStart: (active) => (active || !press) && !hidden && !big.on && LIFE.liveliness > 0,
+  pointer, head: () => headAt, canStart: (active) => (active || (!press && !panel.hot)) && !hidden && !big.on && LIFE.liveliness > 0,
   mood, blush: (level, ms) => av.blush?.set(level, ms), log: (k, d) => { if (d.state === 'hold' || d.held) lastInteraction = performance.now(); send('evt', { kind: k, ...d }); } });
 brain.api.hands = hands;
 
@@ -955,6 +985,7 @@ function frame(now) {
   if (ledge.wH > 0.99 && body.state === 'hang') checkGrip();
   if (S.debug?.jumps && lies) { const [d, n] = av.drape.inside(lies); stats.drape = [Math.round(d * PPM), n]; } else stats.drape = null;
 
+  if (portraitOf && !big.on) portrait(now);
   if (big.on) bigFrame(dt);
   else {
   // her posed box on screen -> canvas placement (moves only when she nears its edge), camera, input box
@@ -1173,7 +1204,7 @@ function updateRect(b, dy, cx, cy) {
 // "z z z" while she sleeps (changes only on the slow rest frames)
 let bubbleText = '';
 function updateBubble(b) {
-  if (talk?.visible) { bubbleText = ''; talk.place(headAt, b, world.w, world.top ?? 0); return; }
+  if (talk?.visible) { bubbleText = ''; talk.place(headAt, b, world.w, world.top ?? 0, panel.rect()); return; }
   const want = brain.asleep && anim.eyes > 0.9 ? ['z', 'z z', 'z z Z'][Math.floor(performance.now() / 1500) % 3] : '';
   if (want !== bubbleText) { bubbleText = want; bubble.textContent = want; bubble.hidden = !want; }
   if (want) bubble.style.transform = `translate(${Math.round(b.x2 - H * 0.05)}px, ${Math.round(b.y1 - H * 0.02)}px)`;
@@ -1213,6 +1244,26 @@ function takePicture() {
   send('picture', { data: c3.toDataURL('image/png'), w: c3.width, h: c3.height });
 }
 
+// A picture of her face for the Models tab, for a model whose file brings none: drawn in the moment she stands and looks
+// this way with her eyes open, just before the normal picture of that frame replaces it on the canvas.
+let portraitOf = null, portraitAt = 0;
+function portrait(now) {
+  const calm = body.state === 'ground' && !brain.asleep && !anim.fading && Math.abs(anim.yaw) < 0.2 && !anim.blinking && panel.rel(wearing) === portraitOf && now - portraitAt > 1200;
+  if (!calm) return;
+  const path = portraitOf; portraitOf = null;
+  const p = av.vrm.humanoid.getNormalizedBoneNode('head').getWorldPosition(new THREE.Vector3());
+  const W = canvas.width, Hc = canvas.height, n = Math.min(W, Hc), half = Math.max(0.13, av.headTop * 0.85) * headScale() / n, N = 192;
+  const was = [cam.left, cam.right, cam.top, cam.bottom, cam.position.clone()];
+  [cam.left, cam.right, cam.top, cam.bottom] = [-W * half, W * half, Hc * half, -Hc * half]; cam.updateProjectionMatrix();
+  cam.position.set(p.x, p.y + av.headTop * 0.36 * headScale(), 5);
+  renderer.render(scene, cam);
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(canvas, (W - n) / 2, (Hc - n) / 2, n, n, 0, 0, N, N);
+  [cam.left, cam.right, cam.top, cam.bottom] = was; cam.position.copy(was[4]); cam.updateProjectionMatrix();
+  send('portrait', { path, data: c.toDataURL('image/png') });
+}
+
 // --- stats, once a second (no rendering of its own) ---
 setInterval(() => {
   // a bubble times out (or a new line starts) even while she draws no frames
@@ -1234,6 +1285,7 @@ setInterval(() => {
   st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.boneJump = stats.boneJump ?? 0; st.boneJumpAt = stats.boneJumpAt; st.drape = stats.drape ?? null; st.sitLegs = +sitLegs.w.toFixed(2);
   stats.swayMax = 0; stats.hangGap = stats.hangOwn = stats.hangHands = undefined; stats.hipJump = stats.boneJump = 0; stats.boneJumpAt = undefined;
   if (stats.frames || S.debug.hud) send('stats', st);
+  panel.live(stats.frames ? st : null); panel.follow();
   if (!hud.hidden) hud.textContent = `${st.mode} fps ${st.fps} p99 ${st.p99} js ${st.jsMsP50}ms ${body.state}/${anim.loopName} ${brain.taskName}`;
   sched.lateMs = []; stats.frames = 0; stats.intervals = []; stats.js = []; stats.modes = {};
 }, 1000);

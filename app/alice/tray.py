@@ -289,7 +289,7 @@ class Tray:
     def activate(self, item_id):
         fn = {1: self.a.toggle_visible, 2: self.a.toggle_pause, 3: self.a.reset, 5: self.a.open_settings,
               6: self.a.reload_settings, 8: self.a.quit, 12: self.a.open_credits,
-              13: lambda: self.a.toggle_setting('avatar', 'chibi'), 14: self.a.toggle_big, 16: self.a.open_settings_window,
+              13: lambda: self.a.toggle_setting('avatar', 'chibi'), 14: self.a.toggle_big, 16: self.a.open_panel,
               17: self.a.toggle_autostart,
               15: self.a.take_picture}.get(item_id)
         if item_id in DO_IDS:

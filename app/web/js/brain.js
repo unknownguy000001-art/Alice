@@ -174,7 +174,7 @@ export class Brain {
         now - this.idleSince > B.sleep_after_idle * 1000) {
       this.idleSince = now; this.api.act.do('sleep', {}, 'her'); return;
     }
-    if (!B.wander || this.asleep || body.state !== 'ground' || now < this.next) return;
+    if (!B.wander || this.stayPut || this.asleep || body.state !== 'ground' || now < this.next) return;
     this.api.act.do(this.choose(now), {}, 'her');
   }
 

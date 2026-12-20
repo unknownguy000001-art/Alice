@@ -1,4 +1,5 @@
-"""Alice host: a GTK4 layer-shell overlay (OVERLAY layer, full monitor, no keyboard) running the
+"""Alice host: a GTK4 layer-shell overlay (OVERLAY layer, full monitor, no keyboard except while the settings
+panel is open) running the
 three.js / three-vrm page in WebKitGTK 6.
 
 - The page reports her body box; it becomes the surface's input region, which Hyprland honours for
@@ -21,11 +22,10 @@ gi.require_version('WebKit', '6.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Gtk4LayerShell as LS, WebKit  # noqa: E402
 import cairo  # noqa: E402
 
-from . import noctalia, settings as cfg, world  # noqa: E402
+from . import models, noctalia, panel, settings as cfg, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
-from .settings_window import SettingsWindow  # noqa: E402
 
 WEB = os.path.join(cfg.ROOT, 'app', 'web')
 # socket2 events after which the platforms may have changed
@@ -103,7 +103,9 @@ class Alice:
         self.mpris_sub = 0
         self.music_proc = None; self.music_in = None; self.music_id = 0; self.music_on = False
         self.big = False; self.saver = False
-        self.settings_win = None
+        self.rect = None                   # her input box (the page reports it)
+        self.panel_open = False; self.panel_rect = None; self.panel_want = None    # the settings panel, in the page
+        self.settings_text = None          # the settings file as last read
         self.idle_watch = IdleWatch(self.on_idle, self.log)
         self.hotkey = None                 # the key combo we bound in Hyprland (runtime only)
         self.paused = False
@@ -134,7 +136,7 @@ class Alice:
         css.load_from_string('window.alice-overlay, window.alice-overlay.background { background: transparent; }')
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, 800)
         self.win = win = Gtk.ApplicationWindow(application=app, title='alice', decorated=False)
-        win.add_css_class('alice-overlay')      # transparent; the settings window keeps the normal theme
+        win.add_css_class('alice-overlay')      # transparent
         LS.init_for_window(win)
         LS.set_namespace(win, 'alice')
         LS.set_layer(win, LS.Layer.OVERLAY)
@@ -161,9 +163,9 @@ class Alice:
             f = feats.get(i)
             if f.get_identifier() == 'PreferPageRenderingUpdatesNear60FPS':
                 s.set_feature_enabled(f, False)
-        self.web.connect('web-process-terminated', lambda _w, r: self.log('error', where='webprocess', msg=str(r)))
+        self.web.connect('web-process-terminated', lambda _w, r: self.page_died(str(r)))
         win.set_child(self.web)
-        win.connect('map', lambda _w: self.set_region(None))
+        win.connect('map', lambda _w: self.update_region())
 
         self.load_page()
         self.log('start', host='alice', pid=os.getpid(),
@@ -224,6 +226,7 @@ class Alice:
                 'tray': bool(self.tray and self.tray.registered), 'tray_wanted': bool(self.settings['tray']['enabled']),
                 'world_age': None if self.world_at is None else round(now - self.world_at, 2), 'worlds': self.worlds,
                 'windows': [x['id'] for x in w.get('windows', [])], 'platforms': len(w.get('platforms', [])), 'ws': w.get('ws'),
+                'panel': self.panel_open, 'keyboard': LS.get_keyboard_mode(self.win).name, 'focus': self.win.is_active(), 'region': len(self.region()),
                 'bar': bool(w.get('bar')), 'on': self.standing, 'late': round(self.late, 3), 'late_at': self.late_at, 'stalls': self.stalls,
                 'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
 
@@ -277,7 +280,8 @@ class Alice:
             self.log('error', where='message', msg=str(e)); return
         kind = msg.pop('type', '')
         if kind == 'rect':
-            self.set_region(msg)
+            self.rect = msg
+            self.update_region()
             self.log('rect', **msg)
         elif kind == 'ready':
             self.page_ready = True
@@ -291,6 +295,8 @@ class Alice:
             if self.big:
                 self.send('bigscreen', on=True, saver=self.saver)
             self.first_run_hint()
+            if self.panel_want is not None:
+                self.open_panel(self.panel_want)
             if self.paused:
                 self.send('command', name='pause')
         elif kind == 'evt':
@@ -303,13 +309,24 @@ class Alice:
         elif kind == 'menu':
             self.show_menu(int(msg.get('x', 0)), int(msg.get('y', 0)))
         elif kind == 'set':
-            # the page changed a setting (scroll-to-resize): written to settings.toml, the watcher reloads it
-            key = (msg.get('section'), msg.get('key'))
-            if key in (('avatar', 'height'),):
-                try:
-                    cfg.set_value(*key, msg.get('value'))
-                except (OSError, KeyError, ValueError, TypeError) as e:
-                    self.log('error', where='settings', msg=str(e))
+            # you changed a setting (the panel, the mouse wheel over her); show: then she shows it
+            if self.change([(msg.get('section'), msg.get('key'), msg.get('value'))]) and msg.get('show'):
+                self.do(msg['show'])
+        elif kind == 'set-many':
+            self.change([tuple(c) for c in msg.get('changes', []) if len(c) == 3])
+        elif kind == 'panel':
+            if msg.get('open') and self.shown:
+                self.panel_opened()
+            else:
+                self.panel_closed()
+        elif kind == 'panelrect':
+            if self.panel_open:
+                self.panel_rect = msg
+                self.update_region()
+        elif kind == 'panel-do':
+            self.panel_do(msg.get('name'), msg.get('what'))
+        elif kind == 'portrait':
+            self.save_portrait(msg.get('path', ''), msg.get('data', ''))
         elif kind == 'attach':
             # the platform she is on, hangs from, climbs, or flies to (the poll rate depends on it)
             self.standing = msg.get('platform')
@@ -317,15 +334,147 @@ class Alice:
         elif kind in ('stats', 'error'):
             self.log(kind, **msg)
 
-    def set_region(self, r):
+    def region(self):
+        """Where clicks are hers: her box, and the settings panel while it is open. Everywhere else they go through."""
+        rects = [self.rect, self.panel_rect if self.panel_open else None] if self.shown else []
+        return [cairo.RectangleInt(int(r['x']), int(r['y']), max(1, int(r['width'])), max(1, int(r['height']))) for r in rects if r]
+
+    def update_region(self):
         surf = self.win.get_surface()
-        if not surf:
+        if surf:
+            surf.set_input_region(cairo.Region(self.region()))
+
+    # --- the settings panel (panel.py says what is on it, web/js/panel.js draws it) ---
+    # The page opens and closes it and tells us; only then do we give the surface the panel's rectangle and keyboard
+    # focus ON_DEMAND (you click into it, like any window; never EXCLUSIVE, which would lock the keyboard away from
+    # every other app). Closing takes both back at once, also when she is hidden or the page dies.
+    def open_panel(self, tab=''):
+        if not self.page_ready:
+            self.panel_want = tab or ''             # (still loading: as soon as she is there)
             return
-        if r is None or not self.shown:
-            surf.set_input_region(cairo.Region())
+        self.panel_want = None
+        if not self.shown:
+            self.hotkey_pressed()                   # you asked for it: show her, also over a fullscreen video
+        self.send('panel', panel=panel.build(self.state_clips), state=self.panel_state(), root=cfg.ROOT, tab=tab or None)
+
+    def panel_opened(self):
+        if not self.panel_open:
+            self.panel_open = True
+            LS.set_keyboard_mode(self.win, LS.KeyboardMode.ON_DEMAND)
+            self.web.grab_focus()
+            self.log('evt', kind='panel', open=True)
+
+    def panel_closed(self):
+        if self.panel_open:
+            self.panel_open = False
+            LS.set_keyboard_mode(self.win, LS.KeyboardMode.NONE)
+            self.log('evt', kind='panel', open=False)
+        self.panel_rect = None
+        self.update_region()
+
+    def page_died(self, why):
+        """Her page has crashed: nothing is drawn any more, so no clicks and no keys may stay with it."""
+        self.log('error', where='webprocess', msg=why)
+        self.page_ready, self.rect = False, None
+        self.panel_closed()
+
+    def panel_state(self):
+        return {'autostart': self.autostart, 'paused': self.paused, 'big': self.big}
+
+    def menus_changed(self):
+        """Something the tray menu and the panel show has changed."""
+        if self.tray:
+            self.tray.changed()
+        if self.panel_open:
+            self.send('panel-state', state=self.panel_state())
+
+    def change(self, changes):
+        """Write settings (all of them or none) and apply them. A refusal is shown on the panel."""
+        try:
+            done = cfg.set_values(changes)
+        except (OSError, KeyError, ValueError, TypeError) as e:
+            why = e.args[0] if isinstance(e, (ValueError, TypeError)) and e.args else str(e)
+            keys = [f'{s}.{k}' for s, k, _v in changes]
+            self.log('evt', kind='setting-refused', keys=keys, why=str(why))
+            self.send('note', text=f"Not saved: {keys[0].split('.')[-1].replace('_', ' ') if len(keys) == 1 else 'these settings'} {why}", keys=keys)
+            return False
+        for s, k, v in done[:8]:
+            self.log('evt', kind='setting', section=s, key=k, value=v)
+        if len(done) > 8:
+            self.log('evt', kind='settings-changed', count=len(done))
+        self.reload_settings()
+        self.menus_changed()
+        return True
+
+    def panel_do(self, name, what=None):
+        act = {'pause': self.toggle_pause, 'hide': self.toggle_visible, 'bigscreen': self.toggle_big, 'picture': self.take_picture, 'reset': self.reset,
+               'autostart': self.toggle_autostart, 'restart': self.restart, 'quit': self.quit, 'open-settings': self.open_settings, 'credits': self.open_credits,
+               'open-models': lambda: self.open_path(os.path.join(cfg.ROOT, 'models')), 'open-pictures': lambda: self.open_path(self.pictures()),
+               'rescan': lambda: setattr(self, '_models', None), 'models': self.scan_models, 'suggest': lambda: self.suggest(what),
+               'show': lambda: self.do(what or '')}.get(name)
+        if act:
+            self.log('evt', kind='panel-do', name=name, what=what)
+            act()
+
+    def open_path(self, path):
+        os.makedirs(path, exist_ok=True) if not os.path.exists(path) else None
+        Gio.AppInfo.launch_default_for_uri_async(GLib.filename_to_uri(path, None), None, None, None)
+
+    def restart(self):
+        """./alice restart, from outside her own unit (stopping that would take the restart with it)."""
+        keep = ('WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'HYPRLAND_INSTANCE_SIGNATURE', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_CURRENT_DESKTOP', 'XDG_SESSION_TYPE',
+                'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_DIRS', 'PATH', 'HOME', 'LANG', 'ALICE_LOG', 'ALICE_SETTINGS', 'ALICE_UNIT')
+        try:
+            Gio.Subprocess.new(['systemd-run', '--user', '--collect', '--quiet', *[f'--setenv={k}={os.environ[k]}' for k in keep if os.environ.get(k)],
+                                os.path.join(cfg.ROOT, 'alice'), 'restart'], Gio.SubprocessFlags.NONE)
+        except GLib.Error as e:
+            self.log('error', where='restart', msg=e.message)
+
+    def scan_models(self):
+        """The Models tab's cards: read by another process (models.py), because the files are large."""
+        run = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+        run.unsetenv('LD_PRELOAD')
+        run.set_cwd(os.path.join(cfg.ROOT, 'app'))
+
+        def done(p, res):
+            try:
+                found = json.loads(p.communicate_utf8_finish(res)[1] or '[]')
+            except (GLib.Error, ValueError) as e:
+                self.log('error', where='models', msg=str(e)); return
+            self.log('evt', kind='models', count=len(found), pictures=sum('thumb' in m for m in found), damaged=[m['path'] for m in found if m.get('error')])
+            self.send('models', models=found)
+        try:
+            run.spawnv([sys.executable, '-m', 'alice.models']).communicate_utf8_async(None, None, done)
+        except GLib.Error as e:
+            self.log('error', where='models', msg=e.message)
+
+    def save_portrait(self, path, data):
+        """The page's picture of a model whose file has none: kept next to the other thumbnails."""
+        import base64
+        head, _, b64 = data.partition(',')
+        if path not in [p for p, _l in self.models()] or head != 'data:image/png;base64' or len(b64) > 2_000_000:
             return
-        surf.set_input_region(cairo.Region(cairo.RectangleInt(
-            int(r['x']), int(r['y']), max(1, int(r['width'])), max(1, int(r['height'])))))
+        try:
+            out = models.portrait_path(os.path.join(cfg.ROOT, path))
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, 'wb') as f:
+                f.write(base64.b64decode(b64))
+        except (OSError, ValueError) as e:
+            self.log('error', where='portrait', msg=str(e)); return
+        self.log('evt', kind='portrait', path=path)
+        self.scan_models()
+
+    def suggest(self, what):
+        """Names to offer for a list of apps: what plays audio now, or the windows that are open now."""
+        if what == 'windows':
+            names = {w.get('cls') for w in (getattr(self, 'last_world', None) or {}).get('windows', [])}
+            self.send('suggest', what=what, names=sorted(n for n in names if n))
+        elif what == 'audio':
+            def found(streams):
+                props = [s.get('properties', {}) for s in streams]
+                names = {p.get('application.process.binary') or p.get('application.name') for p in props}
+                self.send('suggest', what=what, names=sorted(n for n in names if n))
+            self.list_streams(found)
 
     # --- Hyprland ---
     def on_hypr_event(self, name, data):
@@ -521,20 +670,35 @@ class Alice:
         self.mon_settings = Gio.File.new_for_path(cfg.user_path()).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.settings_timer = 0
 
+        def saved():
+            self.settings_timer = 0
+            if self.read_settings() != self.settings_text:          # (the same text: our own change, applied already)
+                self.reload_settings()
+            return False
+
         def changed(*_a):
             if self.settings_timer:
                 GLib.source_remove(self.settings_timer)
-            self.settings_timer = GLib.timeout_add(250, lambda: (self.reload_settings(), False)[1])
+            self.settings_timer = GLib.timeout_add(250, saved)
         self.mon_settings.connect('changed', changed)
 
+    @staticmethod
+    def read_settings():
+        try:
+            with open(cfg.user_path()) as f:
+                return f.read()
+        except OSError:
+            return None
+
     def reload_settings(self):
-        self.settings_timer = 0
         old = self.settings
         self.settings, errors = cfg.load()
+        self.settings_text = self.read_settings()
         for e in errors:
             self.log('error', where='settings', msg=e)
         self.log('evt', kind='settings-reloaded', errors=len(errors))
-        self.bind_hotkey()
+        if why := self.bind_hotkey():
+            self.send('note', text=why, keys=[])
         self.set_cursor_poll()
         self.watch_music()
         self.watch_idle()
@@ -544,8 +708,6 @@ class Alice:
         self.model = self.model_url(self.model)
         self.send('settings', settings=self.settings, model=self.model)
         self.refresh_world()
-        if self.settings_win and not self.settings_win.win.is_active():
-            self.settings_win.refresh()                     # the file changed by hand: show it
 
     # --- power: full life on mains power, cheaper on battery ([life] power_mode) ---
     @staticmethod
@@ -632,12 +794,13 @@ class Alice:
 
     def apply_visibility(self, refresh=True):
         self.send('command', name='shown' if self.shown else 'hidden')
+        if not self.shown:
+            self.panel_closed()                  # (the page closes it too)
         self.win.set_visible(self.shown)        # unmapped: Hyprland and the GPU do no work for her
         if self.shown and refresh:
             self.refresh_world()
         self.set_poll()
-        if self.tray:
-            self.tray.changed()
+        self.menus_changed()
 
     def set_hide(self, hide):
         reason, window = (hide or {}).get('reason'), (hide or {}).get('window')
@@ -693,12 +856,13 @@ class Alice:
     HOTKEY_DESC = 'alice: hide/show'
 
     def bind_hotkey(self):
+        """Returns why it could not be done, or None."""
         key = (self.settings['hide']['hotkey'] or '').strip()
         if key == self.hotkey:
-            return
+            return None
         self.unbind_hotkey()
         if not key:
-            return
+            return None
         mods = {'SUPER': 64, 'WIN': 64, 'ALT': 8, 'CTRL': 4, 'CONTROL': 4, 'SHIFT': 1}
         parts = [p.strip() for p in key.split('+')]
         mask, k = sum(mods.get(p.upper(), 0) for p in parts[:-1]), parts[-1]
@@ -706,9 +870,9 @@ class Alice:
             for b in self.hypr.json('binds'):
                 if b['modmask'] == mask and b['key'].upper() == k.upper() and not b['submap']:
                     if b.get('description') != self.HOTKEY_DESC:     # someone else's bind: keep it
-                        self.log('error', where='hotkey', msg=f'{key} is already bound in Hyprland; '
-                                 'choose another [hide] hotkey')
-                        return
+                        why = f'{key} is already used by Hyprland: choose another hotkey.'
+                        self.log('error', where='hotkey', msg=why)
+                        return why
                     self.hypr.eval(f'hl.unbind({json.dumps(key)})')  # ours, left by a crashed run
             cmd = control_command(os.environ.get('ALICE_UNIT', 'alice'), 'Toggle')
             self.hypr.eval(f'hl.bind({json.dumps(key)}, hl.dsp.exec_cmd({json.dumps(cmd)}), '
@@ -717,6 +881,8 @@ class Alice:
             self.log('evt', kind='hotkey', key=key)
         except (OSError, ValueError, KeyError) as e:
             self.log('error', where='hotkey', msg=str(e))
+            return f'The hotkey could not be set: {e}'
+        return None
 
     def unbind_hotkey(self):
         if self.hotkey:
@@ -777,6 +943,10 @@ class Alice:
                 k, eq, v = w.partition('=')
                 options[k if eq else {'go_to': 'surface', 'set_mood': 'name'}.get(what, 'clip')] = v if eq else w
         self.log('evt', kind='do', what=what, **({'options': options} if options else {}))
+        if what == 'settings':                   # 'settings', 'settings tab=models', 'settings close'
+            how = options.get('tab') or options.get('clip') or ''
+            self.send('command', name='panel-close') if how == 'close' else self.open_panel(how)
+            return
         if what in self.APP:
             self.APP[what](self); return
         if not self.visible:
@@ -793,7 +963,7 @@ class Alice:
 
     APP = {'show': lambda a: a._set_visible(True), 'hide': lambda a: a._set_visible(False), 'pause': lambda a: a._set_paused(True),
            'resume': lambda a: a._set_paused(False), 'reset': lambda a: a.reset(), 'picture': lambda a: a.take_picture(),
-           'bigscreen': lambda a: a.toggle_big(), 'settings': lambda a: a.open_settings_window()}
+           'bigscreen': lambda a: a.toggle_big()}
 
     def state_clips(self, state):
         """[(label, file exists)] of a state's labelled clips in animations.json (Tray > Do > Fly / Climb)."""
@@ -829,8 +999,7 @@ class Alice:
         self.send('settings', settings=self.settings, model=self.model)
         if then:
             self.do(then)
-        if self.tray:
-            self.tray.changed()
+        self.menus_changed()
 
     def pick_choice(self, key, value, then):
         """Tray > Do > Climb / Climb down: keep this choice ([avatar] key, applied live) and do it now."""
@@ -842,8 +1011,7 @@ class Alice:
         self.log('evt', kind='choice', key=key, value=value)
         self.send('settings', settings=self.settings, model=self.model)
         self.do(then)
-        if self.tray:
-            self.tray.changed()
+        self.menus_changed()
 
     def models(self):
         """[(path, label)] for Tray > Model: every .vrm in models/, by its own title and author."""
@@ -864,8 +1032,7 @@ class Alice:
         self.log('evt', kind='model-picked', path=path)
         self._models = None
         self.reload_settings()
-        if self.tray:
-            self.tray.changed()
+        self.menus_changed()
 
     # --- right-click menu on her (Mate Engine's pie menu): the tray's menu as a popover at the cursor ---
     def show_menu(self, x, y):
@@ -933,13 +1100,7 @@ class Alice:
         except OSError as e:
             self.log('error', where='autostart', msg=str(e)); return
         self.log('evt', kind='autostart', on=self.autostart)
-        if self.tray:
-            self.tray.changed()
-
-    def open_settings_window(self):
-        if not self.settings_win:
-            self.settings_win = SettingsWindow(self.app, self, self.log)
-        self.settings_win.present()
+        self.menus_changed()
 
     # --- Big Screen and the screen saver ([bigscreen]; Mate Engine's) ---
     def toggle_big(self):
@@ -952,8 +1113,7 @@ class Alice:
         self.log('evt', kind='bigscreen', on=on, saver=self.saver)
         if self.page_ready:
             self.send('bigscreen', on=on, saver=self.saver)
-        if self.tray:
-            self.tray.changed()
+        self.menus_changed()
 
     def watch_idle(self):
         b = self.settings['bigscreen']
@@ -970,13 +1130,16 @@ class Alice:
     def take_picture(self):
         self.send('command', name='picture')
 
+    @staticmethod
+    def pictures():
+        return os.path.join(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or os.path.expanduser('~/Pictures'), 'Alice')
+
     def save_picture(self, data):
         import base64
         head, _, b64 = data.partition(',')
         if head != 'data:image/png;base64' or not b64:
             self.log('error', where='picture', msg='no picture data'); return
-        folder = os.path.join(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or
-                              os.path.expanduser('~/Pictures'), 'Alice')
+        folder = self.pictures()
         try:
             os.makedirs(folder, exist_ok=True)
             path = os.path.join(folder, time.strftime('alice-%Y%m%d-%H%M%S.png'))
@@ -996,8 +1159,7 @@ class Alice:
             self.log('error', where='settings', msg=str(e)); return
         self.log('evt', kind='setting', section=section, key=key, value=value)
         self.reload_settings()
-        if self.tray:
-            self.tray.changed()
+        self.menus_changed()
 
     @property
     def fly_clip(self):
@@ -1013,15 +1175,13 @@ class Alice:
         self.log('evt', kind='fly-clip', label=label)
         self.send('settings', settings=self.settings, model=self.model)
         self.do('fly')
-        if self.tray:
-            self.tray.changed()
+        self.menus_changed()
 
     def toggle_pause(self):
         self.paused = not self.paused
         self.send('command', name='pause' if self.paused else 'resume')
         self.set_poll()
-        if self.tray:
-            self.tray.changed()
+        self.menus_changed()
 
     def reset(self):
         if not self.visible:
@@ -1029,10 +1189,10 @@ class Alice:
         self.send('command', name='reset')
 
     def open_settings(self):
-        Gio.AppInfo.launch_default_for_uri('file://' + cfg.user_path(), None)
+        self.open_path(cfg.user_path())
 
     def open_credits(self):
-        Gio.AppInfo.launch_default_for_uri('file://' + os.path.join(cfg.ROOT, 'assets', 'animations', 'CREDITS.md'), None)
+        self.open_path(os.path.join(cfg.ROOT, 'assets', 'animations', 'CREDITS.md'))
 
     def mate_engine_clips(self):
         # converted locally by tools/mate_engine/convert.mjs (never committed)
@@ -1116,23 +1276,30 @@ class Alice:
     def _music_check(self):
         """List the audio streams (pactl, without waiting for it)."""
         self.music_id = 0
+        self.list_streams(self._music_streams)
+        return False
+
+    def list_streams(self, then):
+        """then(the audio streams as pactl describes them), without waiting for it"""
         try:
             p = Gio.Subprocess.new(['pactl', '-f', 'json', 'list', 'sink-inputs'],
                                    Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
         except GLib.Error as e:
-            self.log('error', where='music', msg=e.message); return False
-        p.communicate_utf8_async(None, None, self._music_streams)
-        GLib.timeout_add(2000, lambda: (p.force_exit(), False)[1])       # (nothing happens when it has ended)
-        return False
+            self.log('error', where='music', msg=e.message); return
 
-    def _music_streams(self, p, res):
+        def done(p, res):
+            try:
+                streams = json.loads(p.communicate_utf8_finish(res)[1] or '[]')
+            except (GLib.Error, ValueError) as e:
+                self.log('error', where='music', msg=str(e)); return
+            then(streams)
+        p.communicate_utf8_async(None, None, done)
+        GLib.timeout_add(2000, lambda: (p.force_exit(), False)[1])       # (nothing happens when it has ended)
+
+    def _music_streams(self, streams):
         if not self.music_proc:
             return                                     # switched off meanwhile
         D = self.settings['dance']
-        try:
-            streams = json.loads(p.communicate_utf8_finish(res)[1] or '[]')
-        except (GLib.Error, ValueError) as e:
-            self.log('error', where='music', msg=str(e)); return
         pats = [re.compile(p, re.I) for p in D['apps']]
         players = None
         playing, app = False, ''
