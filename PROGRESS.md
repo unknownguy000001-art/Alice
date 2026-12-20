@@ -10,7 +10,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 **Phase 2 (Movement): done, tested by the user (2026-12-20), merged into `main`.** Rounds 1–3 came in with `phase-2-movement`, rounds 4–6 (Mate
 Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
 
-**Phase 3 (Awareness): not started. The user plans it first.** Ideas: "Road ahead" at the end of this file and `docs/future-ideas.md`.
+**Phase 3 (Awareness): round 3.0 (setup, health check, plan) is under way on branch `phase-3`.** Nothing of it is built. The memory check is below;
+ideas: "Road ahead" at the end of this file and `docs/future-ideas.md`.
 
 **Phase 2 in short.** The rounds are below ("User test round 4", "... 5", "... 6"); see also `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
@@ -578,6 +579,23 @@ free anywhere: swinging legs while sitting on an edge, being picked up and dangl
 
 > ## When you're done
 > Run climbtest, sittest and bartest, test on my real desktop, update PROGRESS.md, then tell me what changed, what's still rough, and a short list of what to test. Don't merge until I've tested it.
+
+## Phase 3, round 3.0: the memory check (2026-12-20; measured only, nothing fixed yet)
+
+Question: the last session peaked at 3.5 GB (systemd's "memory peak"), the one before at 2.2 GB. Is it switching models? **No: it is resizing her.**
+
+- Test: `python3 tools/memtest.py` (own unit, settings and log; switches through the tray's menu items over D-Bus; does not move the mouse).
+  systemd's figure includes GPU buffers (on the Intel GPU they are RAM); RSS and PSS do not.
+- **Idle, 4 min:** PSS 940 -> 700 MB in the first 30 s, then flat (699-708). GPU 321 -> 353 MB.
+- **Switching, 10 times between two models:** no leak. The white-haired model has PSS 800 and GPU 491 MB after switches 6, 8 and 10: the same each time. Compared with
+  a fresh start it keeps about 95 MB PSS and 140 MB GPU, once. Counted in an instrumented copy: 5 of 5 old avatars, their animators, clips and
+  bitmaps are freed, and three.js has the same number of textures and geometries for the same model. Peak while switching 2.2 GB; Lazuli
+  alone also peaks at 2.2 GB when she loads, and needs about 670 MB of GPU memory.
+- **Dragging the Size slider (80-600 px, 5 s, the slider's own preview function):** GPU memory 670 -> 3100-3200 MB, peak 4.1-4.2 GB in total, three times out of three; back
+  to normal seconds after letting go. Cause: `layout()` calls `renderer.setSize` for every step (about 65 a second), each one makes new
+  antialiased buffers, and the old ones are not given back fast enough. In the 3.5 GB session the Size slider was used three times; the log has no
+  memory figures, so that this was the moment is very likely, not proven. The mouse wheel over her resizes through the same function (not measured).
+- The fix (not built): while the size changes, scale the canvas with CSS and make the new buffers once, when it stops.
 
 ## Next: Phase 3 (Awareness)
 
