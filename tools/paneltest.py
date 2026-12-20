@@ -402,7 +402,7 @@ class PanelTest(hosttest.Host):
         self.check('asked for while she is hidden: both come', wait_for(lambda: (lambda s: s.get('shown') and s.get('region') == 2)(self.status()), 4))
 
     def crash(self):
-        """(last: her page is gone after it)"""
+        """(last: her page is a new one after it)"""
         unit = run(['systemctl', '--user', 'show', '-p', 'ControlGroup', '--value', self.unit]).stdout.strip()
         kids = open(f'/sys/fs/cgroup{unit}/cgroup.procs').read().split() if unit else []
         mine = [int(p) for p in kids if os.path.basename(open(f'/proc/{p}/cmdline').read().split('\0')[0]) == 'WebKitWebProcess']      # (not its sandbox)
@@ -412,6 +412,8 @@ class PanelTest(hosttest.Host):
         os.kill(mine[0], signal.SIGKILL)
         s = wait_for(lambda: (lambda s: s if s.get('keyboard') == 'NONE' else None)(self.status()), 5)
         self.check('her page crashes while it is open: keyboard and clicks given back', bool(s) and not s['panel'] and s['region'] == 0, self.status().get('keyboard'))
+        s = wait_for(lambda: (lambda s: s if s.get('page') and s.get('region') == 1 else None)(self.status()), 15)
+        self.check('... she comes back by herself, the panel stays closed', bool(s) and not s['panel'] and s['keyboard'] == 'NONE')
 
     # --- 7 ---
     def speed(self):

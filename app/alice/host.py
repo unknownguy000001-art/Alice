@@ -12,7 +12,7 @@ three.js / three-vrm page in WebKitGTK 6.
 - Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG.
 
 Run it through ./alice (systemd user unit), not directly: see run.py for the environment it needs."""
-import json, os, re, shlex, signal, sys, time, traceback, urllib.parse
+import json, os, re, shlex, signal, sys, threading, time, traceback, urllib.parse
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -22,7 +22,7 @@ gi.require_version('WebKit', '6.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Gtk4LayerShell as LS, WebKit  # noqa: E402
 import cairo  # noqa: E402
 
-from . import models, noctalia, panel, settings as cfg, world  # noqa: E402
+from . import memory, models, noctalia, panel, settings as cfg, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
@@ -110,6 +110,9 @@ class Alice:
         self.hotkey = None                 # the key combo we bound in Hyprland (runtime only)
         self.paused = False
         self.page_ready = False
+        self.crashes = []                  # when her page crashed lately (page_died)
+        self.off = False                   # it crashed too often: she stays off until you ask for her
+        self.last_stats = {}               # her last 'stats' message: where she is, for coming back after a crash
         self.standing = 'floor'            # platform id she stands on, None in the air
         self.screencast_seen = 0.0
         self.screencast = False
@@ -177,7 +180,7 @@ class Alice:
         self.app.connect('shutdown', lambda _a: self.unbind_hotkey())
         self.on_ac = True
         for part in (self.own_control, self.start_tray, self.start_world, self.watch_settings, self.bind_hotkey,
-                     self.start_power, self.set_cursor_poll, self.watch_music, self.watch_idle, self.start_beat):
+                     self.start_power, self.set_cursor_poll, self.watch_music, self.watch_idle, self.start_beat, self.start_memory):
             try:                                 # each on its own: one that fails never takes the others with it
                 part()
             except Exception:  # noqa: BLE001
@@ -219,10 +222,26 @@ class Alice:
             self.log('evt', kind='stall', seconds=round(late, 2))
         return True
 
+    # --- her memory, once a minute in her log (so that the next question about it can be answered from there) ---
+    MEMORY_S = 60
+
+    def start_memory(self):
+        GLib.timeout_add_seconds(self.MEMORY_S, self._memory_tick)
+
+    def _memory_tick(self):
+        def work():                                # (a thread: it takes about 50 ms, the main loop must not wait)
+            try:
+                m = memory.read(os.getpid())
+            except Exception:  # noqa: BLE001
+                GLib.idle_add(lambda e=sys.exc_info(): (self.log.exception(*e), False)[1]); return
+            GLib.idle_add(lambda: (self.log('memory', **m, height=self.settings['avatar']['height'], model=os.path.basename(self.model)), False)[1])
+        threading.Thread(target=work, daemon=True).start()
+        return True
+
     def status(self):
         """What works right now (D-Bus Status, ./alice check, tools/hosttest.py)."""
         w, now = getattr(self, 'last_world', None) or {}, time.monotonic()
-        return {'pid': os.getpid(), 'page': self.page_ready, 'shown': self.shown, 'paused': self.paused,
+        return {'pid': os.getpid(), 'page': self.page_ready, 'off': self.off, 'shown': self.shown, 'paused': self.paused,
                 'tray': bool(self.tray and self.tray.registered), 'tray_wanted': bool(self.settings['tray']['enabled']),
                 'world_age': None if self.world_at is None else round(now - self.world_at, 2), 'worlds': self.worlds,
                 'windows': [x['id'] for x in w.get('windows', [])], 'platforms': len(w.get('platforms', [])), 'ws': w.get('ws'),
@@ -255,14 +274,16 @@ class Alice:
         self.log('error', where='settings', msg=f'avatar.model not found: {path} (keeping {fallback})')
         return fallback
 
-    def load_page(self):
-        if self.settings['avatar'].get('random_model'):
+    def load_page(self, back=None):
+        """back: after a crash, where she was ({at, state, platform}); the model stays the one she has on."""
+        if not back and self.settings['avatar'].get('random_model'):
             import random
             ms = cfg.models()
             if ms:
                 self.settings['avatar']['model'] = random.choice(ms)[0]    # this run only; the file keeps yours
-        self.model = self.model_url('file://' + os.path.join(cfg.ROOT, 'models', 'samples', 'VRM1_Constraint_Twist_Sample.vrm'))
-        boot = {'settings': self.settings, 'model': self.model}
+        if not back:
+            self.model = self.model_url('file://' + os.path.join(cfg.ROOT, 'models', 'samples', 'VRM1_Constraint_Twist_Sample.vrm'))
+        boot = {'settings': self.settings, 'model': self.model, **({'back': back} if back else {})}
         q = urllib.parse.urlencode({'boot': json.dumps(boot)})
         self.page_ready = False
         self.web.load_uri('file://' + os.path.join(WEB, 'index.html') + '?' + q)
@@ -299,6 +320,8 @@ class Alice:
                 self.open_panel(self.panel_want)
             if self.paused:
                 self.send('command', name='pause')
+            if not self.shown:
+                self.send('command', name='hidden')
         elif kind == 'evt':
             k = msg.get('kind')
             if k == 'mousemove' and not self.settings['debug']['log_mouse']:
@@ -332,6 +355,8 @@ class Alice:
             self.standing = msg.get('platform')
             self.set_poll()
         elif kind in ('stats', 'error'):
+            if kind == 'stats':
+                self.last_stats = msg
             self.log(kind, **msg)
 
     def region(self):
@@ -372,11 +397,46 @@ class Alice:
         self.panel_rect = None
         self.update_region()
 
+    # --- her page crashes: she comes back by herself, where she was, with the model she has on ---
+    CRASHES, CRASH_S = 3, 300             # this many within so many seconds: something is really wrong, she stays off
+    GONE = {'en': ('Alice crashed', 'It happened 3 times in 5 minutes, so she stays off. Her icon in the bar > Bring her back, or ./alice restart.'),
+            'ja': ('アリスが落ちました', '5分間に3回落ちたので、お休みしています。バーのアイコン > Bring her back、または ./alice restart で戻ります。')}
+
     def page_died(self, why):
         """Her page has crashed: nothing is drawn any more, so no clicks and no keys may stay with it."""
         self.log('error', where='webprocess', msg=why)
         self.page_ready, self.rect = False, None
         self.panel_closed()
+        now = time.monotonic()
+        self.crashes = [t for t in self.crashes if now - t < self.CRASH_S] + [now]
+        if len(self.crashes) < self.CRASHES:
+            GLib.timeout_add(300, lambda: (self.come_back(), False)[1])
+            return
+        self.off = True
+        self.log('evt', kind='stays-off', crashes=len(self.crashes))
+        self.menus_changed()
+        self.notify(*self.GONE.get(self.settings['interact'].get('message_language'), self.GONE['en']))
+
+    def come_back(self, asked=False):
+        """Load her page again. asked: you want her back although it crashed too often (the tray)."""
+        if asked:
+            self.crashes, self.off = [], False
+            self.menus_changed()
+        s = self.last_stats
+        back = {'at': s.get('at'), 'state': s.get('state'), 'platform': s.get('platform')}
+        self.log('evt', kind='comes-back', after=len(self.crashes), **back)
+        self.load_page(back)
+
+    def notify(self, title, text):
+        """A desktop notification in her name. Only fixed texts of ours: never a window's or a song's title."""
+        def sent(bus, res):
+            try:
+                self.log('evt', kind='notified', id=bus.call_finish(res).unpack()[0])
+            except GLib.Error as e:
+                self.log('error', where='notify', msg=e.message)
+        Gio.bus_get_sync(Gio.BusType.SESSION).call(
+            'org.freedesktop.Notifications', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications', 'Notify',
+            GLib.Variant('(susssasa{sv}i)', ('Alice', 0, '', title, text, [], {}, -1)), None, Gio.DBusCallFlags.NONE, 3000, None, sent)
 
     def panel_state(self):
         return {'autostart': self.autostart, 'paused': self.paused, 'big': self.big}

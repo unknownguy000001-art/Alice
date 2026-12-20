@@ -10,8 +10,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 **Phase 2 (Movement): done, tested by the user (2026-12-20), merged into `main`.** Rounds 1–3 came in with `phase-2-movement`, rounds 4–6 (Mate
 Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
 
-**Phase 3 (Awareness): round 3.0 (setup, memory check, plan) is done, round 3.1 (memory and crashes) is under way on branch `phase-3`.** The plan, round by round:
-"Road ahead" at the end of this file. The memory check: "Phase 3, round 3.0".
+**Phase 3 (Awareness), branch `phase-3`: round 3.0 (setup, memory check, plan) is done; round 3.1 (memory and crashes) is built and waits for the user's test. Next: 3.2 (the senses, part 1), after the user's OK.**
+The plan, round by round: "Road ahead" at the end of this file. What was done: "Phase 3, round 3.0" and "... 3.1".
 
 **Phase 2 in short.** The rounds are below ("User test round 4", "... 5", "... 6"); see also `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
@@ -48,7 +48,8 @@ when). Notes and measurements: `docs/phase2-notes.md`.
    ```
    python3 spike/clicktest.py alice     # 4x PASS
    python3 tools/worldtest.py           # platforms, riding, falling, throws
-   python3 tools/hosttest.py            # tray, windows, special workspace, settings watcher, main loop never stalls
+   python3 tools/hosttest.py            # tray, windows, special workspace, settings watcher, main loop never stalls, her page crashes
+   python3 tools/memtest.py --resize    # memory while her size changes (no mouse)
    python3 tools/paneltest.py           # the settings panel with a real mouse and keyboard (--shots: pictures of every tab)
    python3 tools/movetest.py            # Phase 2: every activity, screenshots in spike/results/movetest/
    python3 tools/lifetest.py --films    # life layer: idle cycling, cursor look-at, sway, face, emotes, sleep
@@ -68,6 +69,7 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/alice/hypr.py` | Hyprland sockets: `request('j/clients')`, event stream on the GLib loop (reconnects) |
 | `app/alice/world.py` | platforms from clients + monitor (stacking order: tiled < floating < fullscreen, then focus history) |
 | `app/alice/noctalia.py` | questions to Noctalia's socket, never waiting for the answer |
+| `app/alice/memory.py` | how much memory she uses (PSS, GPU buffers, systemd's total and peak); used by her log (a `memory` line a minute), `./alice check` and `memtest.py` |
 | `app/check.py` | `./alice check` |
 | `app/alice/settings.py` | defaults + user TOML merge with type checks; `set_values` (checked, all or nothing, comments kept); paths (`~/.config/alice`, `~/.local/state/alice`) |
 | `app/alice/panel.py` | **what is on the settings panel**: tabs, groups, the control for each option, ranges, presets. An option of `settings.toml` that is not described here still shows up by itself |
@@ -93,6 +95,7 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `tools/bartest.py`, `tools/blendtest.py`, `tools/acttest.py` | the bar shown/hidden (fingers measured in real pixels); interruptions, dead blending against cross-fades; the command interface |
 | `tools/movetest.py`, `tools/perftest.py`, `tools/clipsheet.py` | Phase 2 tests (see `docs/phase2-notes.md`) |
 | `tools/lifetest.py`, `tools/staytest.py` | life layer test; long-stay (freeze) test |
+| `tools/memtest.py` | memory: idle and model switching, or `--resize` (wheel and Size slider); does not use the mouse |
 | `tools/paneltest.py` | the settings panel; its keys come from `VirtualKeyboard` in `spike/tools/vpointer.py` and are only sent after checking who has the keyboard |
 
 Messages: page → host `ready`, `rect` (input box, logical px), `evt` {webgl, model, mousedown, dragstart, dragend,
@@ -517,7 +520,6 @@ Raiden 141 / 0, Zome 85 / 13, green hair 55 / 14, sample 9 / 1, white hair 0 / 0
 themselves under the edge).
 
 **Known rough spots:**
-- If her page crashes she does not come back by herself (`./alice restart`); her clicks and the keyboard are given back.
 - The RTX was awake during the whole CPU run, already in the 20 s before she was started: something else kept it on, not looked into.
 - The models' half-downloaded files are greyed out on the Models tab, but a path typed into `settings.toml` by hand is not checked.
 - Dead blending does not lower the measured pop (2-7 px, the cross-fades had 0-9): its gain is that the interrupted clip really
@@ -597,7 +599,38 @@ Question: the last session peaked at 3.5 GB (systemd's "memory peak"), the one b
   antialiased buffers, and the old ones are not given back fast enough. In the 3.5 GB session she wore Zome and was resized at least three times within 13 s
   (twice with the wheel). The log has no memory figures, so that this was the moment is very likely, not proven.
 - What the models need by themselves (GPU memory, size 220): white hair 320 MB, Lazuli 670, Zome 920.
-- The fix (not built): while the size changes, scale the canvas with CSS and make the new buffers once, when it stops.
+- The fix (built in round 3.1, below): while the size changes, scale the canvas with CSS and make the new buffers once, when it stops.
+
+## Phase 3, round 3.1: memory and crashes (2026-12-20; built, waiting for the user's test)
+
+**Resizing her no longer piles up GPU memory.** Peak in total (systemd) while her size changes; the limit is what she needs at 600 px + 150 MB:
+
+| | before (3.0) | Lazuli now | Zome now |
+|---|---|---|---|
+| needs at 600 px, at rest | | 1753 MB | 1990 MB |
+| Size slider, 5 s up and down | 4.1-4.2 GB (Lazuli) | 1652 | 1884 |
+| wheel, fast | 3.0-3.8 GB (Zome) | 1681 | 1912 |
+| wheel, a notch every 0.4 s | not measured | 1783 | 2030 |
+
+- `layout()` only works out the new sizes; `fitCanvas()` in the frame puts them on the canvas together with the next picture (CSS at once, the drawing buffer 200 ms
+  after the last change). Her physics, hang height and click box use the new size at once.
+- **At most one new buffer every 3 s while she is being resized** (`BUFFER_GAP`): WebKit gives an old one back only 2-4 s later, so turning the wheel notch by notch, slower than 200 ms,
+  still piled them up (+850 MB; with 2 s +166, with 3 s +30 and +40). What you can see of it: resize her again within 3 s and she is a little soft until then.
+- She stays on what holds her: the canvas grows about her feet, her seat or the edge she hangs from; at the end of a window or beside a wall `Body.resized()` moves her with her size, or she would be
+  past the end and fall. Measured on the page (`stats.hold`, from where the canvas really is): standing 0.1 % of her height, hands 0 px off the edge.
+- Found on the way: switching Big Screen or her size while she is paused left an old or empty picture (now one picture is drawn); a new model's hair flew sideways on its first frames, because it felt the
+  way from where models are built to her place (now reset on her first frame).
+
+**Memory in her log:** a `memory` line a minute {pss, gpu, total, peak, height, model (file name)}, read in a thread. `./alice check` shows the current figures.
+Idle (4 min, flat) and 10 model switches (the same figures after switches 6, 8 and 10): no leak, as in 3.0; the peak while switching was 2.5 GB (3.0: 2.2), which is loading, not resizing.
+
+**Her page crashes:** back in about 2 s at the same place (standing, hanging), same model, paused / hidden / Big Screen as before, without the entrance clip. The third crash within 5 minutes: she stays off, one notification
+(fixed text, English or Japanese), `./alice check` says so, and the tray gets "Bring her back (she crashed)". If she was in the air, climbing or leaning she comes back at that spot and drops or stands.
+
+**Tests (on the final code):** edgetest hands + resize 18/18; hosttest 30/30 (main loop at most 12 ms late, 0 stalls); `memtest.py --resize` 5/5 on Zome. Lazuli's resize run (5/5)
+and the idle and model-switching run were made just before the last small fixes (pause, hair), which don't touch the buffers.
+New: `memtest.py --resize`, `edgetest.py --only resize`, the crash part of hosttest; none of them uses the mouse. `paneltest.py`'s crash check expects her back now; not run
+in this round, it needs the real mouse.
 
 ## Switching her model
 
@@ -705,7 +738,7 @@ only 3.8 is longer, because of the full test suite. Every round also: new option
 - **Never waiting.** Nothing may hold up the main loop (the `stalls` count in `./alice check` stays 0): events or short reads, slow things in a thread or their own process.
 - Clips first. What exists already: shy sway, nods, groove, stretch, pointing, angry gesture, phone, look around.
 
-**3.1 Memory and crashes (S)**
+**3.1 Memory and crashes (S)** (built 2026-12-20: "Phase 3, round 3.1")
 - Resize fix: while the wheel or the slider changes her size, the canvas is scaled with CSS; `renderer.setSize` once, 200 ms after the last change. The stretch is anchored
   at the point that holds her (feet or seat; her hands when she hangs): she must not float, sink or slide off. Her physics and click box use the new size at once.
   Passes when the peak of `memtest.py --resize` (new) stays within 150 MB of what her largest size needs anyway (today: up to 2.4 GB more).

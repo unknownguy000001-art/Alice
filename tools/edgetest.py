@@ -5,7 +5,7 @@ Runs on your real desktop as it is (your windows are the scene; a maximized or t
 bar is the case that matters), plus one small floating test window with little room above it.
 Moves the real pointer (drag + drop). Screenshots in spike/results/edgetest/.
 
-    python3 tools/edgetest.py [--model PATH | --all-models] [--only lean,peek,dangle,catch,lowtop,hands]
+    python3 tools/edgetest.py [--model PATH | --all-models] [--only lean,peek,dangle,catch,lowtop,hands,resize]
 
 - lean: Do > Lean: she stands at a window side or the screen side, tilted onto it
 - peek: Do > Peek: she goes behind an edge (the part behind it hidden) and leans out
@@ -13,6 +13,8 @@ Moves the real pointer (drag + drop). Screenshots in spike/results/edgetest/.
 - catch: dragged up with a top edge at her chest and let go: she catches it and hangs (not a fall)
 - lowtop: a floating window 100 px under the screen top (room to lie, not to stand or sit): caught, then she
   pulls up and lies on it (or lets go)
+- resize: the mouse wheel and the Size slider (made inside her page: your mouse is not used) while she stands on a window top, at
+  its very end, sits on its edge, hangs from it and from the bar: she stays on the point that holds her, on the same platform
 - hands: hanging from the bar's edge and from a window's top edge (no cursor needed): the gap between each
   hand (the drawn knuckles) and the edge must stay within 3 px, her hands must not be crossed; and the hang must end by itself
   (pull up, climb down or drop) within 12 s. --all-models runs this for every .vrm in models/ and prints a
@@ -177,6 +179,66 @@ class Edge(lifetest.Life):
         finally:
             run(['systemctl', '--user', 'stop', unit])
 
+    def resize(self):
+        """The spread of where she is held (stats 'hold', % of her height) must not grow while her size changes."""
+        cls, y = 'alice.test.size', 500
+        run(['hyprctl', 'eval', 'hl.window_rule({ name = "alice-test-size", match = { class = "^(alice\\\\.test\\\\.size)$" }, '
+             f'float = true, move = {{ 440, {y} }}, size = {{ 400, 180 }}, no_initial_focus = true }})'])
+        unit = f'alice-edge-size-{os.getpid()}'
+        run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={unit}', 'python3', os.path.join(ROOT, 'spike', 'tools', 'probe.py'), '300', cls])
+        mine = lambda: [c for c in json.loads(run(['hyprctl', '-j', 'clients']).stdout or '[]') if c.get('class') == cls]
+        last = lambda: (self.stats(0) or [{}])[-1]
+        try:
+            c = wait_for(mine, 8)
+            if not c:
+                raise RuntimeError('test window never opened')
+            win = c[0]['address']
+            wait_for(lambda: win in self.status_windows(), 5)
+            top = (events('world') or [{}])[-1].get('top', 26)
+            self.testcmd('set interact.hand_holding false')              # (your mouse may be next to her)
+            self.testcmd('set clips.idle "Relaxed (Quaternius)"')        # one calm clip: what moves is the resize, not she
+
+            def spread(rows):
+                h = [s['hold'] for s in rows if s.get('hold')]
+                return [max(x[1] for x in h) - min(x[0] for x in h), max(x[3] for x in h) - min(x[2] for x in h)] if h else None
+
+            def case(what, get_there, there, state, plat):
+                self.testcmd('set avatar.height 220')
+                get_there()
+                if not wait_for(lambda: last().get('state') == state and last().get('platform') == plat and there(last()), 25):
+                    self.check(f'resize: she {what}', False, f"{last().get('state')} {last().get('platform')} {last().get('pose')}"); return
+                t0 = now_t()
+                still = wait_for(lambda: (lambda r: r if len(r) >= 4 else None)([s for s in self.stats(t0) if s.get('hold')]), 12)
+                base = spread(still or [])
+                for how, cmd in (('wheel', 'wheel 70 -8 15 -7'), ('slider', 'slide 90 420 5 220')):
+                    t1, n = now_t(), len(events('sized'))
+                    self.testcmd(cmd)
+                    time.sleep(1.3); self.snap(f'resize-{how}-{what.split()[0]}-{plat[:3]}')
+                    wait_for(lambda: len(events('sized')) > n, 20)
+                    rows = wait_for(lambda: (lambda r: r if r and r[-1]['t'] > events('sized')[-1]['t'] else None)(self.stats(t1)), 5) or []
+                    sp, sizes = spread(rows), [s['height'] for s in rows]
+                    stayed = all(s['state'] == state and s['platform'] == plat for s in rows)
+                    ok = base and sp and stayed and sp[0] <= base[0] + 2 and sp[1] <= base[1] + 2 and max(sizes) > 280
+                    gap = [abs(s['hangGap']) for s in rows if s.get('hangGap') is not None]
+                    self.check(f'resize, {how}: she {what} and stays there', ok and (state != 'hang' or (gap and max(gap) <= 3)),
+                               f"{min(sizes)}-{max(sizes)} px; moved {sp and [round(x, 1) for x in sp]} % of her height, without it {base and [round(x, 1) for x in base]}"
+                               + (f'; hands at most {max(gap)} px off' if gap else '') + ('' if stayed else f"; went to {[(s['state'], s['platform']) for s in rows if s['platform'] != plat or s['state'] != state][:2]}"))
+            onto = lambda x: (lambda: (self.testcmd(f'place {x} {y - 3}'), self.testcmd('hold 60')))
+            case('stands on a window', onto(640), lambda s: s.get('pose') == 'stand', 'ground', win)
+            case('stands at the very end of a window', onto(440 - 16), lambda s: s.get('pose') == 'stand', 'ground', win)
+            case('sits on a window edge', lambda: (self.testcmd('hold 0'), self.testcmd(f'place 640 {y - 3}'), time.sleep(1), self.say('sit seconds=70')), lambda s: s.get('pose') == 'sit' and s.get('sitLegs', 0) > 0.9, 'ground', win)
+            case('hangs from a window', lambda: (self.testcmd(f'catch 640 {y + 100}'), self.testcmd('hold 60')), lambda s: s.get('hangGap') is not None, 'hang', win)
+            case('hangs from the bar', lambda: (self.testcmd(f'catch 640 {top + 100}'), self.testcmd('hold 60')), lambda s: s.get('hangGap') is not None, 'hang', 'bar')
+        finally:
+            run(['systemctl', '--user', 'stop', unit])
+
+    def say(self, what):
+        run(['gdbus', 'call', '--session', '--dest', 'dev.alice.' + self.unit.replace('-', '_'), '--object-path', '/dev/alice/Control', '--method', 'dev.alice.Control.Do', what])
+
+    def status_windows(self):
+        out = run(['gdbus', 'call', '--session', '--dest', 'dev.alice.' + self.unit.replace('-', '_'), '--object-path', '/dev/alice/Control', '--method', 'dev.alice.Control.Status']).stdout
+        return out
+
     def main(self):
         print('== Alice edge test', flush=True)
         try:
@@ -193,7 +255,8 @@ class Edge(lifetest.Life):
             errs = events(typ='error')
             self.check('no errors', not errs, '; '.join(str(e.get('msg', e))[:160] for e in errs[:3]))
         finally:
-            self.pointer(5, 5)
+            if self.vp:                            # (steps that never used the pointer leave yours alone)
+                self.pointer(5, 5)
             self.stop()
         return all(self.results)
 

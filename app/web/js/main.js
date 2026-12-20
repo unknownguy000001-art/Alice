@@ -100,7 +100,6 @@ function setBig(on, saver = false) {
     big.on = on; big.saver = on && saver; big.cx = null;
     if (on) { body.stopWalking(); talk.clear(); if (hands.active) hands.letGo(null); anim.endShot(0.3); }
     layout();
-    canvas.style.transform = 'translate(0px, 0px)';
     setTimeout(() => { canvas.style.opacity = '1'; }, 60);
     lastActivity = performance.now(); sched.wake();
     send('evt', { kind: 'bigscreen', on, saver: big.saver });
@@ -121,6 +120,7 @@ function bigFrame(dt) {
   cam.updateProjectionMatrix();
   cam.position.set(big.cx, big.cy, 5);
   renderer.render(scene, cam);
+  canvas.style.transform = 'translate(0px, 0px)';
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity;
   for (const b of BOUND_BONES) {
     const n = av.vrm.humanoid.getRawBoneNode(b); if (!n) continue;
@@ -138,24 +138,72 @@ function bigFrame(dt) {
 // Mate Engine's chibi mode: the body at 0.6 of its size with the head twice as big (feet stay on the ground).
 const CHIBI_BODY = 0.6, CHIBI_HEAD = 2;
 const headScale = () => (S.avatar.chibi ? CHIBI_HEAD : 1);
-function layout() {
-  const hs = headScale();
+
+// The canvas itself changes only together with the next picture of her (fitCanvas, in the frame): its size on the page
+// at once, its drawing buffer (a lot of GPU memory, and every new one is extra until the old one is given back) once
+// her size has stopped changing for BUFFER_MS. While it goes on changing (the wheel turned notch by notch) there is a
+// new one at most every BUFFER_GAP ms: an old one is given back only 2 to 4 s later. Meanwhile her picture is
+// stretched to the new size.
+// `resizing`: the mouse wheel or the Size slider is at work; the canvas then grows and shrinks about the point that
+// holds her (holdPoint), so that she stays put even if the page shows the new canvas size a frame before the picture.
+const BUFFER_MS = 200, BUFFER_GAP = 3000;
+const buf = { due: 1, timer: 0, css: '', made: 0, at: -1e9 };
+let rescaled = false;                                  // her size changed since the last frame (hairFollow)
+let drawn = false;                                     // while paused, the picture after a change of size (or the first after a crash) is still drawn
+function holdPoint() {
+  const hangs = body.state === 'hang' || body.state === 'pull';
+  return [body.x + body.lag[0], hangs ? ledge.edge : body.y + body.lag[1]];   // her hands on the edge, or her feet / seat
+}
+function layout(resizing = false) {
+  const hs = headScale(), was = [CW, CH];
   PPM = S.avatar.height * (S.avatar.chibi ? CHIBI_BODY : 1) / av.height;
   H = Math.round(PPM * (av.height + (hs - 1) * av.headTop));          // her real height, big head included
   av.vrm.humanoid.getRawBoneNode('head')?.scale.setScalar(hs);
   // Big enough for any pose (arms up when hanging: ~1.3 H; arms out: ~1.1 H wide); it follows her body.
   // Big Screen: the whole screen (the camera frames her head and upper body, see bigFrame).
   CW = big.on ? world.w : Math.round(H * 1.3); CH = big.on ? world.h : Math.round(H * 1.6);
-  canvas.style.width = CW + 'px'; canvas.style.height = CH + 'px';
-  renderer.setPixelRatio(S.render.pixel_ratio || devicePixelRatio);
-  renderer.setSize(CW, CH, false);
   cam.left = -CW / 2 / PPM; cam.right = CW / 2 / PPM; cam.top = CH / 2 / PPM; cam.bottom = -CH / 2 / PPM;
   cam.updateProjectionMatrix();
-  canvasAt = null;
+  if (resizing && canvasAt && !big.on) {
+    const [hx, hy] = holdPoint();
+    canvasAt = [hx - (hx - canvasAt[0]) * CW / was[0], hy - (hy - canvasAt[1]) * CH / was[1]];
+  } else canvasAt = null;
+  rescaled = true; drawn = false;
+  clearTimeout(buf.timer);
+  if (!resizing || buf.due === 1) buf.due = 1;         // with the next frame
+  else {
+    const now = performance.now();
+    buf.due = Math.max(now + BUFFER_MS, buf.at + BUFFER_GAP);
+    buf.timer = setTimeout(() => sched.wake(), buf.due - now + 5);
+  }
   if (body) applyMetrics();
+}
+// In the frame, just before she is drawn: a new buffer is empty until then.
+function fitCanvas() {
+  const css = `${CW} ${CH}`;
+  if (css !== buf.css) { buf.css = css; canvas.style.width = CW + 'px'; canvas.style.height = CH + 'px'; }
+  if (!buf.due || performance.now() < buf.due) return;
+  buf.due = 0;
+  if (canvasAt) canvasAt = canvasAt.map(Math.round);
+  const pr = S.render.pixel_ratio || devicePixelRatio;
+  if (canvas.width === Math.floor(CW * pr) && canvas.height === Math.floor(CH * pr) && renderer.getPixelRatio() === pr) return;
+  renderer.setDrawingBufferSize(CW, CH, pr); buf.made++; buf.at = performance.now();
+}
+
+// Her page crashed and was loaded again: she is back where she was (boot.back, from the host), without her entrance. She is
+// not drawn before the host has told us about the desktop, so that she doesn't show up somewhere else first.
+let back = boot.back?.at ? { ...boot.back, since: performance.now() } : null;
+function comeBack() {
+  const b = back; back = null;
+  const p = body.plat(b.platform), [x, y] = b.at;
+  body.place(clampN(x, 0, world.w), Math.min(y, world.h));
+  if (b.state === 'ground' && p && !p.ledge) body.y = p.y - 1;          // a pixel above it: she lands at once, and sits or lies if there is no room to stand
+  else if ((b.state === 'hang' || b.state === 'pull') && p) body.hangFrom(p, 'hanging', 0);
+  send('evt', { kind: 'back', at: [Math.round(body.x), Math.round(body.y)], state: body.state, platform: b.platform });
 }
 
 async function setModel(url) {
+  const returns = !!back;
   const next = await loadAvatar(url);
   if (av) { anim?.dispose(); disposeAvatar(av.vrm); }
   av = next; springDrag = 0;
@@ -172,7 +220,7 @@ async function setModel(url) {
   // Mate Engine's intro: once when she starts or a model loads, as soon as its clip is in (not after all of
   // them), then idle with a 1 s blend; the brain waits meanwhile
   a.onLoaded = (state) => {
-    if (state !== 'intro' || a !== anim || !S.avatar.intro || (body && (body.state !== 'ground' || brain?.task))) return;
+    if (state !== 'intro' || a !== anim || returns || !S.avatar.intro || (body && (body.state !== 'ground' || brain?.task))) return;
     a.once('intro', { fade: 0.2, fadeOut: 1.0 });
     send('evt', { kind: 'intro', ms: Math.round(performance.now() - t0) });
     sched.wake();
@@ -378,7 +426,7 @@ function resizeStep(dt, now) {
   if (!sizeTarget) return;
   const cur = S.avatar.height;
   if (Math.abs(sizeTarget - cur) < 0.6) {
-    if (cur !== sizeTarget) { S.avatar.height = sizeTarget; layout(); body.configure(S, H); applyMetrics(); }
+    if (cur !== sizeTarget) { S.avatar.height = sizeTarget; layout(true); body.configure(S, H); applyMetrics(); }
     if (!sizeSaveAt) sizeSaveAt = now + 800;
     if (now >= sizeSaveAt) { send('set', { section: 'avatar', key: 'height', value: sizeTarget }); sizeTarget = 0; sizeSaveAt = 0; }
     return;
@@ -386,7 +434,7 @@ function resizeStep(dt, now) {
   sizeSaveAt = 0;
   S.avatar.height = Math.round(cur + (sizeTarget - cur) * Math.min(1, dt * 10)) || sizeTarget;
   if (Math.abs(S.avatar.height - cur) < 1) S.avatar.height = sizeTarget;
-  layout(); body.configure(S, H); applyMetrics();
+  layout(true); body.configure(S, H); applyMetrics();
 }
 function endPress(poke) {
   if (!press) return;
@@ -431,6 +479,7 @@ addEventListener('mouseout', (e) => { if (!e.relatedTarget) pointerLeft(); });
 on('world', (m) => {
   Object.assign(world, m.world);
   body.setWorld(world);
+  if (back) comeBack();
   brain.onEvent({ kind: 'world', world });
   sched.wake();
 });
@@ -484,7 +533,7 @@ async function applySettings(next, model = boot.model) {
     body.configure(S, H);
   }
   else if (old.avatar.height !== S.avatar.height || old.render.pixel_ratio !== S.render.pixel_ratio || old.avatar.chibi !== S.avatar.chibi) {
-    layout();
+    layout(old.render.pixel_ratio === S.render.pixel_ratio && old.avatar.chibi === S.avatar.chibi);
     if (old.avatar.chibi !== S.avatar.chibi) { sparkle(); mood('happy', 0.8, 1500, 0); }
   }
   body.configure(S, H);
@@ -526,7 +575,28 @@ on('command', (m) => {
 //   ui NAME     where that part of the settings panel is (a 'ui' event; panel.js probe)
 //   set KEY V    change a setting as the panel does (V: JSON)
 //   hold S      her brain does nothing for S seconds (she stays where she is: a hang goes on)
-function testCommand([cmd, a, b]) {
+//   wheel MS N N ..   mouse wheel over her, a notch every MS ms: -8 14 = 8 notches smaller, then 14 bigger (an 'evt' sized at the end)
+//   slide LO HI S END   the Size slider dragged up and down between LO and HI px for S seconds, let go at END ('sized')
+function testCommand([cmd, a, b, ...more]) {
+  if (cmd === 'wheel') {
+    const notches = [b, ...more].map(Number).flatMap((n) => Array(Math.abs(n)).fill(Math.sign(n)));
+    const id = setInterval(() => {
+      if (!notches.length) { if (!sizeTarget && !buf.due) { clearInterval(id); send('evt', { kind: 'sized', height: S.avatar.height, buffers: buf.made }); } return; }
+      canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 * notches.shift(), clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2, bubbles: true, cancelable: true }));
+    }, Math.max(10, +a || 70));
+    return;
+  }
+  if (cmd === 'slide') {
+    const [lo, hi, secs, end] = [a, b, ...more].map(Number), t0 = performance.now();
+    const step = () => {
+      const t = (performance.now() - t0) / 1000, f = (t / 2.5) % 1;
+      if (t < secs) { panel.try('avatar.height', Math.round(lo + (hi - lo) * (f < 0.5 ? f * 2 : 2 - f * 2))); requestAnimationFrame(step); return; }
+      panel.save('avatar.height', end);
+      setTimeout(() => send('evt', { kind: 'sized', height: S.avatar.height, buffers: buf.made }), BUFFER_MS * 2);
+    };
+    step();
+    return;
+  }
   if (cmd === 'blush') { av.blush?.set(+a || 0); lastActivity = performance.now(); return; }
   if (cmd === 'fall') { brain.abort('test'); body.fall('test'); lastActivity = performance.now(); return; }
   if (cmd === 'shot') { anim.once(a, { fade: 0.3, fadeOut: 0.5, match: b && new RegExp(b) }); lastActivity = performance.now(); return; }
@@ -723,19 +793,24 @@ function drapeOn() {
 // Hair and skirt feel only part of her movement across the screen (Mate Engine's window moves, not the
 // model, and it adds back 0.35 of the motion as a force): before the spring update, the spring tails are
 // carried along with the rest of her movement since the last frame. Falling and flying keep more of it.
-const prevRoot = new THREE.Vector3(NaN, 0, 0), _hd = new THREE.Vector3();
+const prevRoot = new THREE.Vector3(), _hd = new THREE.Vector3();
+let hairOf = null;                                     // the model whose hair this is
 function hairFollow() {
   const p = av.root.position;
-  if (!Number.isNaN(prevRoot.x) && av.vrm.springBoneManager) {
+  if (hairOf !== av) {                                 // her first frame: the way here from where a model is built is no movement
+    hairOf = av;
+    av.root.updateMatrixWorld(true); av.vrm.springBoneManager?.reset();
+  } else if (av.vrm.springBoneManager) {
     _hd.subVectors(p, prevRoot);
     const felt = body.state === 'air' || body.state === 'fly' ? Math.max(0.7, LIFE.hair_motion) : LIFE.hair_motion;
-    const k = _hd.length() > H / PPM ? 1 : 1 - Math.max(0, Math.min(1, felt));   // a jump across the screen: none
+    // (a change of size moves her only in metres, not on the screen; a jump across the screen: they feel none of it)
+    const k = rescaled || _hd.length() > H / PPM ? 1 : 1 - Math.max(0, Math.min(1, felt));
     if (k > 0) for (const j of av.vrm.springBoneManager.joints) {
       if (j.center || !j._currentTail) continue;
       j._currentTail.addScaledVector(_hd, k); j._prevTail.addScaledVector(_hd, k);
     }
   }
-  prevRoot.copy(p);
+  prevRoot.copy(p); rescaled = false;
 }
 
 // --- dragging ---
@@ -854,6 +929,23 @@ function checkGrip() {
   stats.hangEdge = ledge.edge; stats.hangHands = [l.slice(0, 2).map(Math.round), r.slice(0, 2).map(Math.round)];
 }
 
+// The tests' check: the part of her that is held (soles; seat: the height of her hips and where her body is, for her hips
+// sway in some clips; hanging: her knuckles) against the point that holds her, as % of her height, taken from where the canvas really is on the page. Its spread must not grow while her size changes.
+function checkHold() {
+  const hangs = body.state === 'hang' && ledge.wH > 0.99;
+  if (!hangs && (body.state !== 'ground' || body.walkDir || body.lag[0] || body.lag[1])) return;
+  let n = 0; _hd.set(0, 0, 0); let low = Infinity;
+  for (const b of hangs ? ['leftMiddleProximal', 'rightMiddleProximal'] : brain.seat ? ['hips'] : ['leftFoot', 'rightFoot']) {
+    const k = av.vrm.humanoid.getRawBoneNode(b); if (!k) return;
+    k.getWorldPosition(_gv); _hd.add(_gv); low = Math.min(low, _gv.y); n++;
+  }
+  const [, tx, ty] = /translate\((\S+)px, (\S+)px\)/.exec(canvas.style.transform).map(Number), hp = holdPoint();
+  const x = tx + ((brain.seat && !hangs ? av.root.position.x : _hd.x / n) - cam.position.x - cam.left) / (cam.right - cam.left) * parseFloat(canvas.style.width);
+  const y = ty + (cam.position.y + cam.top - (brain.seat || hangs ? _hd.y / n : low)) / (cam.top - cam.bottom) * parseFloat(canvas.style.height);
+  const v = [(x - hp[0]) / H * 100, (y - hp[1]) / H * 100], h = stats.hold ||= [v[0], v[0], v[1], v[1]];
+  h[0] = Math.min(h[0], v[0]); h[1] = Math.max(h[1], v[0]); h[2] = Math.min(h[2], v[1]); h[3] = Math.max(h[3], v[1]);
+}
+
 // Climbing: move her sideways so the part of her that reaches furthest toward the wall (hands, knees, feet,
 // head: whatever this clip and model put there) touches the wall's edge (the screen side or the window
 // side): never past it, never floating off it. Blended with the climb loop's weight.
@@ -899,7 +991,9 @@ function frame(now) {
   const t0 = performance.now();
   const rawDt = (now - lastFrame) / 1000;
   lastFrame = now;
-  if (paused || hidden) { sched.set('none', 0); return; }
+  if (rescaled) { hipTrail.length = 0; prevBone.clear(); }      // another size is no pop
+  if ((paused && drawn && !(buf.due && now >= buf.due)) || hidden) { sched.set('none', 0); return; }
+  if (back) { if (now - back.since < 3000) { sched.set('timer', 20); return; } back = null; }
   const dt = Math.min(rawDt, 0.25);
 
   resizeStep(dt, now);
@@ -985,6 +1079,7 @@ function frame(now) {
   if (ledge.wH > 0.99 && body.state === 'hang') checkGrip();
   if (S.debug?.jumps && lies) { const [d, n] = av.drape.inside(lies); stats.drape = [Math.round(d * PPM), n]; } else stats.drape = null;
 
+  fitCanvas();
   if (portraitOf && !big.on) portrait(now);
   if (big.on) bigFrame(dt);
   else {
@@ -1000,6 +1095,7 @@ function frame(now) {
   cam.position.set((cx + CW / 2) / PPM, (world.h - (cy + CH / 2)) / PPM, 5);
   renderer.render(scene, cam);
   canvas.style.transform = `translate(${cx}px, ${cy}px)`;
+  if (S.debug?.jumps) checkHold();
   // behind an edge (peeking): hide the part of her past it
   const ck = brain.clip ? `${brain.clip.hide < 0 ? Math.max(0, Math.round(brain.clip.x - cx)) + 'L' : Math.max(0, Math.round(cx + CW - brain.clip.x)) + 'R'}` : '';
   if (ck !== clipKey) {
@@ -1011,6 +1107,7 @@ function frame(now) {
   updateBubble(box);
   if (!hud.hidden) hud.style.transform = `translate(${Math.max(0, box.x1)}px, ${Math.max(0, box.y1 - 18)}px)`;
   }
+  drawn = true;
 
   // the cursor rests on her a moment while she stands around: a small shy/happy reaction (cooldown 25 s)
   if (hovering && hoverSince && !press && !hands.active && !upper.active && now - hoverSince > 900 && now > hoverReactAt && body.state === 'ground' &&
@@ -1283,6 +1380,7 @@ setInterval(() => {
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, hangSide: body.hangSide, pull: body.pull?.kind ?? null,
     climbMode: body.wall?.mode ?? null, climbDir: body.state === 'climb' ? body.climbDir : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
   st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.boneJump = stats.boneJump ?? 0; st.boneJumpAt = stats.boneJumpAt; st.drape = stats.drape ?? null; st.sitLegs = +sitLegs.w.toFixed(2);
+  st.at = [Math.round(body.x), Math.round(body.y)]; st.height = S.avatar.height; st.buffers = buf.made; st.hold = stats.hold?.map((x) => +x.toFixed(2)) ?? null; stats.hold = undefined;
   stats.swayMax = 0; stats.hangGap = stats.hangOwn = stats.hangHands = undefined; stats.hipJump = stats.boneJump = 0; stats.boneJumpAt = undefined;
   if (stats.frames || S.debug.hud) send('stats', st);
   panel.live(stats.frames ? st : null); panel.follow();

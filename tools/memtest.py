@@ -2,6 +2,7 @@
 """Her memory: at the start, while she idles, and after switching models again and again.
 
     python3 tools/memtest.py [--idle 240] [--switches 5] [--more 5] [--settle 60] [--a MODEL] [--b MODEL] [--app DIR]
+    python3 tools/memtest.py --resize [--a MODEL]         the mouse wheel and the Size slider instead
 
 A test instance with its own unit, settings and log: your Alice and your settings.toml are not touched, and the mouse
 is never moved. Models are switched the way the tray does it: a click on Tray > Model > ... sent over D-Bus, so the host
@@ -9,6 +10,9 @@ writes `[avatar] model` into the (test) settings file and her page gets the new 
 
 It switches a -> b -> a -> b ..., so the same model is compared with itself: what it needs the 1st, 2nd and 3rd time.
 `--more` goes on after that: memory that stops growing is garbage not collected yet, memory that keeps growing is a leak.
+
+--resize: what does she need at 600 px, and how much more while her size changes: the slider dragged up and down, the wheel
+turned fast and notch by notch (made inside her page). At most 150 MB more than at 600 px.
 
 Per sample: RSS and PSS of every process (PSS shares out memory that several processes use, so it can be added up), the
 GPU memory each one holds (the Intel GPU has none of its own: it is RAM, and it is not in RSS or PSS), and what systemd
@@ -22,6 +26,7 @@ SETTINGS = os.path.join(OUT, 'settings.toml')
 MODEL_BASE = 300                                  # tray.py: Model > n has the id MODEL_BASE + n
 MB = 1024 * 1024
 sys.path.insert(0, os.path.join(ROOT, 'app'))
+from alice import memory  # noqa: E402
 
 
 def run(cmd):
@@ -58,24 +63,6 @@ def wait_for(what, n, secs=60):
     raise SystemExit(f'no "{what}" event no. {n} within {secs} s; her errors: {events(typ="error")[-3:]}')
 
 
-def gpu_mb(pid):
-    """GPU buffers this process holds, from the DRM driver's own accounting (each client once)."""
-    seen = {}
-    try:
-        fds = os.listdir(f'/proc/{pid}/fdinfo')
-    except OSError:
-        return 0
-    for fd in fds:
-        t = read(f'/proc/{pid}/fdinfo/{fd}')
-        if 'drm-client-id' not in t:
-            continue
-        cid = re.search(r'drm-client-id:\s*(\d+)', t).group(1)
-        m = re.search(r'drm-resident-system0?:\s*(\d+)\s*(KiB|MiB)?', t)
-        if m:
-            seen[cid] = int(m.group(1)) * {'KiB': 1024, 'MiB': MB, None: 1}[m.group(2)]
-    return sum(seen.values()) / MB
-
-
 class Meter:
     def __init__(self, unit):
         self.cg = '/sys/fs/cgroup' + run(['systemctl', '--user', 'show', '-P', 'ControlGroup', unit]).stdout.strip()
@@ -91,10 +78,7 @@ class Meter:
             name = os.path.basename(read(f'/proc/{pid}/cmdline').split('\0')[0]) or '?'
             if name.startswith('python'):
                 name = 'host'
-            roll = read(f'/proc/{pid}/smaps_rollup')
-            f = {k: int(v) / 1024 for k, v in re.findall(r'^(\w+):\s+(\d+) kB', roll, re.M)}
-            p = procs.setdefault(name, collections.Counter())
-            p.update(rss=f.get('Rss', 0), pss=f.get('Pss', 0), gpu=gpu_mb(pid), unreadable=0 if roll else 1)
+            procs.setdefault(name, collections.Counter()).update(memory.process(pid) or {'rss': 0, 'pss': 0, 'gpu': 0, 'unreadable': 1})
         st = dict(l.split() for l in read(self.cg + '/memory.stat').splitlines())
         row = {'t': round(time.time() - self.t0, 1), 'label': label or self.label,
                'procs': {n: {k: round(v) for k, v in p.items()} for n, p in procs.items()},
@@ -136,6 +120,45 @@ def show(tag, r):
           f"(anon {r['anon']}, shmem {r['shmem']}, file {r['file']}; peak {r['unit_peak']})  | rss/pss/gpu: {parts}", flush=True)
 
 
+def resize(meter, unit, mark):
+    """Her size changes: True when no step needs more than 150 MB on top of what 600 px needs."""
+    do = lambda w: run(['gdbus', 'call', '--session', '--dest', 'dev.alice.' + unit.replace('-', '_'), '--object-path', '/dev/alice/Control', '--method', 'dev.alice.Control.Do', w])
+    with open(meter.cg + '/memory.peak', 'r+') as pk:
+        def since(reset=False):                    # systemd's peak, from the last reset on (the kernel keeps it per open file)
+            if reset:
+                pk.seek(0); pk.write('0'); pk.flush()
+            pk.seek(0)
+            return round(int(pk.read()) / MB)
+
+        def settled(tag, most=40):                 # until the figure stands still
+            end, last, same = time.time() + most, None, 0
+            while time.time() < end and same < 5:
+                v = meter.sample()['unit']
+                same = same + 1 if last is not None and abs(v - last) <= 4 else 0
+                last = v
+                time.sleep(1)
+            return mark(tag)
+        settled('220 px')
+        do('test:set avatar.height 600')
+        need = settled('600 px')['unit']
+        do('test:set avatar.height 220')
+        settled('220 px again')
+        good = True
+        for n, (what, cmd) in enumerate((('slider, 5 s', 'slide 80 600 5 220'), ('slider again', 'slide 80 600 5 220'), ('wheel, fast', 'wheel 70 -10 22 -12'),
+                                         ('wheel, fast again', 'wheel 70 -10 22 -12'), ('wheel, notch by notch', 'wheel 400 -6 17 -11')), 1):
+            b0 = (events(typ='stats') or [{}])[-1].get('buffers', 0)
+            since(reset=True)
+            do('test:' + cmd)
+            wait_for('sized', n, 60)
+            top, made = since(), events('sized')[-1]['buffers'] - b0
+            fine = top <= need + 150
+            good = good and fine
+            print(f"          {'PASS' if fine else 'FAIL'}  {what}: at most {top} MB, 600 px needs {need} ({top - need:+d}); {made} new drawing buffers", flush=True)
+            do('test:set avatar.height 220')
+            settled(f'after: {what}')
+    return good
+
+
 def main():
     from alice import settings as cfg
     ap = argparse.ArgumentParser()
@@ -145,6 +168,7 @@ def main():
     ap.add_argument('--settle', type=int, default=60, help='seconds to watch it after the last switch of each series')
     ap.add_argument('--a', default='models/white-hair-top-hat-girl.vrm')
     ap.add_argument('--b', default='models/mate-engine/lazuli.vrm')
+    ap.add_argument('--resize', action='store_true', help='change her size instead of idling and switching models')
     ap.add_argument('--app', default=ROOT, help='the checkout to run (an instrumented copy, for example)')
     ap.add_argument('--env', action='append', default=[], help='NAME=VALUE for her processes')
     a = ap.parse_args()
@@ -169,7 +193,7 @@ def main():
              f'--setenv=ALICE_UNIT={unit}', *[f'--setenv={e}' for e in a.env], 'python3', os.path.join(a.app, 'app', 'run.py')])
     if r.returncode:
         raise SystemExit(r.stderr)
-    meter, marks, maps = Meter(unit), [], {}
+    meter, marks, maps, ok = Meter(unit), [], {}, True
 
     def mark(tag):
         row = meter.sample(tag); marks.append(row); show(tag, row); return row
@@ -177,10 +201,14 @@ def main():
         wait_for('clips', 1)
         meter.label = 'idle'
         pid = events(typ='start')[0]['pid']
+        if a.resize:
+            ok = resize(meter, unit, mark)
+            a.idle = a.switches = a.more = 0
         threading.Thread(target=meter.loop, daemon=True).start()
         t0 = time.time()
         name = lambda p: os.path.basename(p)[:-4]
-        mark(f'start ({name(a.a)}, clips in)')
+        if not a.resize:
+            mark(f'start ({name(a.a)}, clips in)')
         for n in range(30, a.idle + 1, 30):
             time.sleep(max(0, t0 + n - time.time()))
             mark(f'idle {n} s')
@@ -214,6 +242,10 @@ def main():
             print('\nThe instrumented page:')
             for e in mem:
                 print('  ', {k: v for k, v in e.items() if k not in ('type', 'kind')})
+        own = events(typ='memory')
+        if own:
+            now = meter.sample('compare')
+            print(f"\nher own log says: {({k: v for k, v in own[-1].items() if k not in ('t', 'type')})}; measured now: PSS {now['pss']}, GPU {now['gpu']}, unit {now['unit']}")
         print('\nerrors in her log:', [e.get('msg') for e in events(typ='error')] or 'none')
         blind = {n for r in meter.rows for n, p in r['procs'].items() if p.get('unreadable')}
         if blind:
@@ -223,6 +255,7 @@ def main():
         run(['systemctl', '--user', 'stop', unit])
         with open(os.path.join(OUT, f'memtest-{time.strftime("%H%M%S")}.json'), 'w') as f:
             json.dump({'marks': marks, 'maps': maps, 'rows': meter.rows}, f)
+    return 0 if ok else 1
 
 
 if __name__ == '__main__':

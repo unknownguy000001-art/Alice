@@ -3,6 +3,7 @@
 the tray's own list, Hyprland's windows. Prints one line per part; exit code 1 when something is wrong."""
 import json, os, re, subprocess, sys, time
 from gi.repository import Gio, GLib
+from alice import memory
 
 LOADING = 25                     # s: the most that starting may take
 ASK = 0.5                        # s: the answer comes from her main loop, so a slow one means that it is stuck
@@ -61,22 +62,23 @@ def check(unit):
     while True:                                  # (just started: wait for her, her page takes a few seconds)
         try:
             s, took = status(bus, unit)
-            if s['page'] or time.monotonic() > end:
+            if s['page'] or s.get('off') or time.monotonic() > end:
                 break
         except GLib.Error as e:
             if time.monotonic() > end or not running():
                 return [(False, 'she answers', e.message if running() else 'she is not running (./alice start)')], {}
         time.sleep(0.2)
-    age, real = s['world_age'], desktop_windows()
+    age, real, mem = s['world_age'], desktop_windows(), memory.read(s['pid'])
     missed = real - set(s['windows']) if s['shown'] and not s['paused'] else set()
     shown = tray_shown(bus, s['pid'])
     return [
         (took < ASK, 'she answers', f'{took * 1000:.0f} ms'),
-        (s['page'], 'her page is loaded', ''),
+        (s['page'], 'her page is loaded', 'it crashed too often, she stays off (./alice restart)' if s.get('off') else ''),
         (not s['tray_wanted'] or bool(shown), 'tray icon', 'switched off in the settings' if not s['tray_wanted'] else
          'no bar with a tray is running' if shown is None else 'listed by the bar' if shown else 'NOT listed by the bar'),
         (age is not None and (age < 3 or not s['shown'] or s['paused']) and not missed, 'she sees the desktop',
          'never read' if age is None else f"read {age} s ago: {len(s['windows'])} windows ({len(real)} on the screen), {s['platforms']} edges, bar {'shown' if s['bar'] else 'hidden'}"),
+        (True, 'memory', f"{mem['pss']} MB and {mem['gpu']} MB of GPU buffers" + (f"; all in all {mem['total']} MB, at most {mem['peak']} MB since she started" if 'total' in mem else '')),
         (s['stalls'] == 0, 'main loop', f"{s['stalls']} stalls, at most {s['late'] * 1000:.0f} ms late"),
         (s['errors'] == 0, 'errors', f"{s['errors']}" + (f", last: {s['last_error']}" if s['errors'] else '')),
     ], s
