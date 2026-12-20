@@ -25,8 +25,34 @@ class Sit(climbtest.Climb):
         self.check(f'{tag}: sits on the window edge', bool(st), str(self.state().get('loop')))
         time.sleep(2.5)
         self.film(f'sit-{tag}', self.a.seconds, 0.4, region='480,150 320x300')
+        if self.a.drape:
+            self.drape(tag)
+        s = self.state()
+        # every seated gesture clip: she stays on the edge (a clip recorded standing lifted her into the air)
+        seat, wrong = (s.get('hips') or [0, 0])[1], []
+        for label in ('laughing', 'clap', 'sitwave'):
+            n = len(events())
+            self.control(f'test:shot sit_gesture {label}')
+            e = wait_for(lambda: [x for x in events()[n:] if x.get('type') == 'stats' and x.get('shot') == 'sit_gesture' and label in (x.get('lastShot') or '')][1:2], 6)
+            if not e or abs(e[0]['hips'][1] - seat) > 25:
+                wrong.append((label, e and e[0]['hips'][1] - seat))
+        self.check(f'{tag}: seated gestures stay on the edge', not wrong, str(wrong or 'laughing, clapping, waving'))
         s = self.state()
         self.check(f'{tag}: still seated', s.get('loop') in ('sit', 'sit_m', 'sit_gesture') or s.get('shot') == 'sit_gesture', str(s.get('loop')))
+
+    def drape(self, tag):
+        """hair and skirt on the edge (drape.js), switched off and on: the worst spring tail under the top (px)"""
+        got = {}
+        for on in (0, 1):
+            t0 = now_t()
+            self.control(f'test:drape {on}')
+            wait_for(lambda: len(self.stats(t0)) >= 4, 8)
+            got[on] = [s['drape'] for s in self.stats(t0)[2:] if s.get('drape')]
+            lifetest.run(['grim', '-g', '520,110 240x260', os.path.join(climbtest.OUT, f'drape-{tag}-{on}.png')])
+        off, now = (max(got[k], default=None) for k in (0, 1))
+        # (a few tails hang on bones that are themselves under the edge: those can't come up)
+        self.check(f'{tag}: hair and skirt lie on the edge (at most 15 px and 5 tails through it)', now is not None and now[0] <= 15 and now[1] <= 5,
+                   f'[px, tails] {now}, without the ledge {off}')
 
     def main(self):
         print('== Alice sitting test', flush=True)
@@ -50,6 +76,7 @@ if __name__ == '__main__':
     ap.add_argument('--model')
     ap.add_argument('--all-models', action='store_true')
     ap.add_argument('--seconds', type=float, default=24)
+    ap.add_argument('--no-drape', dest='drape', action='store_false', help='skip the hair-and-skirt check')
     ap.add_argument('--raw', action='store_true', help="the sit clips' own legs (sit_legs = false)")
     a = ap.parse_args()
     a.films, a.sleep_pose, a.power, a.route, a.pull, a.only, a.methods = True, None, None, '', '', '', ''

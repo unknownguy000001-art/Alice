@@ -11,7 +11,7 @@ three.js / three-vrm page in WebKitGTK 6.
 - Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG.
 
 Run it through ./alice (systemd user unit), not directly: see run.py for the environment it needs."""
-import json, os, re, signal, socket, subprocess, sys, time, urllib.parse
+import json, os, re, shlex, signal, socket, subprocess, sys, time, urllib.parse
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -700,12 +700,36 @@ class Alice:
         self.visible = not self.visible
         self.apply_visibility()
 
-    def do(self, what):
-        """Ask her to do something now (tray "Do" menu)."""
+    def do(self, what, **options):
+        """The one way to ask for something (Tray > Do, the right-click menu, D-Bus, later an AI): an action of
+        docs/actions.md with its options, or one written out: 'sit', 'climb route=front', 'go_to bar',
+        'set_mood happy seconds=5'. She does it with her body (web/js/act.js); APP is what the app does itself."""
+        if not what.startswith('test:'):
+            try:
+                what, *words = shlex.split(what)
+            except ValueError as e:                          # nothing in it, or an open quote
+                self.log('error', where='do', msg=str(e)); return
+            for w in words:
+                k, eq, v = w.partition('=')
+                options[k if eq else {'go_to': 'surface', 'set_mood': 'name'}.get(what, 'clip')] = v if eq else w
+        self.log('evt', kind='do', what=what, **({'options': options} if options else {}))
+        if what in self.APP:
+            self.APP[what](self); return
         if not self.visible:
             self.toggle_visible()
-        self.log('evt', kind='do', what=what)
-        self.send('command', name='do', what=what)
+        self.send('command', name='do', what=what, options=options)
+
+    def _set_visible(self, on):
+        if self.visible != on:
+            self.toggle_visible()
+
+    def _set_paused(self, on):
+        if self.paused != on:
+            self.toggle_pause()
+
+    APP = {'show': lambda a: a._set_visible(True), 'hide': lambda a: a._set_visible(False), 'pause': lambda a: a._set_paused(True),
+           'resume': lambda a: a._set_paused(False), 'reset': lambda a: a.reset(), 'picture': lambda a: a.take_picture(),
+           'bigscreen': lambda a: a.toggle_big(), 'settings': lambda a: a.open_settings_window()}
 
     def state_clips(self, state):
         """[(label, file exists)] of a state's labelled clips in animations.json (Tray > Do > Fly / Climb)."""

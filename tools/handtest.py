@@ -56,8 +56,12 @@ class Hand(climbtest.Climb):
         h = self.fresh()['hands'][side]
         out = 1 if side == 0 else -1                 # her left hand is on the right of the screen
         self.jump(h[0] + out * 190, h[1] - 10)
-        self.glide(h[0] + out * 45, h[1], 220)
-        reach = self.hand(t0, 'reach')
+        for _ in range(3):                           # (her idle moves her hand: come to where it is now)
+            self.glide(h[0] + out * 45, h[1], 220)
+            reach = self.hand(t0, 'reach')
+            if reach:
+                break
+            h = self.fresh()['hands'][side]
         # she reaches for it: meet her hand
         for _ in range(12):
             if [e for e in events('hand', since=t0) if e.get('state') == 'hold']:

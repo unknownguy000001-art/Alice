@@ -1,5 +1,5 @@
 """Tray icon: a StatusNotifierItem with a com.canonical.dbusmenu menu, on Gio's D-Bus API.
-GTK4 has no tray API; Noctalia's bar (Quickshell) is a StatusNotifierWatcher host.
+GTK4 has no tray API; Noctalia's bar is a StatusNotifierWatcher host.
 
 Tray(actions) where actions has: toggle_visible(), toggle_pause(), reset(), open_settings(),
 reload_settings(), quit(), do(activity), fly_clips() -> [(label, available)], fly_clip (the picked

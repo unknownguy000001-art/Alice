@@ -11,6 +11,9 @@
 //   eyes turn toward a target, e.g. the cursor); a sway spring (the body leans against acceleration and
 //   the arms lag, which also moves hair and skirt springs); a face layer (expressions per state).
 // - Small additive layers after the mixer: breathing at rest, the held swing, a sleepy head.
+// - Interruptions (grabbed mid-walk, poked during a clip, a fall out of a climb): dead blending. The old clips stop
+//   at once; the pose she had goes on by itself, at the speed every bone had, slowing down, while the new clip
+//   takes over. A cross-fade would keep playing the thing that was just interrupted.
 // - Expressions, blinks and her body yaw (side-on while walking or climbing) are handled here too.
 import * as THREE from 'three';
 import { loadSource, retarget, placeClip } from './clips.js';
@@ -26,6 +29,23 @@ const FALLBACK = { land_hard: 'land', gesture: null, sit_down: null, stand_up: n
   sit_gesture: null, pull_up: null, headpat: 'poke', lean: 'idle', peek_left: 'idle', peek_right: 'idle', lie: 'sit_floor',
   hover: null, fly_land: null, dance: null };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Dead blending (the idea: Daniel Holden, theorangeduck.com/page/dead-blending), on the normalized bones.
+const LN2 = Math.LN2, SPIN_MAX = 12;          // rad/s: the fastest a bone goes on
+const _dv = new THREE.Vector3(), _dq = new THREE.Quaternion(), _dq2 = new THREE.Quaternion();
+// rotation q as axis * angle (the short way round), into v; and back
+function toVec(q, v) {
+  const s = q.w < 0 ? -1 : 1, l = Math.hypot(q.x, q.y, q.z), a = l > 1e-7 ? 2 * Math.atan2(l, q.w * s) * s / l : 2 * s;
+  return v.set(q.x * a, q.y * a, q.z * a);
+}
+function toQuat(x, y, z, q) {
+  const a = Math.hypot(x, y, z), k = a > 1e-7 ? Math.sin(a / 2) / a : 0.5;
+  return q.set(x * k, y * k, z * k, Math.cos(a / 2));
+}
+// how fast a speed dies down (1/s): a half-life of half the time it would need to the new pose, so moving toward it
+// goes on for long and moving away from it stops almost at once
+const decay = (diff, vel) => LN2 / clamp(Math.abs(vel) > 1e-4 ? 0.5 * diff / vel : 0.4, 0.07, 0.4);
+const coast = (vel, k, t) => vel / k * (1 - Math.exp(-k * t));
 
 const _qI = new THREE.Quaternion(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
@@ -45,8 +65,13 @@ export class Animator {
     this.t = 0;
     this.extra = { swing: 0, sleepy: 0, breath: 0 };
     this.metrics = {};
-    this._clean = new Map();          // every bone -> the pose the clips gave it, before anything is added (see update)
-    for (const b of Object.keys(vrm.humanoid.humanBones)) { const n = this.node(b); if (n) this._clean.set(n, n.quaternion.clone()); }
+    // every bone: clean = the pose the clips gave it (what the mixer goes on from); out, prev = the pose after dead
+    // blending, this frame's and the last one's, before anything is added on top (see update)
+    this.bones = [];
+    const copies = (v) => ({ clean: v.clone(), out: v.clone(), prev: v.clone(), from: v.clone(), vel: new THREE.Vector3(), k: new THREE.Vector3() });
+    for (const b of Object.keys(vrm.humanoid.humanBones)) { const n = this.node(b); if (n) this.bones.push({ n, ...copies(n.quaternion) }); }
+    this.hips = { n: this.node('hips'), ...copies(this.node('hips').position) };
+    this.dead = null; this.deadBlend = true; this.frameDt = 0; this.gapNow = 0;
     this.expr = { happy: [0, 0], surprised: [0, 0], relaxed: [0, 0], angry: [0, 0], sad: [0, 0], blink: [0, 0] };   // [current, target]
     this.faceBase = {};               // per-state expression levels (face layer); moods add on top
     this.liveliness = 1;              // 0: old behaviour (the clip stops at rest); >0: clips keep playing and cycle
@@ -108,10 +133,10 @@ export class Animator {
   // style 'm' (masculine): a state's `<state>_m` variants (Mate Engine's husbando clips) replace its own
   list(state) { return (this.style === 'm' && this.variants.get(state + '_m')) || this.variants.get(state); }
 
-  // match: prefer a variant whose file matches (if there is one)
+  // match: prefer a variant whose file matches this RegExp, or the one with this label (if there is one)
   pick(state, match = null) {
     let list = this.list(state);
-    const m = match && (list || []).filter((v) => v.weight && match.test(v.file || ''));
+    const m = match && (list || []).filter((v) => typeof match === 'string' ? v.label === match : v.weight && match.test(v.file || ''));
     if (m?.length) return m[Math.floor(Math.random() * m.length)];
     if (!list?.length) {
       const fb = FALLBACK[state];
@@ -163,12 +188,54 @@ export class Animator {
     return layer;
   }
 
-  // Cross-fade to a looping state. opts.hold: play it once and hold its last frame (a step of a sequence,
+  // Cut everything that plays (keepLoop: the loop stays underneath, for a one-shot), and let the pose she has go on
+  // by itself while the next clip takes over within T seconds. False if it can't (no frame yet): cross-fade then.
+  _cut(T, keepLoop) {
+    if (!this.deadBlend || !(this.frameDt > 0)) return false;
+    const r = 1 / this.frameDt;
+    for (const b of this.bones) {
+      b.from.copy(b.out);
+      toVec(_dq.copy(b.out).multiply(_dq2.copy(b.prev).invert()), b.vel).multiplyScalar(r).clampLength(0, SPIN_MAX);
+    }
+    const h = this.hips; h.from.copy(h.out); h.vel.subVectors(h.out, h.prev).multiplyScalar(r).clampLength(0, 3);
+    this.dead = { t: 0, T, fresh: true, gap: this.gapNow };
+    const keep = keepLoop ? this.loop : null;
+    for (const l of this.layers) if (l !== keep) l.action.stop();
+    this.layers = this.layers.filter((l) => l === keep);
+    this.shot = null;
+    return true;
+  }
+
+  // After the mixer: from where she was, going on by itself, into the clip's pose.
+  _deadStep(dt) {
+    const d = this.dead; if (!d) return;
+    d.t += dt;
+    if (d.t >= d.T) { this.dead = null; return; }
+    const w = smooth(d.t / d.T), h = this.hips;
+    for (const b of this.bones) {
+      const q = b.n.quaternion, v = b.vel, k = b.k;
+      if (d.fresh) {
+        toVec(_dq.copy(q).multiply(_dq2.copy(b.from).invert()), _dv);
+        k.set(decay(_dv.x, v.x), decay(_dv.y, v.y), decay(_dv.z, v.z));
+      }
+      toQuat(coast(v.x, k.x, d.t), coast(v.y, k.y, d.t), coast(v.z, k.z, d.t), _dq).multiply(b.from);
+      q.copy(_dq.slerp(q, w));
+    }
+    if (d.fresh) { _dv.subVectors(h.n.position, h.from); h.k.set(decay(_dv.x, h.vel.x), decay(_dv.y, h.vel.y), decay(_dv.z, h.vel.z)); }
+    _dv.set(coast(h.vel.x, h.k.x, d.t), coast(h.vel.y, h.k.y, d.t), coast(h.vel.z, h.k.z, d.t)).add(h.from);
+    h.n.position.copy(_dv.lerp(h.n.position, w));
+    d.fresh = false;
+  }
+
+  // Cross-fade to a looping state. opts.dead: this interrupts what plays: dead blend into it instead, over that many
+  // seconds. opts.hold: play it once and hold its last frame (a step of a sequence,
   // e.g. the pull-up onto a window top: the next step cross-fades from where this one ended).
   play(name, fade = 0.3, opts = {}) {
     if (!name || name === this.loopName) return;
     const v = this.pick(name) || this.pick('idle');
+    const was = this.shotName ?? this.loopName;
     this.loopName = name;
+    if (opts.dead) { const cut = this._cut(opts.dead, false); if (cut) fade = 0; this.onInterrupt?.({ from: was, to: name, dead: cut }); }
     for (const l of this.layers) if (!l.once) { l.target = 0; l.fade = fade; }
     this.loop = this._layer(name, v, false, fade, !!opts.hold);   // stays hidden under a one-shot until it ends (update)
     this.scaleTarget = 1;
@@ -208,14 +275,16 @@ export class Animator {
     this.log('anim-cycle', { state: this.loopName, file: v.file?.split('/').pop() });
   }
 
-  // Play a one-shot over the loop. opts: { fade, fadeOut, then (loop to switch to underneath), match (RegExp: which variant) }
+  // Play a one-shot over the loop. opts: { fade, dead (seconds: interrupt what plays, see play), fadeOut, then (loop to switch to underneath), match (RegExp: which variant) }
   // Returns its duration in seconds (0 if there is nothing to play).
   once(name, opts = {}) {
     const v = this.pick(name, opts.match);
     if (opts.then) this.play(opts.then, opts.fade ?? 0.2);
     if (!v) return 0;
-    if (this.shot && this.shot.action.getClip() !== v.clip) { this.shot.target = 0; this.shot.fade = 0.15; }
-    const fade = opts.fade ?? 0.2;
+    if (!opts.dead && this.shot && this.shot.action.getClip() !== v.clip) { this.shot.target = 0; this.shot.fade = 0.15; }
+    const was = this.shotName ?? this.loopName, cut = !!opts.dead && this._cut(opts.dead, true);
+    if (opts.dead) this.onInterrupt?.({ from: was, to: name, dead: cut });
+    const fade = cut ? 0 : opts.fade ?? 0.2;
     this.shot = this._layer(name, v, true, fade);
     this.lastShot = v.file?.split('/').pop() ?? null;      // (stats, tools/cliptest.py)
     this.shot.fadeOut = opts.fadeOut ?? 0.35;
@@ -253,7 +322,7 @@ export class Animator {
       Object.entries(this.expr).some(([n, [c, t]]) => n !== 'blink' && Math.abs(c - Math.min(1, Math.max(t, this.faceBase[n] || 0))) > 0.01);
   }
   // a variant change in an idle loop is slow and needs no extra frames (it isn't 'fading')
-  get fading() { return this.layers.length > 1 && !(this.t < (this.cycleUntil || 0) && !this.shot); }
+  get fading() { return !!this.dead || this.layers.length > 1 && !(this.t < (this.cycleUntil || 0) && !this.shot); }
   get blinking() { return this.blinkT >= 0; }
   get nextBlinkIn() { return this.eyesClosed > 0.5 ? Infinity : this.blinkT >= 0 ? 0 : this.blinkAt; }
 
@@ -298,9 +367,15 @@ export class Animator {
     // a bone when its value changed, so with a stopped clip (rest, sleep) it writes nothing and an additive
     // rotation would compound frame after frame (the sleep head spin). So: put the clean pose back
     // before the mixer runs, and keep a copy of what it produced before adding anything on top.
-    for (const [n, q] of this._clean) n.quaternion.copy(q);
+    for (const b of this.bones) b.n.quaternion.copy(b.clean);
+    const hp = this.hips; hp.n.position.copy(hp.clean);
     this.mixer.update(dt);
-    for (const [n, q] of this._clean) q.copy(n.quaternion);
+    for (const b of this.bones) b.clean.copy(b.n.quaternion);
+    hp.clean.copy(hp.n.position);
+    this._deadStep(dt);
+    for (const b of this.bones) { b.prev.copy(b.out); b.out.copy(b.n.quaternion); }
+    hp.prev.copy(hp.out); hp.out.copy(hp.n.position);
+    this.frameDt = dt;
 
     // additive layers
     const ex = this.extra;
@@ -528,7 +603,8 @@ export class Animator {
     const g = this.metrics.gap; if (!g) return 0;
     let d = 0;
     for (const l of this.layers) if (!l.once && g[l.name]) d += g[l.name] * l.action.getEffectiveWeight();
-    return d;
+    if (this.dead) d = this.dead.gap + (d - this.dead.gap) * smooth(this.dead.t / this.dead.T);
+    return this.gapNow = d;
   }
 
   // How far to lower her model (metres) so she sits *on* the edge she stands on: follows the hips

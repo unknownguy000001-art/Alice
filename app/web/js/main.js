@@ -8,6 +8,7 @@ import { Animator } from './motion.js';
 import { Body } from './physics.js';
 import { Scheduler } from './scheduler.js';
 import { Brain } from './brain.js';
+import { Act } from './act.js';
 import { Talk } from './talk.js';
 import { Ledge } from './ledge.js';
 import { UpperBody } from './upper.js';
@@ -158,6 +159,7 @@ async function setModel(url) {
   if (av) { anim?.dispose(); disposeAvatar(av.vrm); }
   av = next; springDrag = 0;
   anim = new Animator(av.vrm, (k, d) => send('evt', { kind: k, ...d }));
+  anim.onInterrupt = (d) => { if (S.debug?.jumps) cutLog = { ...d, px: 0, bone: null, at: 0, t: 0 }; };
   anim.force('fly', S.avatar.fly_clip);
   anim.force('climb', S.avatar.climb_clip);
   for (const [state, label] of Object.entries(S.clips || {})) anim.force(state, label);
@@ -210,6 +212,9 @@ await setModel(boot.model);
 body = new Body(S, H);
 applyMetrics();
 brain = new Brain(S, { body, anim, log: (k, d) => send('evt', { kind: k, ...d }), ppm: () => PPM, settings: () => S });
+// every order to her comes through here (act.js): the menus and D-Bus ('do' commands), later an AI
+const act = new Act({ brain: () => brain, mood: (n, v, ms) => mood(n, v, ms, 0), log: (k, d) => send('evt', { kind: k, ...d }) });
+brain.api.act = act;
 body.setWorld(world);
 body.place(world.w * S.avatar.start_x, world.h);
 body.state = 'ground'; body.platform = 'floor';
@@ -319,7 +324,7 @@ function patStep(now) {
   const idle = body.state === 'ground' && brain.pose === 'stand' && !body.walkDir && !brain.asleep;
   if (idle && anim.has('headpat') && anim.shotName !== 'headpat') {
     if (brain.task) brain.abort('headpat');
-    anim.once('headpat', { fade: 0.25, fadeOut: 1.0 });          // Mate Engine: 0.25 s in, 1 s out
+    anim.once('headpat', { dead: 0.35, fade: 0.25, fadeOut: 1.0 });          // Mate Engine: 0.25 s in, 1 s out
     brain.onEvent({ kind: 'poke', head: true });                  // a pat counts as attention, like a poke
   }
 }
@@ -390,8 +395,8 @@ function endPress(poke) {
     pokes.push(now); while (pokes.length && now - pokes[0] > 6000) pokes.shift();
     const annoyed = !wasAsleep && !onHead && pokes.length >= 3 && anim.has('poke_annoyed');
     if (body.state === 'ground' && brain.pose === 'stand' && !wasAsleep) {
-      if (annoyed) { anim.once('poke_annoyed', { fade: 0.15, fadeOut: 0.5 }); pokes.length = 0; }
-      else anim.once(onHead && anim.has('headpat') ? 'headpat' : 'poke', { fade: 0.15, fadeOut: 0.5 });
+      if (annoyed) { anim.once('poke_annoyed', { dead: 0.25, fade: 0.15, fadeOut: 0.5 }); pokes.length = 0; }
+      else anim.once(onHead && anim.has('headpat') ? 'headpat' : 'poke', { dead: 0.25, fade: 0.15, fadeOut: 0.5 });
     } else if (body.state === 'hang') anim.once('poke', { fade: 0.12 });
     else if (body.state === 'ground' && brain.pose === 'sit' && !wasAsleep && !annoyed && anim.has('sit_gesture') && !anim.shot) {
       anim.once('sit_gesture', { fade: 0.3, fadeOut: 0.6 });
@@ -477,7 +482,7 @@ on('command', (m) => {
   if (m.name === 'hint') talk.say(m.text);
   if (m.name === 'do' && anim.shotName === 'intro') anim.endShot(0.4);       // asked to do something: intro ends
   if (m.name === 'do' && m.what?.startsWith('test:')) testCommand(m.what.slice(5).trim().split(/\s+/));
-  else if (m.name === 'do') brain.request(m.what);
+  else if (m.name === 'do') act.do(m.what, m.options || {});
   send('evt', { kind: 'command', name: m.name, what: m.what });
   sched.wake();
 });
@@ -487,15 +492,22 @@ on('command', (m) => {
 //   catch X Y   put her there and let go as if dropped: she catches an edge at her chest if there is one
 //   hover X Y   flying, hovering at (X, Y)
 //   blush L     cheeks at level L (0..1)
+//   fall        she loses her hold: falls from whatever she does (climbing, hanging, ...)
+//   shot STATE NAME   play a one-shot clip of that state, the one whose file name has NAME in it
+//   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
 //   hold S      her brain does nothing for S seconds (she stays where she is: a hang goes on)
 function testCommand([cmd, a, b]) {
   if (cmd === 'blush') { av.blush?.set(+a || 0); lastActivity = performance.now(); return; }
+  if (cmd === 'fall') { brain.abort('test'); body.fall('test'); lastActivity = performance.now(); return; }
+  if (cmd === 'shot') { anim.once(a, { fade: 0.3, fadeOut: 0.5, match: b && new RegExp(b) }); lastActivity = performance.now(); return; }
+  if (cmd === 'dead') { anim.deadBlend = a !== '0'; return; }
+  if (cmd === 'drape') { av.drape.enabled = a !== '0'; return; }
   if (cmd === 'hold') { brain.abort('test'); brain.holdUntil = performance.now() + (+a || 0) * 1000; return; }
   const x = +a, y = +b;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
   brain.abort('test');
   body.place(x, y);
-  hipTrail.length = 0;                        // a teleport, not a pop
+  hipTrail.length = 0; prevBone.clear();      // a teleport, not a pop
   if (cmd === 'catch') { body.grabAt(x, y); body.samples = []; body.release(); }
   else if (cmd === 'hover') body.flyTo(x, y);
   lastActivity = performance.now();
@@ -661,6 +673,21 @@ function faceFor(walking) {
   const live = Math.min(1, LIFE.liveliness);
   for (const k in f) f[k] *= live;
   return f;
+}
+
+// What her hair and skirt lie on now (drape.js), in world metres: null, or { y, front, mid, face }.
+const _dr = new THREE.Vector3();
+function drapeOn() {
+  const at = (b) => av.vrm.humanoid.getNormalizedBoneNode(b)?.getWorldPosition(_dr);
+  if (body.state === 'hang' && !body.hangSide) {
+    const k = at('leftMiddleProximal') || at('leftHand');
+    return k && ledge.wH > 0.9 ? { y: (world.h - ledge.edge) / PPM, front: k.z - 0.03, mid: 0, face: true } : null;
+  }
+  const edge = (body.state === 'ground' && brain.seat === 'edge') || (body.state === 'held' && body.snap?.kind === 'sit');
+  if (!edge && !(body.state === 'ground' && brain.seat)) return null;
+  const mid = at('hips').z, y = (world.h - body.y - body.lag[1]) / PPM;
+  if (!edge) return { y, front: Infinity, mid, face: false };
+  return { y, front: mid + (Math.max(at('leftLowerLeg').z, at('rightLowerLeg').z) - mid) * 0.6, mid, face: false };
 }
 
 // Hair and skirt feel only part of her movement across the screen (Mate Engine's window moves, not the
@@ -876,13 +903,16 @@ function frame(now) {
   const loop = loopFor(walking);
   const sleepy = loop.startsWith('sleep_') || anim.loopName?.startsWith('sleep_');
   // Mate Engine's drag blends: 0.25 s into the drag clip and 0.25 s back out
+  // interrupted (grabbed, or falling out of whatever she did): dead blending, not a cross-fade
+  const dead = loop === 'held' ? 0.35 : loop === 'fall' ? 0.3 : 0;
   anim.play(loop, body.state === 'pull' ? ledge.fadeFor('pull') : loop === 'held' || wasState === 'held' ? 0.25 : sleepy ? 1.6 : loop === 'walk' || anim.loopName === 'walk' ? 0.25 :
-    loop === 'dance' ? 0.5 : anim.loopName === 'dance' ? 1.0 : 0.3, { hold: ledge.holdStep });   // dance: Mate Engine's 0.5 s in, 1 s out
+    loop === 'dance' ? 0.5 : anim.loopName === 'dance' ? 1.0 : 0.3, { hold: ledge.holdStep, dead });   // dance: Mate Engine's 0.5 s in, 1 s out
   if (anim.loopName === 'walk' && anim.loop.v !== walkV) { walkV = anim.loop.v; applyMetrics(); }   // another walk, another pace
   dragSwingStep(dt);
   const sw = swayStep(dt);
   const face = faceFor(walking), fk = JSON.stringify(face);
   if (fk !== faceKey) { faceKey = fk; anim.setFace(face); }
+  cutStep(dt);
   anim.update(dt, { swing: 0, yaw: yawFor(body.state, walking), yawRate: sleepy ? 1.8 : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose,
     sway: sw, swayHips: body.state === 'air' || body.state === 'fly', look: lookTarget(now) });
 
@@ -918,9 +948,12 @@ function frame(now) {
   av.blush?.update(dt, now);
   springDamp(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : body.state === 'held' ? 1 : 0);   // held: the dress hangs down
   hairFollow();
+  const lies = drapeOn();
+  av.drape.update(dt, lies);
   av.vrm.update(Math.min(dt, 1 / 30));
   av.root.updateMatrixWorld(true);
   if (ledge.wH > 0.99 && body.state === 'hang') checkGrip();
+  if (S.debug?.jumps && lies) { const [d, n] = av.drape.inside(lies); stats.drape = [Math.round(d * PPM), n]; } else stats.drape = null;
 
   if (big.on) bigFrame(dt);
   else {
@@ -1046,6 +1079,13 @@ function faceDir() {
 // Also measures how far her bones moved on screen since the last frame, relative to her body position
 // (motionPx: px/s of the fastest bone), which sets the frame rate of the moving idle.
 const prevBone = new Map();
+// An interruption (motion.js play/once with `dead`): the worst pop of her pose in the 0.5 s after it (tools/blendtest.py).
+let cutLog = null;
+function cutStep(dt) {
+  if (!cutLog) return;
+  cutLog.t += dt;
+  if (cutLog.t > 0.5 || (cutLog.to === 'fall' && body.state === 'ground')) { send('evt', { kind: 'interrupted', ...cutLog, t: undefined }); cutLog = null; }
+}
 let motionPx = 0;
 const hipTrail = [];                          // her drawn hips, last 4 frames (stats.hipJump: the worst pop)
 function boneBox(dx, dy, wx, wy, dt) {
@@ -1055,8 +1095,16 @@ function boneBox(dx, dy, wx, wy, dt) {
     n.getWorldPosition(wp);
     const sx = dx + (wp.x - wx) * PPM, sy = dy - (wp.y - wy) * PPM;
     const rx = sx - dx, ry = sy - dy, pv = prevBone.get(b);
-    if (pv) { const d = Math.hypot(rx - pv[0], ry - pv[1]); if (d > move) move = d; pv[0] = rx; pv[1] = ry; }
-    else prevBone.set(b, [rx, ry]);
+    if (pv) {
+      const d = Math.hypot(rx - pv[0], ry - pv[1]); if (d > move) move = d;
+      // a pop in her pose: the same measure as hipJump (below), for every one of these bones against her body
+      if (dt < 0.05 && pv.length === 6) {
+        const j = Math.hypot((pv[0] - pv[2]) - ((pv[2] - pv[4]) + (rx - pv[0])) / 2, (pv[1] - pv[3]) - ((pv[3] - pv[5]) + (ry - pv[1])) / 2);
+        if (j > (stats.boneJump || 0)) { stats.boneJump = +j.toFixed(1); stats.boneJumpAt = b; }
+        if (cutLog && j > cutLog.px) { cutLog.px = +j.toFixed(1); cutLog.bone = b; cutLog.at = +cutLog.t.toFixed(2); }
+      }
+      pv.unshift(rx, ry); pv.length = Math.min(pv.length, 6);
+    } else prevBone.set(b, [rx, ry]);
     if (sx < x1) x1 = sx; if (sx > x2) x2 = sx; if (sy < y1) y1 = sy; if (sy > y2) y2 = sy;
     if (b === 'head') { const ht = av.headTop * PPM * headScale(), top = sy - ht; if (top < y1) y1 = top; headAt = [sx, sy - ht * 0.45]; }
     else if (b === 'hips') hipsAt = [sx, sy];
@@ -1183,8 +1231,8 @@ setInterval(() => {
     bubble: talk?.visible ? talk.text : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangOwn: stats.hangOwn ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, hangSide: body.hangSide, pull: body.pull?.kind ?? null,
     climbMode: body.wall?.mode ?? null, climbDir: body.state === 'climb' ? body.climbDir : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
-  st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.sitLegs = +sitLegs.w.toFixed(2);
-  stats.swayMax = 0; stats.hangGap = stats.hangOwn = stats.hangHands = undefined; stats.hipJump = 0;
+  st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.boneJump = stats.boneJump ?? 0; st.boneJumpAt = stats.boneJumpAt; st.drape = stats.drape ?? null; st.sitLegs = +sitLegs.w.toFixed(2);
+  stats.swayMax = 0; stats.hangGap = stats.hangOwn = stats.hangHands = undefined; stats.hipJump = stats.boneJump = 0; stats.boneJumpAt = undefined;
   if (stats.frames || S.debug.hud) send('stats', st);
   if (!hud.hidden) hud.textContent = `${st.mode} fps ${st.fps} p99 ${st.p99} js ${st.jsMsP50}ms ${body.state}/${anim.loopName} ${brain.taskName}`;
   sched.lateMs = []; stats.frames = 0; stats.intervals = []; stats.js = []; stats.modes = {};
