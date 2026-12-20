@@ -591,10 +591,12 @@ Question: the last session peaked at 3.5 GB (systemd's "memory peak"), the one b
   a fresh start it keeps about 95 MB PSS and 140 MB GPU, once. Counted in an instrumented copy: 5 of 5 old avatars, their animators, clips and
   bitmaps are freed, and three.js has the same number of textures and geometries for the same model. Peak while switching 2.2 GB; Lazuli
   alone also peaks at 2.2 GB when she loads, and needs about 670 MB of GPU memory.
-- **Dragging the Size slider (80-600 px, 5 s, the slider's own preview function):** GPU memory 670 -> 3100-3200 MB, peak 4.1-4.2 GB in total, three times out of three; back
-  to normal seconds after letting go. Cause: `layout()` calls `renderer.setSize` for every step (about 65 a second), each one makes new
-  antialiased buffers, and the old ones are not given back fast enough. In the 3.5 GB session the Size slider was used three times; the log has no
-  memory figures, so that this was the moment is very likely, not proven. The mouse wheel over her resizes through the same function (not measured).
+- **Resizing her** (an instrumented copy; the slider's own preview function, and wheel notches made inside the page): the Size slider dragged 80-600 px for
+  5 s peaks at 4.1-4.2 GB in total (Lazuli, GPU memory 670 -> 3100-3200 MB); the mouse wheel over her (down, up large, back) at 3.0, 3.4 and 3.8 GB (Zome). Three
+  runs each; back to normal seconds after it stops. Cause: `layout()` calls `renderer.setSize` on every step (about 65 a second), each one makes new
+  antialiased buffers, and the old ones are not given back fast enough. In the 3.5 GB session she wore Zome and was resized at least three times within 13 s
+  (twice with the wheel). The log has no memory figures, so that this was the moment is very likely, not proven.
+- What the models need by themselves (GPU memory, size 220): white hair 320 MB, Lazuli 670, Zome 920.
 - The fix (not built): while the size changes, scale the canvas with CSS and make the new buffers once, when it stops.
 
 ## Next: Phase 3 (Awareness)
