@@ -281,8 +281,13 @@ def vrm_json(path):
         head = f.read(20)
         if len(head) < 20 or head[:4] != b'glTF':
             raise ValueError('not a .vrm (glTF binary) file')
-        n = struct.unpack('<I', head[12:16])[0]
-        return json.loads(f.read(n)), 20 + n + 8
+        total, n = struct.unpack('<II', head[8:16])
+        if os.path.getsize(path) < total:
+            raise ValueError('the file is cut off (a download that stopped?)')
+        try:
+            return json.loads(f.read(n)), 20 + n + 8
+        except ValueError:
+            raise ValueError('the file is damaged') from None
 
 
 def vrm_meta(path):

@@ -129,6 +129,10 @@ class PanelTest(hosttest.Host):
         with open(bad, 'wb') as f:
             f.write(b'glTF' + bytes(40))
         self.check('a damaged model file is told apart', models.describe(bad).get('error'), models.describe(bad).get('error'))
+        cut = os.path.join(OUT, 'cut-off.vrm')         # (its beginning is fine: only the length in its header gives it away)
+        with open(os.path.join(ROOT, SAMPLE), 'rb') as f, open(cut, 'wb') as g:
+            g.write(f.read()[:-200_000])
+        self.check('... and one that was only half downloaded', 'cut off' in models.describe(cut).get('error', ''), models.describe(cut).get('error'))
 
     # --- 2 ---
     def opens(self):

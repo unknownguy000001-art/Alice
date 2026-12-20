@@ -2,9 +2,9 @@
 """CPU / GPU cost of Alice in a few states, measured the Phase 1 way (docs/phase1-perf.md).
 
     python3 tools/perftest.py [--seconds 40] [--wander-seconds 180] [--model PATH]
-                              [--only rest,sleep,sit,wander,cursor,drag] [--liveliness 0..2] [--power auto|full|saver]
+                              [--only rest,panel,sleep,sit,wander,cursor,drag] [--liveliness 0..2] [--power auto|full|saver]
 
-States: rest (standing still, wander off), sit (sitting on the floor, resting), sleep (asleep),
+States: rest (standing still, wander off), panel (the same with the settings panel open), sit (sitting on the floor, resting), sleep (asleep),
 wander (the body brain on, default settings: an average over a few minutes), cursor (a virtual pointer
 circles 120-200 px from her, as if you were working next to her), drag (the virtual pointer holds her and
 moves her slowly round in circles). --power saver = what she does on battery ([life] power_mode).
@@ -23,7 +23,7 @@ DGPU_PM = '/sys/bus/pci/devices/0000:01:00.0/power/runtime_status'
 TICK = os.sysconf('SC_CLK_TCK')
 IGPU = ['--setenv=__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json',
         '--setenv=__GLX_VENDOR_LIBRARY_NAME=mesa', '--setenv=VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.json']
-DO_IDS = {'sit': 22, 'sleep': 23}
+DO_IDS = {'sit': 22, 'sleep': 23, 'panel': 16}
 sys.path.insert(0, os.path.join(ROOT, 'spike', 'tools'))
 
 
@@ -165,12 +165,12 @@ def main():
     ap.add_argument('--power', choices=('auto', 'full', 'saver'), help='[life] power_mode (saver = her battery behaviour)')
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
-    only = set(a.only.split(',')) if a.only else {'rest', 'sit', 'sleep', 'wander'}
+    only = set(a.only.split(',')) if a.only else {'rest', 'panel', 'sit', 'sleep', 'wander'}
     res = {'power profile': run(['powerprofilesctl', 'get']).stdout.strip() or '?', 'power_mode': a.power or 'auto'}
     res['desktop without her'] = measure(None, 20)
     unit = f'alice-perf-{os.getpid()}'
     try:
-        for state in ('rest', 'sit', 'sleep', 'wander', 'cursor', 'drag'):
+        for state in ('rest', 'panel', 'sit', 'sleep', 'wander', 'cursor', 'drag'):
             if state not in only:
                 continue
             pid = start(unit, state == 'wander', a.model, a.liveliness, a.power)
@@ -189,6 +189,8 @@ def main():
             m['fps'] = fps_over(t0)
             if state == 'wander':
                 m['activities'] = [e.get('start') for e in events('brain', since=t0) if e.get('start')]
+            if state == 'panel':                # (a measurement of a closed panel would look like a very good one)
+                m['open'] = [e.get('open') for e in events('panel')] == [True]
             s = events(typ='stats')
             m['last'] = {k: s[-1].get(k) for k in ('mode', 'state', 'loop', 'pose', 'asleep')} if s else {}
             if state == 'drag':
