@@ -10,8 +10,10 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 **Phase 2 (Movement): done, tested by the user (2026-12-20), merged into `main`.** Rounds 1–3 came in with `phase-2-movement`, rounds 4–6 (Mate
 Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
 
-**Phase 3 (Awareness), branch `phase-3`: round 3.0 (setup, memory check, plan) is done; round 3.1 (memory and crashes) is done, tested by the user (2026-12-20). Round 3.2 (the senses, part 1) is done, tested by the user. Round 3.3 (reactions, how often she reacts) is built and waits for the user's test. Next: 3.4, after the user's OK.**
-The plan, round by round: "Road ahead" at the end of this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
+**Phase 3 (Awareness), branch `phase-3`: rounds 3.0 (setup, memory check, plan), 3.1 (memory and crashes) and 3.2 (the senses, part 1) are done and tested by the user (2026-12-20).
+Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; the user's evening test of it is still open. Next session: round 3.4 (music titles and notifications).**
+How rounds 3.4-3.7 are tested is different (the user's decision, 2026-12-20): see "Testing rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
+this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
 **Phase 2 in short.** The rounds are below ("User test round 4", "... 5", "... 6"); see also `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
@@ -42,9 +44,10 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 
 ## Start here (new session)
 
-1. Read `CLAUDE.md`, then this file (what comes next: "Road ahead" at its end; what was done last: "User test round 6" → "Where we are"), then `docs/phase1-perf.md` (and `docs/phase0-report.md` if needed).
+1. Read `CLAUDE.md`, then this file: "Status" above, the newest "Phase 3, round 3.x" section (what was done last), and "Road ahead" at the end (the Phase 3 plan, its rules, and the
+   testing rule for rounds 3.4-3.7). `docs/phase1-perf.md` and `docs/phase0-report.md` only if needed.
 2. `./setup.sh` (npm deps for `app/web`, sample VRM; prints any missing pacman packages).
-3. Check the machine still works before changing anything (both move the real cursor; warn the user):
+3. Check the machine still works before changing anything (some move the real cursor: warn the user first; in rounds 3.4-3.7 only the fast, mouse-free ones, see the testing rule):
    ```
    python3 spike/clicktest.py alice     # 4x PASS
    python3 tools/worldtest.py           # platforms, riding, falling, throws
@@ -111,7 +114,7 @@ frames are drawn: fps, modes, rafHz, p50/p99, late, timerLate, jsMsP50), `error`
 `command` {pause|resume|hidden|shown|reset|panel-close|do (what)}, `screencast` {active}, `cursor` {x, y} (monitor-local, only
 when it moved). The settings panel: page → host `panel` {open}, `panelrect` (its input box), `set` {section, key, value, show},
 `set-many` {changes}, `panel-do` {name, what}, `portrait` {path, data}; host → page `panel` {panel, state, root, tab},
-`panel-state`, `models`, `suggest`, `note` {text, keys} (a refused value). What she notices: host → page `sense` {event (no title), quiet}, and `aware` {now, events, on}
+`panel-state`, `models`, `suggest`, `note` {text, keys} (a refused value). What she notices: host → page `sense` {event (no title), quiet}, `reactions` {list} (checked, at start and when your file is saved), and `aware` {now, events, on}
 (with titles; only while the live list is on the screen: `panel-do` aware on/off). Control: D-Bus `dev.alice.<unit>` `/dev/alice/Control` `dev.alice.Control.Toggle()` / `Do(s)` / `Status()` (JSON). Page → host evt also: clips
 {loaded, missing, metrics}, brain {start|done|abort}, jump, takeoff, arrived.
 Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_LOG`. Test overrides:
@@ -139,6 +142,10 @@ Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_
 13. **Never catch SIGUSR1 (or SIGUSR2) in the host**: WebKit's JavaScriptCore suspends threads with it for
     garbage collection; a GLib handler for it froze the app at the first GC (~80 s). Debug hangs with
     `ALICE_PTRACE=1` (lets gdb attach; ptrace_scope is 1) and `gdb -p PID -batch -ex "thread apply all bt"`.
+14. **Privacy, for every new piece of code (Phase 3):** a window title, a song title or a notification text never goes into her log, a file, a
+    notification of hers, or a message the page logs. Wrap it in `senses.Private` (it prints as "(private)"), keep it in memory only, and add every such
+    text to `log.secrets` so that error lines and tracebacks are cleaned too. A private app's name counts as well (`senses.public()`). `sensetest.py` searches
+    every file she writes for a marker title; a new sense extends that marker test.
 
 ## User test round 1 (2026-12-19) and what followed
 
@@ -670,7 +677,7 @@ in those 10 minutes. The growth seen in 3.0 was the start only: nothing to look 
 **Tests:** `sensetest.py` 58/58 (new; no mouse, and it leaves the focus alone), acttest 20/20, hosttest 31/31 (at most 9 ms late, 0 stalls). `paneltest.py` 61/61 with the real mouse (143 options, the panel costs her
 no frames). The upgrade was tried on a copy of the user's settings file: 12 new options, every old value kept.
 
-## Phase 3, round 3.3: reactions, and how often she reacts (2026-12-20; built, waiting for the user's test)
+## Phase 3, round 3.3: reactions, and how often she reacts (2026-12-20; built and pushed; the user's evening test is still open)
 
 **Her reactions are a plain text file:** `app/defaults/reactions.toml`, one `[name]` each: `on` (the event), `value`, `at_least`, `mood`, `clip` ("action: label"), `look`, `line`, `cooldown`, `keep`, `urgent`.
 The file itself explains every field. Your own `~/.config/alice/reactions.toml` goes over it: a name from there changes only the fields you give, `off = true` switches one off, a new name adds one.
@@ -700,7 +707,7 @@ Urgent ones (an almost empty battery) get past it. Starting values, to be tuned 
 **Costs:** no new readings (the 15 s tick also checks the time in one app: a subtraction). One event in `react.js` against the real list: 0.5 µs when nothing reacts, 1.1 µs with a reaction (Node).
 
 **Tests:** `sensetest.py` 85/85 (new in it: the reactions file and yours over it, every strength against the real list, a window she looks at, the wave when you are back, your file read again when saved,
-the cost of an event), acttest 20/20, hosttest 31/31 (at most 11 ms late, 0 stalls). The panel's rules hold (checked without her: 145 options, each on its tab); `paneltest.py` needs the real mouse: not run yet.
+the cost of an event), acttest 20/20, hosttest 31/31 (at most 11 ms late, 0 stalls). The panel's rules hold (checked without her: 145 options, each on its tab). `paneltest.py` (real mouse) moved to 3.8, by the user's decision.
 ## Switching her model
 
 Tray → Model (or right-click her → Model) lists every `.vrm` under `models/`. Or set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
@@ -788,8 +795,16 @@ and save: she reloads live. A missing file is logged (`./alice log`) and she kee
 
 ### Phase 3, awareness: the plan (approved by the user 2026-12-20, with changes that are worked in here)
 
-One round at a time; after each one the user tests before the next starts. Size: S about half an hour, M about an hour of Claude's time, tests included (estimates);
-only 3.8 is longer, because of the full test suite. Every round also: new options on the settings panel, its own automated test, costs measured, this file updated.
+One round at a time. Size: S about half an hour, M about an hour of Claude's time, tests included (estimates); only 3.8 is longer, because of the full test suite.
+Every round also: new options on the settings panel, its own automated test, this file updated (and, up to 3.3, costs measured).
+
+**Testing rule for rounds 3.4-3.7** (the user's decision, 2026-12-20; it replaces "costs measured" and "the user tests before the next round" for these rounds)
+- Only fast, mouse-free checks on what the round changed (its own test, e.g. `sensetest.py`, `--rules` parts, `acttest.py`, `hosttest.py` where the host changed), plus the
+  **privacy marker test** whenever a new sense is added (3.4: a song title and a notification text with a marker; then search every file she writes: 0 hits).
+- **No** full suite, **no** cost benchmarks (perftest, the CPU runs), **no** `paneltest.py` or any other test that moves the mouse, until 3.8.
+- After each round: update this file, commit, push, give the user a short test list, and stop. The user runs `/clear` between rounds, so this file must be enough to start the next one.
+- The user tests in two batches: **3.4 + 3.5 together**, then **3.6 + 3.7 together**. So after 3.4 the next session goes straight on with 3.5 (the user's test list for 3.4 waits for the batch).
+- In **3.8**: `paneltest.py`, the full suite, the cost measurements (perftest, every sense on and off), and the user's big test pass.
 
 **Rules for all rounds**
 - **One path.** Every sense feeds `app/alice/senses.py`: events `{what, value, since, weight}` and a `now()` snapshot, the last 200 events, in memory only. Her brain
@@ -864,7 +879,8 @@ only 3.8 is longer, because of the full test suite. Every round also: new option
 - *User tests:* a 1-minute timer, an alarm, a 2/1-minute focus session, a restart with an alarm set.
 
 **3.8 Wrap-up (M, plus the full test suite)**
-- Full suite, the perftest table with every sense on and off, `setup.sh` and `DEPENDENCIES.md`, docs. Then the user tests everything and decides about the merge.
+- `paneltest.py` (moved here from 3.3; the Quick tab has a new row, the Awareness tab a new button), the full suite, the perftest table with every sense on and off, the cost
+  measurements skipped in 3.4-3.7, `setup.sh` and `DEPENDENCIES.md`, docs. Then the user's big test pass of everything, and the user decides about the merge.
 - Optional, low priority: `[render] max_texture` (off by default) shrinks large textures when a model loads (Zome holds 920 MB). Pictures before and after, so the loss can be judged.
 
 **What each sense costs** (% of one core; "measured" = on this machine, 2026-12-20)
@@ -887,9 +903,11 @@ Together under 1 % without music. What she does when she reacts costs what any g
 **New dependencies:** no new system packages. Already installed and now needed: `pipewire` (`pw-cat`), `python-numpy` (3.6), `ffmpeg` (only to import sounds).
 
 **For the user to download**
-- Before 3.5, sounds (CC0), left in `~/Downloads`: Kenney "Interface Sounds" (kenney.nl/assets/interface-sounds) and "Pop sounds" (opengameart.org/content/pop-sounds). If they lack a soft
-  thud or a bell, a short list follows in that round. Sound files stay git-ignored, like the clips.
-- Optional, before 3.3, Mixamo (settings as in the list above; names from memory, not checked on the site): **Yawn** (late, low battery), **Arm Stretching** (break), **Sad Idle** (muted). Without them she uses clips she has.
+- Sounds for 3.5 (CC0): **downloaded by the user, 2026-12-20**, in `~/Downloads`: `kenney_interface-sounds.zip` (Kenney "Interface Sounds") and `pop1.ogg` (OpenGameArt "Pop sounds").
+  Not touched yet (the user said: not before 3.5). Read the licence inside before using them; unpack in a temp folder; sound files stay git-ignored, like the clips, and get a
+  credits file. If they lack a soft thud or a bell, a short list for the user follows in 3.5.
+- Mixamo **Yawn**, **Arm Stretching**, **Sad Idle**: downloaded and imported 2026-12-20 (3.3). Yawn and Arm Stretching are in use; **Sad Idle is for 3.5** (when she is muted; it has a
+  small leg lift to judge on the models first).
 
 **Not in Phase 3:** screenshots, reading notification texts, the AI, her voice. The blocklist is ready for them.
 
