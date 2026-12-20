@@ -111,6 +111,7 @@ class Alice:
         self.paused = False
         self.page_ready = False
         self.crashes = []                  # when her page crashed lately (page_died)
+        self.crashed = 0                   # ... and how often since she started
         self.off = False                   # it crashed too often: she stays off until you ask for her
         self.last_stats = {}               # her last 'stats' message: where she is, for coming back after a crash
         self.standing = 'floor'            # platform id she stands on, None in the air
@@ -241,7 +242,7 @@ class Alice:
     def status(self):
         """What works right now (D-Bus Status, ./alice check, tools/hosttest.py)."""
         w, now = getattr(self, 'last_world', None) or {}, time.monotonic()
-        return {'pid': os.getpid(), 'page': self.page_ready, 'off': self.off, 'shown': self.shown, 'paused': self.paused,
+        return {'pid': os.getpid(), 'page': self.page_ready, 'off': self.off, 'crashes': self.crashed, 'shown': self.shown, 'paused': self.paused,
                 'tray': bool(self.tray and self.tray.registered), 'tray_wanted': bool(self.settings['tray']['enabled']),
                 'world_age': None if self.world_at is None else round(now - self.world_at, 2), 'worlds': self.worlds,
                 'windows': [x['id'] for x in w.get('windows', [])], 'platforms': len(w.get('platforms', [])), 'ws': w.get('ws'),
@@ -404,7 +405,8 @@ class Alice:
 
     def page_died(self, why):
         """Her page has crashed: nothing is drawn any more, so no clicks and no keys may stay with it."""
-        self.log('error', where='webprocess', msg=why)
+        self.crashed += 1
+        self.log('evt', kind='page-crashed', why=why, count=self.crashed)       # (not an error line: she comes back from it)
         self.page_ready, self.rect = False, None
         self.panel_closed()
         now = time.monotonic()

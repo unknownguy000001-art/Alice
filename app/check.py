@@ -80,6 +80,7 @@ def check(unit):
          'never read' if age is None else f"read {age} s ago: {len(s['windows'])} windows ({len(real)} on the screen), {s['platforms']} edges, bar {'shown' if s['bar'] else 'hidden'}"),
         (True, 'memory', f"{mem['pss']} MB and {mem['gpu']} MB of GPU buffers" + (f"; all in all {mem['total']} MB, at most {mem['peak']} MB since she started" if 'total' in mem else '')),
         (s['stalls'] == 0, 'main loop', f"{s['stalls']} stalls, at most {s['late'] * 1000:.0f} ms late"),
+        (s['page'] or not s['crashes'], 'crashes', f"{s['crashes']}" + ('' if not s['crashes'] else ', recovered' if s['page'] else ', she stays off' if s['off'] else ', not back yet')),
         (s['errors'] == 0, 'errors', f"{s['errors']}" + (f", last: {s['last_error']}" if s['errors'] else '')),
     ], s
 

@@ -10,7 +10,7 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 **Phase 2 (Movement): done, tested by the user (2026-12-20), merged into `main`.** Rounds 1–3 came in with `phase-2-movement`, rounds 4–6 (Mate
 Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
 
-**Phase 3 (Awareness), branch `phase-3`: round 3.0 (setup, memory check, plan) is done; round 3.1 (memory and crashes) is built and waits for the user's test. Next: 3.2 (the senses, part 1), after the user's OK.**
+**Phase 3 (Awareness), branch `phase-3`: round 3.0 (setup, memory check, plan) is done; round 3.1 (memory and crashes) is done, tested by the user (2026-12-20). Round 3.2 (the senses, part 1) is under way.**
 The plan, round by round: "Road ahead" at the end of this file. What was done: "Phase 3, round 3.0" and "... 3.1".
 
 **Phase 2 in short.** The rounds are below ("User test round 4", "... 5", "... 6"); see also `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
@@ -601,7 +601,7 @@ Question: the last session peaked at 3.5 GB (systemd's "memory peak"), the one b
 - What the models need by themselves (GPU memory, size 220): white hair 320 MB, Lazuli 670, Zome 920.
 - The fix (built in round 3.1, below): while the size changes, scale the canvas with CSS and make the new buffers once, when it stops.
 
-## Phase 3, round 3.1: memory and crashes (2026-12-20; built, waiting for the user's test)
+## Phase 3, round 3.1: memory and crashes (2026-12-20; done, tested by the user)
 
 **Resizing her no longer piles up GPU memory.** Peak in total (systemd) while her size changes; the limit is what she needs at 600 px + 150 MB:
 
@@ -629,8 +629,8 @@ Idle (4 min, flat) and 10 model switches (the same figures after switches 6, 8 a
 
 **Tests (on the final code):** edgetest hands + resize 18/18; hosttest 30/30 (main loop at most 12 ms late, 0 stalls); `memtest.py --resize` 5/5 on Zome. Lazuli's resize run (5/5)
 and the idle and model-switching run were made just before the last small fixes (pause, hair), which don't touch the buffers.
-New: `memtest.py --resize`, `edgetest.py --only resize`, the crash part of hosttest; none of them uses the mouse. `paneltest.py`'s crash check expects her back now; not run
-in this round, it needs the real mouse.
+New: `memtest.py --resize`, `edgetest.py --only resize`, the crash part of hosttest; none of them uses the mouse. `paneltest.py` 61/61 after the user's test (its crash check expects her back now).
+After the user's test: a crash she is back from is no error in `./alice check` any more but its own line ("crashes: 1, recovered"); hosttest 31/31.
 
 ## Switching her model
 

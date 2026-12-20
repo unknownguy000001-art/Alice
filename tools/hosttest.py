@@ -213,6 +213,8 @@ class Host:
         self.do('test:place 900 715'); self.do('test:hold 90')
         s = wait_for(lambda: [e for e in events(typ='stats') if e['state'] == 'ground' and abs(e['at'][0] - 900) < 5], 8)
         again('stands', 1, 'ground', 900)
+        rows = health.check(self.unit)[0]
+        self.check('./alice check: a crash she is back from is no trouble', all(r[0] for r in rows) and (True, 'crashes', '1, recovered') in rows, next((r for r in rows if not r[0]), ''))
         wait_for(lambda: len(events('clips')) >= 2, 30)
         self.do('test:catch 700 ' + str(int((events('world') or [{}])[-1].get('top', 26) + 100))); self.do('test:hold 90')
         hung = wait_for(lambda: [e for e in events(typ='stats') if e['state'] == 'hang'], 8)
@@ -244,7 +246,7 @@ class Host:
         t0 = now_t(); tray(14)
         self.check('... Big Screen off while paused: she is small again', wait_for(lambda: small(t0), 5))
         tray(2)
-        others = [e.get('msg') for e in events(typ='error') if e.get('where') != 'webprocess']
+        others = [e.get('msg') for e in events(typ='error')]
         self.check('no other errors', not others, others[:1] or '')
 
     def rect(self):
