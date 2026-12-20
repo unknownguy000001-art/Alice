@@ -10,8 +10,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 **Phase 2 (Movement): done, tested by the user (2026-12-20), merged into `main`.** Rounds 1–3 came in with `phase-2-movement`, rounds 4–6 (Mate
 Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
 
-**Phase 3 (Awareness): round 3.0 (setup, health check, plan) is under way on branch `phase-3`.** Nothing of it is built. The memory check is below;
-ideas: "Road ahead" at the end of this file and `docs/future-ideas.md`.
+**Phase 3 (Awareness): round 3.0 (setup, memory check, plan) is done on branch `phase-3`; nothing is built yet.** The plan, round by round: "Road ahead" at the end of
+this file. The memory check: "Phase 3, round 3.0".
 
 **Phase 2 in short.** The rounds are below ("User test round 4", "... 5", "... 6"); see also `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
@@ -599,16 +599,6 @@ Question: the last session peaked at 3.5 GB (systemd's "memory peak"), the one b
 - What the models need by themselves (GPU memory, size 220): white hair 320 MB, Lazuli 670, Zome 920.
 - The fix (not built): while the size changes, scale the canvas with CSS and make the new buffers once, when it stops.
 
-## Next: Phase 3 (Awareness)
-
-Ideas and references for Phases 3-6: `docs/future-ideas.md`.
-
-Level 1 + Level 2 signals with reactions (focused app/time in app, idle time, time of day, now playing,
-battery, her audio stream muted → she notices, notifications, devices, low battery). Ideas carried over from
-Phase 2: cursor following exists (host sends `cursor`), "sit near my active window" already
-exists as the `visit` activity (attention rises when you switch windows), and the brain's drives are the
-place to plug awareness in. Optional: ride the window wobble.
-
 ## Switching her model
 
 Tray → Model (or right-click her → Model) lists every `.vrm` under `models/`. Or set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
@@ -694,15 +684,95 @@ and save: she reloads live. A missing file is logged (`./alice log`) and she kee
 - Not tried yet: `./setup.sh`, `./alice check` and hosttest on a fresh clone (best on the other SSD).
 - Can wait: the Mixamo clips on the download list (drop to a hang, shimmy), foot IK.
 
-**The user plans Phase 3 before anything of it is built.** The two parts below are suggestions; the user's own ideas are in `docs/future-ideas.md`.
+### Phase 3, awareness: the plan (proposed 2026-12-20, waiting for the user's OK)
 
-**Phase 3, awareness (how I'd do it):**
-- One new module, `app/alice/senses.py`: every signal becomes one small event `{what, value, since}`. Inside her process, by events (Hyprland
-  socket, D-Bus for media and notifications, the existing `IdleWatch`, UPower for the battery), never by starting a program per poll.
-- Her own audio stream named "Alice" comes first, with the small sound effects on it: without it nothing of hers can be muted.
-- A table in plain text (`reactions.toml`: event, condition, action from `docs/actions.md` or an upper-body gesture, cooldown) instead of
-  code, with one limit on how often she reacts at all. A new Awareness tab on the panel: each sense on or off, quiet hours.
-- Titles and notification texts stay in memory only: never in the log, never in the repo.
+One round at a time; after each one the user tests before the next starts. Size: S about half an hour, M about an hour of Claude's time, tests included (estimates);
+only 3.8 is longer, because of the full test suite. Every round also: new options on the settings panel, its own automated test, costs measured, this file updated.
+
+**Rules for all rounds**
+- **One path.** Every sense feeds `app/alice/senses.py`: events `{what, value, since, weight}` and a `now()` snapshot, the last 200 events, in memory only. Her brain
+  reads it now, the AI in Phase 4 reads the same. Reactions go through `act.js` (`do`, `go_to`, `set_mood`; new there: `look` at a place, `say` a line).
+- **Privacy.** Window titles, song titles and notification texts are never written to a log or file. They are a private type that the log refuses to write, and a
+  test opens a window, plays a song and sends a notification with a marker text, then searches every file she writes for it: 0 hits. (Checked 2026-12-20: today's logs hold none.)
+  Apps on `private_apps` (password managers, banking) are only "a private app": no name, no title.
+- **Not annoying.** One shared limit for all reactions, with a cooldown per kind as well. Alarms, a very low battery and muting her get past it.
+  Touching her (drag, pat, poke) never counts. She does not react while you drag her, while the panel is open, or in quiet hours.
+- **Never waiting.** Nothing may hold up the main loop (the `stalls` count in `./alice check` stays 0): events or short reads, slow things in a thread or their own process.
+- Clips first. What exists already: shy sway, nods, groove, stretch, pointing, angry gesture, phone, look around.
+
+**3.1 Memory and crashes (S)**
+- Resize fix: while the wheel or the slider changes her size, the canvas is scaled with CSS; `renderer.setSize` once, 200 ms after the last change.
+  Passes when the peak of `memtest.py --resize` (new) stays within 150 MB of what her largest size needs anyway (today: up to 2.6 GB more).
+- Memory once a minute in her log: PSS, GPU buffers, systemd's total and peak, size, model. `./alice check` shows the current figures. Read in a thread (23 ms per large process).
+- Her page comes back by itself after a crash: same place, same model; after 3 crashes in 5 minutes she stays off and says so in a notification.
+- *User tests:* wheel and Size slider, small to large: smooth? sharp again at once when it stops? `./alice check`.
+
+**3.2 The senses, part 1 (M)**
+- `senses.py` with the cheap ones: Hyprland events (app, how long, opened, closed, workspace), idle time, battery and charger, CPU temperature, time of day.
+- Awareness tab: a switch per sense, private apps, quiet hours (default off), and a live list "what she notices now" (on the screen only).
+- Two reactions to prove the chain: charger in (happy), battery low (tired, one line).
+- First, before any code: the 30-minute idle run (background, no mouse; a second Alice on the screen). GPU buffers grew 321 -> 353 MB in 4 minutes. If the last
+  10 minutes add less than 5 MB it has levelled off; if not, finding the cause comes before 3.3.
+- *User tests:* the live list while switching apps; unplug and plug in; switch a sense off; add a private app.
+
+**3.3 Reactions and how strongly she interrupts (M)**
+- `app/defaults/reactions.toml`, plain text: event, condition, action, line, cooldown. Your own file can override it.
+- Interaction strength on the Quick tab: **Focus** (at most 1 reaction in 10 minutes, body only, no bubbles, no sounds), **Cozy** (1 in 2 minutes; default), **Playful** (1 in 30 seconds).
+- Reactions: an app opens (looks at it), a long time in one app (stretches, offers a break), coming back (waves), a hot laptop, late at night, many workspace switches.
+- *User tests:* an evening of normal work on Cozy, then Playful, then Focus. Too much, too little? Which reaction is annoying?
+
+**3.4 Music titles and notifications (M)**
+- MPRIS without waiting (today it may hold up the main loop 0.3 s per player): play, pause, song changed. A new song: a short nod or a look.
+- Notifications: she listens along on D-Bus (tried: allowed, Noctalia keeps showing them). She looks toward it. Only the app and the urgency are kept; the text is dropped at once until
+  Phase 4 needs it, and then only if you switch that on. A burst counts as one.
+- *User tests:* `notify-send`, a few real ones, five at once; changing songs.
+
+**3.5 Her own sound (M)**
+- A stream named "Alice" in the mixer, from a small separate player (`pw-cat`; tried: shows as "Alice", can be muted alone). Not GStreamer inside her process: that deadlocked in the trial.
+- Sound effects: picked up, head pat, landing, poke, a chime; slight pitch changes; volume, and a switch per kind. Focus and quiet hours: silent.
+- Muted -> she notices (covers her mouth, tries to speak, pouts); unmuted -> happy. Volume far down or up: a smaller reaction.
+- Open question for the round: a stream that stays open may keep the sound chip awake on battery. Measured then; if so, it closes after a while on battery.
+- *User tests:* mute and unmute her in the mixer; each sound; the volume. Needs the sound packs below.
+
+**3.6 Music in two tiers (M)**
+- Loudness and bass, about 47 times a second, only while an allowed app plays: quiet or calm -> sways or nods, also while sitting; a clear beat -> the full dance. Slow switching, so she doesn't flip.
+- This changes a promise on the Music tab ("never what it plays"). New: she hears how loud it is and the beat; nothing is recorded or stored. Own switch.
+- *User tests:* a calm song, a song with a strong beat, a podcast (no dancing), pause.
+
+**3.7 Alarms, timers, Focus mode (M)**
+- Tray, right-click, panel and D-Bus: a timer, an alarm, a focus session (25/5, adjustable). She sits quietly on your window, strength is Focus meanwhile; at the break she stretches and calls you.
+- Alarms survive a restart (`~/.config/alice/alarms.toml`); one missed while the laptop slept is told when it wakes.
+- *User tests:* a 1-minute timer, an alarm, a 2/1-minute focus session, a restart with an alarm set.
+
+**3.8 Wrap-up (M, plus the full test suite)**
+- Full suite, the perftest table with every sense on and off, `setup.sh` and `DEPENDENCIES.md`, docs. Then the user tests everything and decides about the merge.
+- Optional, low priority: `[render] max_texture` (off by default) shrinks large textures when a model loads (Zome holds 920 MB). Pictures before and after, so the loss can be judged.
+
+**What each sense costs** (% of one core; "measured" = on this machine, 2026-12-20)
+
+| Sense | How | Cost |
+|---|---|---|
+| windows, apps, workspaces | Hyprland's socket, already read | about 0 extra |
+| idle time, time of day | an event from Hyprland; a clock | about 0 |
+| battery, charger | a file, every 15 s | 0.04 ms per read, measured: about 0 |
+| CPU temperature | a file, every 15 s | 0.02 ms per read, measured: about 0. The RTX is never asked: that would wake it |
+| music: song, play, pause | D-Bus events | about 0 |
+| notifications | D-Bus events | about 0 |
+| her stream | `pw-cat`, while open | 0.3 % and 8 MB, measured |
+| mute, volume | `pactl subscribe`, already running | about 0 extra |
+| loudness and beat | 0.07 ms per block, 47 blocks/s | 0.3 % for the sums, measured; with the capture 1-2 % (estimate), only while music plays |
+| memory log | once a minute, in a thread | about 0.05 % (from 23 ms per large process, measured) |
+
+Together under 1 % without music. What she does when she reacts costs what any gesture costs (frames), so Playful costs more than Focus.
+
+**New dependencies:** no new system packages. Already installed and now needed: `pipewire` (`pw-cat`), `python-numpy` (3.6), `ffmpeg` (only to import sounds).
+
+**For the user to download**
+- Before 3.5, sounds (CC0), left in `~/Downloads`: Kenney "Interface Sounds" (kenney.nl/assets/interface-sounds) and "Pop sounds" (opengameart.org/content/pop-sounds). If they lack a soft
+  thud or a bell, a short list follows in that round. Sound files stay git-ignored, like the clips.
+- Optional, before 3.3, Mixamo (settings as in the list above; names from memory, not checked on the site): **Yawn** (late, low battery), **Arm Stretching** (break), **Sad Idle** (muted). Without them she uses clips she has.
+
+**Not in Phase 3:** screenshots, reading notification texts, the AI, her voice. The blocklist is ready for them.
 
 **Phase 4, mind:**
 - Two outputs, two channels. **Body:** the model picks from `docs/actions.md` as tools, made from `ACTIONS` in `act.js` so list and code can't
