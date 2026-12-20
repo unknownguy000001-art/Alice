@@ -107,7 +107,13 @@ def main():
              f'-pStandardError=file:{log[:-6]}.stderr', *IGPU_ONLY, *extra, *cmd])
     if r.returncode:
         print(r.stderr); sys.exit(1)
-    time.sleep(6)
+    if name == 'alice':                # until her clips are loaded (her page is busy before that), and she has come down
+        end = time.time() + 40
+        while time.time() < end and not any(e.get('kind') == 'clips' for e in read(log)):
+            time.sleep(0.2)
+        time.sleep(1)
+    else:
+        time.sleep(6)
 
     rect = fixed_rect
     if rect is None:

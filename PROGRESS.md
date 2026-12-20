@@ -9,8 +9,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 
 **Phase 2 (Movement): merged into `main` after round 3. Rounds 4–6 (Mate Engine parity, the round-3/4 test
 problems, motion quality) are on branch `phase-2b-mate-parity`, waiting for the user's test — do not merge
-before.** **Continue at "Where we are" in "User test round 6" below** (round 6, sections 1-9 done, waiting for the user's
-test at checkpoint 2; then section 10, the settings menu: its full text is there).
+before.** **Continue at "Where we are" in "User test round 6" below** (round 6, sections 1-10 done; checkpoint 2 tested by the user;
+section 10, the settings panel, waits for the user's test). What comes after that: "Road ahead" at the end of this file.
 Round 5 progress: "User test round 5" below. See
 "User test round 4" and `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
@@ -48,6 +48,7 @@ when). Notes and measurements: `docs/phase2-notes.md`.
    python3 spike/clicktest.py alice     # 4x PASS
    python3 tools/worldtest.py           # platforms, riding, falling, throws
    python3 tools/hosttest.py            # tray, windows, special workspace, settings watcher, main loop never stalls
+   python3 tools/paneltest.py           # the settings panel with a real mouse and keyboard (--shots: pictures of every tab)
    python3 tools/movetest.py            # Phase 2: every activity, screenshots in spike/results/movetest/
    python3 tools/lifetest.py --films    # life layer: idle cycling, cursor look-at, sway, face, emotes, sleep
    python3 tools/cliptest.py            # the clip menus: every Quaternius choice plays (round 6)
@@ -62,12 +63,15 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 |---|---|
 | `alice` | launcher: `systemd-run --user --unit=alice … app/run.py` (env passed through); never run her as a terminal child |
 | `app/run.py` | re-execs with `LD_PRELOAD=libgtk4-layer-shell.so` and (if `render.gpu = "igpu"`) NVIDIA hidden from EGL/GLX/Vulkan |
-| `app/alice/host.py` | layer surface (OVERLAY, all edges, exclusive -1, no keyboard, namespace `alice`), WebView, page bridge, input region, world refresh + poll policy, screencast detection, settings watcher, tray actions, JSON log |
+| `app/alice/host.py` | layer surface (OVERLAY, all edges, exclusive -1, namespace `alice`; keyboard NONE, ON_DEMAND only while the settings panel is open), WebView, page bridge, input region (her box + the panel), world refresh + poll policy, screencast detection, settings watcher, tray actions, JSON log |
 | `app/alice/hypr.py` | Hyprland sockets: `request('j/clients')`, event stream on the GLib loop (reconnects) |
 | `app/alice/world.py` | platforms from clients + monitor (stacking order: tiled < floating < fullscreen, then focus history) |
 | `app/alice/noctalia.py` | questions to Noctalia's socket, never waiting for the answer |
 | `app/check.py` | `./alice check` |
-| `app/alice/settings.py` | defaults + user TOML merge with type checks; paths (`~/.config/alice`, `~/.local/state/alice`) |
+| `app/alice/settings.py` | defaults + user TOML merge with type checks; `set_values` (checked, all or nothing, comments kept); paths (`~/.config/alice`, `~/.local/state/alice`) |
+| `app/alice/panel.py` | **what is on the settings panel**: tabs, groups, the control for each option, ranges, presets. An option of `settings.toml` that is not described here still shows up by itself |
+| `app/web/js/panel.js`, `app/web/panel.css` | the panel in her page: place beside her, controls, live preview, undo, search, model cards; own drawing and colours (`[panel]` theme, hue, saturation) |
+| `app/alice/models.py` | `python3 -m alice.models`: title, author, licence, triangles and picture of every model, read in another process; pictures in `~/.cache/alice/thumbs/` |
 | `app/alice/tray.py` | SNI + dbusmenu on Gio D-Bus; icon drawn with cairo |
 | `app/web/js/main.js` | renderer, canvas placement (follows her posed body), input (drag/throw/poke/hover), host messages, frame loop + frame policy, seat drop, sleep bubble, input box, stats |
 | `app/web/js/scheduler.js` | rAF (capped to a divisor of the rAF rate) / timer / none |
@@ -88,13 +92,16 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `tools/bartest.py`, `tools/blendtest.py`, `tools/acttest.py` | the bar shown/hidden (fingers measured in real pixels); interruptions, dead blending against cross-fades; the command interface |
 | `tools/movetest.py`, `tools/perftest.py`, `tools/clipsheet.py` | Phase 2 tests (see `docs/phase2-notes.md`) |
 | `tools/lifetest.py`, `tools/staytest.py` | life layer test; long-stay (freeze) test |
+| `tools/paneltest.py` | the settings panel; its keys come from `VirtualKeyboard` in `spike/tools/vpointer.py` and are only sent after checking who has the keyboard |
 
 Messages: page → host `ready`, `rect` (input box, logical px), `evt` {webgl, model, mousedown, dragstart, dragend,
 release, land {platform}, fall, bounce, poke, command, mousemove if `debug.log_mouse`}, `stats` (once a second while
 frames are drawn: fps, modes, rafHz, p50/p99, late, timerLate, jsMsP50), `error`. Host → page (`aliceReceive`):
 `world` {w, h, top, platforms[{id, x1, x2, y, wx1, wx2, wy2, floating, active, cls}], fullscreen}, `settings`,
-`command` {pause|resume|hidden|shown|reset|do (what)}, `screencast` {active}, `cursor` {x, y} (monitor-local, only
-when it moved). Control: D-Bus `dev.alice.<unit>` `/dev/alice/Control` `dev.alice.Control.Toggle()` / `Do(s)` / `Status()` (JSON). Page → host evt also: clips
+`command` {pause|resume|hidden|shown|reset|panel-close|do (what)}, `screencast` {active}, `cursor` {x, y} (monitor-local, only
+when it moved). The settings panel: page → host `panel` {open}, `panelrect` (its input box), `set` {section, key, value, show},
+`set-many` {changes}, `panel-do` {name, what}, `portrait` {path, data}; host → page `panel` {panel, state, root, tab},
+`panel-state`, `models`, `suggest`, `note` {text, keys} (a refused value). Control: D-Bus `dev.alice.<unit>` `/dev/alice/Control` `dev.alice.Control.Toggle()` / `Do(s)` / `Status()` (JSON). Page → host evt also: clips
 {loaded, missing, metrics}, brain {start|done|abort}, jump, takeoff, arrived.
 Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_LOG`. Test overrides:
 `ALICE_SETTINGS`, `ALICE_SECONDS`, `ALICE_UNIT` (launcher).
@@ -116,7 +123,7 @@ Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_
 9. Cursor following polls Hyprland (`cursorpos`, 8 Hz) because the page only sees the pointer over her body.
    (Her hair lies on the floor and on window tops since round 6: `drape.js`.)
 10. WebKit frame pacing p99 at 72 fps is ~25 ms; timers fire ~10–20 ms late (compensated).
-11. No autostart yet (a systemd user service would need the user's OK).
+11. Autostart is off until the user ticks it (Tray → Start with the desktop, or Settings → System).
 12. The RTX was seen awake twice during one perf run; not reproduced, probably not her (see phase2 notes).
 13. **Never catch SIGUSR1 (or SIGUSR2) in the host**: WebKit's JavaScriptCore suspends threads with it for
     garbage collection; a GLib handler for it froze the app at the first GC (~80 s). Debug hangs with
@@ -288,7 +295,7 @@ Done (branch `phase-2b-mate-parity`, pushed; **not merged**):
    **dance to music** (`[dance]`: `pactl subscribe` + MPRIS, no audio read); **Big Screen** and the **screen
    saver** (Wayland ext-idle-notify, `app/alice/idle.py`); husbando style (`[avatar] style`); "Take a picture
    of her" (transparent PNG in ~/Pictures/Alice); a first-run hint bubble (`state.json` next to the settings).
-   **Settings window** (Tray → Settings…, `app/alice/settings_window.py`): one page per section, built from
+   **Settings window** (a GTK window; replaced in round 6 by the panel in her overlay): one page per section, built from
    the settings file and its comments, writes through `set_value`, applies at once. Lights and day/night
    (`[look]`). Tray → Start with the desktop (an XDG autostart entry that uwsm starts; off until ticked).
 7. **Frame rates**: targets are now 144/72/48/36/24/18/16/12 and are ceilings: the scheduler draws every
@@ -440,8 +447,19 @@ her (hands on the edge, feet on the surface, look-at). A clip that has to be dow
 
 ### Where we are (2026-12-20, third session of the day: continue here)
 
-Sections 1-9 are done and pushed on `phase-2b-mate-parity`. **Waiting for the user at checkpoint 2.** Then part 3: section 10, the
-settings menu (full text below). Don't merge into `main` until the user has tested it.
+Sections 1-10 are done and pushed on `phase-2b-mate-parity`. Checkpoint 2 was tested by the user (dragging onto edges, hanging, riding a
+floating window, lying on a window: all fine). **Waiting for the user's test of section 10, the settings panel.** Don't merge into
+`main` before that.
+
+- [x] **10 The settings panel** (right-click her or Tray → Settings…). 12 tabs: Quick, Models, Looks, Life, Behaviour, Moves, Touch, Music,
+  Frame rates, Screen, Physics, System. Liveliness, the frame-rate presets and power mode are at the top of Quick, with the rate she runs at now.
+  - Every option of `settings.toml` is on one tab (paneltest checks it); one that nobody described in `panel.py` still shows up.
+  - Sliders change her while you hold them; the file is written when you let go. Reset per option, per tab, everything; each with undo.
+  - Input area and keyboard: her box plus the panel's rectangle, and ON_DEMAND, only while it is open. Both are given back on Esc, the close
+    button, hiding her, and when her page crashes (her own click area too: it used to stay behind, invisible).
+  - While it is open she starts nothing by herself (`brain.stayPut`). No backdrop blur anywhere.
+  - Models: a file without a picture gets a portrait, taken when she faces you with her eyes open. No delete button (files are never hers to delete).
+  - **A8, the Hyprland window rule, is not needed:** nothing of hers is a window any more, so nothing can be tiled. Skipped.
 
 - **Checkpoint 1 (the user, 2026-12-20):** hanging right everywhere except from the shown bar; taking her hand, holding it
   standing, sitting and from the Tray work; normal work is fine, **keep `hand_notice_px` at 60**; pull-up smoother.
@@ -527,7 +545,7 @@ were in `~/Downloads` on 2026-12-20. Names come from public lists of Mixamo's li
 The others are copied in by the importer but still need wiring up (a state in `animations.json`, where her hands go). Not found
 free anywhere: swinging legs while sitting on an edge, being picked up and dangling. Details: `docs/animation-sources.md`.
 
-### Still to do: section 10 of the round 6 prompt (the user's own words)
+### Section 10 of the round 6 prompt (the user's own words; done, see "Where we are")
 
 > Section 10 (new): a settings menu like Mate Engine's. The current settings window works, but it isn't as good as Mate Engine's. Study Mate Engine's settings menu in ~/Projects/mate-engine (its scene/prefabs and scripts): every section and option, the kind of control for each (slider, toggle, dropdown, color, buttons), how changes preview live, reset to defaults, how it opens and closes, and its layout and look. Then rebuild Alice's settings to match it, or beat it:
 > - Same structure and feel: grouped tabs, clear labels, sliders showing their values, live preview, reset buttons, and polished styling (not plain GTK).
@@ -540,10 +558,6 @@ free anywhere: swinging legs while sitting on an edge, being picked up and dangl
 
 > ## When you're done
 > Run climbtest, sittest and bartest, test on my real desktop, update PROGRESS.md, then tell me what changed, what's still rough, and a short list of what to test. Don't merge until I've tested it.
-
-Where to look: `app/alice/settings_window.py` (today's GTK window: pages and options), `app/alice/settings.py` (`set_value`, type
-checks), `app/defaults/settings.toml` (comments describe every option), `host.py` `set_region` (input region) and
-`LS.set_keyboard_mode`, `talk.js` `place` (keeping a box beside her on the screen).
 
 ## Next: Phase 3 (Awareness)
 
@@ -631,3 +645,31 @@ and save: she reloads live. A missing file is logged (`./alice log`) and she kee
 - `models/samples/` (git-ignored): `VRM1_Constraint_Twist_Sample.vrm` by pixiv Inc., VRM Public License 1.0.
 - `models/` also has the user's three VRM 0.x models (2026-12-18); licenses in the local `models/MODELS.md`
   (git-ignored: model names/licenses are the user's, not the repo's). Two don't allow redistribution.
+
+## Road ahead
+
+**Before Phase 2 can be merged into `main`:**
+1. The user's test of the settings panel (list in "Where we are"), and fixes for what it finds. The rest of the branch was
+   tested at checkpoint 2 (dragging onto edges, hanging, riding a floating window, lying on a window: all fine).
+2. **Track `assets/animations/cc0/` in git?** The user decides; the repo is public and its history is permanent. All of it is CC0, so it is
+   allowed. Suggestion: yes, but only the 54 files `animations.json` uses (12.8 MB, not all 234 files = 50 MB; `.git` is 5 MB now), as its
+   own commit. A fresh checkout then stands, walks, waves and sits with real clips. It would still need the downloads for 35
+   states with no CC0 clip (falling, jumping, climbing, hanging, lying, pokes' second step, big screen).
+3. Merge with `--no-ff`, then `./setup.sh`, `./alice check` and hosttest on a fresh clone (best on the other SSD).
+4. Can wait: the Mixamo clips on the download list (drop to a hang, shimmy), foot IK, blendshape sliders.
+
+**Phase 3, awareness (how I'd do it):**
+- One new module, `app/alice/senses.py`: every signal becomes one small event `{what, value, since}`. Inside her process, by events (Hyprland
+  socket, D-Bus for media and notifications, the existing `IdleWatch`, UPower for the battery), never by starting a program per poll.
+- Her own audio stream named "Alice" comes first (it is silent until Phase 5): without it nothing of hers can be muted.
+- A table in plain text (`reactions.toml`: event, condition, action from `docs/actions.md` or an upper-body gesture, cooldown) instead of
+  code, with one limit on how often she reacts at all. A new Awareness tab on the panel: each sense on or off, quiet hours.
+- Titles and notification texts stay in memory only: never in the log, never in the repo.
+
+**Phase 4, mind:**
+- Two outputs, two channels. **Body:** the model picks from `docs/actions.md` as tools, made from `ACTIONS` in `act.js` so list and code can't
+  drift apart; calls go through `host.do`, and a refusal goes back to it as text. **Upper body:** `gesture_upper(name)` (nod, small wave, point at
+  a window, shrug, hand to chin) on `upper.js`: never interrupts walking, sitting or typing beside you, and is dropped when her arms are busy.
+- For that, `upper.js` first needs short upper-body clips masked to spine, arms and head (clips first, code second), besides `reach`.
+- The brain keeps running without the model; the model only adds wishes with a time limit. A slow or missing answer is never visible in her body.
+- Order: text chat bubble with a cloud model → actions → gestures → memory (SQLite) → talking first → the small local model.

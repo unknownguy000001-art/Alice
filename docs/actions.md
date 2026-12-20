@@ -72,7 +72,8 @@ Options are always optional, except `surface`. Without them she picks for hersel
 ## The app itself
 
 The same `do` also takes these; they need no options: `show`, `hide`, `pause`, `resume`, `reset` (back to her start
-position), `picture` (a picture of her in Pictures/Alice), `bigscreen` (on or off), `settings`.
+position), `picture` (a picture of her in Pictures/Alice), `bigscreen` (on or off), `settings` (opens the settings panel beside her; `settings tab=models` on that tab, `settings close`
+closes it).
 
 The hotkey (`[hide] hotkey`) is D-Bus `Toggle`: hide her, or show her even over the fullscreen window that hid her.
 

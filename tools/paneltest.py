@@ -339,20 +339,25 @@ class PanelTest(hosttest.Host):
 
     def cards(self):
         self.do('test:place 320 700'); wait_for(lambda: self.stat('state') == 'ground', 5)
+        have = cfg.models()
+        none = next((p for p, *_r in have if not self.own_picture(p)), None)
+        mine = models.portrait_path(os.path.join(ROOT, none)) if none else ''
+        if os.path.exists(mine):                       # (a portrait from before: away with it while the cards are read)
+            os.replace(mine, mine + '.keep')
+        try:
+            self.cards_of(have, none, mine)
+        finally:
+            if os.path.exists(mine + '.keep'):
+                os.replace(mine + '.keep', mine)
+
+    def cards_of(self, have, none, mine):
         self.tab('models')
         e = wait_for(lambda: events('models'), 8)
-        have = cfg.models()
         self.check('a card for every model in models/', e and e[-1]['count'] == len(have) and all(self.ui(f'model:{p}').get('found') for p, _t, _a in have), f'{len(have)}')
         self.check('... with the pictures from the files', e[-1]['pictures'] >= sum(1 for p, *_r in have if self.own_picture(p)), f"{e[-1]['pictures']} of {len(have)}")
         self.check('the one she wears is marked', self.ui(f'model:{self.a.model}').get('on'))
         self.shot('models')
-        none = next((p for p, *_r in have if not self.own_picture(p)), None)
         if none:
-            full = os.path.join(ROOT, none)
-            mine = models.portrait_path(full)
-            keep = mine + '.keep'
-            if os.path.exists(mine):
-                os.replace(mine, keep)
             t0 = now_t()
             self.click(f'model:{none}')
             ok = wait_for(lambda: self.wearing() == os.path.basename(none), 25)
@@ -362,8 +367,6 @@ class PanelTest(hosttest.Host):
             self.check('its file has no picture: she gets a portrait', ok and os.path.getsize(mine) > 3000, none)
             time.sleep(0.5)
             self.shot('portrait')
-            if os.path.exists(keep):
-                os.replace(keep, mine)
         t0 = now_t()
         self.page('avatar.model', os.path.join(OUT, 'damaged.vrm'))
         ok = wait_for(lambda: [e for e in events(typ='error', since=t0) if e.get('where') == 'model'], 6)

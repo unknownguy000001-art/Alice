@@ -78,7 +78,7 @@ Four layers: Base (body), Face (expression clips), Speak (mouth while a message 
 | Bubble sit (`AvatarBubbleHandler`) | While dragging, press Space: she sits in a floating seat object attached to her (Sitting state). | missing | later (a right-click "sit in the air while held" item; low value) |
 | Drag sounds (`AvatarDragSoundHandler`) | A sound on drag start and stop, pitch randomized (−40 %…+20 %). | missing | P5 (audio output with Alice's own mixer stream) |
 | Food system (`AvatarFoodController`, Steam early access) | Middle-click near her head: a food item follows the cursor, she eats it (Eat layer). | missing; the eat/drink clips are empty in the public repo | skip now (no clips, Steam-only); maybe P3 as an interaction with our own clips |
-| Movement/hand tracking blocked while a menu is open (`MenuActions`) | — | n/a (no in-scene menus) | — |
+| Movement/hand tracking blocked while a menu is open (`MenuActions`) | She stays where she is while a menu is open. | done: while the settings panel is open she starts nothing by herself; orders, dragging and poking still work | done |
 
 ## 3. Movement and life
 
@@ -104,19 +104,30 @@ Four layers: Base (body), Face (expression clips), Speak (mouth while a message 
 | Particles (`AvatarParticleHandler`) | Particle themes (Standard, Dance Trail Blue, …) on bones during states (dance trails, chibi sparkle). | done (simple): CSS sparkles on the chibi toggle, hearts on head pats, sparkles while dancing; `[avatar] particles` | done |
 | Accessories (`AccessoiresHandler`) | Steam DLC halos (Flower, Sakura, Retro) on the head bone. | missing | skip (Steam DLC assets, not in the free set) |
 | Foot IK (`IKFix`, setting "Inverse Kinematics Feet") | Feet planted on the ground per state. | missing: no visible problem so far (the floor gap is measured per model and clip) | later, if feet float or sink |
-| Blendshape manager | Sliders for every blendshape of the model, saved per model. | missing | later (settings window, per model) |
-| Menu colour / saturation (`ThemeManager`) | UI hue and saturation. | n/a (GTK uses the system theme) | skip (follows the desktop theme) |
+| Blendshape manager | Sliders for every blendshape of the model, saved per model. | missing | later (settings panel, per model) |
+| Menu colour / saturation (`ThemeManager`) | UI hue and saturation. | done, plus dark and light: `[panel] theme`, `hue`, `saturation` | done |
 | Hide while covered (`blockWhenCovered`) | Hover reactions off when another window covers her. | n/a (Alice is an overlay above all windows) | — |
 
 ## 5. Settings (Mate Engine's `SettingsData` → Alice's `settings.toml`)
 
-Mate Engine has a settings window (categories General, Audio, Movement, Appearance, Dancing, Window Feature,
-Design, Alarm, AI, Debug, Steam DLCs) plus a pie menu. Alice gets a **settings window** (GTK4) that edits
-`~/.config/alice/settings.toml` (the file stays the source of truth: the window writes it, the watcher applies it). **Done (round 4):** Tray → Settings… opens it: one page per section, built from the settings file and its comments; each change is written with `set_value` and applied at once.
+Mate Engine has a settings menu beside the avatar (sections General, Audio, Movement, Appearance, Dancing, Window,
+Design, Screensaver, AI, Debug; sub-pages for lights, models and allowed apps) plus a pie menu. Alice's **settings panel** is
+drawn in her own overlay, beside her (`app/alice/panel.py` = what is on it, `app/web/js/panel.js` = how it works), and edits
+`~/.config/alice/settings.toml`, which stays the source of truth. Own code, styling and icons.
+
+| | Mate Engine | Alice |
+|---|---|---|
+| Opens | a key, or the pie menu | right-click her or Tray → Settings…, D-Bus `settings tab=…` |
+| Layout | one long scrolling list of sections | 12 tabs, a Quick tab with what you change most, search over everything |
+| Place | beside the avatar, flips at the right screen edge | beside her, flips and stays whole on the screen, also while she hangs from the bar; draggable |
+| Changing something | sliders apply while you drag | the same; typed values, "show me" buttons for clips, settings file written when you let go |
+| Going back | one reset for everything | per option, per tab, everything (asks first); each can be undone |
+| Models | library with picture, name, author, version, format, polygons, remove | the same without remove, plus what the licence allows and portraits for files without a picture |
+| Allowed apps | list of running apps, add and remove | word lists with the windows or audio apps that are open now as suggestions |
 
 | Mate Engine setting | Default | Alice | When |
 |---|---|---|---|
-| avatarSize (slider; also mouse wheel) | 1.0 | `[avatar] height` (px) | now (window + wheel) |
+| avatarSize (slider; also mouse wheel) | 1.0 | `[avatar] height` (px) | done (panel + wheel) |
 | fpsLimit | 90 | `[render] fps_*` (rates dividing 144) | done |
 | isTopmost | true | always on top (overlay layer) | — |
 | enableMouseTracking, headBlend 0.7, spineBlend 0.5, eyeBlend 1 | | `[life] look_at_cursor`, `head_blend`, `spine_blend`, `eye_blend` | done |
@@ -142,7 +153,7 @@ Design, Alarm, AI, Debug, Steam DLCs) plus a pie menu. Alice gets a **settings w
 | contextLength, AI system prompt, delete chat history | | `[mind]` | P4 |
 | enableAutoMemoryTrim, GC | false | n/a (JS GC) | skip |
 | enableMinecraftMessages | false | — | skip (Steam-only, Windows mod) |
-| uiHueShift, uiSaturation | | GTK theme | skip |
+| uiHueShift, uiSaturation | | `[panel] hue`, `saturation`, `theme` | done |
 | tutorialDone (first-start tutorial) | first-run hint bubble (state.json) | done |
 
 ## 6. Models
@@ -151,7 +162,7 @@ Design, Alarm, AI, Debug, Steam DLCs) plus a pie menu. Alice gets a **settings w
 |---|---|---|---|
 | Zome (built-in default avatar, by Yorshka for Mate Engine) | `Assets/MATE ENGINE - Avatar/Zome.vrm` | done: `tools/mate_engine/avatars.py` (run by setup.sh) copies it into `models/mate-engine/`, credited (tray About, CREDITS.md) | done |
 | DLC avatars in the repo: Lazuli (`DLCs/Lazuli_VRM.vrm`), Aldina (`DLCs/aldina.vrm`); Ayrina (`.me` Unity bundle) | Paid DLC models on Steam. | done: Lazuli and Aldina are VRM files whose licence says "everyone may use, no redistribution": copied locally like Zome; Ayrina skipped (Unity bundle) | done |
-| VRM loader (`VRMLoader`) + avatar library (`AvatarLibraryMenu`) | Load any .vrm (0.x/1.0); library list with thumbnail (from the VRM meta), name, author, version, poly count; delete; DLC entries. | done: Tray → Model lists every .vrm in models/ by its title and author; switches live | done (thumbnails with the settings window) |
+| VRM loader (`VRMLoader`) + avatar library (`AvatarLibraryMenu`) | Load any .vrm (0.x/1.0); library list with thumbnail (from the VRM meta), name, author, version, poly count; delete; DLC entries. | done: Settings → Models: a card for every .vrm in models/ with the picture from the file (a portrait she poses for if it has none), name, author, version, triangles and what its licence allows; one click changes her. Also Tray → Model. No delete button on purpose: deleting files is never hers to do | done |
 | Random avatar at start | done: `[avatar] random_model` | done |
 | Multi-instance (`LaunchMateEngineInstance`) | Run several avatars at once (one process each, own settings file). | partial: `ALICE_UNIT`/`ALICE_SETTINGS` allow it | later (P7, with character packs) |
 | Mods (`MEModLoader`, Steam Workshop, `.me` files) | Unity asset bundle mods. | n/a | skip (Unity-specific; Alice's packs are plain files, P7) |
