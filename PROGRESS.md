@@ -9,8 +9,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 
 **Phase 2 (Movement): merged into `main` after round 3. Rounds 4–6 (Mate Engine parity, the round-3/4 test
 problems, motion quality) are on branch `phase-2b-mate-parity`, waiting for the user's test — do not merge
-before.** **Continue at "Where we are" in "User test round 6" below** (round 6, sections 1-4 done, waiting for the user's
-test at checkpoint 1; then sections 5-9, then section 10).
+before.** **Continue at "Where we are" in "User test round 6" below** (round 6, sections 1-9 done, waiting for the user's
+test at checkpoint 2; then section 10, the settings menu: its full text is there).
 Round 5 progress: "User test round 5" below. See
 "User test round 4" and `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
@@ -78,7 +78,11 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/web/js/upper.js`, `handhold.js`, `blush.js` | upper-body overlay (arms, hands, spine over any clip); holding hands; pink cheeks |
 | `app/web/js/avatar.js` | VRM load (0.x and 1.0) inside a `root` group (the app turns `root`, never `vrm.scene`), height, dispose |
 | `app/web/build-html.mjs` | writes `index.html` and `sheet.html` (import map + CSP hash; no inline CSS/JS) |
+| `app/web/js/act.js` | the one command interface: `do(action, options)`, `go_to(surface)`, `set_mood(name)`; list: `docs/actions.md` |
+| `app/web/js/drape.js` | hair and skirt lie on the edge she is on: one extra spring-bone collider, shaped like a ledge |
+| `docs/future-ideas.md` | ideas and references for Phases 3-6 (nothing built) |
 | `tools/worldtest.py` | automated world test (see above) |
+| `tools/bartest.py`, `tools/blendtest.py`, `tools/acttest.py` | the bar shown/hidden (fingers measured in real pixels); interruptions, dead blending against cross-fades; the command interface |
 | `tools/movetest.py`, `tools/perftest.py`, `tools/clipsheet.py` | Phase 2 tests (see `docs/phase2-notes.md`) |
 | `tools/lifetest.py`, `tools/staytest.py` | life layer test; long-stay (freeze) test |
 
@@ -107,7 +111,7 @@ Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_
 7. Her input box is a rectangle around her posed bones (+ padding), not her exact silhouette.
 8. Only one monitor (the focused one at start) is handled.
 9. Cursor following polls Hyprland (`cursorpos`, 8 Hz) because the page only sees the pointer over her body.
-   Her hair can dip below the floor while she lies down (spring bones have no floor collider).
+   (Her hair lies on the floor and on window tops since round 6: `drape.js`.)
 10. WebKit frame pacing p99 at 72 fps is ~25 ms; timers fire ~10–20 ms late (compensated).
 11. No autostart yet (a systemd user service would need the user's OK).
 12. The RTX was seen awake twice during one perf run; not reproduced, probably not her (see phase2 notes).
@@ -388,9 +392,9 @@ Order of work: A1–A8 completely, then B1–B6. **Update this list after every 
   `bar_shown` in messages.json, en + ja). Test: `python3 tools/bartest.py` (hides and re-shows your bar with
   `noctalia msg`, restores it).
 - [x] A5 hand holding (round 6, section 4)
-- [ ] A6 rerun movetest gesture
+- [x] A6 rerun movetest gesture (done in round 6)
 - [x] A7 parity doc: Husbando line fixed (was "missing" and "done" at once)
-- [ ] A8 settings window float rule (tell the user the Lua lines)
+- [x] A8 settings window float rule: skipped, round 6 section 10 makes it unnecessary
 - [ ] B1 motion-quality checker → docs/motion-audit.md
 - [ ] B2 spring-bone colliders for surfaces
 - [ ] B3 foot IK
@@ -431,10 +435,46 @@ her (hands on the edge, feet on the surface, look-at). A clip that has to be dow
   `--only down --route side --methods reverse`: 43–51 px, every time). The other three ways are clean (≤ 10 px).
 - [x] **CHECKPOINT after section 2: the user answered "keep all"** (2026-12-20).
 
-### Where we are (2026-12-20, second session of the day: continue here)
+### Where we are (2026-12-20, third session of the day: continue here)
 
-Sections 1-4 are done and pushed on `phase-2b-mate-parity`. **Waiting for the user at checkpoint 1.** Then part 2 (sections 5-9,
-checkpoint 2), then part 3 (section 10, the settings menu). Don't merge into `main` until the user has tested it.
+Sections 1-9 are done and pushed on `phase-2b-mate-parity`. **Waiting for the user at checkpoint 2.** Then part 3: section 10, the
+settings menu (full text below). Don't merge into `main` until the user has tested it.
+
+- **Checkpoint 1 (the user, 2026-12-20):** hanging right everywhere except from the shown bar; taking her hand, holding it
+  standing, sitting and from the Tray work; normal work is fine, **keep `hand_notice_px` at 60**; pull-up smoother.
+- [x] **Bar hang + 6 bar detection.** Two causes. (a) Her knuckles were put *above* the bar's lower edge, so her fists lay inside the
+  bar; a bar is now gripped from below (`ledge.js` `updateUp`): only the fingertips reach over its edge (2-4 real px,
+  measured on screenshots). (b) Noctalia's status was only read when Hyprland's data changed, so a hidden bar was noticed up to 10 s
+  late, and one late answer gave a 40 px bar. Noctalia 5.8 has no event or hook for its bar (`noctalia msg config-get hooks` lists the
+  hooks), so `host.py` reads its status socket in-process every 250 ms (`bar_tick`); while the bar slides the reserved
+  space decides (`BAR_SETTLE`), and a missed answer keeps the last one. She knows within 0.4 s.
+- [x] **5 Smoothness.** Dead blending (`motion.js` `_cut`, `_deadStep`; `play`/`once` with `dead: seconds`): grabs, pokes, head pats and every
+  fall. The old clip stops at once and the pose runs on and slows down by itself. Hair and skirt: `drape.js` (three-vrm has
+  plane colliders, but a plane would also hold up the cloth that should hang in front of the edge, so it is a top that ends
+  at a front face). For a hang it is the window's face in front of her.
+- [x] **7 One action interface.** It nearly was: menus and D-Bus met in `host.do`. Now they and her own choices go through `act.js`, with
+  options, and wrong orders are refused with a reason. `docs/actions.md`.
+- [x] **8.** A6: see the test results below. **A8 is skipped:** section 10 puts the settings into her own overlay, which Hyprland never
+  tiles, so no window rule is needed.
+- [x] **9.** `docs/future-ideas.md`.
+- Found and fixed on the way: the seated wave (`sitwave01`) lifted her ~110 px off the edge (recorded standing; now
+  `place: "seat"`); her speech bubble covered her hands at the top of the screen (now beside her).
+
+**Test results (Lazuli unless noted, 2026-12-20):** climbtest side 15/15 and front 15/15 (all ways down, no pop over 14 px); sittest
+6/6, Zome 6/6; bartest 17/17 (also on the VRM 1.0 sample); handtest 13/13; movetest gesture 2/2 (A6); lifetest 13/13; edgetest 9/9;
+acttest 20/20; blendtest 7/7 (Lazuli and the sample). Cloth through the edge with the ledge off / on: Lazuli 75 / 0 px, Aldina 87 / 0,
+Raiden 141 / 0, Zome 85 / 13, green hair 55 / 14, sample 9 / 1, white hair 0 / 0 (Zome and green hair: 1-3 tails on bones that are
+themselves under the edge). Not rerun: worldtest, stucktest, staytest, cliptest.
+
+**Known rough spots:**
+- Dead blending does not lower the measured pop (2-7 px, the cross-fades had 0-9): its gain is that the interrupted clip really
+  stops. Before, a gesture kept playing while she was dragged.
+- CPU: 33-46 % of a core standing or sitting (perftest, liveliness 1, 21-32 fps), the same before and after this session
+  (about 1.5 % per fps). Higher than the 17-18 % noted in round 2: the idles that play now move more, and the frame rate follows them.
+- Hanging: the ledge for hair and skirt is the window's face in front of her, so it can hardly be seen. Lying on a window top
+  with it was not looked at.
+
+Earlier in round 6 (checkpoint 1):
 
 - **The user's answers:** keep all clips; the Quaternius stand idles, walks and poke reactions also play by themselves, rarely
   (`extra: true` and small weights in `animations.json`); the special ones are rare extras (snack, phone, spell, picking
@@ -471,52 +511,27 @@ were in `~/Downloads` on 2026-12-20. Names come from public lists of Mixamo's li
 The others are copied in by the importer but still need wiring up (a state in `animations.json`, where her hands go). Not found
 free anywhere: swinging legs while sitting on an edge, being picked up and dangling. Details: `docs/animation-sources.md`.
 
-### Still to do: sections 3-9 of the round 6 prompt (the user's own words)
+### Still to do: section 10 of the round 6 prompt (the user's own words)
 
-Status: [x] 3 · [x] 4 · [ ] 5 · [ ] 6 · [ ] 7 · [ ] 8 · [ ] 9 · [ ] "When you're done"
+> Section 10 (new): a settings menu like Mate Engine's. The current settings window works, but it isn't as good as Mate Engine's. Study Mate Engine's settings menu in ~/Projects/mate-engine (its scene/prefabs and scripts): every section and option, the kind of control for each (slider, toggle, dropdown, color, buttons), how changes preview live, reset to defaults, how it opens and closes, and its layout and look. Then rebuild Alice's settings to match it, or beat it:
+> - Same structure and feel: grouped tabs, clear labels, sliders showing their values, live preview, reset buttons, and polished styling (not plain GTK).
+> - Make it a panel inside Alice's own overlay (HTML/CSS in her page), opening next to her like Mate Engine's menu, so Hyprland never tiles it. If you think a styled GTK window is better, tell me why first.
+> - Layer-shell details: While the panel is open, the input region must include the panel's rectangle (or clicks pass through it); shrink it back when it closes. Switch the layer-shell keyboard mode to ON_DEMAND while it's open (typing in fields, Esc closes it) and back to NONE when it closes. Never use EXCLUSIVE: it would lock the keyboard away from my other apps. Keep the panel inside the screen: flip it to her other side, or clamp it, when she's near an edge or hanging at the top. Make it draggable if that's easy. No heavy CSS backdrop-filter blur: it must stay smooth on the Intel iGPU.
+> - Every option in settings.toml must be reachable, and new options go into the matching tab. settings.toml stays the source of truth.
+> - Write your own code and styling: don't copy Mate Engine's code, images, icons or fonts.
+> - Open it from Tray → Settings… and from her right-click menu.
+> If this makes A8 (the Hyprland window rule) unnecessary, say so and skip it.
 
-> ## 3. After my feedback: fix the hand IK target (not the solver)
-> Your last debug output showed the problem: shoulder at x≈4.61, hand target at x≈5.08 (0.46 m to the side), distance 0.63 m but the arm is only 0.44 m long. The target point is wrong. Check:
-> - normalized vs raw bones
-> - the update order (IK after the mixer and humanoid update, before spring bones)
-> - the VRM 0.x 180° flip
-> - px vs metres in the grip offset
-> Add a pole vector (elbow back and down) and a slight shoulder lift. bartest's hand gap must reach about 0 px. Remove all debug code when done.
->
-> ## 4. A5 hand holding, built as an upper-body layer
-> - Build it as a reusable upper-body overlay: arms, hands and spine on top of whatever her lower body is doing (idle, sitting, standing, lying). Later an AI brain will use the same layer to wave, point or gesture while she sits or walks, so keep it general, but don't build those gestures now. Skip the overlay during climbing, flying and falling.
-> - When the cursor comes within about 60 px of her hand, she notices it (eyes and head turn to it), smiles and reaches out.
-> - Her fingers close around the cursor, with a small blush and sometimes a speech bubble.
-> - If I move the cursor slowly sideways, she walks along, led by the hand. If I keep it still, she gently swings our hands. If I pull away fast, she lets go with a little wave or pout.
-> - Add it to Tray → Do.
->
-> ## 5. Smoothness
-> - Dead blending (theorangeduck.com/page/dead-blending) for interruptions: grabbing her mid-walk or mid-clip, a poke during a clip, a fall that interrupts a climb. Implement it on the normalized bones and check it with your hip-pop measurement. Also get the climbtest side pull-up under the 14 px limit.
-> - Hair and skirt: use three-vrm's built-in spring-bone colliders (a plane if the installed version supports it, otherwise a wide capsule) on the edge she's sitting, hanging or lying on, so they drape over it instead of going through.
->
-> ## 6. Bar detection
-> My Noctalia is the newer native version (noctalia msg works), not Quickshell. Check its docs and IPC for a bar-visibility event or hook. If there isn't one, poll its status socket about 4 times a second, always, reading the socket directly inside Alice's own process: never start a `noctalia msg` subprocess (or any other subprocess) for each poll. bartest must pass 9/9.
->
-> ## 7. One action interface
-> Make sure every action she can do (Tray → Do, the right-click menu, the hotkeys, the brain's own choices) goes through one internal command interface (for example do(action, options), go_to(surface), set_mood(name)). A future AI brain will call exactly the same commands. If it's already like that, just document it. Write the list of actions and their options in docs/actions.md. No big rewrite.
->
-> ## 8. If not done yet
-> A6 (rerun the gesture test) and A8 (exact Hyprland Lua lines to make the settings window float; don't edit my config).
->
-> ## 9. Notes for later phases (write only, don't build)
-> Create docs/future-ideas.md (and link it from PROGRESS.md) with these ideas and references, marked by phase:
-> - Phase 3 (awareness), cheap sensors instead of screenshots: Hyprland socket2 events, MPRIS over D-Bus (what song is playing), PipeWire audio analysis (dance on the beat), D-Bus notifications, battery/temperature from /sys, idle time. Screenshots plus a small local vision model only when she really needs to see.
-> - Phase 4 (mind): the LLM only chooses high-level actions from docs/actions.md (go somewhere, react, gesture); her body brain and code handle timing, cooldowns and blending. No emotion or gesture tags in every sentence.
-> - Phase 5 (voice): HeadTTS (met4citizen, Kokoro with phoneme timestamps and visemes; check its licence); VOICEVOX audio_query gives exact vowel timings for Japanese lip sync; small head nods driven by voice loudness.
-> - Phase 6 (hands), always behind the permission tiers already planned: playing with windows through Hyprland IPC (moving, nudging, resizing); virtual props and platforms in her scene that collide with real window rectangles; hypruse (MIT, stock Hyprland, the agent works in apps on its own workspaces 99–90 without taking my mouse) and agent-sh/computer-use-linux (MIT) as references.
->
 > ## When you're done
 > Run climbtest, sittest and bartest, test on my real desktop, update PROGRESS.md, then tell me what changed, what's still rough, and a short list of what to test. Don't merge until I've tested it.
 
-Where to look: section 3: `ledge.js` `handsIK()` and `ledge.grip`, `ik.js` (numbers in round 5's known issues above);
-section 5: round 5's side pull-up spike and the reverse climb-down jump above; section 6: round 5's "Bar hide sometimes seen late".
+Where to look: `app/alice/settings_window.py` (today's GTK window: pages and options), `app/alice/settings.py` (`set_value`, type
+checks), `app/defaults/settings.toml` (comments describe every option), `host.py` `set_region` (input region) and
+`LS.set_keyboard_mode`, `talk.js` `place` (keeping a box beside her on the screen).
 
 ## Next: Phase 3 (Awareness)
+
+Ideas and references for Phases 3-6: `docs/future-ideas.md`.
 
 Level 1 + Level 2 signals with reactions (focused app/time in app, idle time, time of day, now playing,
 battery, her audio stream muted → she notices, notifications, devices, low battery). Ideas carried over from
