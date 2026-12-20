@@ -60,7 +60,7 @@ export class React {
     const { act } = this.c, asleep = this.c.asleep(), calm = !asleep && this.c.calm();
     if (asleep) act.do('wake', {}, 'sense');
     if (r.mood) act.set_mood(r.mood, { level: r.mood_level ?? 0.8, seconds: r.mood_seconds ?? 4 }, 'sense');
-    const at = r.look === 'window' ? e.at : r.look;
+    const at = r.look === 'window' ? e.at : r.look === 'notification' ? e.corner || 'top_right' : r.look;
     if (at) act.do('look', { at, seconds: r.look_seconds ?? 2.5 }, 'sense');
     const clip = calm && r.clip;
     if (clip) act.do(clip[0], clip[1] ? { clip: clip[1] } : {}, 'sense');

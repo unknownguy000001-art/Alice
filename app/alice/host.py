@@ -23,7 +23,7 @@ gi.require_version('WebKit', '6.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Gtk4LayerShell as LS, WebKit  # noqa: E402
 import cairo  # noqa: E402
 
-from . import laptop, memory, models, noctalia, panel, reactions, senses, settings as cfg, world  # noqa: E402
+from . import laptop, media, memory, models, noctalia, panel, reactions, senses, settings as cfg, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
@@ -116,7 +116,9 @@ class Alice:
         self.hide_window = None            # the fullscreen window that hides her
         self.override = None               # hotkey pressed over that window: stay shown while it is fullscreen
         self.fullscreen = []               # addresses of fullscreen windows on her monitor
-        self.mpris_sub = 0
+        self.players = media.Players(self.on_player, self.log.secrets, self.log)      # the media players (MPRIS), never waited for
+        self.notes = media.Notifications(self.on_notification, self.log)               # notifications: their app and urgency only
+        self.note_corner = 'top_right'     # where Noctalia shows them (asked again with each one)
         self.music_proc = None; self.music_in = None; self.music_id = 0; self.music_on = False
         self.big = False; self.saver = False
         self.rect = None                   # her input box (the page reports it)
@@ -201,7 +203,7 @@ class Alice:
         self.on_ac = True
         self.reactions = []
         for part in (self.load_reactions, self.own_control, self.start_tray, self.start_world, self.watch_settings, self.bind_hotkey,
-                     self.start_power, self.set_cursor_poll, self.watch_music, self.watch_idle, self.start_beat, self.start_memory):
+                     self.start_power, self.set_cursor_poll, self.start_media, self.watch_music, self.watch_idle, self.start_beat, self.start_memory):
             try:                                 # each on its own: one that fails never takes the others with it
                 part()
             except Exception:  # noqa: BLE001
@@ -681,6 +683,8 @@ class Alice:
             self.clients_raw = None
             return
         self.world_at = time.monotonic(); self.worlds += 1
+        seen = {x['id'] for x in w['windows']}
+        self.win_pids = {c['pid']: c['address'] for c in clients if c.get('address') in seen and c.get('pid')}   # (a player's window)
         self.fullscreen = w['fullscreen']
         self.set_hide(w.pop('hide'))
         key = json.dumps(w, sort_keys=True)
@@ -837,6 +841,7 @@ class Alice:
         self.set_cursor_poll()
         self.watch_music()
         self.senses.configure(self.settings)
+        self.watch_notifications()
         self.watch_idle()
         if old['avatar']['height'] != self.settings['avatar']['height'] or old['physics'] != self.settings['physics']:
             self.world_key = None
@@ -940,42 +945,43 @@ class Alice:
         GLib.idle_add(lambda: (self.apply_visibility(), False)[1])
 
     def playing_media(self):
-        """{pid: [page/file urls]} of MPRIS players that are playing. Asked only while a window is
-        fullscreen; MPRIS changes then re-check (a video can start without any Hyprland event)."""
-        out = {}
-        try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-            if not self.mpris_sub:
-                self.mpris_sub = bus.signal_subscribe(
-                    None, 'org.freedesktop.DBus.Properties', 'PropertiesChanged', '/org/mpris/MediaPlayer2',
-                    'org.mpris.MediaPlayer2.Player', Gio.DBusSignalFlags.NONE, self.on_mpris)
-            names = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-                                  'ListNames', None, None, 0, 500).unpack()[0]
-            for n in names:
-                if not n.startswith('org.mpris.MediaPlayer2.'):
-                    continue
-                try:
-                    props = bus.call_sync(n, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties', 'GetAll',
-                                          GLib.Variant('(s)', ('org.mpris.MediaPlayer2.Player',)),
-                                          None, 0, 300).unpack()[0]
-                    if props.get('PlaybackStatus') != 'Playing':
-                        continue
-                    pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-                                        'GetConnectionUnixProcessID', GLib.Variant('(s)', (n,)),
-                                        None, 0, 300).unpack()[0]
-                    out.setdefault(pid, []).append((props.get('Metadata') or {}).get('xesam:url', ''))
-                except GLib.Error:
-                    continue                      # a player that went away or doesn't answer
-        except GLib.Error as e:
-            self.log('error', where='mpris', msg=e.message)
-        return out
+        """{pid: [page/file urls]} of the media players that play now: what is known, no call (media.py)."""
+        return self.players.playing()
 
-    def on_mpris(self, *_a):
+    # --- music players and notifications (media.py): what she hears of them, without ever waiting ---
+    def start_media(self):
+        self.players.start()
+        self.watch_notifications()
+
+    def watch_notifications(self):
+        if self.settings['awareness']['notifications']:
+            self.notes.start()
+        else:
+            self.notes.stop()
+
+    def on_player(self, p, what):
+        """A player plays, pauses, stops, plays another song, or is gone."""
+        at = getattr(self, 'win_pids', {}).get(p['pid'])
+        self.senses.player(p['app'], p['status'], what, p['title'], p['pid'], at)
         if self.music_proc:
             self.music_soon()
         if self.fullscreen and not self.refresh_id:
             self.clients_raw = None               # same windows, different media: re-check anyway
             self.refresh_id = GLib.timeout_add(150, self._refresh_soon)
+
+    def on_notification(self, app, urgency):
+        """A notification was shown (of someone else's: hers are no news to her). Noctalia's Do Not Disturb is asked
+        each time (it announces no change; one short question, never waited for): while it is on she ignores them."""
+        if app == 'Alice' or not self.settings['awareness']['notifications']:
+            return
+
+        def dnd(reply):
+            if (reply or '').strip() == 'on':
+                self.log('evt', kind='notification-ignored', why='do not disturb')
+                return
+            self.senses.notified(app, urgency, corner=self.note_corner)
+        noctalia.ask('notification-dnd-status', dnd)
+        noctalia.ask('config-get notification.position', lambda r: setattr(self, 'note_corner', (r or '').strip().strip("'\"") or self.note_corner))
 
     # --- hide/show hotkey: a Hyprland bind added at runtime (hyprctl eval), never in the config files ---
     HOTKEY_DESC = 'alice: hide/show'
@@ -1349,25 +1355,12 @@ class Alice:
                 self.log('error', where='music', msg=e.message); return
             self.music_in = Gio.DataInputStream.new(self.music_proc.get_stdout_pipe())
             self.music_in.read_line_async(GLib.PRIORITY_LOW, None, self._music_line)
-            self.music_mpris()
             self.music_soon()
         elif want:
             self.music_soon()                           # the app list may have changed
         elif not want and self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None
             self.set_music(False, '')
-
-    def music_mpris(self):
-        """Subscribe to MPRIS changes (pause/play in a player without a stream change)."""
-        if self.mpris_sub:
-            return
-        try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-            self.mpris_sub = bus.signal_subscribe(
-                None, 'org.freedesktop.DBus.Properties', 'PropertiesChanged', '/org/mpris/MediaPlayer2',
-                'org.mpris.MediaPlayer2.Player', Gio.DBusSignalFlags.NONE, self.on_mpris)
-        except GLib.Error as e:
-            self.log('error', where='mpris', msg=e.message)
 
     def _music_line(self, stream, res):
         try:
@@ -1385,27 +1378,8 @@ class Alice:
             self.music_id = GLib.timeout_add(400, self._music_check)
 
     def mpris_status(self):
-        """{pid: set of PlaybackStatus} of the MPRIS players."""
-        out = {}
-        try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-            names = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-                                  'ListNames', None, None, 0, 500).unpack()[0]
-            for n in names:
-                if not n.startswith('org.mpris.MediaPlayer2.'):
-                    continue
-                try:
-                    st = bus.call_sync(n, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties', 'Get',
-                                       GLib.Variant('(ss)', ('org.mpris.MediaPlayer2.Player', 'PlaybackStatus')),
-                                       None, 0, 300).unpack()[0]
-                    pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-                                        'GetConnectionUnixProcessID', GLib.Variant('(s)', (n,)), None, 0, 300).unpack()[0]
-                    out.setdefault(pid, set()).add(st)
-                except GLib.Error:
-                    continue
-        except GLib.Error:
-            pass
-        return out
+        """{pid: set of PlaybackStatus} of the media players: what is known, no call (media.py)."""
+        return self.players.status()
 
     def _music_check(self):
         """List the audio streams (pactl, without waiting for it)."""
@@ -1463,7 +1437,7 @@ class Alice:
             self.send('music', playing=playing)
 
     def quit(self):
-        self.idle_watch.stop(); self.away_watch.stop()
+        self.idle_watch.stop(); self.away_watch.stop(); self.notes.stop()
         if self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None
         self.unbind_hotkey()

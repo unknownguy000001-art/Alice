@@ -69,6 +69,9 @@ function happened(e) {
     case 'battery': return `The battery is ${v} (${e.percent} %)`;
     case 'heat': return v ? `The processor is hot (${e.temp} °C)` : `The processor has cooled down (${e.temp} °C)`;
     case 'time': return `It is ${v} now`;
+    case 'media': return `${e.app}: ${v}`;
+    case 'song': return `${v} plays another song`;
+    case 'notification': return `A notification from ${v}${e.count > 1 ? ` (and ${e.count - 1} more)` : ''}${e.urgency === 2 ? ', urgent' : ''}`;
     default: return `${e.what}`;
   }
 }
@@ -511,6 +514,8 @@ export class Panel {
       line('power', 'power', 'Battery', n.battery ? `${n.battery.percent} %` : 'none', n.charger && `${n.battery?.level ? `${n.battery.level}, ` : ''}charger ${n.charger.on ? 'in' : 'out'} ${since(n.charger.since)}`),
       line('heat', 'heat', 'Processor', n.heat ? `${n.heat.temp} °C` : '–', n.heat?.hot ? 'hot' : ''),
       line('time', 'clock', 'Time', n.time ? n.time.part : '–', ''),
+      line('media', 'media', 'Music', n.media ? `${n.media.app}, ${n.media.status}` : 'nothing', n.media && since(n.media.since), n.media?.title),
+      line('notes', 'notifications', 'Notifications', n.notifications ? `${n.notifications.hour} in the last hour` : '–', n.notifications?.last ? `last ${span(Date.now() / 1000 - n.notifications.last)} ago` : ''),
     ];
     const S = this.c.settings().awareness, last = this.c.reacted?.()[0];
     rows.push(h('div', { class: `now${S.react ? '' : ' off'}`, t: 'aware:reacts' }, h('span', {}, 'Reacts'),

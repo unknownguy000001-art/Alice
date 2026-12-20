@@ -10,14 +10,16 @@
 # on            what she noticed: app (you are in another app), opened, closed (a window), workspace, switching (many
 #               workspaces in a minute), long (a long time in one app), away (true: you left, false: you are back),
 #               charger (true: in), battery ("low", "very low"), heat (true: the processor is hot), time ("morning",
-#               "day", "evening", "night")
+#               "day", "evening", "night"), media ("playing", "paused", "stopped": a music or video player), song (a
+#               player plays another song or video), notification (one came; a burst of them is one)
 # value         only when it is this
-# at_least      only when its numbers are at least these: gone_s (seconds you were away), minutes (in one app)
+# at_least      only when its numbers are at least these: gone_s (seconds you were away), minutes (in one app),
+#               urgency (of a notification: 0 low, 1 normal, 2 critical), count (notifications in the burst)
 # mood          her face: happy, surprised, relaxed, angry, sad, tired; mood_seconds (4), mood_level (0 to 1, 0.8)
 # clip          "action: clip label", or only the action: gesture, emote, greet, react or dance (the labels are in
 #               app/defaults/animations.json); only when she stands around with nothing to do
-# look          where she looks a moment: "window" (the one it is about), "you", "cursor", "left", "right";
-#               look_seconds (2.5)
+# look          where she looks a moment: "window" (the one it is about), "notification" (where Noctalia shows them),
+#               "you", "cursor", "left", "right", "up", "down"; look_seconds (2.5)
 # line          a kind of line from app/defaults/messages.json, in her speech bubble (never in Focus)
 # cooldown      seconds before this one may come again
 # keep          seconds it may wait while she can't show it (dragged, the panel open); 0: now or never
@@ -108,3 +110,34 @@ mood_seconds = 2
 clip = "react: Shakes her head (Quaternius)"
 line = "dizzy"
 cooldown = 600
+
+[new_song]
+on = "song"
+look = "window"
+look_seconds = 2
+mood = "happy"
+mood_level = 0.5
+mood_seconds = 3
+cooldown = 240
+
+[notification_urgent]
+on = "notification"
+at_least = { urgency = 2 }
+look = "notification"
+look_seconds = 3
+mood = "surprised"
+mood_level = 0.7
+mood_seconds = 2.5
+line = "notification_urgent"
+cooldown = 120
+keep = 20
+
+[notification]
+on = "notification"
+look = "notification"
+look_seconds = 2
+mood = "surprised"
+mood_level = 0.3
+mood_seconds = 1.5
+cooldown = 90
+keep = 3

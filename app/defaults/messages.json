@@ -108,6 +108,11 @@
       "Whoa, slow down! I'm getting dizzy~",
       "So many workspaces... my head's spinning!",
       "Wait, wait, where are we going?"
+    ],
+    "notification_urgent": [
+      "Something important just came in!",
+      "Ooh, that one looks urgent!",
+      "Hey, you might want to look at that one."
     ]
   },
   "ja": {
@@ -206,6 +211,11 @@
       "わわっ、ゆっくり！目が回るよ〜",
       "ワークスペースいっぱい…頭がくらくら！",
       "まってまって、どこ行くの？"
+    ],
+    "notification_urgent": [
+      "なにか大事なのが来たよ！",
+      "わっ、急ぎみたい！",
+      "ねえ、あれ見たほうがいいかも。"
     ]
   }
 }

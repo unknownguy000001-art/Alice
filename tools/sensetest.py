@@ -4,14 +4,18 @@ private is ever written down.
 
     python3 tools/sensetest.py [--model models/x.vrm] [--rules]      --rules: only the part without her (2 s)
 
-1. The rules, without her: apps, private ones, away, charger, battery, heat, day parts, switches; what a reading costs.
+1. The rules, without her: apps, private ones, away, charger, battery, heat, day parts, switches, music players and
+   notifications (media.py: a player's changes settle; a notification's text is never read); what a reading costs.
 2. Her reactions file (app/defaults/reactions.toml, yours over it), and the limits (react.js, every strength) with a clock of its own.
 3. Her log refuses private texts, also inside an error.
 4. Live, with a pretended battery and charger ($ALICE_SYS): she is happy when the charger goes in, tired when the battery
    is low, quiet in quiet hours (an almost empty battery still counts), looks at a window that opens, waves when you are
    back, your reactions file read again when you save it, the live list, a sense switched off, a private app.
-5. A window with a marker as its title, an error that contains it: the marker is in no file she writes; neither is any
-   title of the windows that are open now.
+   A media player of the test's own (tools/fakeplayer.py: no sound, no window) plays a song with the marker as its title,
+   then another one: she smiles; notifications with the marker in their text (notify-send; shown by Noctalia for 2 s):
+   noticed with their app only, a burst of five is one, an urgent one gets a line; Do Not Disturb on: ignored.
+5. A window with a marker as its title, an error that contains it, a song and notifications with it: the marker is in no
+   file she writes; neither is any title of the windows that are open now.
 
 No mouse, and the keyboard focus stays where it is: its window opens without it."""
 import argparse, io, json, os, subprocess, sys, time
@@ -20,7 +24,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'app')]
 import hosttest, lifetest  # noqa: E402
 from lifetest import events, now_t, wait_for, run  # noqa: E402
-from alice import host as alice_host, laptop, reactions, senses, settings as cfg  # noqa: E402
+from alice import host as alice_host, laptop, media, reactions, senses, settings as cfg  # noqa: E402
+from gi.repository import Gio, GLib  # noqa: E402
 
 OUT = os.path.join(ROOT, 'spike', 'results', 'sensetest')
 hosttest.OUT = lifetest.OUT = OUT
@@ -62,6 +67,10 @@ r.tick(t + 601e3); take('... after 10 minutes'); r.notice(empty, false, t + 602e
 strength = 'playful'; r = make(); r.notice(charger, false, t); take('Playful: charger'); r.notice(low, false, t + 1e3); r.tick(t + 25e3); take('Playful: battery low 25 s after');
 r.tick(t + 31e3); take('... 31 s after');
 strength = 'cozy'; speech = false; r = make(); r.notice(low, false, t); take('speech bubbles off'); speech = true;
+r = make(); r.notice({ what: 'song', value: 'Spotify', at: '0xabc' }, false, t); take('a new song'); r.notice({ what: 'song', value: 'Spotify' }, false, t + 130e3); take('... another, 130 s later');
+r = make(); r.notice({ what: 'notification', value: 'Signal', urgency: 1, count: 1, corner: 'top_right' }, false, t); take('a notification');
+r = make(); r.notice({ what: 'notification', value: 'Signal', urgency: 2, count: 1, corner: 'top_right' }, false, t); take('an urgent notification');
+r = make(); r.notice({ what: 'media', value: 'paused', app: 'Spotify' }, false, t); take('music paused');
 on = false; r = make(); r.notice(charger, false, t); take('switched off'); on = true;
 // what an event costs her: one nothing reacts to, and one a reaction waits for
 let t0 = performance.now(); r = make();
@@ -80,7 +89,9 @@ WANT = {'charger': 'happy emote', 'charger again after 5 s': '', 'charger out': 
         '50 minutes in one app': 'relaxed gesture say:break_offer', 'many workspaces': 'surprised react say:dizzy', '22:00': 'tired gesture say:late',
         'hot': 'tired gesture say:hot', 'one workspace switch': '', 'Focus: battery low': 'tired gesture', 'Focus: charger 5 minutes later': '',
         '... after 10 minutes': '', 'Playful: charger': 'happy emote', 'Focus: nearly empty': 'tired gesture say:battery_very_low', 'Playful: battery low 25 s after': '',
-        '... 31 s after': 'tired gesture say:battery_low', 'speech bubbles off': 'tired gesture', 'switched off': ''}
+        '... 31 s after': 'tired gesture say:battery_low', 'speech bubbles off': 'tired gesture', 'switched off': '',
+        'a new song': 'happy look@0xabc', '... another, 130 s later': '', 'a notification': 'surprised look@top_right',
+        'an urgent notification': 'surprised look@top_right say:notification_urgent', 'music paused': ''}
 
 
 def clips(state):
@@ -204,6 +215,8 @@ class Test(hosttest.Host):
             f.open(f'{i:x}', 'foot', f'shell {i}')
         self.check('she keeps the last 200', len(f.s.events) == senses.KEEP == 200)
 
+        self.media_rules()
+
         def cost(fn, n=400):
             t = time.perf_counter()
             for _ in range(n):
@@ -214,10 +227,70 @@ class Test(hosttest.Host):
              'a window event': cost(lambda: f.focus('1', 'foot', 'shell')), 'an error line cleaned': cost(lambda: f.s.secrets.clean('x' * 400))}
         self.check('every reading is short', max(c.values()) < 2, ', '.join(f'{k} {v:.3f} ms' for k, v in c.items()))
 
+    def media_rules(self):
+        f = Feed()
+        f.s.player('spotify', 'Paused', 'status', senses.Private('Song A'))
+        f.s.player('spotify', 'Playing', 'status', senses.Private('Song A'))
+        f.s.player('spotify', 'Playing', 'song', senses.Private('Song B'), at='0x1')
+        f.s.player('spotify', 'Paused', 'status', senses.Private('Song B'))
+        n = f.s.now()['media']
+        self.check('music: playing, another song, paused', f.take() == [('media', 'playing'), ('song', 'Spotify'), ('media', 'paused')] and n['status'] == 'paused'
+                   and n['title'].show() == 'Song B' and f.s.recent(2)[0]['at'] == '0x1', n)
+        f.s.player('firefox', 'Paused', 'status', senses.Private('A video'))
+        self.check('... another player that only pauses: no news', f.take() == [] and f.s.now()['media']['app'] == 'Spotify')
+        f.S['awareness']['private_apps'] = ['spotify']; f.s.configure(f.S)
+        f.s.player('spotify', 'Playing', 'song', senses.Private('Song C'))
+        e, n = f.s.recent(1)[0], f.s.now()['media']
+        self.check('... a private player: no name, no title', e['value'] == senses.PRIVATE_APP and 'title' not in e and 'title' not in n and n['app'] == senses.PRIVATE_APP
+                   and 'Song' not in repr(f.s.recent()) + repr(f.s.view()), e)
+        f = Feed()
+        for i in range(5):
+            f.s.notified('Signal', 1, corner='top_right'); f.go(0.5)
+        f.go(10); f.s.notified('Signal', 2)
+        ev = f.s.recent()
+        self.check('notifications: a burst of five is one, the next one later is another', f.take() == [('notification', 'Signal')] * 2 and ev[0]['count'] == 5
+                   and ev[0]['corner'] == 'top_right' and ev[1]['urgency'] == 2 and f.s.now()['notifications']['hour'] == 2, [(e['count'], e['urgency']) for e in ev])
+        f.S['awareness']['private_apps'] = ['signal']; f.s.configure(f.S)
+        self.check('... from a private app: not its name', all(e['value'] == senses.PRIVATE_APP for e in f.s.recent()))
+        f.S['awareness']['media'] = f.S['awareness']['notifications'] = False; f.s.configure(f.S)
+        f.s.notified('Signal'); f.s.player('spotify', 'Playing', 'song', senses.Private('x'))
+        self.check('... both switched off: forgotten, nothing new', f.take() == [] and not f.s.recent() and f.s.now()['media'] is None and f.s.now()['notifications'] is None)
+
+        # media.py: a player's changes settle into one; nothing in what it keeps prints its title
+        told, sec = [], senses.Secrets()
+        pl = media.Players(lambda p, what: told.append((what, p['status'])), sec, print)
+        u = ':1.99'
+        pl.players[u] = {'name': media.MPRIS + 'spotify', 'app': 'spotify', 'pid': 42, 'status': 'Paused', 'title': senses.Private(''), 'url': senses.Private(''),
+                         'key': None, 'since': 0, 'told': 'Paused', 'heard': hash(('t1', 'Old song'))}
+
+        def settle():
+            for src in list(pl.settling.values()):
+                GLib.source_remove(src)
+            for k in list(pl.settling):
+                pl._settled(k)
+        pl._update(u, {'Metadata': {'mpris:trackid': 't2', 'xesam:title': MARK, 'xesam:url': 'https://example.org/' + MARK}})
+        pl._update(u, {'PlaybackStatus': 'Playing'}); settle()
+        pl._update(u, {'PlaybackStatus': 'Paused'}); pl._update(u, {'PlaybackStatus': 'Playing'}); settle()
+        self.check('media.py: a new song (metadata, then status) is one change each; paused and playing again at once is none',
+                   told == [('status', 'Playing'), ('song', 'Playing')] and pl.playing() == {42: ['https://example.org/' + MARK]} and pl.status() == {42: {'Playing'}}, told)
+        self.check('... the title is private and known to the log\'s cleaner', 'ZEBRA' not in repr(pl.players) and sec.clean('x ' + MARK) == 'x (private)')
+
+        # media.py: a Notify call as the monitor overhears it: only the app and the urgency get through
+        heard = []
+        nt = media.Notifications(lambda app, u: heard.append((app, u)), print)
+        msg = Gio.DBusMessage.new_method_call(':1.5', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications', 'Notify')
+        msg.set_body(GLib.Variant('(susssasa{sv}i)', ('Signal', 0, '', 'From ' + MARK, MARK + ' says hi', [], {'urgency': GLib.Variant('y', 2)}, -1)))
+        out = nt._filter(None, msg, True)
+        reply = Gio.DBusMessage.new_method_call(':1.5', '/x', 'org.example', 'Other')
+        while GLib.MainContext.default().iteration(False):
+            pass
+        self.check('notifications: the monitor takes the app and the urgency, drops the call (never answers it)', out is None and heard == [('Signal', 2)]
+                   and nt._filter(None, reply, True) is None and 'ZEBRA' not in repr(heard), heard)
+
     # --- 2 ---
     def reactions_file(self):
         out, problems = reactions.load(clips)
-        self.check('reactions.toml: every reaction is fine, every clip and line is there (English and Japanese)', not problems and len(out) == 9 and not any(r.get('missing') for r in out),
+        self.check('reactions.toml: every reaction is fine, every clip and line is there (English and Japanese)', not problems and len(out) == 12 and not any(r.get('missing') for r in out),
                    problems or [r['missing'] for r in out if r.get('missing')])
         os.makedirs(OUT, exist_ok=True)
         os.environ['ALICE_SETTINGS'] = os.path.join(OUT, 'settings.toml')
@@ -381,7 +454,7 @@ class Test(hosttest.Host):
         with open(os.path.join(OUT, 'reactions.toml'), 'w') as f:
             f.write('[welcome_back]\noff = true\n[oops]\non = "rain"\n')
         e = wait_for(lambda: next((e for e in events('reactions', since=t)), None), 4)
-        self.check('your reactions file saved: read again, the mistake told', bool(e) and e['count'] == 8 and e['problems'] == 1 and any('rain' in x.get('msg', '') for x in events(typ='error')), e)
+        self.check('your reactions file saved: read again, the mistake told', bool(e) and e['count'] == 11 and e['problems'] == 1 and any('rain' in x.get('msg', '') for x in events(typ='error')), e)
         os.remove(os.path.join(OUT, 'reactions.toml'))
         self.do('settings tab=awareness')
         u = wait_for(lambda: (x := self.ui('aware:power')).get('found') and '8 %' in x.get('text', '') and x, 6) or {}
@@ -394,6 +467,7 @@ class Test(hosttest.Host):
         self.check('... a window closes: the list says so', ok, self.ui('aware:lately').get('text', '')[:60])
         self.do('settings close')
 
+        self.media_live()
         self.set(('private_apps = [', r'private_apps = ["alice\\.test\\.host2", '))
         wait_for(lambda: not hosttest.clients(cls), 5)
         unit, c = self.window(2, 'float = true, move = { 60, 60 }, size = { 300, 160 }', MARK)
@@ -406,6 +480,73 @@ class Test(hosttest.Host):
         self.loop('with her senses')
         errs = [e for e in events(typ='error') if 'KeyError' not in e.get('msg', '') and 'rain' not in e.get('msg', '')]
         self.check('no other errors', not errs, errs[0].get('msg') if errs else '')
+
+    def media_live(self):
+        """a player of the test's own plays songs titled with the marker; notifications with it in their text"""
+        fp = subprocess.Popen([sys.executable, '-I', os.path.join(ROOT, 'tools', 'fakeplayer.py'), 'alicetest'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        fp.stdout.readline()
+
+        def player(cmd):
+            fp.stdin.write(cmd + '\n'); fp.stdin.flush(); fp.stdout.readline()
+        try:
+            time.sleep(0.5)
+            player(f'play {MARK} one')
+            ok = wait_for(lambda: any(e['what'] == 'media' and e['value'] == 'playing' and e['app'] == 'Alicetest' for e in self.senses()['recent']), 5)
+            self.check('a media player starts to play: she knows', ok, [(e['what'], e['value']) for e in self.senses()['recent'][-3:]])
+            n = len(events('react'))
+            self.do('test:reactfree')
+            player(f'play {MARK} two')
+            e = wait_for(lambda: next((e for e in events('react')[n:] if e['to'] == 'new_song'), None), 5)
+            self.check('... another song: she smiles', bool(e) and not e.get('not'), e)
+            player('pause')
+            ok = wait_for(lambda: (self.senses()['now'].get('media') or {}).get('status') == 'paused', 5)
+            self.check('... paused', ok, self.senses()['now'].get('media'))
+        finally:
+            fp.stdin.close(); fp.wait(3)
+        ok = wait_for(lambda: (self.senses()['now'].get('media') or {}).get('status') == 'stopped', 5)
+        self.check('... the player is gone', ok)
+
+        dnd = run(['noctalia', 'msg', 'notification-dnd-status']).stdout.strip()
+        if dnd not in ('on', 'off'):
+            self.check('notifications: Noctalia answers about Do Not Disturb', False, dnd); return
+        ids = []
+
+        def send(*args):
+            out = run(['notify-send', '-p', '-a', 'alice-sensetest', '-t', '2000', *args]).stdout.strip()
+            ids.append(out)
+        try:
+            run(['noctalia', 'msg', 'notification-dnd-set', 'off'])
+            n, t = len(events('react')), now_t()
+            self.do('test:reactfree')
+            send('From ' + MARK, MARK + ' says hi')
+            e = wait_for(lambda: next((e for e in events('react')[n:] if e['to'] == 'notification'), None), 5)
+            self.check('a notification: she looks toward it (its app only)', bool(e) and e.get('look') == 'notification' and
+                       any(x['what'] == 'notification' and x['value'] == 'alice-sensetest' for x in self.senses()['recent']), e)
+            time.sleep(4.5)                                                   # (after the burst window of the first one)
+            for i in range(5):
+                send(f'{MARK} {i}', 'body')
+            ok = wait_for(lambda: [x for x in self.senses()['recent'] if x['what'] == 'notification' and x['t'] > 0][-1].get('count') == 5, 5)
+            got = [x.get('count') for x in self.senses()['recent'] if x['what'] == 'notification']
+            self.check('... five at once: one, counted', ok and got[-2:] == [1, 5], got)
+            n = len(events('react'))
+            self.do('test:reactfree')
+            time.sleep(4.5)
+            send('-u', 'critical', 'Urgent ' + MARK, 'now')
+            e = wait_for(lambda: next((e for e in events('react')[n:] if e['to'] == 'notification_urgent'), None), 5)
+            self.check('... an urgent one: with a line', bool(e) and e.get('line') == 'notification_urgent', e)
+            run(['noctalia', 'msg', 'notification-dnd-set', 'on'])
+            k = len([x for x in self.senses()['recent'] if x['what'] == 'notification'])
+            time.sleep(4.5)
+            send('Quiet ' + MARK, 'shh')
+            e = wait_for(lambda: events('notification-ignored', since=t), 4)
+            self.check('... Do Not Disturb on: she ignores them', e and len([x for x in self.senses()['recent'] if x['what'] == 'notification']) == k, e)
+        finally:
+            run(['noctalia', 'msg', 'notification-dnd-set', dnd])         # (as it was)
+            for i in ids:
+                if i.isdigit():
+                    run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.Notifications', '--object-path', '/org/freedesktop/Notifications',
+                         '--method', 'org.freedesktop.Notifications.CloseNotification', i])
+        self.check('... Do Not Disturb is as it was', run(['noctalia', 'msg', 'notification-dnd-status']).stdout.strip() == dnd, dnd)
 
     def nothing_written(self):
         titles = {c.get('title', '') for c in json.loads(run(['hyprctl', '-j', 'clients']).stdout or '[]')}

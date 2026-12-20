@@ -11,7 +11,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
 
 **Phase 3 (Awareness), branch `phase-3`: rounds 3.0 (setup, memory check, plan), 3.1 (memory and crashes) and 3.2 (the senses, part 1) are done and tested by the user (2026-12-20).
-Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; the user's evening test of it is still open. Now: rounds 3.4-3.7 built in one go.**
+Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; the user's evening test of it is still open. Now: rounds 3.4-3.7 built in one go.
+Built so far: 3.4 (music titles and notifications). Next: 3.5 (her own sound).**
 Rounds 3.4-3.7 are built in one run without stopping (the user's decision, 2026-12-20): see "Rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
 this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
@@ -75,6 +76,8 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/alice/noctalia.py` | questions to Noctalia's socket, never waiting for the answer |
 | `app/alice/memory.py` | how much memory she uses (PSS, GPU buffers, systemd's total and peak); used by her log (a `memory` line a minute), `./alice check` and `memtest.py` |
 | `app/alice/senses.py` | **what she notices** (Phase 3): every sense reports here; `now()`, the last 200 events, private apps; in memory only. `Private` and `Secrets` keep titles out of the log |
+| `app/alice/media.py` | the media players (MPRIS, all asynchronous, kept up to date by their signals: reading them never waits) and notifications (a D-Bus connection of its own that becomes a monitor; only app and urgency) |
+| `tools/fakeplayer.py` | a media player for the tests: says on D-Bus that it plays a song (no sound, no window) |
 | `app/alice/laptop.py` | charger, battery, CPU temperature from `/sys`; the kernel's message when the charger goes in or out (`$ALICE_SYS`: a pretended laptop for tests) |
 | `app/defaults/reactions.toml`, `app/alice/reactions.py` | **her reactions** to what she notices, plain text; yours in `~/.config/alice/reactions.toml` over it (checked, read again when saved) |
 | `app/web/js/react.js` | what she shows of it: a face, a look, a clip, a line through `act.js`; the strength (Focus, Cozy, Playful) and the limits that keep it from being annoying |
@@ -708,6 +711,36 @@ Urgent ones (an almost empty battery) get past it. Starting values, to be tuned 
 
 **Tests:** `sensetest.py` 85/85 (new in it: the reactions file and yours over it, every strength against the real list, a window she looks at, the wave when you are back, your file read again when saved,
 the cost of an event), acttest 20/20, hosttest 31/31 (at most 11 ms late, 0 stalls). The panel's rules hold (checked without her: 145 options, each on its tab). `paneltest.py` (real mouse) moved to 3.8, by the user's decision.
+## Phase 3, round 3.4: music titles and notifications (2026-12-20; built, not tested by the user yet)
+
+**Media players without waiting** (`app/alice/media.py`, `Players`): the MPRIS players are found and read asynchronously once, then kept up to date by their own
+signals (PropertiesChanged, NameOwnerChanged). `playing_media()` (fullscreen hiding) and `mpris_status()` (dancing) now read that dict; the two places in `host.py` that
+waited up to 0.3 s per player (`call_sync`) are gone. A player sends several changes for one thing (a new song: metadata, then status; seeking: paused, playing): what
+counts is how it is 1.2 s later. A song's title, artist, album and page address are `Private` and go into the log's secrets; the "which song" key is a hash, never the title.
+- New sense `media` (`awareness.media`): `media` events (playing / paused / stopped, with the app) and `song` (another song or video while it plays; with the address of
+  the player's window when it has one on the screen). What plays when she starts is no news; a player that appears and plays at once has started to play.
+  `now()['media']` = the player you hear (or the last one), its state, since when, and its title (Private: shown only on the live list).
+
+**Notifications** (`media.Notifications`, sense `awareness.notifications`): a D-Bus connection of her own that becomes a monitor (`BecomeMonitor`, only `Notify` calls).
+It is never the connection of the tray, the D-Bus control or the players. Of each call only the app's name (or its `desktop-entry` hint) and the urgency are taken,
+in GDBus's thread, and the message is dropped there: summary and body are never read, and the call is never answered (a monitor that sends anything is thrown off).
+Noctalia keeps showing them. Her own notifications are no news to her.
+- **Do Not Disturb:** with each notification she asks Noctalia (`notification-dnd-status`, never waited for); while it is on she ignores it (`notification-ignored` in her log).
+  No polling. She also asks where Noctalia shows them (`config-get notification.position`, here `top_right`) and looks there.
+- **A burst is one:** notifications less than 4 s apart are one event whose `count` goes up; she reacts to the first.
+
+**Reactions** (reactions.toml, now 12): `new_song` (a smile, a glance at the player's window if it is on the screen; at most every 4 minutes), `notification` (a short look toward
+Noctalia's corner, a little surprised; at most every 90 s), `notification_urgent` (critical ones: surprised, looks there, a line; every 2 minutes). New fields there: `at_least`
+`urgency` and `count`; `look = "notification"`. New lines `notification_urgent` (English, Japanese). `act.js` `look` takes a screen corner (`top_right`, `bottom_left`, ...).
+- Not built: a nod. There is no nod clip (clips first): the reaction to a new song is a smile and a look. A nod comes with the upper-body gestures (Phase 4) or a clip.
+
+**Panel:** Awareness tab, "She notices": "Music and videos" and "Notifications" switches; the live list has "Music" (app, state, the title) and "Notifications" (how many in the last hour,
+the last one) lines. 147 options (2 new), each on one tab (`paneltest.py --static`, new: only part 1, without her, no mouse).
+
+**Tests (no mouse, no keys):** `sensetest.py` 108/108 (new: the media and notification rules, `media.py`'s settling and its monitor filter, every new reaction; live: a fake player
+plays songs titled with the marker, a notification, five at once, an urgent one, Do Not Disturb on (and set back as it was); the marker is in none of her files); hosttest 31/31;
+acttest 20/20; `paneltest.py --static` 5/5. The live part shows a few notifications for 2 s (they are closed again by the test).
+
 ## Switching her model
 
 Tray → Model (or right-click her → Model) lists every `.vrm` under `models/`. Or set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
@@ -850,7 +883,7 @@ Every round also: new options on the settings panel, its own automated test, thi
 - Reactions: an app opens (looks at it), a long time in one app (stretches, offers a break), coming back (today's wave, moved here), a hot laptop, late at night, many workspace switches.
 - *User tests:* an evening of normal work on Cozy, then Playful, then Focus. Too much, too little? Which reaction is annoying?
 
-**3.4 Music titles and notifications (M)**
+**3.4 Music titles and notifications (M)** (built 2026-12-20: "Phase 3, round 3.4")
 - MPRIS without waiting (today it may hold up the main loop 0.3 s per player): play, pause, song changed. A new song: a short nod or a look.
 - Do Not Disturb: while Noctalia's is on, she ignores notifications. Readable (checked): `notification-dnd-status` on the socket `noctalia.py` already talks to answers `on` or `off`.
   Noctalia announces no change, so she asks when a notification arrives; no polling.

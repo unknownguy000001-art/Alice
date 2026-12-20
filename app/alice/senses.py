@@ -3,7 +3,8 @@ the Awareness tab and later the AI read from.
 
     event    {t, what, value, since, weight, ...}     something changed; the last KEEP of them
              app, opened (at: its address), closed, workspace, switching (many in a minute), long (minutes in one app),
-             away, charger, battery, heat, time
+             away, charger, battery, heat, time, media (a player plays, pauses, stops), song (it plays another song),
+             notification (app, urgency 0..2, count: a burst is one)
     now()    the situation at this moment; None for a sense that is switched off
 
 All of it lives in memory while she runs. Nothing here is written to a log or a file. Window titles are `Private`: a
@@ -12,7 +13,9 @@ error messages (host.Log). An app on [awareness] private_apps, or a window whose
 "a private app": without its name and its title.
 
 The host feeds it: hear() with Hyprland's events, windows() with its list, laptop() every 15 s or when the charger
-changes, away() from the compositor's idle signal, tick() every 15 s. It never asks for anything by itself and never waits."""
+changes, away() from the compositor's idle signal, tick() every 15 s, player() and notified() from media.py. It never
+asks for anything by itself and never waits. Song titles are Private like window titles; of a notification only its app
+and urgency ever get here (media.py drops the text before anything else sees it)."""
 import collections, json, re, time
 
 KEEP = 200
@@ -22,7 +25,9 @@ VERY_LOW = 10                    # %: this gets past quiet hours
 HOT_TICKS, COOLER = 2, 15        # hot: this many readings in a row; cool again: this many degrees below
 PARTS = [(5, 'morning'), (11, 'day'), (17, 'evening'), (22, 'night')]        # from this hour on
 SWITCHES, SWITCH_S = 8, 60       # this many workspace switches within so many seconds: 'switching' (once a minute at most)
-SENSES = ('apps', 'idle', 'power', 'heat', 'clock')
+SENSES = ('apps', 'idle', 'power', 'heat', 'clock', 'media', 'notifications')
+BURST_S = 4                      # notifications this close together are one (a burst: count goes up)
+URGENCY = ('low', 'normal', 'critical')
 
 
 class Private:
@@ -122,6 +127,9 @@ class Senses:
         self.charger = None                   # {on, since}
         self.temp = None; self.hot = None; self.warm = 0
         self.part = None
+        self.playing = None                   # {app, status, since, title (Private), _value}: the player you hear, or the last one
+        self.notes = collections.deque(maxlen=50)    # when notifications came (bursts once), for "how many lately"
+        self.burst = None                     # the last notification event, while more may join it
         self.configure(settings)
 
     # --- settings ---
@@ -142,8 +150,13 @@ class Senses:
             self.temp = self.hot = None; self.warm = 0
         if not S['clock']:
             self.part = None
+        if not S['media']:
+            self.playing = None
+        if not S['notifications']:
+            self.notes.clear(); self.burst = None
         off = {w for sense, whats in {'apps': ('app', 'opened', 'closed', 'workspace'), 'idle': ('away',), 'power': ('charger', 'battery'),
-                                      'heat': ('heat',), 'clock': ('time',)}.items() if not S[sense] for w in whats}
+                                      'heat': ('heat',), 'clock': ('time',), 'media': ('media', 'song'), 'notifications': ('notification',)}.items()
+               if not S[sense] for w in whats}
         self.events = collections.deque((e for e in self.events if e['what'] not in off), maxlen=KEEP)
         for e in self.events:                              # an app that is private from now on was private before, too
             for k in ('value', 'before'):
@@ -152,6 +165,11 @@ class Senses:
                     e[k] = PRIVATE_APP
                     if k == 'value':
                         e.pop('title', None)
+            w = e.get('_player')
+            if w and self.private(w[0], w[1].show()):
+                e['app'] = PRIVATE_APP
+        if self.playing and self.private(self.playing['_value'][0], self.playing['_value'][1].show()):
+            self.playing.pop('title', None); self.playing['app'] = PRIVATE_APP
         if S['apps'] and not self.app and self.active:
             self._settle()                                 # (just switched on: the app you are in now)
         self.daytime()
@@ -313,6 +331,47 @@ class Senses:
                 self.hot = {'on': False, 'since': t}
                 self.note('heat', False, 0.2, temp=round(temp))
 
+    # --- music and videos (media.py: the MPRIS players) ---
+    def player(self, app, status, what, title=None, pid=0, at=None):
+        """A player changed. app: its name on the bus ('spotify', 'firefox'); status: Playing | Paused | Stopped;
+        what: 'status', 'song' (it plays another song or video) or 'gone'; title: Private; at: the address of its window."""
+        if not self.S['media']:
+            return
+        title = title or Private('')
+        hide = self.private(app, title.show())
+        name = self.name(app, title.show())
+        state = {'Playing': 'playing', 'Paused': 'paused'}.get(status, 'stopped') if what != 'gone' else 'stopped'
+        mine = self.playing and self.playing['_value'][0] == app
+        if what == 'song' or state == 'playing' or mine:
+            self.playing = {'app': name, 'status': state, 'since': self.clock(), '_value': (app, title), **({} if hide else {'title': title})}
+        more = {'at': at} if at else {}
+        if what == 'song':
+            self.note('song', name, 0.3, **more, **({} if hide else {'title': title}), _value=(app, title))
+        elif what in ('status', 'gone') and (state == 'playing' or mine):
+            self.note('media', state, 0.2, app=name, **more, _player=(app, title))
+        else:
+            self.on_change()
+
+    # --- notifications (media.py: only the app and the urgency) ---
+    def notified(self, app, urgency=1, corner=None):
+        """A notification was shown (corner: where, 'top_right'). Several within BURST_S seconds are one: the first is
+        noticed at once, the others only count."""
+        if not self.S['notifications']:
+            return
+        t, u = self.clock(), max(0, min(2, int(urgency)))
+        b = self.burst
+        if b and t - b['last'] <= BURST_S:
+            b['last'] = t
+            b['e']['count'] += 1
+            if u > b['e']['urgency']:
+                b['e']['urgency'], b['e']['level'] = u, URGENCY[u]
+            self.on_change()
+            return
+        self.notes.append(t)
+        self.note('notification', self.public(app), 0.7 if u == 2 else 0.4, urgency=u, level=URGENCY[u], count=1, _value=(app, Private('')),
+                  **({'corner': corner} if corner else {}))
+        self.burst = {'last': t, 'e': self.events[-1]}
+
     # --- the time ---
     def is_quiet(self):
         """Quiet hours: she notices, but does not react."""
@@ -340,7 +399,7 @@ class Senses:
 
     # --- reading it ---
     def now(self):
-        S, a = self.S, self.app
+        S, a, t = self.S, self.app, self.clock()
         app = None
         if a:
             hide = self.private(a['cls'], a['title'])
@@ -351,6 +410,8 @@ class Senses:
             'battery': {'percent': self.power['percent'], 'status': self.power['status'], 'level': self.level} if self.power else None,
             'heat': {'temp': round(self.temp), 'hot': bool(self.hot and self.hot['on'])} if self.temp is not None else None,
             'time': {'part': self.part} if S['clock'] else None, 'quiet': self.is_quiet(),
+            'media': {k: v for k, v in self.playing.items() if not k.startswith('_')} if self.playing else None,
+            'notifications': {'hour': sum(1 for x in self.notes if t - x < 3600), 'last': self.notes[-1] if self.notes else None} if S['notifications'] else None,
         }
 
     def recent(self, n=KEEP):

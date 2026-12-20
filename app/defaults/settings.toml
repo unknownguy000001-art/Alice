@@ -141,6 +141,9 @@ idle = true           # whether you are at the keyboard and mouse
 power = true          # the charger and the battery
 heat = true           # how warm the processor is
 clock = true          # morning, day, evening, night
+media = true          # music and videos: a player plays, pauses, plays another song (its title stays in memory only)
+notifications = true  # a notification comes: from which app and how urgent, never its text. While Noctalia's Do Not
+                      # Disturb is on she ignores them
 react = true          # she shows it (a happy face when the charger goes in); off: she only notices
 strength = "cozy"     # how often she may react: "focus" (at most once in 10 minutes, no speech bubbles), "cozy" (once in
                       # 2 minutes), "playful" (once in 30 seconds). What she does: app/defaults/reactions.toml

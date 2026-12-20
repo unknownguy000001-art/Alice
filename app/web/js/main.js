@@ -511,10 +511,14 @@ function sayIt({ text, line }) {
 let gaze = null;                              // { point() -> [x, y] on the screen, until }
 function lookThere(at, ms) {
   const side = { you: [0, 0], left: [-2, 0], right: [2, 0], up: [0, -1.2], down: [0, 0.9] }[at];
+  // a corner or edge of the screen (where Noctalia shows notifications: 'top_right', 'bottom_center', ...)
+  const corner = /^(top|bottom|center)_(left|right|center)$/.exec(at);
   const window = /^0x[0-9a-f]+$/i.test(at);           // (a window that has just opened: her world may not have it yet)
-  if (!side && !window && !(at === 'cursor' ? cursor : brain.surface(at))) return false;
+  if (!side && !corner && !window && !(at === 'cursor' ? cursor : brain.surface(at))) return false;
   const place = () => { const p = brain.surface(at); return p && [(p.x1 + p.x2) / 2, p.y]; };
-  gaze = { until: performance.now() + ms, point: side ? () => [headAt[0] + side[0] * H, headAt[1] + side[1] * H] : at === 'cursor' ? () => [cursor.x, cursor.y] : place };
+  const screen = () => [{ left: 0.08, center: 0.5, right: 0.92 }[corner[2]] * world.w,
+    corner[1] === 'top' ? (world.top ?? 0) + 40 : corner[1] === 'bottom' ? world.h - 40 : world.h / 2];
+  gaze = { until: performance.now() + ms, point: side ? () => [headAt[0] + side[0] * H, headAt[1] + side[1] * H] : corner ? screen : at === 'cursor' ? () => [cursor.x, cursor.y] : place };
   lastActivity = performance.now(); sched.wake();
   return true;
 }

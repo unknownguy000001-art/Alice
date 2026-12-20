@@ -146,6 +146,8 @@ TABS = [
                          ('awareness.heat', 'How warm the processor is', '', {}),
                          ('awareness.hot_degrees', 'It is hot from', '', {'min': 60, 'max': 100, 'step': 1, 'unit': '°C'}),
                          ('awareness.clock', 'The time of day', '', {}),
+                         ('awareness.media', 'Music and videos', 'A player plays, pauses or plays another song. The title stays in her memory only.', {}),
+                         ('awareness.notifications', 'Notifications', 'From which app, and how urgent: never what they say. Not while Noctalia’s Do Not Disturb is on.', {}),
                          ('awareness.long_minutes', 'A long time in one app', 'Then she offers you a break.', {'min': 10, 'max': 180, 'step': 5, 'unit': 'min'})]),
         ('She shows it', [('awareness.react', 'Reacts to it', 'Off: she only notices. What she does: her reactions file.', {}), STRENGTH,
                           ('awareness.quiet_hours', 'Quiet at night', 'In these hours she notices, but doesn’t react. A nearly empty battery still counts.', {}),

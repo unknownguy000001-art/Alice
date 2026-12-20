@@ -2,6 +2,7 @@
 """Settings panel test, with a real pointer and real keys on the real desktop:
 
     python3 tools/paneltest.py [--model models/x.vrm] [--shots]       --shots: pictures of every tab, in both themes
+    python3 tools/paneltest.py --static                               only part 1, without her: no pointer, no keys (2 s)
 
 1. what is on it: every option of settings.toml, on exactly one tab; presets; writing the file (nothing half-written)
 2. open and close: the input area and the keyboard are hers only while it is open, and go back to the window under it
@@ -449,6 +450,10 @@ class PanelTest(hosttest.Host):
         os.makedirs(OUT, exist_ok=True)
         print('== Alice settings panel test', flush=True)
         self.static()
+        if self.a.static:
+            ok = all(self.results)
+            print(f"== {'PASS' if ok else 'FAIL'} ({sum(self.results)}/{len(self.results)}, part 1 only)")
+            return 0 if ok else 1
         before, cur = self.active(), json.loads(run(['hyprctl', '-j', 'cursorpos']).stdout or '{"x":640,"y":60}')
         if os.path.exists(PROBE):
             os.remove(PROBE)
@@ -512,5 +517,6 @@ if __name__ == '__main__':
     ap.add_argument('--model', default='models/mate-engine/lazuli.vrm' if os.path.isfile(os.path.join(ROOT, 'models/mate-engine/lazuli.vrm')) else SAMPLE)
     ap.add_argument('--root', default=ROOT)
     ap.add_argument('--shots', action='store_true')
+    ap.add_argument('--static', action='store_true', help='only what is on the panel (part 1): without her, no pointer, no keys')
     ap.add_argument('--only', help='steps, e.g. controls,places (opens, controls, places, cards, gone, shots, speed)')
     sys.exit(0 if PanelTest(ap.parse_args()).main() else 1)
