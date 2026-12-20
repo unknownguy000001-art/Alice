@@ -324,7 +324,7 @@ addEventListener('mousemove', (e) => {
     body.grabAt(press.x, press.y);
     pickGrab(press.x, press.y);
     brain.onEvent({ kind: 'dragstart' });
-    send('evt', { kind: 'dragstart' });
+    send('evt', { kind: 'dragstart' }); send('sound', { kind: 'picked_up' });
     mood('surprised', 0.35); mood('happy', 0.3);
   }
   if (body.state === 'held') { body.dragTo(x, y); sched.wake(); }
@@ -370,7 +370,7 @@ function patTrack(x, y, now) {
   }
   pat.lastX = x;
   if ((Math.abs(pat.ang) >= 3 * Math.PI || (pat.wig >= 150 && pat.turns >= 3)) && now >= pat.cool) {
-    if (!pat.until || now > pat.until) send('evt', { kind: 'headpat', how: Math.abs(pat.ang) >= 3 * Math.PI ? 'circles' : 'wiggle' });
+    if (!pat.until || now > pat.until) { send('evt', { kind: 'headpat', how: Math.abs(pat.ang) >= 3 * Math.PI ? 'circles' : 'wiggle' }); send('sound', { kind: 'head_pat' }); }
     if (now > sparkAt) { sparkle(5, '♡♡✦', 0.3); sparkAt = now + 900; }
     pat.until = now + 1200; pat.cool = now + 500;
     pat.ang = 0; pat.wig = 0; pat.turns = 0;
@@ -448,7 +448,7 @@ function endPress(poke) {
     // landing clip replaced the reaction). On the head it is a pat: she laughs / smiles instead.
     const wasAsleep = brain.asleep;
     const onHead = at.y < rect.y + rect.height * 0.24;
-    send('evt', { kind: 'poke', asleep: wasAsleep, head: onHead });
+    send('evt', { kind: 'poke', asleep: wasAsleep, head: onHead }); send('sound', { kind: onHead ? 'head_pat' : 'poke' });
     brain.onEvent({ kind: 'poke', head: onHead });
     const now = performance.now();
     pokes.push(now); while (pokes.length && now - pokes[0] > 6000) pokes.shift();
@@ -524,6 +524,7 @@ function lookThere(at, ms) {
 }
 // what she notices (the host's senses), and what she shows of it (react.js)
 const react = new React({ act, settings: () => S, log: (k, d) => send('evt', { kind: k, ...d }), asleep: () => brain.asleep,
+  sound: (kind) => send('sound', { kind }), strength: () => focusing ? 'focus' : S.awareness.strength,
   busy: (urgent) => (paused || hidden ? 'hidden' : press !== null || body.state === 'held' ? 'held' : hands.active ? 'your hand' : panel.open ? 'the panel is open'
     : big.on ? 'big screen' : anim.shotName === 'intro' ? 'intro' : !av || (body.state !== 'ground' && body.state !== 'hang') ? 'on the move' : brain.asleep && !urgent ? 'asleep' : null),
   calm: () => body.state === 'ground' && brain.pose === 'stand' && (!brain.task || ['rest', 'stand', 'stroll', 'gesture', 'emote'].includes(brain.taskName)) });
@@ -537,6 +538,7 @@ on('power', (m) => {
   send('evt', { kind: 'power', ...power, liveliness: LIFE.liveliness }); sched.wake();
 });
 let musicOn = false;                          // an allowed app plays music (the host tells us)
+let focusing = false;                         // a focus session runs (round 3.7): she reacts as in Focus
 on('bigscreen', (m) => setBig(!!m.on, !!m.saver));
 on('music', (m) => { musicOn = !!m.playing; brain.onEvent({ kind: 'music', playing: musicOn && S.dance.to_music }); sched.wake(); });
 on('cursor', (m) => { cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
@@ -1204,6 +1206,7 @@ function frame(now) {
 
 function onBodyEvent(ev) {
   if (ev.kind === 'land') {
+    if (!ev.soft && !ev.low && ev.impact > 450) send('sound', { kind: ev.impact > 1100 ? 'landing_hard' : 'landing' });
     if (!ev.soft && !ev.low && ev.impact > 250 && brain.pose === 'stand') {
       const hard = ev.impact > 1100 && anim.has('land_hard');
       anim.once(hard ? 'land_hard' : 'land', { fade: ev.slid ? 0.16 : 0.05, fadeOut: hard ? 0.5 : 0.35 });

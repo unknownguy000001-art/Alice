@@ -23,7 +23,7 @@ gi.require_version('WebKit', '6.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Gtk4LayerShell as LS, WebKit  # noqa: E402
 import cairo  # noqa: E402
 
-from . import laptop, media, memory, models, noctalia, panel, reactions, senses, settings as cfg, world  # noqa: E402
+from . import laptop, media, memory, models, noctalia, panel, reactions, senses, settings as cfg, sound, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
@@ -119,6 +119,9 @@ class Alice:
         self.players = media.Players(self.on_player, self.log.secrets, self.log)      # the media players (MPRIS), never waited for
         self.notes = media.Notifications(self.on_notification, self.log)               # notifications: their app and urgency only
         self.note_corner = 'top_right'     # where Noctalia shows them (asked again with each one)
+        unit = os.environ.get('ALICE_UNIT', 'alice')
+        self.sound = sound.Sound(self, cfg.ROOT, 'Alice' if unit == 'alice' else 'Alice (test)')    # her own stream in the mixer
+        self.own_mute = self.own_vol = None; self.vol_id = 0; self.vol_seen = None    # what the mixer says about her stream
         self.music_proc = None; self.music_in = None; self.music_id = 0; self.music_on = False
         self.big = False; self.saver = False
         self.rect = None                   # her input box (the page reports it)
@@ -203,7 +206,7 @@ class Alice:
         self.on_ac = True
         self.reactions = []
         for part in (self.load_reactions, self.own_control, self.start_tray, self.start_world, self.watch_settings, self.bind_hotkey,
-                     self.start_power, self.set_cursor_poll, self.start_media, self.watch_music, self.watch_idle, self.start_beat, self.start_memory):
+                     self.start_power, self.set_cursor_poll, self.start_media, self.start_sound, self.watch_music, self.watch_idle, self.start_beat, self.start_memory):
             try:                                 # each on its own: one that fails never takes the others with it
                 part()
             except Exception:  # noqa: BLE001
@@ -273,6 +276,7 @@ class Alice:
                 'panel': self.panel_open, 'keyboard': LS.get_keyboard_mode(self.win).name, 'focus': self.win.is_active(), 'region': len(self.region()),
                 'bar': bool(w.get('bar')), 'on': self.standing, 'late': round(self.late, 3), 'late_at': self.late_at, 'stalls': self.stalls,
                 'senses': {'now': self.senses.now(), 'recent': self.senses.recent(20), 'count': len(self.senses.events)},
+                'sound': {'player': bool(self.sound.proc), 'stream': self.sound.pid, 'kinds': len(self.sound.files), 'silent': self.sound.silent},
                 'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
 
     # --- monitor ---
@@ -354,6 +358,11 @@ class Alice:
             if k == 'mousemove' and not self.settings['debug']['log_mouse']:
                 return
             self.log('evt', **msg)
+        elif kind == 'sound':
+            k = msg.get('kind')
+            if k in sound.KINDS and k not in sound.ALARMS:
+                why = self.sound.play(k)
+                self.log('evt', kind='sound', what=k, **({'not': why} if why else {}))
         elif kind == 'picture':
             self.save_picture(msg.get('data', ''))
         elif kind == 'menu':
@@ -842,6 +851,9 @@ class Alice:
         self.watch_music()
         self.senses.configure(self.settings)
         self.watch_notifications()
+        if old['sound']['muted'] != self.settings['sound']['muted']:
+            self.senses.own_sound(muted=self.settings['sound']['muted'], how='switch')
+        self.sound.configure()
         self.watch_idle()
         if old['avatar']['height'] != self.settings['avatar']['height'] or old['physics'] != self.settings['physics']:
             self.world_key = None
@@ -862,6 +874,8 @@ class Alice:
     def _power_tick(self):
         """The laptop's state, every 15 s and when the charger goes in or out."""
         power = laptop.read_power()
+        if power['charger'] != self.on_ac:
+            GLib.idle_add(lambda: (self.sound.configure(), False)[1])     # (her stream: kept open on mains only)
         self.senses.laptop(power, laptop.cpu_temp() if self.settings['awareness']['heat'] else None)
         self.senses.tick()
         ac = power['charger']
@@ -1081,6 +1095,11 @@ class Alice:
             return
         if what in self.APP:
             self.APP[what](self); return
+        if what.startswith('test:sound '):            # tools/sensetest.py: one of her sounds, as if her page asked for it
+            k = what.split()[1]
+            why = self.sound.play(k) if k not in sound.ALARMS else (None if self.sound.ring('test', k, times=1) else 'silent')
+            self.log('evt', kind='sound', what=k, **({'not': why} if why else {}))
+            return
         if what in self.TEST:
             self.TEST[what](self); return
         if not self.visible:
@@ -1347,7 +1366,8 @@ class Alice:
     # them: an allowed app with a stream that is not paused, muted or at zero volume, whose MPRIS player (if it
     # has one) says Playing, counts as music. No polling; no audio is read.
     def watch_music(self):
-        want = bool(self.settings['dance']['to_music'])
+        """`pactl subscribe` runs while she dances to music or has her own sound (to see it muted in the mixer)."""
+        want = bool(self.settings['dance']['to_music']) or bool(self.settings['sound']['on'])
         if want and not self.music_proc:
             try:
                 self.music_proc = Gio.Subprocess.new(['pactl', 'subscribe'], Gio.SubprocessFlags.STDOUT_PIPE)
@@ -1407,12 +1427,18 @@ class Alice:
     def _music_streams(self, streams):
         if not self.music_proc:
             return                                     # switched off meanwhile
+        mine = str(self.sound.pid or '')
+        own = next((s for s in streams if mine and str(s.get('properties', {}).get('application.process.id')) == mine), None)
+        if own:
+            self.own_stream(own)
         D = self.settings['dance']
-        pats = [re.compile(p, re.I) for p in D['apps']]
+        pats = [re.compile(p, re.I) for p in D['apps']] if D['to_music'] else []
         players = None
         playing, app = False, ''
         for s in streams:
             p = s.get('properties', {})
+            if s is own:
+                continue
             names = [p.get(k, '') for k in ('application.process.binary', 'application.name', 'application.id')]
             if not any(pt.fullmatch(n) for pt in pats for n in names if n):
                 continue
@@ -1428,6 +1454,46 @@ class Alice:
             break
         self.set_music(playing, app)
 
+    # --- her own stream (sound.py): muted or turned down in the mixer, she notices ---
+    def start_sound(self):
+        self.sound.configure()
+
+    def strength(self):
+        """How often she may react (and whether she makes sounds) now: [awareness] strength, or Focus during a focus session."""
+        return 'focus' if getattr(self, 'focusing', False) else self.settings['awareness']['strength']
+
+    def on_stream(self, pid):
+        """Her stream opened (paplay's pid) or closed (None)."""
+        self.log('evt', kind='stream', open=bool(pid))
+        if pid:
+            self.music_soon()
+
+    VOL_SETTLE_MS = 1500
+
+    def own_stream(self, s):
+        mute = bool(s.get('mute'))
+        vols = [int(str(v.get('value_percent', '100')).rstrip('%') or 0) for v in (s.get('volume') or {}).values()]
+        vol = round(sum(vols) / len(vols)) if vols else 100
+        if mute != self.own_mute:
+            first, self.own_mute = self.own_mute is None, mute
+            if mute or not first:                      # (muted when her stream opens: WirePlumber kept your mute from before)
+                self.senses.own_sound(muted=mute, how='mixer')
+        if self.own_vol is None:
+            self.own_vol = vol
+        self.vol_seen = vol
+        if vol != self.own_vol and not self.vol_id:    # a slider being dragged: what counts is where it stops
+            self.vol_id = GLib.timeout_add(self.VOL_SETTLE_MS, self._vol_settled)
+
+    def _vol_settled(self):
+        self.vol_id = 0
+        was, vol = self.own_vol, self.vol_seen
+        self.own_vol = vol
+        if vol <= 35 and vol <= was - 25:
+            self.senses.own_sound(volume=vol, before=was)
+        elif vol >= 100 and vol >= was + 25:
+            self.senses.own_sound(volume=vol, before=was)
+        return False
+
     def set_music(self, playing, app):
         if playing == self.music_on:
             return
@@ -1437,7 +1503,7 @@ class Alice:
             self.send('music', playing=playing)
 
     def quit(self):
-        self.idle_watch.stop(); self.away_watch.stop(); self.notes.stop()
+        self.idle_watch.stop(); self.away_watch.stop(); self.notes.stop(); self.sound.close()
         if self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None
         self.unbind_hotkey()

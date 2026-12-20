@@ -6,12 +6,14 @@ import json, os, tomllib
 from . import settings as cfg
 
 DEFAULTS = os.path.join(cfg.ROOT, 'app', 'defaults', 'reactions.toml')
-EVENTS = {'app', 'opened', 'closed', 'workspace', 'switching', 'long', 'away', 'charger', 'battery', 'heat', 'time', 'media', 'song', 'notification'}
+EVENTS = {'app', 'opened', 'closed', 'workspace', 'switching', 'long', 'away', 'charger', 'battery', 'heat', 'time', 'media', 'song', 'notification',
+          'muted', 'volume'}
 MOODS = {'happy', 'surprised', 'relaxed', 'angry', 'sad', 'tired'}
 ACTIONS = {'gesture': 'gesture', 'emote': 'emote', 'greet': 'greet', 'react': 'poke', 'dance': 'dance'}     # clip action: its state
 LOOKS = {'window', 'notification', 'you', 'cursor', 'left', 'right', 'up', 'down'}
-NUMBERS = {'mood_seconds': (0.5, 60), 'mood_level': (0, 1), 'look_seconds': (0.5, 30), 'cooldown': (0, 86400), 'keep': (0, 86400)}
-FIELDS = {'on', 'value', 'at_least', 'mood', 'clip', 'look', 'line', 'urgent', 'off', *NUMBERS}
+NUMBERS = {'mood_seconds': (0.5, 60), 'mood_level': (0, 1), 'look_seconds': (0.5, 30), 'cooldown': (0, 86400), 'keep': (0, 86400), 'then_after': (0.5, 30)}
+SOUNDS = {'chime', 'poke', 'head_pat', 'picked_up', 'landing'}
+FIELDS = {'on', 'value', 'at_least', 'mood', 'clip', 'then', 'look', 'line', 'sound', 'urgent', 'off', *NUMBERS}
 TEMPLATE = '''# Your changes to her reactions. What each field means, and every reaction there is:
 #   {defaults}
 # A [name] from there changes only the fields given here; off = true switches it off; a new name adds a reaction.
@@ -79,16 +81,21 @@ def check(name, r, clips, lines):
         if r['mood'] not in MOODS:
             return f'[{name}]: mood {r["mood"]!r} is not one of {", ".join(sorted(MOODS))}'
         out['mood'] = r['mood']
-    if r.get('clip'):
-        action, _, label = (x.strip() for x in str(r['clip']).partition(':'))
-        if action not in ACTIONS:
-            return f'[{name}]: clip should start with one of {", ".join(ACTIONS)}'
-        have = dict(clips(ACTIONS[action]))
-        if label and label not in have:
-            return f'[{name}]: there is no clip "{label}" for {action}'
-        out['clip'] = [action, label] if not label or have[label] else None       # (its file is not there: no clip)
-        if label and not have[label]:
-            out['missing'] = label
+    for field in ('clip', 'then'):
+        if r.get(field):
+            action, _, label = (x.strip() for x in str(r[field]).partition(':'))
+            if action not in ACTIONS:
+                return f'[{name}]: {field} should start with one of {", ".join(ACTIONS)}'
+            have = dict(clips(ACTIONS[action]))
+            if label and label not in have:
+                return f'[{name}]: there is no clip "{label}" for {action}'
+            out[field] = [action, label] if not label or have[label] else None       # (its file is not there: no clip)
+            if label and not have[label]:
+                out['missing'] = label
+    if r.get('sound'):
+        if r['sound'] not in SOUNDS:
+            return f'[{name}]: sound should be one of {", ".join(sorted(SOUNDS))}'
+        out['sound'] = r['sound']
     if r.get('look'):
         if r['look'] not in LOOKS:
             return f'[{name}]: look should be one of {", ".join(sorted(LOOKS))}'

@@ -190,6 +190,7 @@ class Tray:
             self.model_menu(),
             (13, {'label': 'Chibi mode', 'toggle-type': 'checkmark', 'toggle-state': int(bool(a.settings['avatar'].get('chibi')))}),
             (14, {'label': 'Big screen', 'toggle-type': 'checkmark', 'toggle-state': int(a.big)}),
+            (61, {'label': 'Mute her', 'toggle-type': 'checkmark', 'toggle-state': int(bool(a.settings['sound']['muted']))}),
             (15, {'label': 'Take a picture of her'}),
             (4, {'type': 'separator'}),
             (16, {'label': 'Settings…'}),
@@ -291,6 +292,7 @@ class Tray:
         fn = {1: self.a.toggle_visible, 2: self.a.toggle_pause, 3: self.a.reset, 5: self.a.open_settings,
               6: self.a.reload_settings, 8: self.a.quit, 12: self.a.open_credits,
               13: lambda: self.a.toggle_setting('avatar', 'chibi'), 14: self.a.toggle_big, 16: self.a.open_panel,
+              61: lambda: self.a.toggle_setting('sound', 'muted'),
               17: self.a.toggle_autostart, 60: lambda: self.a.come_back(asked=True),
               15: self.a.take_picture}.get(item_id)
         if item_id in DO_IDS:

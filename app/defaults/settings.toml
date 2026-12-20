@@ -171,6 +171,27 @@ switch = true         # change to another dance now and then ...
 switch_seconds = 15   # ... this often (Mate Engine: 15)
 transition_seconds = 2   # blend between dances (Mate Engine: 2)
 
+[sound]
+# Her own sounds: a stream called "Alice" in your mixer (pavucontrol, Noctalia's volume), played by a small process of its
+# own. Which file plays for what: app/defaults/sounds.json; tools/import_sounds.py copies them in from the downloaded packs.
+# In Focus and in quiet hours she makes none (alarms and timers are [timers]).
+on = true             # she makes sounds at all
+muted = false         # the mute switch (Tray > Mute her, the panel): no sound at all; she notices it like a mute in the mixer
+volume = 0.6          # all her sounds (0..1), under the mixer's own volume for her
+picked_up = true      # when you pick her up
+head_pat = true       # a head pat
+poke = true           # a poke
+landing = true        # a soft thud when she lands after a fall (a hard landing thuds lower)
+chime = true          # a little chime with some reactions (the charger goes in, you are back, she can be heard again)
+pitch_vary = 0.06     # each sound a little higher or lower, up to this much (0 = always the same)
+keep_open = "mains"   # her stream stays in the mixer: "mains" (on battery it closes 30 s after her last sound: an open stream
+                      # keeps the sound chip awake), "always", or "short" (always closes 30 s after her last sound)
+
+[timers]
+# Alarms, timers and focus sessions (round 3.7).
+sound = true          # they ring, also in Focus and in quiet hours (false: she only shows it)
+volume = 0.8          # how loud they ring (0..1)
+
 [bigscreen]
 # Big Screen (Tray > Big screen, or right-click her): she fills the screen, head and upper body, looking at you.
 # Click-through stays on outside her. The screen saver is the same with its own clips: it starts when you haven't

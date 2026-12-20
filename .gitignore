@@ -86,3 +86,7 @@ spike/godot/.godot/
 #!/assets/animations/cc0/**
 # Folders re-ignored by name anyway (belt and braces: © Shiny, personal non-commercial use only)
 /assets/animations/mate-engine*/**
+
+# --- Her sounds: copied in from downloaded packs by tools/import_sounds.py, never committed (except the credits) ---
+/assets/sounds/**
+!/assets/sounds/CREDITS.md

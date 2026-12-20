@@ -11,16 +11,22 @@
 #               workspaces in a minute), long (a long time in one app), away (true: you left, false: you are back),
 #               charger (true: in), battery ("low", "very low"), heat (true: the processor is hot), time ("morning",
 #               "day", "evening", "night"), media ("playing", "paused", "stopped": a music or video player), song (a
-#               player plays another song or video), notification (one came; a burst of them is one)
+#               player plays another song or video), notification (one came; a burst of them is one), muted (her own
+#               sound, in the mixer or with her mute switch: true, or false again), volume ("down": her stream turned
+#               far down; "up": far up)
 # value         only when it is this
 # at_least      only when its numbers are at least these: gone_s (seconds you were away), minutes (in one app),
-#               urgency (of a notification: 0 low, 1 normal, 2 critical), count (notifications in the burst)
+#               urgency (of a notification: 0 low, 1 normal, 2 critical), count (notifications in the burst), percent
+#               (her volume)
 # mood          her face: happy, surprised, relaxed, angry, sad, tired; mood_seconds (4), mood_level (0 to 1, 0.8)
 # clip          "action: clip label", or only the action: gesture, emote, greet, react or dance (the labels are in
 #               app/defaults/animations.json); only when she stands around with nothing to do
+# then          a second clip after it, then_after seconds later (3), when she is still free for it
 # look          where she looks a moment: "window" (the one it is about), "notification" (where Noctalia shows them),
 #               "you", "cursor", "left", "right", "up", "down"; look_seconds (2.5)
 # line          a kind of line from app/defaults/messages.json, in her speech bubble (never in Focus)
+# sound         one of her sounds: chime, poke, head_pat, picked_up, landing ([sound] in the settings; never in Focus or
+#               quiet hours)
 # cooldown      seconds before this one may come again
 # keep          seconds it may wait while she can't show it (dragged, the panel open); 0: now or never
 # urgent        true: past the strength's limit, quiet hours and her sleep (it wakes her)
@@ -31,6 +37,7 @@ value = true
 mood = "happy"
 mood_seconds = 5
 clip = "emote: Happy (Sachi, CC0)"
+sound = "chime"
 cooldown = 30
 keep = 10
 
@@ -79,6 +86,7 @@ mood = "happy"
 mood_seconds = 3
 clip = "greet"
 line = "welcome_back"
+sound = "chime"
 cooldown = 600
 keep = 30
 
@@ -141,3 +149,51 @@ mood_level = 0.3
 mood_seconds = 1.5
 cooldown = 90
 keep = 3
+
+[muted]
+on = "muted"
+value = true
+mood = "sad"
+mood_level = 0.7
+mood_seconds = 8
+clip = "react: Hands over her mouth (CC0)"
+then = "gesture: Sad, pouting (Mixamo)"
+then_after = 2.5
+line = "muted"
+urgent = true
+cooldown = 20
+keep = 30
+
+[unmuted]
+on = "muted"
+value = false
+mood = "happy"
+mood_seconds = 4
+clip = "emote: Happy (Sachi, CC0)"
+line = "unmuted"
+sound = "chime"
+urgent = true
+cooldown = 20
+keep = 30
+
+[volume_down]
+on = "volume"
+value = "down"
+mood = "sad"
+mood_level = 0.4
+mood_seconds = 3
+look = "up"
+look_seconds = 1.5
+line = "volume_down"
+cooldown = 120
+keep = 10
+
+[volume_up]
+on = "volume"
+value = "up"
+mood = "surprised"
+mood_level = 0.5
+mood_seconds = 2
+line = "volume_up"
+cooldown = 120
+keep = 10

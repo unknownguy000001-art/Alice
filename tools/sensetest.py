@@ -38,7 +38,7 @@ const LIST = %s;
 let busy = null, asleep = false, calm = true, on = true, strength = 'cozy', speech = true;
 const done = [];
 const act = { do: (a, o) => done.push(a + (o.line ? ':' + o.line : '') + (o.at ? '@' + o.at : '')), set_mood: (m) => done.push(m) };
-const make = () => { const r = new React({ act, settings: () => ({ awareness: { react: on, strength }, interact: { random_messages: speech } }),
+const make = () => { const r = new React({ act, settings: () => ({ awareness: { react: on, strength }, interact: { random_messages: speech } }), sound: (k) => done.push('sound:' + k),
   busy: (u) => (asleep && !u ? 'asleep' : busy), calm: () => calm, asleep: () => asleep, log: () => {} }); r.setList(LIST); return r; };
 const charger = { what: 'charger', value: true }, low = { what: 'battery', value: 'low' }, empty = { what: 'battery', value: 'very low' };
 const out = {}, take = (k) => { out[k] = done.splice(0).join(' '); };
@@ -71,6 +71,13 @@ r = make(); r.notice({ what: 'song', value: 'Spotify', at: '0xabc' }, false, t);
 r = make(); r.notice({ what: 'notification', value: 'Signal', urgency: 1, count: 1, corner: 'top_right' }, false, t); take('a notification');
 r = make(); r.notice({ what: 'notification', value: 'Signal', urgency: 2, count: 1, corner: 'top_right' }, false, t); take('an urgent notification');
 r = make(); r.notice({ what: 'media', value: 'paused', app: 'Spotify' }, false, t); take('music paused');
+r = make(); r.notice({ what: 'muted', value: true, how: 'mixer' }, false, t); take('muted'); r.tick(t + 3e3); take('... 3 s later: she pouts');
+r.notice({ what: 'muted', value: false, how: 'mixer' }, false, t + 5e3); take('unmuted 5 s later');
+r = make(); r.notice({ what: 'muted', value: true, how: 'switch' }, false, t); calm = false; r.tick(t + 3e3); take('muted, busy afterwards: no pout'); calm = true;
+r = make(); r.notice({ what: 'volume', value: 'down', percent: 20, before: 80 }, false, t); take('turned far down');
+r = make(); r.notice({ what: 'volume', value: 'up', percent: 130, before: 80 }, false, t); take('turned far up');
+strength = 'focus'; r = make(); r.notice({ what: 'muted', value: true }, false, t); take('Focus: muted');
+r.notice({ what: 'muted', value: false }, false, t + 5e3); take('Focus: unmuted 5 s later'); strength = 'cozy';
 on = false; r = make(); r.notice(charger, false, t); take('switched off'); on = true;
 // what an event costs her: one nothing reacts to, and one a reaction waits for
 let t0 = performance.now(); r = make();
@@ -81,17 +88,20 @@ for (let i = 0; i < 20000; i++) { r.notice({ what: 'opened', value: 'Foot', at: 
 out.cost_react = (performance.now() - t0) / 20; done.length = 0;
 console.log(JSON.stringify(out));
 """
-WANT = {'charger': 'happy emote', 'charger again after 5 s': '', 'charger out': '', 'battery 7 s later (Cozy)': '', '... after a minute': '',
+WANT = {'charger': 'happy emote sound:chime', 'charger again after 5 s': '', 'charger out': '', 'battery 7 s later (Cozy)': '', '... after a minute': '',
         '... after 2 minutes': 'tired gesture say:battery_low', 'dragged': '', 'let go': 'tired gesture say:battery_low', 'charger, let go 20 s later': '',
         'quiet hours': '', 'quiet hours, nearly empty': 'tired gesture say:battery_very_low', 'asleep': '', 'asleep, nearly empty': 'wake tired say:battery_very_low',
-        'busy with something': 'tired say:battery_low', 'low while dragged, then plugged in': 'happy emote', 'a window opens': 'surprised look@0xabc',
-        '... and another, 200 s later': 'surprised look@0xdef', 'back after 100 s': '', 'back after 400 s': 'happy greet say:welcome_back',
+        'busy with something': 'tired say:battery_low', 'low while dragged, then plugged in': 'happy emote sound:chime', 'a window opens': 'surprised look@0xabc',
+        '... and another, 200 s later': 'surprised look@0xdef', 'back after 100 s': '', 'back after 400 s': 'happy greet sound:chime say:welcome_back',
         '50 minutes in one app': 'relaxed gesture say:break_offer', 'many workspaces': 'surprised react say:dizzy', '22:00': 'tired gesture say:late',
         'hot': 'tired gesture say:hot', 'one workspace switch': '', 'Focus: battery low': 'tired gesture', 'Focus: charger 5 minutes later': '',
-        '... after 10 minutes': '', 'Playful: charger': 'happy emote', 'Focus: nearly empty': 'tired gesture say:battery_very_low', 'Playful: battery low 25 s after': '',
+        '... after 10 minutes': '', 'Playful: charger': 'happy emote sound:chime', 'Focus: nearly empty': 'tired gesture say:battery_very_low', 'Playful: battery low 25 s after': '',
         '... 31 s after': 'tired gesture say:battery_low', 'speech bubbles off': 'tired gesture', 'switched off': '',
         'a new song': 'happy look@0xabc', '... another, 130 s later': '', 'a notification': 'surprised look@top_right',
-        'an urgent notification': 'surprised look@top_right say:notification_urgent', 'music paused': ''}
+        'an urgent notification': 'surprised look@top_right say:notification_urgent', 'music paused': '',
+        'muted': 'sad react say:muted', '... 3 s later: she pouts': 'gesture', 'unmuted 5 s later': 'happy emote sound:chime say:unmuted',
+        'muted, busy afterwards: no pout': 'sad react say:muted', 'turned far down': 'sad look@up say:volume_down', 'turned far up': 'surprised say:volume_up',
+        'Focus: muted': 'sad react say:muted', 'Focus: unmuted 5 s later': 'happy emote sound:chime say:unmuted'}
 
 
 def clips(state):
@@ -290,7 +300,7 @@ class Test(hosttest.Host):
     # --- 2 ---
     def reactions_file(self):
         out, problems = reactions.load(clips)
-        self.check('reactions.toml: every reaction is fine, every clip and line is there (English and Japanese)', not problems and len(out) == 12 and not any(r.get('missing') for r in out),
+        self.check('reactions.toml: every reaction is fine, every clip and line is there (English and Japanese)', not problems and len(out) == 16 and not any(r.get('missing') for r in out),
                    problems or [r['missing'] for r in out if r.get('missing')])
         os.makedirs(OUT, exist_ok=True)
         os.environ['ALICE_SETTINGS'] = os.path.join(OUT, 'settings.toml')
@@ -393,7 +403,7 @@ class Test(hosttest.Host):
         with open(os.path.join(ROOT, 'app', 'defaults', 'messages.json')) as f:
             lines = json.load(f)['en']
         self.fake(charger=False, percent=60)
-        self.start(ALICE_SYS=SYS)
+        self.start(ALICE_SYS=SYS, ALICE_SOUND_SHORT=4)
         if not wait_for(lambda: events('clips'), 40):
             raise RuntimeError('her page never loaded')
         if not self.stat(lambda s: s['state'] == 'ground' and s['pose'] == 'stand' and not s.get('shot'), 30):
@@ -454,7 +464,7 @@ class Test(hosttest.Host):
         with open(os.path.join(OUT, 'reactions.toml'), 'w') as f:
             f.write('[welcome_back]\noff = true\n[oops]\non = "rain"\n')
         e = wait_for(lambda: next((e for e in events('reactions', since=t)), None), 4)
-        self.check('your reactions file saved: read again, the mistake told', bool(e) and e['count'] == 11 and e['problems'] == 1 and any('rain' in x.get('msg', '') for x in events(typ='error')), e)
+        self.check('your reactions file saved: read again, the mistake told', bool(e) and e['count'] == 15 and e['problems'] == 1 and any('rain' in x.get('msg', '') for x in events(typ='error')), e)
         os.remove(os.path.join(OUT, 'reactions.toml'))
         self.do('settings tab=awareness')
         u = wait_for(lambda: (x := self.ui('aware:power')).get('found') and '8 %' in x.get('text', '') and x, 6) or {}
@@ -468,6 +478,7 @@ class Test(hosttest.Host):
         self.do('settings close')
 
         self.media_live()
+        self.sound_live()
         self.set(('private_apps = [', r'private_apps = ["alice\\.test\\.host2", '))
         wait_for(lambda: not hosttest.clients(cls), 5)
         unit, c = self.window(2, 'float = true, move = { 60, 60 }, size = { 300, 160 }', MARK)
@@ -547,6 +558,81 @@ class Test(hosttest.Host):
                     run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.Notifications', '--object-path', '/org/freedesktop/Notifications',
                          '--method', 'org.freedesktop.Notifications.CloseNotification', i])
         self.check('... Do Not Disturb is as it was', run(['noctalia', 'msg', 'notification-dnd-status']).stdout.strip() == dnd, dnd)
+
+    def stream(self):
+        """her stream as pactl lists it (only hers: other streams' names are never printed)"""
+        pid = str((self.status().get('sound') or {}).get('stream') or '')
+        out = json.loads(run(['pactl', '-f', 'json', 'list', 'sink-inputs']).stdout or '[]')
+        return next((x for x in out if pid and str(x.get('properties', {}).get('application.process.id')) == pid), None)
+
+    def reacts(self, name, to, timeout=6):
+        n = len(events('react'))
+        def got():
+            return next((e for e in events('react')[n:] if e['to'] == to), None)
+        return got, n
+
+    def sound_live(self):
+        """her own stream (sound.py), silent in tests: in the mixer under her name, muted and turned down there, her switch"""
+        st = self.status().get('sound') or {}
+        self.check('her sounds: the player knows them, and a test plays them at volume 0', st.get('kinds', 0) >= 6 and st.get('silent'), st)
+        t = now_t()
+        self.set(('keep_open = "mains"', 'keep_open = "always"'))       # (open all the time: the test is "on battery", where it closes)
+        self.do('test:sound poke')
+        e = wait_for(lambda: next((x for x in events('stream', since=t) if x['open']), None), 5)
+        s = wait_for(self.stream, 4)
+        props = (s or {}).get('properties', {})
+        self.check('a sound: her stream opens, in the mixer as "Alice (test)", "Her sounds"', e and props.get('application.name') == 'Alice (test)' and props.get('media.name') == 'Her sounds',
+                   {k: props.get(k) for k in ('application.name', 'media.name', 'application.process.binary')})
+        if not s:
+            return
+        idx = str(s['index'])
+        try:
+            if s.get('mute'):                               # (WirePlumber keeps a mute for her name from an earlier run: she knew at once)
+                run(['pactl', 'set-sink-input-mute', idx, '0'])
+                wait_for(lambda: next((x for x in events('react', since=t) if x['to'] == 'unmuted'), None), 5)
+                time.sleep(1)
+            self.do('test:reactfree'); n = len(events('react'))
+            run(['pactl', 'set-sink-input-mute', idx, '1'])
+            e = wait_for(lambda: next((x for x in events('react')[n:] if x['to'] == 'muted'), None), 5)
+            self.check('muted in the mixer: she notices, covers her mouth, tries to speak', bool(e) and e.get('clip') and e.get('line') == 'muted', e)
+            ok = wait_for(lambda: [x for x in events('brain', since=t) if x.get('start') == 'gesture' and x.get('by') == 'sense'], 6)
+            self.check('... then she pouts (Sad Idle)', ok, [x.get('start') for x in events('brain', since=t)][-4:])
+            n = len(events('react'))
+            run(['pactl', 'set-sink-input-mute', idx, '0'])
+            e = wait_for(lambda: next((x for x in events('react')[n:] if x['to'] == 'unmuted'), None), 5)
+            self.check('... unmuted: happy, at once (it gets past the strength)', bool(e) and e.get('line') == 'unmuted', e)
+            self.do('test:reactfree'); n = len(events('react'))
+            for v in (70, 50, 30, 20):                       # a slider dragged down: one reaction where it stops
+                run(['pactl', 'set-sink-input-volume', idx, f'{v}%']); time.sleep(0.15)
+            e = wait_for(lambda: next((x for x in events('react')[n:] if x['to'] == 'volume_down'), None), 5)
+            self.check('turned far down in the mixer: a small reaction, once', bool(e) and len([x for x in events('react')[n:] if x['to'] == 'volume_down']) == 1, e)
+            self.do('test:reactfree'); n = len(events('react'))
+            run(['pactl', 'set-sink-input-volume', idx, '100%'])
+            e = wait_for(lambda: next((x for x in events('react')[n:] if x['to'] == 'volume_up'), None), 5)
+            self.check('... and far up again', bool(e), e)
+        finally:
+            run(['pactl', 'set-sink-input-mute', idx, '0']); run(['pactl', 'set-sink-input-volume', idx, '100%'])
+        t = now_t()
+        self.set(('muted = false', 'muted = true '))
+        e = wait_for(lambda: next((x for x in events('react', since=t) if x['to'] == 'muted'), None), 5)
+        c = wait_for(lambda: next((x for x in events('stream', since=t) if not x['open']), None), 5)
+        self.do('test:sound poke')
+        q = wait_for(lambda: next((x for x in events('sound', since=t) if x.get('not')), None), 3)
+        self.check('her own mute switch: she notices, her stream closes, no sound', bool(e) and c and q and q['not'] == 'muted', (bool(e), bool(c), q))
+        t = now_t()
+        self.set(('muted = true ', 'muted = false'))
+        self.check('... switched back: happy again', wait_for(lambda: next((x for x in events('react', since=t) if x['to'] == 'unmuted'), None), 5))
+        self.set(('strength = "cozy"', 'strength = "focus"'))
+        t = now_t()
+        self.do('test:sound poke'); self.do('test:sound timer')
+        got = wait_for(lambda: len(events('sound', since=t)) >= 2 and events('sound', since=t), 3) or []
+        self.check('Focus: no sounds, but a timer rings', [(x['what'], x.get('not')) for x in got] == [('poke', 'focus'), ('timer', None)], [(x['what'], x.get('not')) for x in got])
+        self.set(('strength = "focus"', 'strength = "cozy"'), ('keep_open = "always"', 'keep_open = "mains"'))
+        t = now_t()
+        self.do('test:sound landing')
+        o = wait_for(lambda: next((x for x in events('stream', since=t) if x['open']), None), 4) or self.stream()
+        c = wait_for(lambda: next((x for x in events('stream', since=t) if not x['open']), None), 9)
+        self.check('on battery her stream closes a while after her last sound (test: 4 s; else 30 s)', o and c, (bool(o), bool(c)))
 
     def nothing_written(self):
         titles = {c.get('title', '') for c in json.loads(run(['hyprctl', '-j', 'clients']).stdout or '[]')}

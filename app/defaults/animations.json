@@ -963,6 +963,12 @@
         "label": "Stretches her arms (Mixamo)",
         "optional": true,
         "weight": 0
+      },
+      {
+        "file": "assets/animations/mixamo/sad_idle.fbx",
+        "label": "Sad, pouting (Mixamo)",
+        "optional": true,
+        "weight": 0
       }
     ],
     "emote": [

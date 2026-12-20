@@ -13,11 +13,11 @@ export const STRENGTH = { focus: { gap: 600, lines: false }, cozy: { gap: 120, l
 
 export class React {
   // c: { act, settings(), busy(urgent) why she can't show anything right now or null, calm() free for a whole clip,
-  //      asleep(), log(kind, data) }
-  constructor(c) { this.c = c; this.list = []; this.last = -1e9; this.at = new Map(); this.waiting = null; this.lately = []; }
+  //      asleep(), sound(kind) one of her sounds (the host decides whether she may), strength() the strength now, log(kind, data) }
+  constructor(c) { this.c = c; this.list = []; this.last = -1e9; this.at = new Map(); this.waiting = null; this.lately = []; this.then = null; }
 
   setList(list) { this.list = list || []; }
-  strength() { return STRENGTH[this.c.settings().awareness.strength] || STRENGTH.cozy; }
+  strength() { return STRENGTH[this.c.strength?.() || this.c.settings().awareness.strength] || STRENGTH.cozy; }
 
   matches(r, e) {
     if (r.on !== e.what || ('value' in r && r.value !== e.value)) return false;
@@ -48,6 +48,11 @@ export class React {
 
   // once a second: what waits, if it can be shown now
   tick(now = performance.now()) {
+    const t = this.then;
+    if (t && now >= t.at) {                       // the second clip of a reaction, if she is still free for it
+      if (now > t.at + 10000) this.then = null;
+      else if (this.c.calm() && !this.c.busy(false)) { this.then = null; this.c.act.do(t.clip[0], t.clip[1] ? { clip: t.clip[1] } : {}, 'sense'); }
+    }
     const w = this.waiting;
     if (!w) return;
     if (now > w.until || !this.c.settings().awareness.react) { this.waiting = null; return; }
@@ -64,6 +69,8 @@ export class React {
     if (at) act.do('look', { at, seconds: r.look_seconds ?? 2.5 }, 'sense');
     const clip = calm && r.clip;
     if (clip) act.do(clip[0], clip[1] ? { clip: clip[1] } : {}, 'sense');
+    this.then = r.then && (calm || !r.clip) ? { clip: r.then, at: now + (r.then_after ?? 3) * 1000 } : null;
+    if (r.sound) this.c.sound?.(r.sound);
     const speaks = !!r.line && (r.urgent || (this.strength().lines && this.c.settings().interact.random_messages !== false));
     if (speaks) act.do('say', { line: r.line }, 'sense');
     this.lately = [{ name: r.name, at: Date.now() }, ...this.lately].slice(0, 5);

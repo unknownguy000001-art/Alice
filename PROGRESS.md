@@ -12,7 +12,7 @@ Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. 
 
 **Phase 3 (Awareness), branch `phase-3`: rounds 3.0 (setup, memory check, plan), 3.1 (memory and crashes) and 3.2 (the senses, part 1) are done and tested by the user (2026-12-20).
 Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; the user's evening test of it is still open. Now: rounds 3.4-3.7 built in one go.
-Built so far: 3.4 (music titles and notifications). Next: 3.5 (her own sound).**
+Built so far: 3.4 (music titles and notifications), 3.5 (her own sound). Next: 3.6 (music in two tiers).**
 Rounds 3.4-3.7 are built in one run without stopping (the user's decision, 2026-12-20): see "Rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
 this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
@@ -77,6 +77,8 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/alice/memory.py` | how much memory she uses (PSS, GPU buffers, systemd's total and peak); used by her log (a `memory` line a minute), `./alice check` and `memtest.py` |
 | `app/alice/senses.py` | **what she notices** (Phase 3): every sense reports here; `now()`, the last 200 events, private apps; in memory only. `Private` and `Secrets` keep titles out of the log |
 | `app/alice/media.py` | the media players (MPRIS, all asynchronous, kept up to date by their signals: reading them never waits) and notifications (a D-Bus connection of its own that becomes a monitor; only app and urgency) |
+| `app/alice/sound.py`, `app/defaults/sounds.json` | her own sound: the host side (may she now, which file, pitch, volume) and the player, run as its own process (mixes, feeds `paplay`: the stream "Alice" in the mixer); which file for what |
+| `tools/import_sounds.py` | copies her sounds in from the downloaded packs (only confirmed licences) into `assets/sounds/` (git-ignored) + `CREDITS.md` |
 | `tools/fakeplayer.py` | a media player for the tests: says on D-Bus that it plays a song (no sound, no window) |
 | `app/alice/laptop.py` | charger, battery, CPU temperature from `/sys`; the kernel's message when the charger goes in or out (`$ALICE_SYS`: a pretended laptop for tests) |
 | `app/defaults/reactions.toml`, `app/alice/reactions.py` | **her reactions** to what she notices, plain text; yours in `~/.config/alice/reactions.toml` over it (checked, read again when saved) |
@@ -741,6 +743,43 @@ the last one) lines. 147 options (2 new), each on one tab (`paneltest.py --stati
 plays songs titled with the marker, a notification, five at once, an urgent one, Do Not Disturb on (and set back as it was); the marker is in none of her files); hosttest 31/31;
 acttest 20/20; `paneltest.py --static` 5/5. The live part shows a few notifications for 2 s (they are closed again by the test).
 
+## Phase 3, round 3.5: her own sound (2026-12-20; built, not tested by the user yet)
+
+**A stream under her name** (`app/alice/sound.py`): a small player process of its own (`python3 -m alice.sound NAME`), which mixes what plays and feeds `paplay`;
+in the mixer she is "Alice", "Her sounds" (test instances: "Alice (test)"). The host only writes one short line to it (never waits). The player writes 10 ms pieces 30 ms ahead
+of what is heard, with paplay's 20 ms buffer: about 30-50 ms from the request to the sound (configured, not measured with a microphone); two sounds at once are mixed (soft limit, no clipping).
+While nothing plays it writes nothing and sleeps. Measured: idle 0.0 % of a core and 28 MB; a sound every 0.5 s for 10 s 3.9 %.
+- **Differs from the plan: `paplay`, not `pw-cat`.** pw-cat reads its input inside its audio thread, so when her sounds pause that read waits there; paplay waits outside it and the
+  server plays silence. (A precaution: a glitch in other audio from pw-cat was not measured.) paplay comes with `libpulse`, like `pactl`: no new package.
+- **The open question, answered:** an open stream keeps the sound chip awake (measured: the card's PCM stays `RUNNING` while it is open, with pw-cat and with paplay, even without data).
+  So `[sound] keep_open = "mains"` (default): open while on mains power (in the mixer, where you can mute her), on battery it closes 30 s after her last sound; also "always" and "short".
+  A closed stream is not in the mixer: hence the mute switch, Tray > **Mute her** and the panel (`sound.muted`).
+- **Sounds** (Kenney "Interface Sounds", CC0, `License.txt` read): picked up (two rising "maximize"), head pat (three soft "glass"), poke (two "pluck"), landing (two "drop"; a hard landing
+  a low "bong"), chime (two "confirmation"), and for 3.7 alarm, timer, break. Chosen by name and measured pitch (rising, falling, how high), **not by ear**: the user judges them.
+  `app/defaults/sounds.json` says which file for what, with a gain per file. Each sound a little higher or lower (`pitch_vary` 6 %).
+- **`pop1.ogg` is not used:** the file has no licence in it, and its page (OpenGameArt "Pop sounds" by cogitollc) refuses automated reading. In sounds.json it is a pack with
+  `confirmed: false` (a third poke sound); set it to true when the licence is confirmed, then `python3 tools/import_sounds.py`.
+- **When:** picked up, head pat (also a poke on her head), poke, landing (impact over 450 px/s; over 1100 the hard one), and a `sound` field in reactions.toml (`chime`: charger in,
+  welcome back, unmuted). Never in Focus (also during a focus session) or quiet hours; alarms, timers and the break call are `[timers]` (`sound`, `volume`) and ring in both.
+- **Tests make no noise:** an instance with its own settings file (`ALICE_SETTINGS`, every test) plays everything at volume 0; the stream is the same. `ALICE_SOUND=1`: heard.
+
+**Muted, she notices** (`host.own_stream`, from the `pactl subscribe` she already had; it now runs while `dance.to_music` or `sound.on`): her stream's mute and volume in the mixer.
+- Muted (in the mixer, or with her switch): sad, **covers her mouth** ("Hands over her mouth"), tries to speak (a line: "Mmph?! ...I can't hear myself!"), and 2.5 s later **pouts with
+  Sad Idle** (Mixamo, new label "Sad, pouting (Mixamo)", weight 0: only by reaction). New reaction field `then` (a second clip, `then_after` seconds later, if she is still free).
+- Unmuted: happy, "Happy (Sachi)", a line, a chime. Both are `urgent` (past the strength's limit, quiet hours and her sleep), so that unmuting soon after muting is not swallowed
+  by Cozy's 2 minutes. (The plan names only muting as getting past the limit; unmuting is its other half.)
+- Turned far down (to 35 % or less, by 25 points or more) or far up (to 100 % or more, by 25 or more): a smaller reaction (a sad glance up / surprised), with a line. A dragged
+  slider is one change: what counts is where it stops (1.5 s).
+- WirePlumber remembers a mute per name: when her stream opens muted (you muted her yesterday), she notices that at once.
+
+**Settings and panel:** new `[sound]` (on, muted, volume, picked_up, head_pat, poke, landing, chime, pitch_vary, keep_open) and `[timers]` (sound, volume; 3.7 adds more). A new **Sound** tab;
+"Muted" also on the Quick tab; Tray > "Mute her". 159 options, each on one tab. New lines (English, Japanese): muted, unmuted, volume_down, volume_up. reactions.toml: 16 reactions.
+
+**Tests (no mouse, no keys, silent):** `sensetest.py` 127/127 (new: her stream in the mixer under her name, muted there → mouth, line, then the pout; unmuted; turned far down and up, once each;
+her switch closes the stream and silences her; Focus silences her sounds but a timer rings; on battery the stream closes after her last sound (test: 4 s)); hosttest 31/31; acttest 20/20;
+`paneltest.py --static` 5/5.
+- WirePlumber now remembers one more stream name, "Alice (test)", from the tests (left unmuted at 100 %).
+
 ## Switching her model
 
 Tray → Model (or right-click her → Model) lists every `.vrm` under `models/`. Or set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
@@ -892,7 +931,7 @@ Every round also: new options on the settings panel, its own automated test, thi
   Phase 4 needs it, and then only if you switch that on. A burst counts as one.
 - *User tests:* `notify-send`, a few real ones, five at once; changing songs.
 
-**3.5 Her own sound (M)**
+**3.5 Her own sound (M)** (built 2026-12-20: "Phase 3, round 3.5")
 - A stream named "Alice" in the mixer, from a small separate player (`pw-cat`; tried: shows as "Alice", can be muted alone). Not GStreamer inside her process: that deadlocked in the trial.
   Latency 20-40 ms, so that a sound does not lag behind her move.
 - Sound effects: picked up, head pat, landing, poke, a chime; slight pitch changes; volume, and a switch per kind. Focus and quiet hours: silent (alarms, timers and the break call are not: 3.7).

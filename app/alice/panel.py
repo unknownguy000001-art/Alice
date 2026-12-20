@@ -40,6 +40,7 @@ MUSIC = ('dance.to_music', 'Dances to music', 'While a music app plays.', {})
 STRENGTH = ('awareness.strength', 'How often she reacts', 'To what she notices. Focus: once in 10 minutes at most, without speech bubbles. Cozy: once in 2 minutes. Playful: once in 30 seconds.',
             {'choices': [('focus', 'Focus'), ('cozy', 'Cozy'), ('playful', 'Playful')]})
 TALK = ('interact.random_messages', 'Speech bubbles', 'A line now and then while she is dragged, sits or dances.', {})
+MUTE = ('sound.muted', 'Muted', 'None of her sounds (also Tray > Mute her). She notices, as when you mute her in the mixer.', {})
 PRESET = {'kind': 'preset', 'label': 'Frame rate', 'note': 'Sets all the frame rates at once.',
           'presets': [{'id': i, 'label': label, 'values': preset_keys(v)} for i, label, v in PRESETS]}
 
@@ -51,7 +52,7 @@ def buttons(*names):
 TABS = [
     ('quick', 'Quick', 'The settings you change most.', [
         ('How alive she is', [LIVE, PRESET, POWER, {'kind': 'live'}]),
-        ('Her', [SIZE, ACTIVITY, WANDER, STRENGTH, CURSOR, MUSIC, TALK]),
+        ('Her', [SIZE, ACTIVITY, WANDER, STRENGTH, CURSOR, MUSIC, TALK, MUTE]),
         ('Now', [buttons('pause', 'hide', 'bigscreen', 'picture', 'reset')]),
     ]),
     ('models', 'Models', 'Click one and she changes into it. Put your own .vrm files into the models folder.', [
@@ -164,6 +165,20 @@ TABS = [
                      ('dance.transition_seconds', 'Blend between dances', '', {'min': 0.2, 'max': 8, 'step': 0.1, 'unit': 's'})]),
         ('Apps she dances to', [('dance.apps', '', 'Names, or patterns such as firefox.*', {'kind': 'list', 'suggest': 'audio', 'hint': 'playing now'})]),
     ]),
+    ('sound', 'Sound', 'Her own sounds: a stream called “Alice” in your mixer, where you can turn her down or mute her (she notices). None in Focus or in quiet hours.', [
+        ('Her sounds', [('sound.on', 'Sounds', 'Off: she makes none (alarms and timers still ring, see below).', {}), MUTE,
+                        ('sound.volume', 'Volume', 'Of all her sounds, under the mixer’s own volume for her.', {'min': 0, 'max': 1, 'step': 0.05, 'scale': 100, 'unit': '%'}),
+                        ('sound.pitch_vary', 'A little different each time', 'Higher or lower, up to this much.', {'min': 0, 'max': 0.2, 'step': 0.01, 'scale': 100, 'unit': '%'})]),
+        ('When', [('sound.picked_up', 'You pick her up', '', {}),
+                  ('sound.head_pat', 'A head pat', '', {}),
+                  ('sound.poke', 'A poke', '', {}),
+                  ('sound.landing', 'She lands', 'After a fall or a throw.', {}),
+                  ('sound.chime', 'Some reactions', 'The charger goes in, you are back, she can be heard again.', {})]),
+        ('In the mixer', [('sound.keep_open', 'Her stream stays open', 'An open stream keeps the sound chip awake. Closed, she is not in the mixer until her next sound: use the mute switch here or in the tray.',
+                           {'choices': [('mains', 'On mains power'), ('always', 'Always'), ('short', '30 s after a sound')]})]),
+        ('Alarms and timers', [('timers.sound', 'They ring', 'Also in Focus and in quiet hours. Off: she only shows it.', {}),
+                               ('timers.volume', 'How loud', '', {'min': 0, 'max': 1, 'step': 0.05, 'scale': 100, 'unit': '%'})]),
+    ]),
     ('rates', 'Frame rates', 'More frames look smoother and cost more CPU. Her real rate is always the display’s divided by a whole number.', [
         (None, [PRESET, POWER, {'kind': 'live'}]),
         ('Moving', [('render.fps_drag', 'Dragged', 'The spot you hold stays under the cursor.', {'steps': FPS, 'unit': 'fps'}),
@@ -235,7 +250,7 @@ TABS = [
 
 # the tab of an option that is not described above, by its section
 HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour',
-        'dance': 'music', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
+        'dance': 'music', 'sound': 'sound', 'timers': 'sound', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
 NOT_ROWS = {'avatar.model'}                        # the cards on the Models tab
 TWICE = {'behavior.night_start', 'behavior.night_end'}       # her night is also her quiet hours: Behaviour and Awareness
 

@@ -4,7 +4,8 @@ the Awareness tab and later the AI read from.
     event    {t, what, value, since, weight, ...}     something changed; the last KEEP of them
              app, opened (at: its address), closed, workspace, switching (many in a minute), long (minutes in one app),
              away, charger, battery, heat, time, media (a player plays, pauses, stops), song (it plays another song),
-             notification (app, urgency 0..2, count: a burst is one)
+             notification (app, urgency 0..2, count: a burst is one), muted (her own sound: true / false, how: mixer |
+             switch), volume (her stream turned far down or up: 'down' | 'up', percent)
     now()    the situation at this moment; None for a sense that is switched off
 
 All of it lives in memory while she runs. Nothing here is written to a log or a file. Window titles are `Private`: a
@@ -130,6 +131,7 @@ class Senses:
         self.playing = None                   # {app, status, since, title (Private), _value}: the player you hear, or the last one
         self.notes = collections.deque(maxlen=50)    # when notifications came (bursts once), for "how many lately"
         self.burst = None                     # the last notification event, while more may join it
+        self.muted = None; self.volume = None # her own stream: muted ({on, how, since}), its volume in the mixer
         self.configure(settings)
 
     # --- settings ---
@@ -372,6 +374,15 @@ class Senses:
                   **({'corner': corner} if corner else {}))
         self.burst = {'last': t, 'e': self.events[-1]}
 
+    # --- her own sound (sound.py, host.own_stream): always noticed, it is about her ---
+    def own_sound(self, muted=None, volume=None, before=None, how='mixer'):
+        if muted is not None:
+            self.muted = {'on': bool(muted), 'how': how, 'since': self.clock()}
+            self.note('muted', bool(muted), 0.8, how=how)
+        if volume is not None:
+            self.volume = volume
+            self.note('volume', 'down' if before is not None and volume < before else 'up', 0.4, percent=volume, before=before)
+
     # --- the time ---
     def is_quiet(self):
         """Quiet hours: she notices, but does not react."""
@@ -412,6 +423,7 @@ class Senses:
             'time': {'part': self.part} if S['clock'] else None, 'quiet': self.is_quiet(),
             'media': {k: v for k, v in self.playing.items() if not k.startswith('_')} if self.playing else None,
             'notifications': {'hour': sum(1 for x in self.notes if t - x < 3600), 'last': self.notes[-1] if self.notes else None} if S['notifications'] else None,
+            'sound': {'muted': bool(self.muted and self.muted['on']), 'how': self.muted and self.muted['how'], 'volume': self.volume},
         }
 
     def recent(self, n=KEEP):

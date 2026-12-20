@@ -113,6 +113,24 @@
       "Something important just came in!",
       "Ooh, that one looks urgent!",
       "Hey, you might want to look at that one."
+    ],
+    "muted": [
+      "Mmph?! ...I can't hear myself!",
+      "Hey! Did you just mute me?",
+      "...! (no sound comes out)"
+    ],
+    "unmuted": [
+      "Ah, I can hear myself again!",
+      "Yay, my voice is back~",
+      "Thank you! Much better."
+    ],
+    "volume_down": [
+      "So quiet... can you still hear me?",
+      "Hey, don't turn me down so much~"
+    ],
+    "volume_up": [
+      "Whoa, that's loud!",
+      "Eek, too loud!"
     ]
   },
   "ja": {
@@ -216,6 +234,24 @@
       "なにか大事なのが来たよ！",
       "わっ、急ぎみたい！",
       "ねえ、あれ見たほうがいいかも。"
+    ],
+    "muted": [
+      "んむっ!? …声が出ない！",
+      "ちょっと！ミュートにしたでしょ？",
+      "…！（声が出ない）"
+    ],
+    "unmuted": [
+      "あっ、声が戻った！",
+      "やった、また聞こえる〜",
+      "ありがと！これでよし。"
+    ],
+    "volume_down": [
+      "小さすぎ…まだ聞こえる？",
+      "ねえ、そんなに下げないでよ〜"
+    ],
+    "volume_up": [
+      "わっ、大きい！",
+      "ひゃっ、うるさすぎ！"
     ]
   }
 }
