@@ -50,6 +50,7 @@ when). Notes and measurements: `docs/phase2-notes.md`.
    python3 tools/worldtest.py           # platforms, riding, falling, throws
    python3 tools/hosttest.py            # tray, windows, special workspace, settings watcher, main loop never stalls, her page crashes
    python3 tools/memtest.py --resize    # memory while her size changes (no mouse)
+   python3 tools/sensetest.py           # what she notices, her reactions, and that nothing private is written down (no mouse)
    python3 tools/paneltest.py           # the settings panel with a real mouse and keyboard (--shots: pictures of every tab)
    python3 tools/movetest.py            # Phase 2: every activity, screenshots in spike/results/movetest/
    python3 tools/lifetest.py --films    # life layer: idle cycling, cursor look-at, sway, face, emotes, sleep
@@ -70,6 +71,9 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/alice/world.py` | platforms from clients + monitor (stacking order: tiled < floating < fullscreen, then focus history) |
 | `app/alice/noctalia.py` | questions to Noctalia's socket, never waiting for the answer |
 | `app/alice/memory.py` | how much memory she uses (PSS, GPU buffers, systemd's total and peak); used by her log (a `memory` line a minute), `./alice check` and `memtest.py` |
+| `app/alice/senses.py` | **what she notices** (Phase 3): every sense reports here; `now()`, the last 200 events, private apps; in memory only. `Private` and `Secrets` keep titles out of the log |
+| `app/alice/laptop.py` | charger, battery, CPU temperature from `/sys`; the kernel's message when the charger goes in or out (`$ALICE_SYS`: a pretended laptop for tests) |
+| `app/web/js/react.js` | what she shows of it: a face, a clip, a line through `act.js`; the limits that keep it from being annoying |
 | `app/check.py` | `./alice check` |
 | `app/alice/settings.py` | defaults + user TOML merge with type checks; `set_values` (checked, all or nothing, comments kept); paths (`~/.config/alice`, `~/.local/state/alice`) |
 | `app/alice/panel.py` | **what is on the settings panel**: tabs, groups, the control for each option, ranges, presets. An option of `settings.toml` that is not described here still shows up by itself |
@@ -95,6 +99,7 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `tools/bartest.py`, `tools/blendtest.py`, `tools/acttest.py` | the bar shown/hidden (fingers measured in real pixels); interruptions, dead blending against cross-fades; the command interface |
 | `tools/movetest.py`, `tools/perftest.py`, `tools/clipsheet.py` | Phase 2 tests (see `docs/phase2-notes.md`) |
 | `tools/lifetest.py`, `tools/staytest.py` | life layer test; long-stay (freeze) test |
+| `tools/sensetest.py` | the senses: rules (`--rules`, 2 s, without her), reactions, and live with a pretended battery; searches every file she writes for private texts |
 | `tools/memtest.py` | memory: idle and model switching, or `--resize` (wheel and Size slider); does not use the mouse |
 | `tools/paneltest.py` | the settings panel; its keys come from `VirtualKeyboard` in `spike/tools/vpointer.py` and are only sent after checking who has the keyboard |
 
@@ -105,7 +110,8 @@ frames are drawn: fps, modes, rafHz, p50/p99, late, timerLate, jsMsP50), `error`
 `command` {pause|resume|hidden|shown|reset|panel-close|do (what)}, `screencast` {active}, `cursor` {x, y} (monitor-local, only
 when it moved). The settings panel: page → host `panel` {open}, `panelrect` (its input box), `set` {section, key, value, show},
 `set-many` {changes}, `panel-do` {name, what}, `portrait` {path, data}; host → page `panel` {panel, state, root, tab},
-`panel-state`, `models`, `suggest`, `note` {text, keys} (a refused value). Control: D-Bus `dev.alice.<unit>` `/dev/alice/Control` `dev.alice.Control.Toggle()` / `Do(s)` / `Status()` (JSON). Page → host evt also: clips
+`panel-state`, `models`, `suggest`, `note` {text, keys} (a refused value). What she notices: host → page `sense` {event (no title), quiet}, and `aware` {now, events, on}
+(with titles; only while the live list is on the screen: `panel-do` aware on/off). Control: D-Bus `dev.alice.<unit>` `/dev/alice/Control` `dev.alice.Control.Toggle()` / `Do(s)` / `Status()` (JSON). Page → host evt also: clips
 {loaded, missing, metrics}, brain {start|done|abort}, jump, takeoff, arrived.
 Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_LOG`. Test overrides:
 `ALICE_SETTINGS`, `ALICE_SECONDS`, `ALICE_UNIT` (launcher).

@@ -38,7 +38,8 @@ class ActTest(climbtest.Climb):
         diff = {n: (acts.get(n), doc.get(n)) for n in acts.keys() | doc.keys() if acts.get(n) != doc.get(n)}
         self.check('docs/actions.md lists the same actions and options as act.js', not diff, f'{len(acts)} actions' if not diff else str(diff))
         brain = set(re.findall(r'\*do_(\w+)\(', read('app', 'web', 'js', 'brain.js')))
-        self.check('every action has its routine (wake is none)', acts.keys() - {'wake'} <= brain, str(acts.keys() - {'wake'} - brain))
+        at_once = {'wake', 'say', 'look'}                  # (nothing for her body to do)
+        self.check('every action has its routine', acts.keys() - at_once <= brain, str(acts.keys() - at_once - brain))
         from alice import tray
         menu = {w for _i, _l, w in tray.DO} | {m[2] for m in tray.CLIP_MENUS if m[2]}
         self.check('every Do menu entry is one of them', menu <= acts.keys(), str(menu - acts.keys()))

@@ -133,6 +133,26 @@ awake_minutes = 90    # roughly how long she stays up before she is tired
 sleep_minutes = 20    # how long a full recharge takes
 bored_seconds = 180   # standing around this long makes her fully bored
 
+[awareness]
+# What she notices while you use the computer. It stays in memory while she runs: nothing of it is written to a file
+# or a log, and nothing leaves this computer. A sense that is off is not looked at at all.
+apps = true           # which app you are in and for how long, apps opening and closing, the workspace
+idle = true           # whether you are at the keyboard and mouse
+power = true          # the charger and the battery
+heat = true           # how warm the processor is
+clock = true          # morning, day, evening, night
+react = true          # she shows it (a happy face when the charger goes in); off: she only notices
+quiet_hours = true    # from behavior.night_start to night_end she notices but doesn't react (a nearly empty battery
+                      # still counts)
+away_minutes = 5      # no key and no mouse for this long: you are away
+battery_low = 20      # %: low from here on
+hot_degrees = 90      # °C: the processor is hot from here on
+# Apps she only knows as "a private app": not their name, not their window's title. Window classes as in
+# [hide], as regular expressions, any case.
+private_apps = ["org\\.keepassxc\\.KeePassXC", "keepassxc", "(com\\.)?bitwarden.*", "1password", "proton-?pass", "enpass", "org\\.gnome\\.(seahorse|World\\.Secrets).*", "org\\.kde\\.kwalletmanager.*", ".*pinentry.*", "gcr-prompter", ".*polkit.*"]
+private_titles = ["\\bbank(ing)?\\b", "paypal", "private browsing", "incognito", "inkognito", "privater? (modus|tab|fenster)"]   # the same
+                      # for any window whose title has one of these in it: a bank's page in your browser
+
 [dance]
 # Dance to music (Mate Engine's): while one of these apps plays audio she dances, changing dances now and then.
 # Audio is never read: an app counts as playing while its stream is open, not paused, not muted and not at

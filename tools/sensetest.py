@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""Senses test: what she notices (app/alice/senses.py), what she shows of it (web/js/react.js), and that nothing
+private is ever written down.
+
+    python3 tools/sensetest.py [--model models/x.vrm] [--rules]      --rules: only the part without her (2 s)
+
+1. The rules, without her: apps, private ones, away, charger, battery, heat, day parts, switches; what a reading costs.
+2. The limits on her reactions (react.js), with a clock of its own.
+3. Her log refuses private texts, also inside an error.
+4. Live, with a pretended battery and charger ($ALICE_SYS): she is happy when the charger goes in, tired when the battery
+   is low, quiet in quiet hours (an almost empty battery still counts), the live list, a sense switched off, a private app.
+5. A window with a marker as its title, an error that contains it: the marker is in no file she writes; neither is any
+   title of the windows that are open now.
+
+No mouse, and the keyboard focus stays where it is: its window opens without it."""
+import argparse, io, json, os, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'app')]
+import hosttest, lifetest  # noqa: E402
+from lifetest import events, now_t, wait_for, run  # noqa: E402
+from alice import host as alice_host, laptop, senses, settings as cfg  # noqa: E402
+
+OUT = os.path.join(ROOT, 'spike', 'results', 'sensetest')
+hosttest.OUT = lifetest.OUT = OUT
+lifetest.LOG, lifetest.SETTINGS = os.path.join(OUT, 'alice.jsonl'), os.path.join(OUT, 'settings.toml')
+SYS = os.path.join(OUT, 'sys')
+MARK = 'ZEBRA-7731 my secret page'
+REACT = '''
+import { React } from '%s';
+let busy = null, asleep = false, calm = true, on = true;
+const done = [], log = [];
+const act = { do: (a, o) => done.push(a + (o.line ? ':' + o.line : '')), set_mood: (m) => done.push(m) };
+const make = () => new React({ act, settings: () => ({ awareness: { react: on }, interact: { random_messages: true } }), busy: (u) => (asleep && !u ? 'asleep' : busy), calm: () => calm, asleep: () => asleep, log: (_k, d) => log.push(d) });
+const charger = { what: 'charger', value: true }, low = { what: 'battery', value: 'low' }, empty = { what: 'battery', value: 'very low' };
+const out = {}, take = (k) => { out[k] = done.splice(0).join(' '); };
+let r = make(), t = 1e6;
+r.notice(charger, false, t); take('charger');
+r.notice(charger, false, t + 5e3); take('again after 5 s');
+r.notice({ what: 'charger', value: false }, false, t + 6e3); take('charger out');
+r.notice(low, false, t + 7e3); take('battery 7 s later'); r.tick(t + 11e3); take('... after the pause');
+r = make(); busy = 'held'; r.notice(low, false, t); r.tick(t + 60e3); take('dragged'); busy = null; r.tick(t + 61e3); take('let go');
+r = make(); busy = 'held'; r.notice(charger, false, t); busy = null; r.tick(t + 20e3); take('charger, let go 20 s later');
+r = make(); r.notice(low, true, t); take('quiet hours'); r.notice(empty, true, t + 1e3); take('quiet hours, nearly empty');
+r = make(); asleep = true; r.notice(low, false, t); take('asleep'); r.notice(empty, false, t); take('asleep, nearly empty'); asleep = false;
+r = make(); calm = false; r.notice(low, false, t); take('busy with something'); calm = true;
+r = make(); busy = 'held'; r.notice(low, false, t); r.notice(charger, false, t + 2e3); busy = null; r.tick(t + 4e3); take('low while dragged, then plugged in');
+on = false; r = make(); r.notice(charger, false, t); take('switched off');
+console.log(JSON.stringify(out));
+'''
+WANT = {'charger': 'happy emote', 'again after 5 s': '', 'charger out': '', 'battery 7 s later': '', '... after the pause': 'tired gesture say:battery_low',
+        'dragged': '', 'let go': 'tired gesture say:battery_low', 'charger, let go 20 s later': '', 'quiet hours': '', 'quiet hours, nearly empty': 'tired gesture say:battery_very_low',
+        'asleep': '', 'asleep, nearly empty': 'wake tired say:battery_very_low', 'busy with something': 'tired say:battery_low',
+        'low while dragged, then plugged in': 'happy emote', 'switched off': ''}
+
+
+class Feed:
+    """senses.py with a clock and a timer that this test moves"""
+    def __init__(self, at=(2026, 12, 20, 12, 0), **awareness):
+        self.S = cfg.defaults()
+        self.S['awareness'].update(awareness)
+        self.t, self.due, self.got, self.changes = time.mktime((*at, 0, 0, 0, -1)), [], [], 0
+        self.s = senses.Senses(self.S, self.got.append, lambda ms, fn: self.due.append((self.t + ms / 1000, fn)), self.change, clock=lambda: self.t, label=str.title)
+
+    def change(self):
+        self.changes += 1
+
+    def go(self, seconds):
+        self.t += seconds
+        for d in [d for d in self.due if d[0] <= self.t]:
+            self.due.remove(d); d[1]()
+
+    def open(self, a, cls, title):
+        self.s.hear('openwindow', f'{a},1,{cls},{title}')
+
+    def focus(self, a, cls='', title='', settle=1):
+        self.s.hear('activewindow', f'{cls},{title}'); self.s.hear('activewindowv2', a)
+        self.go(settle)
+
+    def take(self):
+        out = [(e['what'], e['value']) for e in self.got]
+        self.got.clear()
+        return out
+
+    def battery(self, percent, charger, temp=50.0):
+        self.s.laptop({'charger': charger, 'percent': percent, 'status': ''}, temp)
+
+
+class Test(hosttest.Host):
+    # --- 1 ---
+    def rules(self):
+        f = Feed()
+        f.open('aa', 'firefox', 'News, and more'); f.open('bb', 'foot', 'shell')
+        self.check('windows open: noticed', f.take() == [('opened', 'Firefox'), ('opened', 'Foot')])
+        f.focus('aa', settle=0.1); f.focus('bb', settle=0.1); f.focus('aa')
+        self.check('alt-tab through three: only where you stop counts', f.take() == [('app', 'Firefox')])
+        f.go(600); f.s.hear('windowtitlev2', 'aa,Another page'); f.go(1)
+        n = f.s.now()['app']
+        self.check('another page of the same app: still in it, the title is new', f.take() == [] and n['title'].show() == 'Another page' and f.t - n['since'] > 600)
+        f.focus('bb')
+        e = f.s.recent(1)[0]
+        self.check('how long you were in the last one', (e['value'], e['before']) == ('Foot', 'Firefox') and 600 <= e['before_s'] <= 605, e['before_s'])
+        f.s.hear('workspacev2', '2,2'); f.s.hear('workspacev2', '2,2'); f.focus('', settle=1)
+        self.check('another workspace, with nothing on it', f.take()[1:] == [('workspace', '2'), ('app', None)] and f.s.now()['app'] is None)
+        f.s.hear('closewindow', 'bb')
+        self.check('a window closes', f.take() == [('closed', 'Foot')])
+
+        f.open('cc', 'org.keepassxc.KeePassXC', 'my.kdbx - KeePassXC'); f.focus('cc')
+        n = f.s.now()['app']
+        self.check('a private app: no name, no title', f.take() == [('opened', senses.PRIVATE_APP), ('app', senses.PRIVATE_APP)] and n['name'] == senses.PRIVATE_APP and 'title' not in n)
+        f.focus('aa'); f.take(); f.s.hear('windowtitlev2', 'aa,My Bank: your account'); f.go(1)
+        self.check('a private page in an app that is not', f.take() == [('app', senses.PRIVATE_APP)] and 'title' not in f.s.now()['app'])
+        self.check('... nothing private in what she keeps', not any(x in repr(f.s.recent()) + repr(f.s.view()) for x in ('kdbx', 'KeePass', 'Keepass', 'My Bank')))
+        f = Feed(); f.open('aa', 'newsreader', 'Morning paper'); f.focus('aa'); f.focus('')
+        f.S['awareness']['private_apps'] = ['news.*']; f.s.configure(f.S)
+        self.check('an app made private later: gone from what she had noticed', not any(x in repr(f.s.view()).lower() for x in ('newsreader', 'morning')) and senses.PRIVATE_APP in repr(f.s.recent()))
+
+        f = Feed(); f.s.away(True, 300); f.go(1200); f.s.away(False)
+        e = f.s.recent(1)[0]
+        self.check('you go away and come back', f.take() == [('away', True), ('away', False)] and e['gone_s'] == 1500, e['gone_s'])
+        f = Feed()
+        f.battery(80, True); a = f.take(); f.battery(80, False); f.battery(21, False); f.battery(20, False); f.battery(19, False); f.battery(20, False); f.battery(10, False); f.battery(9, True)
+        self.check('charger and battery: each change once, the first reading is none', (a, f.take()) == ([], [('charger', False), ('battery', 'low'), ('battery', 'very low'), ('charger', True)]))
+        f = Feed(); f.battery(15, False)
+        self.check('she starts on a low battery: that counts', f.take() == [('battery', 'low')])
+        f = Feed(); f.battery(None, True, None)
+        self.check('a computer without a battery', f.take() == [] and f.s.now()['battery'] is None and f.s.now()['heat'] is None)
+        f = Feed()
+        for t in (95, 60, 92, 93, 95, 80, 74):
+            f.battery(80, True, t)
+        self.check('hot only when it stays hot', f.take() == [('heat', True), ('heat', False)])
+        f = Feed(at=(2026, 12, 20, 16, 50)); f.go(1200); f.s.daytime()
+        self.check('the day goes on', f.take() == [('time', 'evening')])
+        q = [h for h in range(24) if Feed(at=(2026, 12, 20, h, 30)).s.is_quiet()]
+        self.check('quiet hours are her night', q == [0, 1, 2, 3, 4, 5, 6, 23] and not Feed(at=(2026, 12, 20, 2, 0), quiet_hours=False).s.is_quiet(), q)
+
+        f = Feed(); f.open('aa', 'foot', 'x'); f.focus('aa'); f.battery(50, False); f.s.away(True, 60); f.take()
+        for k in senses.SENSES:
+            f.S['awareness'][k] = False
+        f.s.configure(f.S); f.open('bb', 'foot', 'y'); f.focus('bb'); f.battery(5, False, 99.0); f.s.away(False); f.go(40000); f.s.daytime()
+        n = f.s.now()
+        self.check('every sense off: forgotten, and nothing new', f.take() == [] and not f.s.recent() and not any(n[k] for k in ('app', 'workspace', 'away', 'charger', 'battery', 'heat', 'time')), n)
+        f.S['awareness']['apps'] = True; f.s.configure(f.S)
+        self.check('switched on again: she knows the app you are in', f.s.now()['app'] and f.s.now()['app']['name'] == 'Foot')
+        f = Feed()
+        for i in range(500):
+            f.open(f'{i:x}', 'foot', f'shell {i}')
+        self.check('she keeps the last 200', len(f.s.events) == senses.KEEP == 200)
+
+        def cost(fn, n=400):
+            t = time.perf_counter()
+            for _ in range(n):
+                fn()
+            return (time.perf_counter() - t) / n * 1000
+        clients = json.loads(run(['hyprctl', '-j', 'clients']).stdout or '[]')
+        c = {'battery and charger': cost(laptop.read_power), 'CPU temperature': cost(laptop.cpu_temp), 'the window list': cost(lambda: f.s.windows(clients, '1')),
+             'a window event': cost(lambda: f.focus('1', 'foot', 'shell')), 'an error line cleaned': cost(lambda: f.s.secrets.clean('x' * 400))}
+        self.check('every reading is short', max(c.values()) < 2, ', '.join(f'{k} {v:.3f} ms' for k, v in c.items()))
+
+    # --- 2 ---
+    def limits(self):
+        p = subprocess.run(['node', '--input-type=module', '-e', REACT % ('file://' + os.path.join(ROOT, 'app', 'web', 'js', 'react.js'))], capture_output=True, text=True, timeout=20)
+        got = json.loads(p.stdout) if p.returncode == 0 else {}
+        for k, want in WANT.items():
+            self.check(f'reaction, {k}: {want or "none"}', got.get(k) == want, '' if got.get(k) == want else got.get(k, p.stderr[-300:]))
+
+    # --- 3 ---
+    def log(self):
+        path, real = os.path.join(OUT, 'log-only.jsonl'), sys.stderr
+        if os.path.exists(path):
+            os.remove(path)
+        os.environ['ALICE_LOG'] = path
+        log, sys.stderr = alice_host.Log(), io.StringIO()
+        try:
+            t = 'Größe "quoted" ' + MARK
+            log.secrets.add(MARK, t)
+            log('evt', kind='x', title=senses.Private(MARK), deep=[{'a': senses.Private(t)}])
+            log('error', where='page', msg=f'TypeError: {t}', stack=['at ' + MARK])
+            try:
+                {}[t]
+            except KeyError:
+                log.exception(*sys.exc_info())
+            printed = sys.stderr.getvalue()
+        finally:
+            sys.stderr = real; del os.environ['ALICE_LOG']
+        with open(path) as f:
+            txt = f.read()
+        self.check('her log: a private text, an error with one in it, a printed traceback', 'ZEBRA' not in txt + printed + log.last_error and txt.count('(private)') >= 5 and 'KeyError' in printed, txt.count('(private)'))
+
+    # --- 4, 5 ---
+    def fake(self, **v):
+        self.laptop = {**getattr(self, 'laptop', {}), **v}
+        for path, val in (('power_supply/ACAD/type', 'Mains'), ('power_supply/ACAD/online', int(self.laptop['charger'])), ('power_supply/BAT1/type', 'Battery'),
+                          ('power_supply/BAT1/capacity', self.laptop['percent']), ('power_supply/BAT1/status', ''), ('hwmon/hwmon0/name', 'coretemp'), ('hwmon/hwmon0/temp1_input', 48000)):
+            p = os.path.join(SYS, 'class', path)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, 'w') as f:
+                f.write(f'{val}\n')
+
+    def set(self, *changes):
+        """change her settings file as you would, by hand"""
+        with open(lifetest.SETTINGS) as f:
+            txt = f.read()
+        for a, b in changes:
+            if a not in txt:
+                raise RuntimeError(f'not in the settings: {a}')
+            txt = txt.replace(a, b)
+        t = now_t()
+        with open(lifetest.SETTINGS, 'w') as f:
+            f.write(txt)
+        wait_for(lambda: events('settings-reloaded', since=t), 4)
+
+    def senses(self):
+        return self.status().get('senses') or {'now': {}, 'recent': []}
+
+    def happens(self, name, pred, **laptop_now):
+        """the pretended laptop changes: her 'react' line"""
+        t, n = now_t(), len(events('react'))
+        self.fake(**laptop_now); self.do('test:laptop')
+        e = wait_for(lambda: next(iter(events('react')[n:]), None), 5)
+        self.check(name, bool(e) and pred(e), {k: v for k, v in (e or {}).items() if k in ('to', 'clip', 'line', 'not')})
+        return t
+
+    def stat(self, pred, timeout=6, since=0):
+        return wait_for(lambda: next((s for s in events(typ='stats', since=since) if pred(s)), None), timeout)
+
+    def ui(self, name):
+        t = now_t()
+        self.do(f'test:ui {name}')
+        return wait_for(lambda: next((e for e in events('ui', since=t) if e['name'] == name), None), 3) or {}
+
+    def live(self):
+        with open(os.path.join(ROOT, 'app', 'defaults', 'messages.json')) as f:
+            lines = json.load(f)['en']
+        self.fake(charger=False, percent=60)
+        self.start(ALICE_SYS=SYS)
+        if not wait_for(lambda: events('clips'), 40):
+            raise RuntimeError('her page never loaded')
+        if not self.stat(lambda s: s['state'] == 'ground' and s['pose'] == 'stand' and not s.get('shot'), 30):
+            raise RuntimeError('she never stood')
+        n = self.senses()['now']
+        act = json.loads(run(['hyprctl', '-j', 'activewindow']).stdout or '{}')
+        want = act.get('class') and senses.app_label(act['class'])
+        self.check('she knows the app you are in, the battery, the temperature', (n['app'] or {}).get('name') in (want, senses.PRIVATE_APP) if want else n['app'] is None, [n['battery'], n['heat'], n['time']])
+
+        t = self.happens('the charger goes in: she is happy', lambda e: e['to'] == 'charger' and e.get('clip') is True, charger=True)
+        self.check('... the clip comes through act.js, by her senses', wait_for(lambda: [e for e in events('brain', since=t) if e.get('start') == 'emote' and e.get('by') == 'sense'], 5) and
+                   self.stat(lambda s: (s.get('lastShot') or s.get('shot')) and 'happy01' in json.dumps(s), 6, t))
+        self.fake(charger=False); self.do('test:laptop'); wait_for(lambda: self.senses()['now']['charger']['on'] is False, 3)
+        self.happens('... out and in again at once: not a second time', lambda e: e.get('not') == 'not again so soon', charger=True)
+        self.fake(charger=False); self.do('test:laptop')
+        wait_for(lambda: self.stat(lambda s: not s.get('shot') and s['task'] == 'rest', 2, now_t() - 2), 20)
+        t, n = now_t(), len(events('react'))
+        self.fake(percent=15); self.do('test:laptop')
+        e = wait_for(lambda: next((e for e in events('react')[n:] if 'line' in e), None), 15)
+        self.check('the battery is low: tired, with one line', bool(e) and e['line'] == 'battery_low', e and {k: e.get(k) for k in ('to', 'clip', 'line')})
+        s = self.stat(lambda s: s.get('bubble') and s.get('tired', 0) > 0.5, 8, t)
+        self.check('... her head droops, the line is in her bubble', bool(s) and s['bubble'] in lines['battery_low'], s and (s['tired'], s['bubble']))
+        self.check('... it passes', self.stat(lambda s: s.get('tired') == 0 or s.get('tired', 1) < 0.05, 25, (s or {}).get('t', 0)))
+
+        self.set(('night_start = 0', 'night_start = 0  # quiet all day:'), ('night_end = 0', 'night_end = 24'))
+        self.happens('quiet hours: the charger goes in, she only notices', lambda e: e.get('not') == 'quiet hours', charger=True)
+        self.happens('... a battery that is nearly empty still counts', lambda e: e.get('line') == 'battery_very_low', charger=False, percent=8)
+        self.set(('night_end = 24', 'night_end = 0'))
+
+        t = now_t()
+        self.do("say text='" + MARK + "'")
+        s = self.stat(lambda s: s.get('bubble'), 4, t)
+        self.check('say: a text of its own never gets into the log', wait_for(lambda: any(x.get('bubble') == '(private)' for x in events(typ='stats', since=t)), 5) and s)
+        self.do('look at=left seconds=3')
+        self.check('look: she turns her head there', self.stat(lambda s: s['look'][2] > 0.3 and s['look'][0] < -0.4, 5, t), [s['look'] for s in events(typ='stats', since=t)][-3:])
+
+        unit, c = self.window(1, 'float = true, move = { 60, 60 }, size = { 300, 160 }', MARK)
+        cls, name = c['class'], senses.app_label(c['class'])
+        self.check('a window opens: noticed', wait_for(lambda: any(e['what'] == 'opened' and e['value'] == name for e in self.senses()['recent']), 3), name)
+        self.do('test:private-error')
+        e = wait_for(lambda: next((e for e in events(typ='error') if 'KeyError' in e.get('msg', '')), None), 4)
+        self.check('an error with its title in it: logged without it', bool(e) and '(private)' in e['msg'], e and e['msg'])
+
+        self.do('settings tab=awareness')
+        u = wait_for(lambda: (x := self.ui('aware:power')).get('found') and '8 %' in x.get('text', '') and x, 6) or {}
+        self.check('the live list on the Awareness tab', bool(u), u.get('text'))
+        print('        ' + ' | '.join(str(self.ui(f'aware:{k}').get('text')) for k in ('app', 'space', 'you', 'heat', 'time')))
+        if self.a.shot:
+            run(['grim', '-o', 'eDP-1', os.path.join(OUT, 'panel.png')])
+        self.stop(unit)
+        ok = wait_for(lambda: f'{name} closed' in (self.ui('aware:lately').get('text') or ''), 4)
+        self.check('... a window closes: the list says so', ok, self.ui('aware:lately').get('text', '')[:60])
+        self.do('settings close')
+
+        self.set(('private_apps = [', r'private_apps = ["alice\\.test\\.host2", '))
+        wait_for(lambda: not hosttest.clients(cls), 5)
+        unit, c = self.window(2, 'float = true, move = { 60, 60 }, size = { 300, 160 }', MARK)
+        self.check('an app you made private: opened, without its name', wait_for(lambda: self.senses()['recent'][-1]['value'] == senses.PRIVATE_APP, 3), self.senses()['recent'][-1]['value'])
+        self.set(('apps = true           #', 'apps = false          #'))
+        before = len(self.senses()['recent'])
+        self.stop(unit); wait_for(lambda: not hosttest.clients('alice.test.host2'), 5); time.sleep(0.5)
+        s = self.senses()
+        self.check('apps switched off: she forgets them and looks no more', s['now']['app'] is None and not any(e['what'] in ('app', 'opened', 'closed') for e in s['recent']), f"{before} -> {len(s['recent'])} events")
+        self.loop('with her senses')
+        errs = [e for e in events(typ='error') if 'KeyError' not in e.get('msg', '')]
+        self.check('no other errors', not errs, errs[0].get('msg') if errs else '')
+
+    def nothing_written(self):
+        titles = {c.get('title', '') for c in json.loads(run(['hyprctl', '-j', 'clients']).stdout or '[]')}
+        titles = {t for t in titles if len(t) >= 12 and ' ' in t}            # (a short one can be in there by chance)
+        files = [os.path.join(OUT, f) for f in ('alice.jsonl', 'alice.out', 'state.json') if os.path.exists(os.path.join(OUT, f))]
+        txt = ''.join(open(f, errors='replace').read() for f in files)
+        self.check('her files: the marker title is in none of them', 'ZEBRA' not in txt and '7731' not in txt, f'{len(files)} files, {len(txt) // 1000} kB')
+        self.check('... nor the private app, nor a title of the windows that are open now', 'alice.test.host2' not in txt and not any(t in txt or json.dumps(t)[1:-1] in txt for t in titles), f'{len(titles)} titles looked for')
+
+    def main(self):
+        print('== Alice senses test', flush=True)
+        os.makedirs(OUT, exist_ok=True)
+        try:
+            self.rules(); self.limits(); self.log()
+            if not self.a.rules:
+                self.live(); self.nothing_written()
+        finally:
+            for u in self.units:
+                self.stop(u)
+        ok = all(self.results)
+        print(f"== {'PASS' if ok else 'FAIL'} ({sum(self.results)}/{len(self.results)})")
+        return 0 if ok else 1
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--model'); ap.add_argument('--root', default=ROOT); ap.add_argument('--rules', action='store_true')
+    ap.add_argument('--shot', action='store_true', help='a picture of the screen with the Awareness tab (spike/results/, never committed)')
+    sys.exit(Test(ap.parse_args()).main())

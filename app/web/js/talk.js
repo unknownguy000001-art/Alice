@@ -12,6 +12,8 @@ export class Talk {
     this.text = ''; this.shown = 0; this.startT = 0; this.until = 0; this.leftAt = 0;
     this.last = new Map();             // state -> last line, so the same line doesn't come twice in a row
     this.gap = [5, 10];
+    this.firm = false;                 // this line is said to the end: no other one over it, not cut when her state changes
+    this.own = false;                  // not from messages.json: never written to the log
   }
 
   get talking() { return this.text && this.shown < this.text.length; }
@@ -23,11 +25,11 @@ export class Talk {
     if (state !== this.state) {
       this.state = state;
       if (state && on) this.nextAt = now + 400 + Math.random() * 800;      // a line soon after she starts
-      if (!state && this.text) this.leftAt = now;
+      if (!state && this.text && !this.firm) this.leftAt = now;
     }
     if (state && on && now >= this.nextAt) {
       this.nextAt = now + (this.gap[0] + Math.random() * (this.gap[1] - this.gap[0])) * 1000;
-      if (Math.random() < CHANCE && !this.talking) this.say(this.pick(state, settings.message_language), now);
+      if (Math.random() < CHANCE && !this.talking && !this.firm) this.say(this.pick(state, settings.message_language), now);
     }
     if (this.text) {
       const n = Math.min(this.text.length, Math.floor((now - this.startT) / 1000 * CHARS_PER_S));
@@ -47,15 +49,16 @@ export class Talk {
     return line;
   }
 
-  say(text, now = performance.now()) {
+  say(text, now = performance.now(), { firm = false, own = false } = {}) {
     if (!text) return;
+    this.firm = firm; this.own = own;
     this.text = text; this.shown = 0; this.startT = now; this.leftAt = 0;
     this.until = now + Math.max(SHOW_S * 1000, (text.length / CHARS_PER_S + 3) * 1000);
     this.el.textContent = ' '; this.el.hidden = false; this.el.classList.add('speech');
   }
 
   clear() {
-    this.text = ''; this.shown = 0; this.leftAt = 0;
+    this.text = ''; this.shown = 0; this.leftAt = 0; this.firm = this.own = false;
     this.el.textContent = ''; this.el.hidden = true; this.el.classList.remove('speech');
   }
 

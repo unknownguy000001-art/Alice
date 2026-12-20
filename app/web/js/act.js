@@ -6,6 +6,7 @@
 //   go_to(surface, options)    'floor' | 'bar' | 'active' (the focused window) | 'left' | 'right' (the screen's sides)
 //                              | a window (its Hyprland address or its class)
 //   set_mood(name, options)    one of MOODS; options: level 0..1, seconds
+// `say` and `look` happen at once, over whatever she is doing; the rest are things her body does, one at a time.
 //
 // Each returns { ok, error }: ok means she took the order, not that she has done it. What happens then is in the log:
 // 'brain' events { start, by, options } and { done } or { abort }, or a reason why not ({ climb: 'nothing to climb' }).
@@ -14,11 +15,12 @@ export const ACTIONS = {
   sit: ['seconds'], sitfloor: ['seconds'], dangle: ['seconds'], lie: ['seconds'], lean: ['seconds', 'dir'], peek: ['seconds', 'dir'],
   sleep: ['minutes'], wake: [], holdhand: [],
   jump: ['to'], climb: ['to', 'route'], climbdown: ['how'], hang: ['to'], fly: ['to'], visit: ['seconds'], go_to: ['surface'],
+  say: ['text', 'line'], look: ['at', 'seconds'],
 };
 // what each option may be: a number range or a list of words (anything else: free text)
 const VALUES = { seconds: [1, 3600], minutes: [1, 600], level: [0, 1], dir: ['left', 'right'], route: ['side', 'front', 'screen'],
   how: ['clip', 'slide', 'drop'] };
-export const MOODS = ['happy', 'surprised', 'relaxed', 'angry', 'sad'];
+export const MOODS = ['happy', 'surprised', 'relaxed', 'angry', 'sad', 'tired'];
 
 // wrong or unknown options are refused with a reason (an AI can read it and try again)
 function check(allowed, options) {
@@ -39,7 +41,7 @@ function check(allowed, options) {
 }
 
 export class Act {
-  // c: { brain(), mood(name, level, holdMs), log(kind, data) }
+  // c: { brain(), mood(name, level, holdMs), say({ text, line }) false: no such line, look(at, ms) false: no such place, log(kind, data) }
   constructor(c) { this.c = c; }
 
   do(action, options = {}, by = 'you') {
@@ -48,6 +50,19 @@ export class Act {
     const c = check(ACTIONS[action], options);
     if (c.error) return this._no(action, c.error);
     if (action === 'go_to' && !c.options.surface) return this._no(action, 'go_to needs a surface');
+    if (action === 'say') {
+      const { text, line } = c.options;
+      if (!text && !line) return this._no(action, 'say needs a text or a line');
+      if (!this.c.say(c.options)) return this._no(action, `there is no line "${line}"`);
+      this.c.log('say', { line: line ?? null, by });              // (never the text: it may hold something private)
+      return { ok: true };
+    }
+    if (action === 'look') {
+      const at = c.options.at || 'you';
+      if (!this.c.look(at, (c.options.seconds ?? 3) * 1000)) return this._no(action, `there is no "${at}" to look at`);
+      this.c.log('look', { at, by });
+      return { ok: true };
+    }
     // her own choice starts at once (she only chooses when she is free); an order waits until her body is free for it
     const brain = this.c.brain();
     if (by === 'her') brain.start(action, performance.now(), false, c.options, by); else brain.request(action, c.options, by);

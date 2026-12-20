@@ -33,7 +33,7 @@ def _merge(base, user, path, errors):
             elif want is int and isinstance(v, float):
                 pass                      # numbers are interchangeable; keep the float
             elif not isinstance(v, want) or (want is int and isinstance(v, bool)):
-                errors.append(f'{where} should be {want.__name__}, got {v!r}')
+                errors.append(f'{where} should be {want.__name__}' + ('' if k.startswith('private_') else f', got {v!r}'))
                 continue
             base[k] = v
 
@@ -170,7 +170,8 @@ def defaults():
 
 
 # lists of regular expressions (app names, page addresses): a broken one is refused
-PATTERNS = {('dance', 'apps'), ('hide', 'video_sites'), ('hide', 'always_apps'), ('hide', 'never_apps'), ('hide', 'game_apps')}
+PATTERNS = {('dance', 'apps'), ('hide', 'video_sites'), ('hide', 'always_apps'), ('hide', 'never_apps'), ('hide', 'game_apps'),
+            ('awareness', 'private_apps'), ('awareness', 'private_titles')}
 
 
 def coerce(section, key, value, base=None):

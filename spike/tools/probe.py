@@ -8,6 +8,7 @@ from gi.repository import Gdk, Gtk, GLib
 
 SECS = float(sys.argv[1]) if len(sys.argv) > 1 else 30
 APP_ID = sys.argv[2] if len(sys.argv) > 2 else 'alice.spike.probe'
+TITLE = sys.argv[3] if len(sys.argv) > 3 else 'alice-spike-probe'
 t0 = time.time()
 
 
@@ -16,7 +17,7 @@ def log(**kw):
 
 
 def activate(app):
-    win = Gtk.ApplicationWindow(application=app, title='alice-spike-probe')
+    win = Gtk.ApplicationWindow(application=app, title=TITLE)
     win.set_default_size(480, 360)
     label = Gtk.Label(label='click probe\n(clicks that reach me are logged)')
     win.set_child(label)

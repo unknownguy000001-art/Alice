@@ -13,6 +13,7 @@ const ICONS = {          // 20 x 20, strokes
   behaviour: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14M12.800 7.200l-1.700 3.900-3.900 1.700 1.700-3.900z',
   moves: 'M3.500 5h13v10h-13zM8.500 7.700v4.600l3.800-2.300z',
   touch: 'M8 11V4.500a1.300 1.300 0 0 1 2.600 0V9l4 .9c.9.200 1.400 1 1.300 1.900l-.5 3.300c-.2 1.100-1 1.900-2.100 1.900H9.800c-.7 0-1.300-.3-1.700-.8L4.700 12.300c-.9-1.100.5-2.500 1.600-1.700z',
+  awareness: 'M2.500 10c1.800-3.200 4.300-4.900 7.500-4.900s5.700 1.700 7.500 4.900c-1.800 3.200-4.300 4.900-7.500 4.900s-5.700-1.700-7.500-4.900zM10 7.600a2.400 2.400 0 1 0 0 4.800 2.400 2.400 0 0 0 0-4.800z',
   music: 'M8 14.500V4.500L16 3v10M8 14.500a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM16 13a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
   rates: 'M4 15a7 7 0 1 1 12 0M10 12l3.200-4.200',
   screen: 'M3 4h14v9H3zM7.500 16.500h5M10 13v3.500',
@@ -50,6 +51,26 @@ function icon(name) {
   s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true');
   p.setAttribute('d', ICONS[name]); s.append(p);
   return s;
+}
+// a length of time, roughly, as you would say it
+function span(s) {
+  s = Math.max(0, Math.round(s));
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+}
+// one of her senses' events as a sentence
+function happened(e) {
+  const v = e.value;
+  switch (e.what) {
+    case 'app': return (v === null ? 'No window' : `In ${v}`) + (e.before ? `, after ${span(e.before_s)} in ${e.before}` : '');
+    case 'opened': case 'closed': return `${v} ${e.what}`;
+    case 'workspace': return `Workspace ${v}`;
+    case 'away': return v ? 'You went away' : `You are back after ${span(e.gone_s)}`;
+    case 'charger': return `Charger ${v ? 'in' : 'out'} (${e.percent} %)`;
+    case 'battery': return `The battery is ${v} (${e.percent} %)`;
+    case 'heat': return v ? `The processor is hot (${e.temp} °C)` : `The processor has cooled down (${e.temp} °C)`;
+    case 'time': return `It is ${v} now`;
+    default: return `${e.what}`;
+  }
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const same = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]) : a === b);
@@ -142,7 +163,7 @@ export class Panel {
     this.el.classList.remove('in');
     this.c.send('panel', { open: false });       // the host gives back the keyboard and the clicks at once
     this.sent = '';
-    this.hiding = setTimeout(() => { this.el.hidden = true; this.page.replaceChildren(); this.rows = []; this.livings = []; }, 160);
+    this.hiding = setTimeout(() => { this.el.hidden = true; this.page.replaceChildren(); this.rows = []; this.livings = []; this.awareEl = this.aware = null; }, 160);
     this.c.closed();
   }
 
@@ -274,7 +295,7 @@ export class Panel {
   draw() {
     this.closePop();
     for (const r of this.rows) r.leave?.();
-    this.rows = []; this.livings = []; this.editing = null;
+    this.rows = []; this.livings = []; this.awareEl = null; this.editing = null;
     const out = [];
     if (this.query) {
       const words = this.query.split(/\s+/), seen = new Set();
@@ -305,7 +326,7 @@ export class Panel {
 
   row(r) {
     const make = { switch: 'asSwitch', slider: 'asSlider', hue: 'asSlider', choice: 'asChoice', clip: 'asClip', color: 'asColor', list: 'asList', text: 'asText' }[r.kind];
-    if (!make) return { buttons: () => this.asButtons(r), models: () => this.asModels(), preset: () => this.asPreset(r), live: () => this.asLive(), state: () => this.asState(r) }[r.kind]();
+    if (!make) return { buttons: () => this.asButtons(r), models: () => this.asModels(), preset: () => this.asPreset(r), live: () => this.asLive(), aware: () => this.asAware(), state: () => this.asState(r) }[r.kind]();
     const ctl = this[make](r);                   // { el, update(), wide, leave() }
     const back = h('button', { class: 'back', title: 'Back to how it came', t: `reset:${r.key}`, onclick: () => {
       const was = this.get(r.key); this.save(r.key, r.default); this.say(`${r.label || 'List'}: back to how it came`, { undo: { [r.key]: was } }); } }, icon('reset'));
@@ -467,6 +488,35 @@ export class Panel {
     return h('div', { class: 'row wide' }, h('div', { class: 'text' }, h('span', { class: 'name' }, r.label), h('small', {}, r.note), own), h('div', { class: 'seg' }, bs), h('span', { class: 'back' }));
   }
 
+  // what she notices right now (app/alice/senses.py view()): sent by the host only while this is on the screen
+  asAware() {
+    this.awareEl = h('div', { class: 'aware', t: 'aware' });
+    this.c.send('panel-do', { name: 'aware', what: 'on' });
+    this.rows.push({ any: true, update() {}, leave: () => { this.aware = null; this.c.send('panel-do', { name: 'aware', what: 'off' }); } });
+    this.paintAware();
+    return this.awareEl;
+  }
+  setAware(m) { this.aware = m; this.paintAware(); }
+  paintAware() {
+    const el = this.awareEl, m = this.aware;
+    if (!el) return;
+    if (!m) { el.replaceChildren(h('small', {}, 'Looking …')); return; }
+    const n = m.now, since = (t) => `for ${span(Date.now() / 1000 - t)}`;
+    const line = (id, sense, name, what, more, title) => h('div', { class: `now${m.on[sense] ? '' : ' off'}`, t: `aware:${id}` }, h('span', {}, name),
+      h('div', {}, h('b', {}, m.on[sense] ? what : 'not looking'), m.on[sense] && title && h('small', { class: 'private', title }, title)), h('small', {}, m.on[sense] ? more || '' : ''));
+    const rows = [
+      line('app', 'apps', 'App', n.app ? n.app.name : 'no window', n.app && since(n.app.since), n.app?.title),
+      line('space', 'apps', 'Workspace', n.workspace ? n.workspace.name : '–', n.workspace && since(n.workspace.since)),
+      line('you', 'idle', 'You', n.away?.on ? 'away' : 'here', n.away && since(n.away.since)),
+      line('power', 'power', 'Battery', n.battery ? `${n.battery.percent} %` : 'none', n.charger && `${n.battery?.level ? `${n.battery.level}, ` : ''}charger ${n.charger.on ? 'in' : 'out'} ${since(n.charger.since)}`),
+      line('heat', 'heat', 'Processor', n.heat ? `${n.heat.temp} °C` : '–', n.heat?.hot ? 'hot' : ''),
+      line('time', 'clock', 'Time', n.time ? n.time.part : '–', ''),
+    ];
+    if (n.quiet) rows.push(h('div', { class: 'now', t: 'aware:quiet' }, h('span', {}, 'Quiet hours'), h('div', {}, h('b', {}, 'now')), h('small', {}, 'she doesn’t react')));
+    const past = m.events.slice(-8).reverse().map((e) => h('div', { class: 'past' }, h('small', {}, new Date(e.t * 1000).toLocaleTimeString('en-GB')), h('span', {}, happened(e))));
+    el.replaceChildren(...rows, h('div', { class: 'lately', t: 'aware:lately' }, past.length ? past : h('small', {}, 'Nothing has changed yet.')));
+  }
+
   // what she really does: frames drawn in the last second, and why
   asLive() {
     const n = h('b', {}, '–'), why = h('small', {});
@@ -476,6 +526,7 @@ export class Panel {
   live(st) {
     if (st) { this.last = { ...st, at: performance.now() }; }
     if (!this.open) return;
+    this.paintAware();
     const m = this.c.model(), p = this.c.power(), s = this.last, on = s && performance.now() - s.at < 2500;
     this.title.textContent = m.name || 'Alice';
     this.sub.textContent = `${m.tris ? `${m.tris.toLocaleString('en')} triangles · ` : ''}${on ? `${s.fps} fps` : 'resting'}`;
@@ -561,8 +612,9 @@ export class Panel {
     const e = [...this.el.querySelectorAll('[data-t]')].find((x) => x.dataset.t === name);
     if (!e || !this.open) return { name, found: false };
     if (this.page.contains(e)) e.scrollIntoView({ block: 'center' }); else e.scrollIntoView({ block: 'nearest' });
-    const b = e.getBoundingClientRect();
-    return { name, found: true, x: b.x, y: b.y, w: b.width, h: b.height, value: e.value ?? null, text: e.textContent.slice(0, 80), p: +(e.style.getPropertyValue('--p') || 0),
+    const b = e.getBoundingClientRect(), shown = e.cloneNode(true);             // (this goes into the log of a test: without titles)
+    for (const x of shown.querySelectorAll('.private')) x.textContent = '(private)';
+    return { name, found: true, x: b.x, y: b.y, w: b.width, h: b.height, value: e.value ?? null, text: e.matches('.private') ? '(private)' : shown.textContent.slice(0, 80), p: +(e.style.getPropertyValue('--p') || 0),
       on: e.classList.contains('on') || e.getAttribute('aria-checked') === 'true', focus: document.activeElement === e };
   }
 }

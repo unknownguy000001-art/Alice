@@ -5,7 +5,8 @@
     "window's top edge), sit (sitting on the floor or the screen's edge), dance. Add or change lines freely;",
     "a character pack can bring its own file later (Phase 7).",
     "One-off reactions: bar_hidden / bar_shown (the bar hid or came back while she was up at the top); hand_offer (Do >",
-    "Hold my hand), hand_hold (she has your hand), hand_wave / hand_pout (you let go)."
+    "Hold my hand), hand_hold (she has your hand), hand_wave / hand_pout (you let go); battery_low /",
+    "battery_very_low (she noticed, [awareness])."
   ],
   "en": {
     "held": [
@@ -72,6 +73,16 @@
       "Hmph.",
       "Hey! I wasn't done!",
       "So rude..."
+    ],
+    "battery_low": [
+      "The battery's getting low... and I'm a little sleepy too.",
+      "Low on power... could you plug us in?",
+      "Mmh... we're running out of energy."
+    ],
+    "battery_very_low": [
+      "The battery is almost empty! Plug it in, please!",
+      "Charger, quick! We're about to go dark!",
+      "Almost no power left. Save your work, okay?"
     ]
   },
   "ja": {
@@ -135,6 +146,16 @@
       "むぅ。",
       "まだつないでたかったのに！",
       "ひどいなぁ…"
+    ],
+    "battery_low": [
+      "バッテリーが減ってきたよ…わたしもちょっと眠い。",
+      "電池が少ないよ…充電してくれる？",
+      "んー…エネルギーが足りない…"
+    ],
+    "battery_very_low": [
+      "バッテリーがもうほとんどないよ！充電して！",
+      "充電器、はやく！画面が消えちゃう！",
+      "もう電池がないよ。保存しておいてね？"
     ]
   }
 }

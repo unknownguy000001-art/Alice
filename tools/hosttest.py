@@ -81,14 +81,14 @@ class Host:
         run(['gdbus', 'call', '--session', '--dest', 'dev.alice.' + re.sub(r'[^A-Za-z0-9_]', '_', self.unit), '--object-path',
              '/dev/alice/Control', '--method', 'dev.alice.Control.Do', what], timeout=3)
 
-    def window(self, n, rule):
+    def window(self, n, rule, *title):
         """a window of this test (the click probe) under its own runtime-only rule: its address"""
         cls = f'alice.test.host{n}'
         run(['hyprctl', 'eval', 'hl.window_rule({ name = "alice-test-host%d", match = { class = "^(alice\\\\.test\\\\.host%d)$" }, '
              'no_initial_focus = true, %s })' % (n, n, rule)])
         unit = f'alice-hw{n}-{os.getpid()}'
         self.units.append(unit)
-        run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={unit}', 'python3', os.path.join(ROOT, 'spike', 'tools', 'probe.py'), '180', cls])
+        run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={unit}', 'python3', os.path.join(ROOT, 'spike', 'tools', 'probe.py'), '180', cls, *title])
         c = wait_for(lambda: clients(cls), 8)
         if not c:
             raise RuntimeError(f'test window {n} did not open')

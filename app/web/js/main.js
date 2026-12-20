@@ -10,6 +10,7 @@ import { Scheduler } from './scheduler.js';
 import { Brain } from './brain.js';
 import { Act } from './act.js';
 import { Talk } from './talk.js';
+import { React } from './react.js';
 import { Ledge } from './ledge.js';
 import { UpperBody } from './upper.js';
 import { HandHold } from './handhold.js';
@@ -262,7 +263,7 @@ body = new Body(S, H);
 applyMetrics();
 brain = new Brain(S, { body, anim, log: (k, d) => send('evt', { kind: k, ...d }), ppm: () => PPM, settings: () => S });
 // every order to her comes through here (act.js): the menus and D-Bus ('do' commands), later an AI
-const act = new Act({ brain: () => brain, mood: (n, v, ms) => mood(n, v, ms, 0), log: (k, d) => send('evt', { kind: k, ...d }) });
+const act = new Act({ brain: () => brain, mood: (n, v, ms) => mood(n, v, ms, 0), say: (o) => sayIt(o), look: (at, ms) => lookThere(at, ms), log: (k, d) => send('evt', { kind: k, ...d }) });
 brain.api.act = act;
 body.setWorld(world);
 body.place(world.w * S.avatar.start_x, world.h);
@@ -286,7 +287,9 @@ let attachedTo = undefined;
 let walkV = null, flyFast = false, faceKey = '', lifeFps = 10, leanRoll = 0, clipKey = '';
 let hoverSince = 0, hoverReactAt = 0;        // cursor resting on her: a little reaction (Mate Engine's hover)
 const moods = [];                            // [{at, name, value}] expression changes scheduled ahead
+let tired = { level: 0, until: 0 };          // the mood 'tired': no expression of its own (motion.js: eyes, head)
 function mood(name, value, holdMs = 0, after = 0) {
+  if (name === 'tired') { tired = { level: value, until: holdMs ? performance.now() + holdMs : Infinity }; return; }
   anim.setExpression(name, value);
   if (holdMs) moods.push({ at: performance.now() + holdMs, name, value: after });
 }
@@ -506,6 +509,30 @@ function reactLine(state) {
   if (S.interact?.random_messages === false || talk.talking) return;
   talk.say(talk.pick(state, S.interact?.message_language || 'en'));
 }
+// act.js: say a line of messages.json, or a text
+function sayIt({ text, line }) {
+  const t = text || talk.pick(line, S.interact?.message_language || 'en');
+  if (t) { talk.say(t, performance.now(), { firm: true, own: !!text }); sched.wake(); }
+  return !!t;
+}
+// act.js: look at something for a moment: the cursor, you, a side of the screen, or a place her brain knows by name
+let gaze = null;                              // { point() -> [x, y] on the screen, until }
+function lookThere(at, ms) {
+  const side = { you: [0, 0], left: [-2, 0], right: [2, 0], up: [0, -1.2], down: [0, 0.9] }[at];
+  const place = side || at === 'cursor' ? null : brain.surface(at);
+  if (!side && !place && !(at === 'cursor' && cursor)) return false;
+  gaze = { until: performance.now() + ms, point: side ? () => [headAt[0] + side[0] * H, headAt[1] + side[1] * H]
+    : place ? () => [(place.x1 + place.x2) / 2, place.y] : () => [cursor.x, cursor.y] };
+  lastActivity = performance.now(); sched.wake();
+  return true;
+}
+// what she notices (the host's senses), and what she shows of it (react.js)
+const react = new React({ act, settings: () => S, log: (k, d) => send('evt', { kind: k, ...d }), asleep: () => brain.asleep,
+  busy: (urgent) => (paused || hidden ? 'hidden' : press !== null || body.state === 'held' ? 'held' : hands.active ? 'your hand' : panel.open ? 'the panel is open'
+    : big.on ? 'big screen' : anim.shotName === 'intro' ? 'intro' : !av || (body.state !== 'ground' && body.state !== 'hang') ? 'on the move' : brain.asleep && !urgent ? 'asleep' : null),
+  calm: () => body.state === 'ground' && brain.pose === 'stand' && (!brain.task || ['rest', 'stand', 'stroll', 'gesture', 'emote'].includes(brain.taskName)) });
+on('sense', (m) => { react.notice(m.event, m.quiet); sched.wake(); });
+on('aware', (m) => panel.setAware(m));
 on('screencast', (m) => { screencast = !!m.active; });
 on('power', (m) => {
   power = { ac: !!m.ac, full: !!m.full }; applyLife();
@@ -707,8 +734,10 @@ function lookTarget(now) {
   if (!live || brain.asleep || !headAt || body.state === 'climb' || body.state === 'hang' || body.state === 'pull') return off;
   const hl = hands.lookAt(now);                // your hand in hers: at it, at you, or (hmph) away
   if (hl) return hl.at ? { ...lookYawPitch(hl.at.x, hl.at.y), w: hl.w * live } : { yaw: hl.yaw - (hands.away ? 0 : anim.yaw), pitch: hl.pitch, w: hl.w * live };
+  if (gaze && now > gaze.until) gaze = null;
   let w = { held: 0.7, air: 0.5, fly: 0.5 }[body.state] ?? (body.walkDir ? 0.4 : brain.pose === 'stand' ? 1 : 0.9);
   if (anim.shot) w *= anim.shotName === 'gesture' || anim.shotName === 'emote' ? 0.25 : 0.4;   // the clip moves her head
+  if (gaze) return { ...lookYawPitch(...gaze.point()), w: Math.max(w, 0.6) * live };       // (asked to: also while a clip plays)
   const recent = cursor && (now - cursor.t < 6000 || hovering);
   if (L.look_at_cursor && recent) {
     return { ...lookYawPitch(cursor.x, cursor.y), w: w * live };
@@ -1037,7 +1066,7 @@ function frame(now) {
   const face = faceFor(walking), fk = JSON.stringify(face);
   if (fk !== faceKey) { faceKey = fk; anim.setFace(face); }
   cutStep(dt);
-  anim.update(dt, { swing: 0, yaw: yawFor(body.state, walking), yawRate: sleepy ? 1.8 : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose,
+  anim.update(dt, { swing: 0, yaw: yawFor(body.state, walking), yawRate: sleepy ? 1.8 : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose, tired: now < tired.until && !brain.asleep ? tired.level : 0,
     sway: sw, swayHips: body.state === 'air' || body.state === 'fly', look: lookTarget(now) });
 
   // place the model; world position follows the screen so spring bones feel the motion
@@ -1376,13 +1405,14 @@ setInterval(() => {
     clip: anim.loop?.v?.file?.split('/').pop() ?? null, lastShot: anim.lastShot ?? null, look: [+anim.look.yaw.toFixed(2), +anim.look.pitch.toFixed(2), +anim.look.w.toFixed(2)],
     hips: hipsAt && hipsAt.map(Math.round), snap: body.snap?.kind ?? null, hand: hands.active ? hands.state : null, handSide: hands.active ? hands.side : null, handGap: hands.gap === null ? null : Math.round(hands.gap), led: Math.round(body.ledSpeed || 0), blush: +(av.blush?.level ?? 0).toFixed(2),
     hands: av ? ['leftHand', 'rightHand'].map((b) => { const n = av.vrm.humanoid.getNormalizedBoneNode(b); return n ? screenOf(n, [0, 0]).map(Math.round) : null; }) : null,
-    bubble: talk?.visible ? talk.text : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangOwn: stats.hangOwn ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
+    bubble: talk?.visible ? (talk.own ? '(private)' : talk.text) : null, tired: +anim.extra.tired.toFixed(2), sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangOwn: stats.hangOwn ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, hangSide: body.hangSide, pull: body.pull?.kind ?? null,
     climbMode: body.wall?.mode ?? null, climbDir: body.state === 'climb' ? body.climbDir : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
   st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.boneJump = stats.boneJump ?? 0; st.boneJumpAt = stats.boneJumpAt; st.drape = stats.drape ?? null; st.sitLegs = +sitLegs.w.toFixed(2);
   st.at = [Math.round(body.x), Math.round(body.y)]; st.height = S.avatar.height; st.buffers = buf.made; st.hold = stats.hold?.map((x) => +x.toFixed(2)) ?? null; stats.hold = undefined;
   stats.swayMax = 0; stats.hangGap = stats.hangOwn = stats.hangHands = undefined; stats.hipJump = stats.boneJump = 0; stats.boneJumpAt = undefined;
   if (stats.frames || S.debug.hud) send('stats', st);
+  react.tick();
   panel.live(stats.frames ? st : null); panel.follow();
   if (!hud.hidden) hud.textContent = `${st.mode} fps ${st.fps} p99 ${st.p99} js ${st.jsMsP50}ms ${body.state}/${anim.loopName} ${brain.taskName}`;
   sched.lateMs = []; stats.frames = 0; stats.intervals = []; stats.js = []; stats.modes = {};

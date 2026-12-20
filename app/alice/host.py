@@ -9,7 +9,8 @@ three.js / three-vrm page in WebKitGTK 6.
   floating window (it can be dragged under her), 10 Hz while the cursor moves (a window may be dragged or
   resized), slower otherwise. A poll costs ~0.1 ms of IPC.
 - Settings live in ~/.config/alice/settings.toml and reload when saved.
-- Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG.
+- Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG. Never a window's
+  title, a song's or a notification's text: see Log and senses.py.
 
 Run it through ./alice (systemd user unit), not directly: see run.py for the environment it needs."""
 import json, os, re, shlex, signal, sys, threading, time, traceback, urllib.parse
@@ -22,7 +23,7 @@ gi.require_version('WebKit', '6.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Gtk4LayerShell as LS, WebKit  # noqa: E402
 import cairo  # noqa: E402
 
-from . import memory, models, noctalia, panel, settings as cfg, world  # noqa: E402
+from . import laptop, memory, models, noctalia, panel, senses, settings as cfg, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
@@ -37,7 +38,10 @@ WORLD_EVENTS = {'openwindow', 'closewindow', 'movewindow', 'movewindowv2', 'chan
 
 
 class Log:
+    """Her log. Two things keep private texts out of it: a senses.Private is written as "(private)", and error lines and
+    printed tracebacks, whose text comes from somewhere else, are searched for every title she has seen lately."""
     def __init__(self):
+        self.secrets = senses.Secrets()
         path = os.environ.get('ALICE_LOG')
         if not path:
             os.makedirs(cfg.STATE_DIR, mode=0o700, exist_ok=True)
@@ -57,14 +61,26 @@ class Log:
         key = (at, typ.__name__, str(e))
         self.raised[key] = self.raised.get(key, 0) + 1
         if self.raised[key] == 1:
-            traceback.print_exception(typ, e, tb)
+            print(self.secrets.clean(''.join(traceback.format_exception(typ, e, tb))), end='', file=sys.stderr, flush=True)
             self('error', where='host', msg=f'{typ.__name__}: {e}', at=at)
 
     def __call__(self, type_, **kw):
         if type_ == 'error':
+            kw = {k: v if k in ('where', 'at') else self._clean(v) for k, v in kw.items()}
             self.errors += 1
             self.last_error = f"{kw.get('where', '')}: {kw.get('msg', '')} {kw.get('at', '')}".strip()
-        self.f.write(json.dumps({'t': round(time.time() - self.t0, 3), 'type': type_, **kw}) + '\n')
+        self.f.write(json.dumps({'t': round(time.time() - self.t0, 3), 'type': type_, **kw}, default=self.plain) + '\n')
+
+    def _clean(self, v):
+        if isinstance(v, str):
+            return self.secrets.clean(v)
+        return {k: self._clean(x) for k, x in v.items()} if isinstance(v, dict) else [self._clean(x) for x in v] if isinstance(v, (list, tuple)) else v
+
+    @staticmethod
+    def plain(x):
+        if isinstance(x, senses.Private):
+            return str(x)
+        raise TypeError(f'{type(x).__name__} can not be logged')
 
 
 CONTROL_PATH = '/dev/alice/Control'
@@ -107,6 +123,9 @@ class Alice:
         self.panel_open = False; self.panel_rect = None; self.panel_want = None    # the settings panel, in the page
         self.settings_text = None          # the settings file as last read
         self.idle_watch = IdleWatch(self.on_idle, self.log)
+        self.away_watch = IdleWatch(self.on_away, self.log)
+        self.aware_shown = False; self.aware_id = 0; self.power_id = 0      # (the Awareness tab's live list is on the screen)
+        self.senses = senses.Senses(self.settings, self.on_sense, lambda ms, fn: GLib.timeout_add(ms, lambda: (fn(), False)[1]), self.aware_soon, self.log.secrets)
         self.hotkey = None                 # the key combo we bound in Hyprland (runtime only)
         self.paused = False
         self.page_ready = False
@@ -202,8 +221,10 @@ class Alice:
         self.refresh_world()
 
     def start_power(self):
-        self.on_ac = self.read_power()
+        self.on_ac = laptop.read_power()['charger']
+        self._power_tick()
         GLib.timeout_add_seconds(15, self._power_tick)
+        laptop.watch_power(self.power_soon)           # plugged in or out: at once
 
     # --- is the main loop alive? ---
     # Everything here shares one thread: whatever waits in it stops the tray, the windows and her input region.
@@ -248,6 +269,7 @@ class Alice:
                 'windows': [x['id'] for x in w.get('windows', [])], 'platforms': len(w.get('platforms', [])), 'ws': w.get('ws'),
                 'panel': self.panel_open, 'keyboard': LS.get_keyboard_mode(self.win).name, 'focus': self.win.is_active(), 'region': len(self.region()),
                 'bar': bool(w.get('bar')), 'on': self.standing, 'late': round(self.late, 3), 'late_at': self.late_at, 'stalls': self.stalls,
+                'senses': {'now': self.senses.now(), 'recent': self.senses.recent(20), 'count': len(self.senses.events)},
                 'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
 
     # --- monitor ---
@@ -313,7 +335,7 @@ class Alice:
             self.send('screencast', active=self.screencast)
             self.send('power', ac=self.on_ac, full=self.full_life())
             if self.music_on:
-                self.send('music', playing=True, app='')
+                self.send('music', playing=True)
             if self.big:
                 self.send('bigscreen', on=True, saver=self.saver)
             self.first_run_hint()
@@ -396,7 +418,31 @@ class Alice:
             LS.set_keyboard_mode(self.win, LS.KeyboardMode.NONE)
             self.log('evt', kind='panel', open=False)
         self.panel_rect = None
+        self.aware_shown = False
         self.update_region()
+
+    # --- what she notices (senses.py) ---
+    def on_sense(self, e):
+        """To her body, which decides whether she shows it (web/js/react.js). Without a title: she has no use for one there."""
+        self.send('sense', event={k: v for k, v in e.items() if k != 'title'}, quiet=self.senses.is_quiet())
+
+    def aware_soon(self):
+        """The live list on the Awareness tab, while it is on the screen."""
+        if self.aware_shown and not self.aware_id:
+            self.aware_id = GLib.timeout_add(100, self._aware_send)
+
+    def _aware_send(self):
+        self.aware_id = 0
+        if self.aware_shown:
+            self.send('aware', **self.senses.view())
+        return False
+
+    def aware_show(self, on):
+        self.aware_shown = bool(on)
+        self.aware_soon()
+
+    def on_away(self, away):
+        self.senses.away(away, float(self.settings['awareness']['away_minutes']) * 60)
 
     # --- her page crashes: she comes back by herself, where she was, with the model she has on ---
     CRASHES, CRASH_S = 3, 300             # this many within so many seconds: something is really wrong, she stays off
@@ -457,11 +503,12 @@ class Alice:
         except (OSError, KeyError, ValueError, TypeError) as e:
             why = e.args[0] if isinstance(e, (ValueError, TypeError)) and e.args else str(e)
             keys = [f'{s}.{k}' for s, k, _v in changes]
-            self.log('evt', kind='setting-refused', keys=keys, why=str(why))
+            hush = any(k.startswith('private_') for _s, k, _v in changes)
+            self.log('evt', kind='setting-refused', keys=keys, why=senses.Private(str(why)) if hush else str(why))
             self.send('note', text=f"Not saved: {keys[0].split('.')[-1].replace('_', ' ') if len(keys) == 1 else 'these settings'} {why}", keys=keys)
             return False
         for s, k, v in done[:8]:
-            self.log('evt', kind='setting', section=s, key=k, value=v)
+            self.log('evt', kind='setting', section=s, key=k, value=senses.Private(str(v)) if k.startswith('private_') else v)
         if len(done) > 8:
             self.log('evt', kind='settings-changed', count=len(done))
         self.reload_settings()
@@ -473,7 +520,7 @@ class Alice:
                'autostart': self.toggle_autostart, 'restart': self.restart, 'quit': self.quit, 'open-settings': self.open_settings, 'credits': self.open_credits,
                'open-models': lambda: self.open_path(os.path.join(cfg.ROOT, 'models')), 'open-pictures': lambda: self.open_path(self.pictures()),
                'rescan': lambda: setattr(self, '_models', None), 'models': self.scan_models, 'suggest': lambda: self.suggest(what),
-               'show': lambda: self.do(what or '')}.get(name)
+               'show': lambda: self.do(what or ''), 'aware': lambda: self.aware_show(what == 'on')}.get(name)
         if act:
             self.log('evt', kind='panel-do', name=name, what=what)
             act()
@@ -530,7 +577,7 @@ class Alice:
         """Names to offer for a list of apps: what plays audio now, or the windows that are open now."""
         if what == 'windows':
             names = {w.get('cls') for w in (getattr(self, 'last_world', None) or {}).get('windows', [])}
-            self.send('suggest', what=what, names=sorted(n for n in names if n))
+            self.send('suggest', what=what, names=sorted(n for n in names if n and not self.senses.private(n)))
         elif what == 'audio':
             def found(streams):
                 props = [s.get('properties', {}) for s in streams]
@@ -553,6 +600,7 @@ class Alice:
                     if on != self.screencast:
                         self.check_screencast()
             return
+        self.senses.hear(name, data)
         if name == 'configreloaded':
             self.hotkey = None                   # a config reload drops runtime binds: add it again
             self.bind_hotkey()
@@ -600,6 +648,7 @@ class Alice:
             self.log('error', where='hypr', msg=str(e)); return
         self.monitor_name = self.monitor['name']
         try:
+            self.senses.windows(clients, (self.monitor.get('activeWorkspace') or {}).get('name'))
             media = self.playing_media() if any(c.get('fullscreen') == 2 for c in clients) else None
             shell = self.shell_state()
             w = world.build(clients, self.monitor, self.settings, self.settings['avatar']['height'], media, layers, mons, shell)
@@ -763,6 +812,7 @@ class Alice:
             self.send('note', text=why, keys=[])
         self.set_cursor_poll()
         self.watch_music()
+        self.senses.configure(self.settings)
         self.watch_idle()
         if old['avatar']['height'] != self.settings['avatar']['height'] or old['physics'] != self.settings['physics']:
             self.world_key = None
@@ -772,33 +822,20 @@ class Alice:
         self.refresh_world()
 
     # --- power: full life on mains power, cheaper on battery ([life] power_mode) ---
-    @staticmethod
-    def read_power():
-        """True on mains (or USB-C) power, or on a machine without a battery."""
-        base, ac, battery = '/sys/class/power_supply', False, False
-        try:
-            names = os.listdir(base)
-        except OSError:
-            return True
-        for n in names:
-            try:
-                with open(os.path.join(base, n, 'type')) as f:
-                    typ = f.read().strip()
-                if typ == 'Battery':
-                    battery = True
-                elif typ in ('Mains', 'USB'):
-                    with open(os.path.join(base, n, 'online')) as f:
-                        ac = ac or f.read().strip() == '1'
-            except OSError:
-                continue
-        return ac or not battery
-
     def full_life(self):
         mode = self.settings['life']['power_mode']
         return mode == 'full' or (mode != 'saver' and self.on_ac)
 
+    def power_soon(self):
+        if not self.power_id:                        # (the kernel says it several times)
+            self.power_id = GLib.timeout_add(100, lambda: (setattr(self, 'power_id', 0), self._power_tick(), False)[2])
+
     def _power_tick(self):
-        ac = self.read_power()
+        """The laptop's state, every 15 s and when the charger goes in or out."""
+        power = laptop.read_power()
+        self.senses.laptop(power, laptop.cpu_temp() if self.settings['awareness']['heat'] else None)
+        self.senses.daytime()
+        ac = power['charger']
         if ac != self.on_ac:
             self.on_ac = ac
             self.log('evt', kind='power', ac=ac, full=self.full_life())
@@ -873,6 +910,8 @@ class Alice:
         if on == self.auto_hidden:
             return
         self.auto_hidden = on
+        if reason and self.senses.hides(window):     # 'video:CLASS'
+            reason = f"{reason.partition(':')[0]}:{senses.PRIVATE_APP}"
         self.log('evt', kind='fullscreen-hide', hidden=on, reason=reason)
         GLib.idle_add(lambda: (self.apply_visibility(), False)[1])
 
@@ -972,7 +1011,7 @@ class Alice:
             self.hotkey_pressed()
         elif method == 'Do':
             self.do(params.unpack()[0])
-        inv.return_value(GLib.Variant('(s)', (json.dumps(self.status()),)) if method == 'Status' else None)
+        inv.return_value(GLib.Variant('(s)', (json.dumps(self.status(), default=Log.plain),)) if method == 'Status' else None)
 
     def hotkey_pressed(self):
         """Hide her; or show her, also over the fullscreen video/game that hid her."""
@@ -1003,14 +1042,17 @@ class Alice:
                 self.log('error', where='do', msg=str(e)); return
             for w in words:
                 k, eq, v = w.partition('=')
-                options[k if eq else {'go_to': 'surface', 'set_mood': 'name'}.get(what, 'clip')] = v if eq else w
-        self.log('evt', kind='do', what=what, **({'options': options} if options else {}))
+                options[k if eq else {'go_to': 'surface', 'set_mood': 'name', 'say': 'text', 'look': 'at'}.get(what, 'clip')] = v if eq else w
+        said = {k: senses.Private(v) if k == 'text' else v for k, v in options.items()}        # (what she is to say may hold a title)
+        self.log('evt', kind='do', what=what, **({'options': said} if said else {}))
         if what == 'settings':                   # 'settings', 'settings tab=models', 'settings close'
             how = options.get('tab') or options.get('clip') or ''
             self.send('command', name='panel-close') if how == 'close' else self.open_panel(how)
             return
         if what in self.APP:
             self.APP[what](self); return
+        if what in self.TEST:
+            self.TEST[what](self); return
         if not self.visible:
             self.toggle_visible()
         self.send('command', name='do', what=what, options=options)
@@ -1026,6 +1068,9 @@ class Alice:
     APP = {'show': lambda a: a._set_visible(True), 'hide': lambda a: a._set_visible(False), 'pause': lambda a: a._set_paused(True),
            'resume': lambda a: a._set_paused(False), 'reset': lambda a: a.reset(), 'picture': lambda a: a.take_picture(),
            'bigscreen': lambda a: a.toggle_big()}
+
+    # tools/sensetest.py: read the (pretended) laptop now; fail with a window's title in the error, as other code might
+    TEST = {'test:laptop': lambda a: a.power_soon(), 'test:private-error': lambda a: {}[next(reversed(a.senses.known.values()))[1]]}
 
     def state_clips(self, state):
         """[(label, file exists)] of a state's labelled clips in animations.json (Tray > Do > Fly / Climb)."""
@@ -1180,6 +1225,8 @@ class Alice:
     def watch_idle(self):
         b = self.settings['bigscreen']
         self.idle_watch.start(float(b['screensaver_minutes']) * 60 if b['screensaver'] else 0)
+        a = self.settings['awareness']
+        self.away_watch.start(max(1, float(a['away_minutes']) * 60) if a['idle'] else 0)
 
     def on_idle(self, idle):
         """No keyboard or mouse input for screensaver_minutes: the screen saver; any input ends it."""
@@ -1386,12 +1433,12 @@ class Alice:
         if playing == self.music_on:
             return
         self.music_on = playing
-        self.log('evt', kind='music-state', playing=playing, app=app)
+        self.log('evt', kind='music-state', playing=playing, app=self.senses.public(app))
         if self.page_ready:
-            self.send('music', playing=playing, app=app)
+            self.send('music', playing=playing)
 
     def quit(self):
-        self.idle_watch.stop()
+        self.idle_watch.stop(); self.away_watch.stop()
         if self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None
         self.unbind_hotkey()

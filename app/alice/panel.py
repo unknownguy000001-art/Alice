@@ -3,7 +3,7 @@ kind of control. The page draws it (web/js/panel.js); the file ~/.config/alice/s
 
 An option that is not described here still shows up: on its section's tab (HOME), with a control that fits its type and
 the comment from app/defaults/settings.toml. So a new setting needs nothing but its line in that file; describing it
-here makes it nicer. tools/paneltest.py checks that every option is on exactly one tab (Quick repeats a few)."""
+here makes it nicer. tools/paneltest.py checks that every option is on exactly one tab (Quick repeats a few; TWICE)."""
 from . import settings as cfg
 from .tray import CLIP_MENUS
 
@@ -134,6 +134,23 @@ TABS = [
                           ('interact.edge_hide_drag', 'Hides at the screen sides', 'And peeks out.', {})]),
         ('Talking', [TALK, ('interact.message_language', 'Language', '', {'choices': [('en', 'English'), ('ja', '日本語')]})]),
     ]),
+    ('awareness', 'Awareness', 'What she notices while you use the computer. She keeps it in mind while she runs: nothing is written down, and nothing leaves this computer.', [
+        ('What she notices now', [{'kind': 'aware'}]),
+        ('She notices', [('awareness.apps', 'Apps and windows', 'Which app you are in and for how long, what opens and closes, the workspace.', {}),
+                         ('awareness.idle', 'Whether you are there', 'From the keyboard and the mouse, not what you type.', {}),
+                         ('awareness.away_minutes', 'You are away after', '', {'min': 1, 'max': 60, 'step': 1, 'unit': 'min'}),
+                         ('awareness.power', 'Charger and battery', '', {}),
+                         ('awareness.battery_low', 'The battery is low from', '', {'min': 5, 'max': 50, 'step': 1, 'unit': '%'}),
+                         ('awareness.heat', 'How warm the processor is', '', {}),
+                         ('awareness.hot_degrees', 'It is hot from', '', {'min': 60, 'max': 100, 'step': 1, 'unit': '°C'}),
+                         ('awareness.clock', 'The time of day', '', {})]),
+        ('She shows it', [('awareness.react', 'Reacts to it', 'Now: happy when the charger goes in, tired when the battery is low.', {}),
+                          ('awareness.quiet_hours', 'Quiet at night', 'In these hours she notices, but doesn’t react. A nearly empty battery still counts.', {}),
+                          ('behavior.night_start', 'From', 'The same hours as her bedtime (Behaviour).', HOUR),
+                          ('behavior.night_end', 'To', '', HOUR)]),
+        ('Private apps', [('awareness.private_apps', '', 'She only knows “a private app” is open: not its name, not its title. Names, or patterns such as bitwarden.*', {'kind': 'list', 'suggest': 'windows', 'hint': 'open now'})]),
+        ('Private pages', [('awareness.private_titles', '', 'The same for every window with one of these in its title, such as your bank’s page in the browser.', {'kind': 'list'})]),
+    ]),
     ('music', 'Music', 'She hears that an app plays something, never what it plays.', [
         ('Dancing', [MUSIC,
                      ('dance.switch', 'Changes the dance', '', {}),
@@ -212,8 +229,9 @@ TABS = [
 
 # the tab of an option that is not described above, by its section
 HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour',
-        'dance': 'music', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
+        'dance': 'music', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
 NOT_ROWS = {'avatar.model'}                        # the cards on the Models tab
+TWICE = {'behavior.night_start', 'behavior.night_end'}       # her night is also her quiet hours: Behaviour and Awareness
 
 
 def comments():

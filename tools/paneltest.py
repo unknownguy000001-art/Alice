@@ -110,8 +110,8 @@ class PanelTest(hosttest.Host):
         every = {f'{s}.{k}' for s in base for k in base[s]}
         on = panel.described()
         homes = {k: [t for t in v if t != 'quick'] for k, v in on.items()}
-        self.check('every option is described, on one tab', set(on) == every - panel.NOT_ROWS and all(len(set(v)) == 1 for v in homes.values()),
-                   f'{len(every)} options; missing {sorted(every - set(on) - panel.NOT_ROWS)}, odd {[k for k, v in homes.items() if len(set(v)) != 1]}')
+        self.check('every option is described, on one tab', set(on) == every - panel.NOT_ROWS and all(len(set(v)) == 1 + (k in panel.TWICE) for k, v in homes.items()),
+                   f'{len(every)} options; missing {sorted(every - set(on) - panel.NOT_ROWS)}, odd {[k for k, v in homes.items() if len(set(v)) != 1 + (k in panel.TWICE)]}')
         d = panel.build(lambda s: [('Some clip', True)])
         rows = [r for t in d['tabs'] for g in t['groups'] for r in g['rows'] if r.get('key')]
         out = [r['key'] for r in rows if r['kind'] in ('slider', 'hue') and not (r['default'] in r['steps'] if 'steps' in r else r['min'] <= r['default'] <= r['max'])]
