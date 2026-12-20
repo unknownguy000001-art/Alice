@@ -37,6 +37,7 @@ export class Body {
     this.walkDir = 0;                 // -1, 0, 1 (set by the brain), or use walkTo(x)
     this.walkTarget = null;
     this.walkSpeed = 60;              // px/s, set by main from the walk clip's stride
+    this.ledSpeed = 0;                // px/s while she is led by the hand (handhold.js); 0: her own pace
     this.world = { w: innerWidth, h: innerHeight, top: 0, platforms: [] };
     this.plats = new Map();
     this.lag = [0, 0];                // visual offset that eases out (riding, pull-ups)
@@ -588,7 +589,7 @@ export class Body {
       else this.walkDir = Math.sign(d);
     }
     if (this.walkDir) {
-      this.vx = this.walkDir * this.walkSpeed;
+      this.vx = this.walkDir * (this.ledSpeed || this.walkSpeed);
       if (this.walkTarget !== null) {          // don't overshoot the target
         const d = this.walkTarget - this.x;
         if (Math.abs(this.vx * dt) > Math.abs(d)) this.vx = d / dt;

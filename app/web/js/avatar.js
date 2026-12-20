@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { nodeName } from './clips.js';
+import { Blush } from './blush.js';
 
 export async function loadAvatar(url) {
   const t0 = performance.now();
@@ -35,8 +36,9 @@ export async function loadAvatar(url) {
   // The app moves and turns `root`, never vrm.scene: rotateVRM0 turned vrm.scene to face the camera.
   const root = new THREE.Group();
   root.add(vrm.scene);
+  const headTop = Math.max(0.05, box.max.y - head.y);
   return {
-    vrm, root, height, headTop: Math.max(0.05, box.max.y - head.y),
+    vrm, root, height, headTop, blush: new Blush(vrm, headTop),
     info: { name: vrm.meta?.name ?? vrm.meta?.title, version: vrm.meta?.metaVersion, loadMs: Math.round(performance.now() - t0),
       tris: Math.round(tris), springJoints: vrm.springBoneManager?.joints?.size ?? null, heightM: +height.toFixed(3) },
   };

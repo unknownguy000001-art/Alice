@@ -14,6 +14,7 @@
     "Mate Engine clips (assets/animations/mate-engine/, © Shiny, converted locally by setup.sh; never committed):",
     "  prefer: when any preferred variant of a state loads, the others are dropped; optional: a missing file is not an error.",
     "  extra: keeps its own (small) weight beside the preferred variants: the Quaternius clips that also play by themselves, rarely.",
+    "  calm: the idles she stands in while she holds your hand (no twirls, hands free).",
     "  place: 'floor' (lowest joint on the ground: floor sits, lying) or 'seat' (hips at sitting height: edge sits).",
     "  yaw: body turn for lying loops (radians). New loops: lean, peek_left, peek_right, lie; one-shots: hover, fly_land, dance.",
     "  label: a name for the variant in menus (Tray > Do > Fly, Sit, Hang, Stand idle...); weight 0 = only when picked there. Labelled",
@@ -183,7 +184,8 @@
       {
         "file": "assets/animations/booth/natural_standing_idle.vrma",
         "weight": 3,
-        "label": "Natural standing (Booth)"
+        "label": "Natural standing (Booth)",
+        "calm": true
       },
       {
         "file": "assets/animations/cc0/sachi/idle05.vrma",
@@ -213,7 +215,8 @@
         "label": "Relaxed (Quaternius)",
         "optional": true,
         "weight": 0.3,
-        "extra": true
+        "extra": true,
+        "calm": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/stand_chatting.vrma",

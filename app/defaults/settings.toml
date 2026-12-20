@@ -174,7 +174,9 @@ hotkey = "SUPER + ALT + A"   # hide/show her (also over a fullscreen video); "" 
 scroll_resize = true  # mouse wheel over her: bigger / smaller (10% a notch; saved as avatar.height)
 head_pat = true       # rub the cursor over her head (circles or back and forth, no click): she smiles, laughs
 shy_hover = true      # the cursor resting on her middle: a shy reaction
-hand_holding = true   # bring the cursor to one of her hands while she stands: she reaches for it and holds on
+hand_holding = true   # bring the cursor to one of her hands: she looks, reaches out and holds on; move it slowly and
+                      # she walks along, keep it still and she swings your hands, pull away fast and she lets go
+hand_notice_px = 60   # how close the cursor has to come to her hand before she notices it
 window_sit_drag = true    # drag her hips onto a window's top edge and hold a moment: she sits there and rides it
 edge_hide_drag = true     # drag her to a screen side: she hides behind it and peeks out
 random_messages = true    # now and then a speech bubble while she is dragged, sits (on a window or the floor) or

@@ -9,7 +9,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 
 **Phase 2 (Movement): merged into `main` after round 3. Rounds 4–6 (Mate Engine parity, the round-3/4 test
 problems, motion quality) are on branch `phase-2b-mate-parity`, waiting for the user's test — do not merge
-before.** **Continue at "Where we are" in "User test round 6" below** (round 6, sections 1-2 done, section 3 next).
+before.** **Continue at "Where we are" in "User test round 6" below** (round 6, sections 1-4 done, waiting for the user's
+test at checkpoint 1; then sections 5-9, then section 10).
 Round 5 progress: "User test round 5" below. See
 "User test round 4" and `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
 when). Notes and measurements: `docs/phase2-notes.md`.
@@ -73,6 +74,8 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/web/js/procedural.js` | code-made poses baked into clips (fallbacks; climb, crouch, jump) |
 | `app/web/js/brain.js` | `Brain`: drives, activity choice, activities as generators (stroll, gesture, sit, sleep, jump, climb, hang, fly, visit) |
 | `app/defaults/animations.json` | which clip file(s) play for each state |
+| `app/web/js/ledge.js`, `ik.js`, `legs.js` | hands on edges and pull-ups; two-bone IK and finger poses; seated legs |
+| `app/web/js/upper.js`, `handhold.js`, `blush.js` | upper-body overlay (arms, hands, spine over any clip); holding hands; pink cheeks |
 | `app/web/js/avatar.js` | VRM load (0.x and 1.0) inside a `root` group (the app turns `root`, never `vrm.scene`), height, dispose |
 | `app/web/build-html.mjs` | writes `index.html` and `sheet.html` (import map + CSP hash; no inline CSS/JS) |
 | `tools/worldtest.py` | automated world test (see above) |
@@ -384,7 +387,7 @@ Order of work: A1–A8 completely, then B1–B6. **Update this list after every 
   shown/hidden/moved, workspace, monitors); near the top she reacts with a bubble (new lines `bar_hidden` /
   `bar_shown` in messages.json, en + ja). Test: `python3 tools/bartest.py` (hides and re-shows your bar with
   `noctalia msg`, restores it).
-- [ ] A5 hand holding
+- [x] A5 hand holding (round 6, section 4)
 - [ ] A6 rerun movetest gesture
 - [x] A7 parity doc: Husbando line fixed (was "missing" and "done" at once)
 - [ ] A8 settings window float rule (tell the user the Lua lines)
@@ -396,7 +399,7 @@ Order of work: A1–A8 completely, then B1–B6. **Update this list after every 
 - [ ] B6 dragging / cursor-near CPU
 
 **Known issues (round 5, open):**
-- **Hands ~20 px under the bar edge while hanging from it** (bartest "hands on the bar edge": gap 19 px; a
+- **Fixed in round 6 (section 3).** **Hands ~20 px under the bar edge while hanging from it** (bartest "hands on the bar edge": gap 19 px; a
   window top in mid-screen is 0 px). The body contact puts the knuckles on the edge (0–3 px), then
   `ledge.handsIK()` pulls them ~18 px down. Last measurement: the left hand's IK target x was 0.52 m from its
   wrist (target 5.078 vs wrist 4.559 world m), out of reach, so the arm stretches toward it and the hand ends
@@ -405,7 +408,7 @@ Order of work: A1–A8 completely, then B1–B6. **Update this list after every 
 - **Bar hide sometimes seen late:** in 2 of 4 bartest runs the bar-hide reached her world ~7 s after
   `noctalia msg bar-hide` (the test waits 4 s, so its three "hidden" checks fail); in the other runs 0.4 s.
   The re-grip itself works both ways every time. Cause not found yet.
-- **Side pull-up:** one 16 px hip spike inside the `pull_up` clip at full weight (climbtest limit 14 px; runs
+- **Fixed in round 6.** **Side pull-up:** one 16 px hip spike inside the `pull_up` clip at full weight (climbtest limit 14 px; runs
   give 9–16 px). It may be the clip's own speed at 36 fps or the start of the ledge-height ease-in.
 
 ## User test round 6 (2026-12-20): clips first, code second
@@ -428,21 +431,26 @@ her (hands on the edge, feet on the surface, look-at). A clip that has to be dow
   `--only down --route side --methods reverse`: 43–51 px, every time). The other three ways are clean (≤ 10 px).
 - [x] **CHECKPOINT after section 2: the user answered "keep all"** (2026-12-20).
 
-### Where we are (stopped 2026-12-20, continue here)
+### Where we are (2026-12-20, second session of the day: continue here)
 
-Sections 1 and 2 are done, committed and pushed on `phase-2b-mate-parity`. **Next: section 3.** Nothing of sections 3-9 is
-started. Don't merge into `main` until the user has tested it.
+Sections 1-4 are done and pushed on `phase-2b-mate-parity`. **Waiting for the user at checkpoint 1.** Then part 2 (sections 5-9,
+checkpoint 2), then part 3 (section 10, the settings menu). Don't merge into `main` until the user has tested it.
 
-- **The user's answer to "which clips to keep, which to drop, which should join the automatic mix": "keep all".** So every
-  clip in the menus stays. Not answered: whether the Quaternius clips should also play by themselves. Until the user says so
-  they stay at weight 0 in `animations.json` (they play only when picked).
-- Also not answered: I suggested removing "Way down: climb clip backwards (old)", now that there is a real climbing-down clip.
-  It stays until the user says otherwise.
-- The user's own settings: Zome model, `climb_down = "slide"` (so the new climbing-down clip shows only when picked).
-- Tested: every Quaternius choice and both hang clips on Zome and white-hair-top-hat-girl (`cliptest.py`); climbing and sitting
-  on white-hair-top-hat-girl only. `bartest.py` and `movetest.py` were not run in this round.
-- Tried and left out: Quaternius ClimbUp_1m as a way onto a window top (a one-handed running vault; about 50 px hip jump when
-  it hands over to standing, even with one-handed edge placement).
+- **The user's answers:** keep all clips; the Quaternius stand idles, walks and poke reactions also play by themselves, rarely
+  (`extra: true` and small weights in `animations.json`); the special ones are rare extras (snack, phone, spell, picking
+  something up, calling out) or only in the menus (tinkering, swimming, paddling); "climb clip backwards (old)" is removed.
+- No new Mixamo clips were in `~/Downloads` (2026-12-20); the list below still stands.
+- [x] **3 Hands while hanging.** Crossed hands and the gap under the bar were two bugs in `ledge.js`. (a) The grip spots were stored
+  in world x when she grabbed, facing you; then she turned her back and each hand aimed at the other one's spot. They are now
+  in her own frame (`updateGrip`, `gripX`), at least shoulder-wide. (She hangs with her *back* to you, so her left hand
+  is on the left of the screen; the VRM 0.x flip was not involved.) (b) The hand turned with the forearm after the IK and slid off
+  the target; now it keeps its turn, and `reachUp` raises her when an arm is too short. Shoulders lifted, elbows back and down.
+  All 7 models: 0 px, uncrossed, on the bar and on a window top: `python3 tools/edgetest.py --all-models [--hang "<clip label>"]`.
+- [x] Pull-up pop (section 5's climbtest item): the switch to the clip's own motion now eases in (25 -> 6 px, limit 14).
+- [x] **4 Hand holding.** `upper.js` = the upper-body overlay (arms, hands, fingers, spine over any clip; `reach`, `drop`, `lean`; off
+  while she climbs, hangs, flies, falls or is held). `handhold.js` = the behaviour (notice, reach, hold, led walk, swing, let go with
+  a wave or a pout, offer from Tray > Do). `blush.js` = pink cheeks on any model. While she holds on she stands in a `calm` idle
+  (some of Mate Engine's idles twirl). Setting `[interact] hand_notice_px`. Test: `python3 tools/handtest.py` (moves the pointer).
 
 **Mixamo download list (for the user).** mixamo.com, free Adobe account. Settings: FBX Binary (.fbx), Without Skin, 30 fps,
 Keyframe Reduction none, In Place off. Leave the files in `~/Downloads`, then `python3 tools/import_clips.py`. None of these
@@ -465,7 +473,7 @@ free anywhere: swinging legs while sitting on an edge, being picked up and dangl
 
 ### Still to do: sections 3-9 of the round 6 prompt (the user's own words)
 
-Status: [ ] 3 · [ ] 4 · [ ] 5 · [ ] 6 · [ ] 7 · [ ] 8 · [ ] 9 · [ ] "When you're done"
+Status: [x] 3 · [x] 4 · [ ] 5 · [ ] 6 · [ ] 7 · [ ] 8 · [ ] 9 · [ ] "When you're done"
 
 > ## 3. After my feedback: fix the hand IK target (not the solver)
 > Your last debug output showed the problem: shoulder at x≈4.61, hand target at x≈5.08 (0.46 m to the side), distance 0.63 m but the arm is only 0.44 m long. The target point is wrong. Check:

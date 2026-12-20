@@ -18,7 +18,7 @@ Moves the real pointer (drag + drop). Screenshots in spike/results/edgetest/.
   (pull up, climb down or drop) within 12 s. --all-models runs this for every .vrm in models/ and prints a
   table (one Alice start per model, three models at a time side by side, each with its own window, log and
   output folder: spike/results/edgetest/<model>/)."""
-import argparse, json, os, subprocess, sys, time
+import argparse, json, os, re, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
@@ -181,6 +181,12 @@ class Edge(lifetest.Life):
         print('== Alice edge test', flush=True)
         try:
             self.start()
+            if self.a.hang:
+                txt = open(lifetest.SETTINGS).read()
+                new = re.sub(r'(?m)^hang = ""', f'hang = "{self.a.hang}"', txt)
+                self.check('hang clip picked', new != txt, self.a.hang)
+                open(lifetest.SETTINGS, 'w').write(new)
+                time.sleep(1.5)
             steps = self.a.only.split(',') if self.a.only else ['lean', 'peek', 'dangle', 'catch', 'lowtop']
             for step in steps:
                 getattr(self, step)()
@@ -196,11 +202,12 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--model')
     ap.add_argument('--only')
+    ap.add_argument('--hang', default='', help='the hanging clip to use, by its label (Do > Hang); default: the automatic mix')
     ap.add_argument('--all-models', action='store_true', help='the hands check for every model in models/')
     a = ap.parse_args()
     a.films, a.sleep_pose = True, None
     if a.all_models:
-        import glob, re
+        import glob
         from concurrent.futures import ThreadPoolExecutor
         from queue import Queue
         lanes = Queue()
@@ -210,7 +217,7 @@ if __name__ == '__main__':
         def one(m):
             x, name = lanes.get(), os.path.splitext(os.path.basename(m))[0]
             try:
-                r = subprocess.run([sys.executable, os.path.abspath(__file__), '--only', 'hands', '--model', os.path.relpath(m, ROOT)],
+                r = subprocess.run([sys.executable, os.path.abspath(__file__), '--only', 'hands', '--hang', a.hang, '--model', os.path.relpath(m, ROOT)],
                                    env={**os.environ, 'EDGETEST_OUT': os.path.join(OUT, name), 'EDGETEST_X': str(x)},
                                    capture_output=True, text=True, timeout=300)
             finally:

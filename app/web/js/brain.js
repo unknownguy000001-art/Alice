@@ -127,6 +127,14 @@ export class Brain {
     }
     this.attention = Math.max(0, this.attention - dt / 120);
 
+    // your hand in hers: her task waits where it is; asked for something else, she lets go
+    const hands = this.api.hands;
+    if (hands?.active && this.requested) hands.letGo(null, now);
+    if (hands?.holdsBrain) {
+      this.idleSince = now; this.boredom = Math.max(0, this.boredom - dt / 30); this.attention = Math.min(1, this.attention + dt / 20);
+      return;
+    }
+
     if (this.requested && (body.state === 'ground' || this.asleep || (this.requested === 'ledge' && body.state === 'hang') ||
         (this.requested === 'climbdown' && (body.state === 'hang' || body.state === 'climb')))) {
       const what = this.requested; this.requested = null;
@@ -159,7 +167,7 @@ export class Brain {
   start(what, now, forced) {
     const fn = this['do_' + what];
     if (!fn) { this.api.log('brain', { unknown: what }); return; }
-    const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated', 'pulling'].includes(what) ||
+    const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated', 'pulling', 'holdhand'].includes(what) ||
       (what === 'climbdown' && this.api.body.state !== 'ground');
     const gen = (function* () {
       if (!seated && self.pose !== 'stand') yield* self.getUp();
@@ -384,6 +392,16 @@ export class Brain {
     this.boredom = 0;
     this.musicAt = performance.now() + (this.music ? 20000 : 0);    // still playing after 30 min: a break
     yield 1200;
+  }
+
+  // Tray > Do > Hold my hand: over to the cursor (if she stands and it is far), then she holds out a hand and waits
+  *do_holdhand() {
+    const h = this.api.hands; if (!h) return;
+    const x = this.pose === 'stand' ? h.walkSpot() : null;
+    if (x !== null) yield* this.walkTo(x);
+    if (this.api.body.state !== 'ground') return;
+    h.offer();
+    yield { until: () => !h.active, timeout: 600000 };
   }
 
   *do_greet() { yield* this.playOnce('greet', { fade: 0.3, fadeOut: 0.6 }); }

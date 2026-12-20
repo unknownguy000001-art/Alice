@@ -73,7 +73,7 @@ export class Animator {
           if (d.place) placeClip(clip, this.vrm, d.place);
           const drift = clip.userData?.drift || [0, 0, 0], sp = d.speed ?? 1;
           out.push({ clip, weight: d.weight ?? 1, speed: sp, reverse: !!d.reverse, pingpong: !!d.pingpong, real: true,
-            file: d.file, prefer: !!d.prefer, extra: !!d.extra, yaw: d.yaw, label: d.label,
+            file: d.file, prefer: !!d.prefer, extra: !!d.extra, calm: !!d.calm, yaw: d.yaw, label: d.label,
             // how fast the clip itself travels when played (m/s): a climb moves her at this speed, so hands and
             // feet stay where they grip
             rate: Math.abs(drift[1]) / Math.max(0.05, clip.duration) * sp, rateX: Math.abs(drift[0]) / Math.max(0.05, clip.duration) * sp });
@@ -108,14 +108,19 @@ export class Animator {
   // style 'm' (masculine): a state's `<state>_m` variants (Mate Engine's husbando clips) replace its own
   list(state) { return (this.style === 'm' && this.variants.get(state + '_m')) || this.variants.get(state); }
 
-  pick(state) {
+  // match: prefer a variant whose file matches (if there is one)
+  pick(state, match = null) {
     let list = this.list(state);
+    const m = match && (list || []).filter((v) => v.weight && match.test(v.file || ''));
+    if (m?.length) return m[Math.floor(Math.random() * m.length)];
     if (!list?.length) {
       const fb = FALLBACK[state];
       if (fb === undefined || fb === null) return null;
       list = this.variants.get(fb);
       if (!list?.length) return null;
     }
+    const quiet = this.calm && state === 'idle' && list.filter((v) => v.calm);
+    if (quiet?.length) return quiet[Math.floor(Math.random() * quiet.length)];
     const want = this.forced?.[state];
     if (want) { const v = list.find((x) => x.label === want); if (v) return v; }
     let r = Math.random() * list.reduce((s, v) => s + v.weight, 0);
@@ -178,9 +183,17 @@ export class Animator {
     return (this.idleSwitch ?? 10) * (0.85 + Math.random() * 0.3) / Math.max(0.3, this.liveliness);
   }
 
+  // Something holds on to her (your hand in hers): she stands in a calm idle and loops don't change variant
+  setCalm(on) {
+    if (!!this.calm === on) return;
+    this.calm = on;
+    if (on && this.loopName === 'idle' && !this.loop?.v?.calm) { this.loopName = null; this.play('idle', 0.5); }
+    if (!on) this.cycleAt = this.t + this._cycleGap();
+  }
+
   // Blend the current loop into another of its variants (idle, sit, sit_floor), slowly.
   _cycle() {
-    if (this.forced?.[this.loopName]) return;                          // you picked this one: it stays
+    if (this.calm || this.forced?.[this.loopName]) return;             // holding hands, or you picked this one: it stays
     const list = (this.list(this.loopName) || []).filter((v) => v.real && v.weight > 0);
     const cur = this.loop?.v;
     const others = list.filter((v) => v !== cur);
@@ -195,10 +208,10 @@ export class Animator {
     this.log('anim-cycle', { state: this.loopName, file: v.file?.split('/').pop() });
   }
 
-  // Play a one-shot over the loop. opts: { fade, fadeOut, then (loop to switch to underneath) }
+  // Play a one-shot over the loop. opts: { fade, fadeOut, then (loop to switch to underneath), match (RegExp: which variant) }
   // Returns its duration in seconds (0 if there is nothing to play).
   once(name, opts = {}) {
-    const v = this.pick(name);
+    const v = this.pick(name, opts.match);
     if (opts.then) this.play(opts.then, opts.fade ?? 0.2);
     if (!v) return 0;
     if (this.shot && this.shot.action.getClip() !== v.clip) { this.shot.target = 0; this.shot.fade = 0.15; }

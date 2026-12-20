@@ -53,20 +53,21 @@ export function twoBone(h, names, target, hint, w = 1) {
   return miss;
 }
 
-// Curl a hand's fingers (0 = as the clip has them, 1 = a closed grip) and the thumb a little less.
+// Pose a hand's fingers (curl: 0 = straight, 1 = a closed grip; the thumb a little less), blended by w over the
+// pose the clip gave them.
 const FINGERS = ['Index', 'Middle', 'Ring', 'Little'], SEG = ['Proximal', 'Intermediate', 'Distal'];
 const _e = new THREE.Euler(), _fq = new THREE.Quaternion();
-export function curlFingers(h, side, k, vrm0) {
-  if (k <= 0.001) return;
+export function poseFingers(h, side, curl, w, vrm0) {
+  if (w <= 0.001) return;
   const s = side === 'left' ? -1 : 1, m = vrm0 ? -1 : 1;     // left fingers point +X: a curl toward the palm (-Y) is -Z
-  for (const f of FINGERS) {
+  FINGERS.forEach((f, n) => {
     for (let i = 0; i < 3; i++) {
-      const n = h.getNormalizedBoneNode(side + f + SEG[i]); if (!n) continue;
+      const b = h.getNormalizedBoneNode(side + f + SEG[i]); if (!b) continue;
       // normalized rig: fingers point along +-X (T-pose); a curl is a turn about Z (toward the palm)
-      _fq.setFromEuler(_e.set(0, 0, s * m * k * (i === 0 ? 1.0 : 1.25)));
-      n.quaternion.multiply(_fq);
+      const c = 0.12 + curl * (i === 0 ? 0.95 : 1.15) + n * 0.03;      // (relaxed fingers are never quite straight)
+      b.quaternion.slerp(_fq.setFromEuler(_e.set(0, 0, s * m * c)), w);
     }
-  }
+  });
   const t = h.getNormalizedBoneNode(side + 'ThumbProximal');
-  if (t) { _fq.setFromEuler(_e.set(0, -s * m * k * 0.5, 0)); t.quaternion.multiply(_fq); }
+  if (t) t.quaternion.slerp(_fq.setFromEuler(_e.set(0, -s * (0.15 + curl * 0.4), 0)), w);
 }
