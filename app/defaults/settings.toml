@@ -161,9 +161,12 @@ private_titles = ["\\bbank(ing)?\\b", "paypal", "private browsing", "incognito",
 
 [dance]
 # Dance to music (Mate Engine's): while one of these apps plays audio she dances, changing dances now and then.
-# Audio is never read: an app counts as playing while its stream is open, not paused, not muted and not at
-# zero volume, and (if it has a media player interface, like browsers) that player says it is playing.
+# An app counts as playing while its stream is open, not paused, not muted and not at zero volume, and (if it has a
+# media player interface, like browsers) that player says it is playing.
 to_music = true
+listen = true         # she listens to that app's own stream (never the whole output, never the microphone): its loudness
+                      # and beat, about 47 times a second; nothing is recorded or kept. A clear beat: she dances; calm music:
+                      # she sways; a podcast or a voice: neither. Off: she dances whenever an allowed app plays.
 apps = ["spotify", "rhythmbox", "lollypop", "amberol", "elisa", "strawberry", "audacious", "deadbeef", "clementine", "cmus", "mpd", "tauon", "quodlibet", "g4music", "youtube.?music.*", "zen.*", "firefox.*", "chrom.*", "brave.*"]
                       # app names as regular expressions (any case), as `pactl list sink-inputs` shows them
                       # (application.process.binary / application.name)

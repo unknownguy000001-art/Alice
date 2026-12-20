@@ -16,8 +16,8 @@ fetches the project-local pieces; it never installs system packages itself, it p
 | `nodejs`, `npm` | fetch three.js / three-vrm, generate `index.html` | 1 |
 | `mesa`, `vulkan-intel` | iGPU rendering (default) | all |
 | `nvidia-utils`, `nvidia-prime` | dGPU for AI work | 4+ |
-| `libpulse` (`pactl`, `paplay`; with `pipewire-pulse`) | dance to music: which apps play audio (`pactl subscribe`, `list sink-inputs`); her own sounds: `paplay` plays her stream, `pactl` sees it muted (Phase 3) | 2, 3 |
-| `python-numpy` | her sound player mixes with it (Phase 3) | 3 |
+| `libpulse` (`pactl`, `paplay`, `parec`; with `pipewire-pulse`) | dance to music: which apps play audio (`pactl subscribe`, `list sink-inputs`); her own sounds: `paplay` plays her stream, `pactl` sees it muted; her ear: `parec --monitor-stream` reads the music app's own stream (Phase 3) | 2, 3 |
+| `python-numpy` | her sound player mixes with it; her ear measures loudness and beat with it (Phase 3) | 3 |
 | `ffmpeg` | only to import her sounds (`tools/import_sounds.py`) | 3 |
 
 All of the above are installed on the dev machine. Phases 1, 2 and 3 added no system packages. The screen saver

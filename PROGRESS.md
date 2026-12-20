@@ -12,7 +12,7 @@ Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. 
 
 **Phase 3 (Awareness), branch `phase-3`: rounds 3.0 (setup, memory check, plan), 3.1 (memory and crashes) and 3.2 (the senses, part 1) are done and tested by the user (2026-12-20).
 Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; the user's evening test of it is still open. Now: rounds 3.4-3.7 built in one go.
-Built so far: 3.4 (music titles and notifications), 3.5 (her own sound). Next: 3.6 (music in two tiers).**
+Built so far: 3.4 (music titles and notifications), 3.5 (her own sound), 3.6 (music in two tiers). Next: 3.7 (alarms, timers, Focus mode).**
 Rounds 3.4-3.7 are built in one run without stopping (the user's decision, 2026-12-20): see "Rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
 this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
@@ -78,6 +78,8 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/alice/senses.py` | **what she notices** (Phase 3): every sense reports here; `now()`, the last 200 events, private apps; in memory only. `Private` and `Secrets` keep titles out of the log |
 | `app/alice/media.py` | the media players (MPRIS, all asynchronous, kept up to date by their signals: reading them never waits) and notifications (a D-Bus connection of its own that becomes a monitor; only app and urgency) |
 | `app/alice/sound.py`, `app/defaults/sounds.json` | her own sound: the host side (may she now, which file, pitch, volume) and the player, run as its own process (mixes, feeds `paplay`: the stream "Alice" in the mixer); which file for what |
+| `app/alice/listen.py` | her ear (round 3.6): its own process on one music app's stream (`parec --monitor-stream`); loudness, bass, beat and tempo, speech or music; says beat / calm / none twice a second |
+| `tools/synth.py` | made-up sounds for testing her ear: a beat, calm chords, a speech-like voice, a soft beat (nothing real) |
 | `tools/import_sounds.py` | copies her sounds in from the downloaded packs (only confirmed licences) into `assets/sounds/` (git-ignored) + `CREDITS.md` |
 | `tools/fakeplayer.py` | a media player for the tests: says on D-Bus that it plays a song (no sound, no window) |
 | `app/alice/laptop.py` | charger, battery, CPU temperature from `/sys`; the kernel's message when the charger goes in or out (`$ALICE_SYS`: a pretended laptop for tests) |
@@ -780,6 +782,35 @@ her switch closes the stream and silences her; Focus silences her sounds but a t
 `paneltest.py --static` 5/5.
 - WirePlumber now remembers one more stream name, "Alice (test)", from the tests (left unmuted at 100 %).
 
+## Phase 3, round 3.6: music in two tiers (2026-12-20; built, not tested by the user yet)
+
+**Her ear** (`app/alice/listen.py`, `[dance] listen = true`, "She listens" on the Music tab): while an allowed app plays, the host starts a small process on **that app's own stream**
+(`parec --monitor-stream=<its sink input>`): never the whole output (a call), never the microphone, nothing of other apps. In the mixer it is a recording, "Alice (listening)".
+It reads 21 ms pieces (24 kHz mono, about 47 a second), measures each and drops it: loudness, bass, how sharply the sound rises (onsets). It keeps only those numbers, for the
+last 8 s. Twice a second it says what it hears:
+- **beat**: the onsets repeat at one tempo (autocorrelation, 60-180 a minute) *and* are sharp, like drum hits: she **dances** (today's dancing).
+- **calm**: music without a clear beat (sustained sound, hardly any pauses): she **sways** from side to side and nods a little (an overlay on her idle, leaning or sitting clip,
+  `motion.js` "groove"; to the tempo when there is one, else a 3 s sway). Only at rest: not while walking, in a clip of its own, or asleep. Clips first: no sway clip was needed, it is
+  a small procedural overlay like her breathing.
+- **none**: quiet, or a **voice** (a podcast, a video of someone talking): many short pauses, loudness going up and down with the syllables. Not even the sway.
+- She switches only when the new tier has held 4 s (the first one, out of silence: 2 s, after 3 s of listening), so from play to dancing is about 5 s.
+- **Re-attach:** the app opens another stream (a new tab, the next video): her ear moves to it and starts where it was (no pause in her dancing). It stops when the app pauses or stops.
+- **The switch off:** she dances whenever an allowed app plays, as before. If her ear fails three times in a minute she goes back to that for the session (logged).
+- Measured: listen.py about 2 % of one core while music plays (1.8-2.2 %, plus `parec`), nothing otherwise. Calibrated on made-up sounds only (`tools/synth.py`): **real songs
+  and podcasts are the user's test** (the thresholds are in `listen.py`: BEAT_MIN, CALM_MAX_GAPS, SPEECH_MIN, HOLD_S).
+- **Music tab text, changed honestly:** "She knows when one of these apps plays. With 'She listens' on she also hears how loud it is and its beat, from that app's own sound only
+  (never other apps, never the microphone), while it plays. Nothing is recorded or kept." The settings comment says the same. The Awareness tab's live list has a new line,
+  **"She hears"**: a beat / calm music / a voice / nothing to dance to, and the tempo.
+- **Not checked (needs the user's eyes):** whether Noctalia shows its *microphone* light or pop-up while she listens (it watches recordings, and her ear is one, though of an
+  app's output). Nothing was changed in Noctalia. If it does, Noctalia's `shell.privacy.mic_filter_regex` could hide her (e.g. `Alice`); that is the user's decision.
+
+**Tests (silent, no mouse, no keys):** `sensetest.py --rules`: her ear on made-up sounds (a beat, a slow beat, a soft beat: beat; calm chords: calm; a voice, a quiet voice,
+silence: nothing, not one moment of music for the voice; 4-7 s to start; beat to calm one switch; a new stream goes on). `sensetest.py --music` (new: only this part live):
+a fake app "alicetest-music" plays silence (the test's app list holds only it, never your own music); her ear is on its stream only (one recording in the mixer); silent: no
+dancing; then made-up music fed to her ear (`ALICE_EAR_FILE`, tests only) while the app opens a new stream each time: a beat → she dances, calm → she sways, a voice → neither;
+"She listens" off → she dances as before; the app stops → her ear stops. Full `sensetest.py` 141/141, hosttest 31/31, acttest 20/20, `paneltest.py --static` 5/5 (160 options).
+- WirePlumber now also remembers "Alice (test, listening)" and the fake "alicetest-music" from the tests.
+
 ## Switching her model
 
 Tray → Model (or right-click her → Model) lists every `.vrm` under `models/`. Or set `model` in `[avatar]` of `~/.config/alice/settings.toml` (path relative to the repo root, absolute, or `~/…`)
@@ -940,7 +971,7 @@ Every round also: new options on the settings panel, its own automated test, thi
   A closed stream is gone from the mixer, so there is a mute switch in the tray and on the panel as well.
 - *User tests:* mute and unmute her in the mixer; each sound; the volume. Needs the sound packs below.
 
-**3.6 Music in two tiers (M)**
+**3.6 Music in two tiers (M)** (built 2026-12-20: "Phase 3, round 3.6")
 - Approved by the user, with these rules. She analyses only the allowed music app's **own stream**: never the whole output (voice calls), never the microphone, and only while it plays. When the app
   opens another stream (a new browser tab) she attaches to that one cleanly. Nothing is recorded or stored. Own switch, and the Music tab says honestly what she hears.
 - Loudness and bass, about 47 times a second: quiet or calm -> sways or nods, also while sitting; a clear beat -> the full dance. Slow switching, so she doesn't flip. This takes over today's

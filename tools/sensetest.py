@@ -28,6 +28,7 @@ from alice import host as alice_host, laptop, media, reactions, senses, settings
 from gi.repository import Gio, GLib  # noqa: E402
 
 OUT = os.path.join(ROOT, 'spike', 'results', 'sensetest')
+EAR = os.path.join(OUT, 'ear.raw')             # made-up music for her ear (listen.py), when it is there
 hosttest.OUT = lifetest.OUT = OUT
 lifetest.LOG, lifetest.SETTINGS = os.path.join(OUT, 'alice.jsonl'), os.path.join(OUT, 'settings.toml')
 SYS = os.path.join(OUT, 'sys')
@@ -226,6 +227,7 @@ class Test(hosttest.Host):
         self.check('she keeps the last 200', len(f.s.events) == senses.KEEP == 200)
 
         self.media_rules()
+        self.ear_rules()
 
         def cost(fn, n=400):
             t = time.perf_counter()
@@ -403,7 +405,7 @@ class Test(hosttest.Host):
         with open(os.path.join(ROOT, 'app', 'defaults', 'messages.json')) as f:
             lines = json.load(f)['en']
         self.fake(charger=False, percent=60)
-        self.start(ALICE_SYS=SYS, ALICE_SOUND_SHORT=4)
+        self.start(ALICE_SYS=SYS, ALICE_SOUND_SHORT=4, ALICE_EAR_FILE=EAR)
         if not wait_for(lambda: events('clips'), 40):
             raise RuntimeError('her page never loaded')
         if not self.stat(lambda s: s['state'] == 'ground' and s['pose'] == 'stand' and not s.get('shot'), 30):
@@ -479,6 +481,7 @@ class Test(hosttest.Host):
 
         self.media_live()
         self.sound_live()
+        self.music_live()
         self.set(('private_apps = [', r'private_apps = ["alice\\.test\\.host2", '))
         wait_for(lambda: not hosttest.clients(cls), 5)
         unit, c = self.window(2, 'float = true, move = { 60, 60 }, size = { 300, 160 }', MARK)
@@ -634,6 +637,108 @@ class Test(hosttest.Host):
         c = wait_for(lambda: next((x for x in events('stream', since=t) if not x['open']), None), 9)
         self.check('on battery her stream closes a while after her last sound (test: 4 s; else 30 s)', o and c, (bool(o), bool(c)))
 
+    def ear_rules(self):
+        """listen.py on made-up sounds (tools/synth.py): what tier each one gets, and how fast; and that it only ever keeps numbers"""
+        import numpy as np, synth
+        from alice import listen
+        def tiers(sig, tier='none'):
+            e = listen.Ear(tier); out = []
+            for i in range(0, len(sig) - listen.BLOCK, listen.BLOCK):
+                v = e.feed(sig[i:i + listen.BLOCK])
+                if v:
+                    out.append(v['tier'])
+            return out
+        got = {name: tiers(sig) for name, sig in (('beat', synth.beat(20, 120)), ('slow beat', synth.beat(20, 90)), ('soft beat', synth.soft_beat(20)),
+                                                    ('calm', synth.calm(20)), ('speech', synth.speech(30)), ('quiet speech', synth.speech(20) * 0.05),
+                                                    ('silence', np.zeros(24000 * 10, np.float32)))}
+        want = {'beat': 'beat', 'slow beat': 'beat', 'soft beat': 'beat', 'calm': 'calm', 'speech': 'none', 'quiet speech': 'none', 'silence': 'none'}
+        self.check('her ear: a beat is a beat, calm music calm, a voice or silence nothing', all(got[k][-1] == want[k] and set(got[k][-20:]) == {want[k]} for k in want),
+                   {k: v[-1] for k, v in got.items()})
+        self.check('... never anything but music while she makes up her mind (a voice: not one moment)', set(got['speech']) == {'none'} and set(got['quiet speech']) == {'none'})
+        first = {k: got[k].index(want[k]) * listen.EVERY * listen.BLOCK_S for k in ('beat', 'calm')}
+        self.check('... she starts after a few seconds, not at once', all(4 <= v <= 7 for v in first.values()), first)
+        seq = tiers(np.concatenate([synth.beat(15, 120), synth.calm(25)]))
+        flips = sum(a != b for a, b in zip(seq, seq[1:]))
+        self.check('... from a beat to calm: one switch, after it has held a while', flips == 2 and seq.count('calm') > 0, ''.join(x[0] for x in seq))
+        self.check('... another stream of the same app: she goes on (no pause)', set(tiers(synth.beat(8, 120), 'beat')) == {'beat'})
+        e = listen.Ear()
+        kept = [len(d) for d in (e.rms, e.flux, e.bass)]
+        self.check('... what she keeps: three numbers per piece, the last 8 s', max(d.maxlen for d in (e.rms, e.flux, e.bass)) * listen.BLOCK_S <= 8.01 and kept == [0, 0, 0])
+
+    def music_live(self):
+        """[dance] listen: a fake music app (a stream of silence, "alicetest-music"), her ear on that stream only, then made-up music
+        fed to her ear (tools/synth.py, through ALICE_EAR_FILE): a beat (she dances), calm (she sways), speech (neither). Silent."""
+        import numpy as np, synth
+        def fake():
+            return subprocess.Popen(['paplay', '--raw', '--format=s16le', '--rate=24000', '--channels=1', '--client-name=alicetest-music',
+                                     '--stream-name=Silence (Alice test)', '/dev/zero'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        def feed(sig):
+            with open(EAR + '.new', 'wb') as f:
+                f.write((np.clip(sig, -1, 1) * 32767).astype(np.int16).tobytes())
+            os.replace(EAR + '.new', EAR)
+        def tier_is(tier, since, timeout=14):
+            return wait_for(lambda: next((x for x in events('music-tier', since=since) if x['tier'] == tier), None), timeout)
+        def index(p):
+            out = json.loads(run(['pactl', '-f', 'json', 'list', 'sink-inputs']).stdout or '[]')
+            return next((x['index'] for x in out if str(x.get('properties', {}).get('application.process.id')) == str(p.pid)), None)
+        def ears():
+            out = json.loads(run(['pactl', '-f', 'json', 'list', 'source-outputs']).stdout or '[]')
+            return [x for x in out if x.get('properties', {}).get('application.name') == 'Alice (test, listening)']
+        if os.path.exists(EAR):
+            os.remove(EAR)
+        apps = next(l for l in open(lifetest.SETTINGS).read().splitlines() if l.startswith('apps = ['))
+        self.set((apps, 'apps = ["alicetest-music"]'))        # (only the fake app: never your own music during a test)
+        players = [fake()]
+        try:
+            t = now_t()
+            e = wait_for(lambda: next((x for x in events('music-state', since=t) if x['playing']), None), 6)
+            st = wait_for(lambda: (self.status().get('music') or {}).get('ear') and self.status()['music'], 5) or {}
+            mine = wait_for(ears, 5) or []
+            self.check('an allowed app plays: her ear listens to its stream only (a recording "Alice (test, listening)" in the mixer)',
+                       e and e.get('listen') and st.get('ear') and len(mine) == 1, (e, st.get('tier'), len(mine)))
+            s = self.stat(lambda s: s.get('music') == 'none', 8, t)
+            time.sleep(4)
+            danced = [x for x in events('brain', since=t) if x.get('start') == 'music']
+            self.check('... it is silent: she does not dance', s and not danced and self.status()['music']['tier'] == 'none', (bool(s), len(danced)))
+            out = run(['pgrep', '-f', '-n', 'alice.listen']).stdout.split()
+            if out:
+                def cpu(p):
+                    f = open(f'/proc/{p}/stat').read().rsplit(')', 1)[1].split(); return (int(f[11]) + int(f[12])) / os.sysconf('SC_CLK_TCK')
+                c0, t0 = cpu(out[0]), time.time(); time.sleep(5); c1 = cpu(out[0])
+                kids = run(['pgrep', '-P', out[0]]).stdout.split()
+                self.check('her ear is cheap', True, f'{100 * (c1 - c0) / (time.time() - t0):.1f} % of a core for listen.py ({len(kids)} parec)')
+            for name, sig, tier, want in (('a strong beat', synth.beat(30, 118), 'beat', 'she dances'),
+                                          ('calm music', synth.calm(30), 'calm', 'she sways instead'),
+                                          ('a voice (a podcast)', synth.speech(30), 'none', 'neither')):
+                feed(sig)
+                t = now_t()
+                players.append(fake()); time.sleep(0.5); players.pop(0).terminate()     # the app opens a new stream (a new tab): her ear moves
+                got = tier_is(tier, t)
+                if tier == 'beat':
+                    ok = got and wait_for(lambda: [x for x in events('brain', since=t) if x.get('start') == 'music'], 6)
+                elif tier == 'calm':
+                    ok = got and self.stat(lambda s: s.get('groove', 0) > 0.6 and s.get('music') == 'calm', 10, t)
+                else:
+                    ok = got and self.stat(lambda s: s.get('groove', 1) == 0 and s.get('music') == 'none' and s.get('task') != 'music', 8, t)
+                on = (self.status().get('music') or {}).get('on')
+                self.check(f'{name}: {want}   (her ear moved to the new stream)', ok and on is not None and on == index(players[-1]),
+                           got and {k: got.get(k) for k in ('tier', 'beat', 'bpm', 'speech')})
+            t = now_t()
+            self.set(('listen = true', 'listen = false'))
+            ok = wait_for(lambda: [x for x in events('brain', since=t) if x.get('start') == 'music'], 8)
+            self.check('"She listens" off: she dances to it as before (and her ear is gone)', ok and not (self.status().get('music') or {}).get('ear') and not ears())
+            self.set(('listen = false', 'listen = true'))
+        finally:
+            for p in players:
+                p.terminate()
+        t = now_t()
+        ok = wait_for(lambda: next((x for x in events('music-state', since=t) if not x['playing']), None), 6)
+        time.sleep(1)
+        self.check('the app stops: her ear stops too', ok and not ears() and not run(['pgrep', '-f', 'alice.listen']).stdout.strip())
+        self.set(('apps = ["alicetest-music"]', apps))
+        if os.path.exists(EAR):
+            os.remove(EAR)
+
     def nothing_written(self):
         titles = {c.get('title', '') for c in json.loads(run(['hyprctl', '-j', 'clients']).stdout or '[]')}
         titles = {t for t in titles if len(t) >= 12 and ' ' in t}            # (a short one can be in there by chance)
@@ -647,7 +752,12 @@ class Test(hosttest.Host):
         os.makedirs(OUT, exist_ok=True)
         try:
             self.rules(); self.limits(self.reactions_file()); self.log()
-            if not self.a.rules:
+            if self.a.music:                                   # (only her ear: start her, then the music part)
+                self.fake(charger=False, percent=60)
+                self.start(ALICE_SYS=SYS, ALICE_SOUND_SHORT=4, ALICE_EAR_FILE=EAR)
+                wait_for(lambda: self.stat(lambda s: s['state'] == 'ground' and not s.get('shot'), 2), 40)
+                self.music_live()
+            elif not self.a.rules:
                 self.live(); self.nothing_written()
         finally:
             for u in self.units:
@@ -660,5 +770,6 @@ class Test(hosttest.Host):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--model'); ap.add_argument('--root', default=ROOT); ap.add_argument('--rules', action='store_true')
+    ap.add_argument('--music', action='store_true', help='the rules, then only the live part about her ear (round 3.6)')
     ap.add_argument('--shot', action='store_true', help='a picture of the screen with the Awareness tab (spike/results/, never committed)')
     sys.exit(Test(ap.parse_args()).main())

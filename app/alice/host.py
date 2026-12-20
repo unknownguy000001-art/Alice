@@ -123,6 +123,8 @@ class Alice:
         self.sound = sound.Sound(self, cfg.ROOT, 'Alice' if unit == 'alice' else 'Alice (test)')    # her own stream in the mixer
         self.own_mute = self.own_vol = None; self.vol_id = 0; self.vol_seen = None    # what the mixer says about her stream
         self.music_proc = None; self.music_in = None; self.music_id = 0; self.music_on = False
+        self.ear = None; self.ear_idx = None; self.tier = 'none'; self.ear_fails = []     # listening to the music (listen.py, round 3.6)
+        self.heard = {}                                 # what her ear said last (numbers only: loudness, beat, ...)
         self.big = False; self.saver = False
         self.rect = None                   # her input box (the page reports it)
         self.panel_open = False; self.panel_rect = None; self.panel_want = None    # the settings panel, in the page
@@ -276,6 +278,7 @@ class Alice:
                 'panel': self.panel_open, 'keyboard': LS.get_keyboard_mode(self.win).name, 'focus': self.win.is_active(), 'region': len(self.region()),
                 'bar': bool(w.get('bar')), 'on': self.standing, 'late': round(self.late, 3), 'late_at': self.late_at, 'stalls': self.stalls,
                 'senses': {'now': self.senses.now(), 'recent': self.senses.recent(20), 'count': len(self.senses.events)},
+                'music': {'playing': self.music_on, 'tier': self.tier, 'ear': bool(self.ear), 'on': self.ear_idx, 'heard': self.heard},
                 'sound': {'player': bool(self.sound.proc), 'stream': self.sound.pid, 'kinds': len(self.sound.files), 'silent': self.sound.silent},
                 'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
 
@@ -343,7 +346,7 @@ class Alice:
             self.send('power', ac=self.on_ac, full=self.full_life())
             self.send('reactions', list=self.reactions)
             if self.music_on:
-                self.send('music', playing=True)
+                self.send('music', playing=True, tier=self.tier, bpm=self.bpm())
             if self.big:
                 self.send('bigscreen', on=True, saver=self.saver)
             self.first_run_hint()
@@ -447,8 +450,16 @@ class Alice:
     def _aware_send(self):
         self.aware_id = 0
         if self.aware_shown:
-            self.send('aware', **self.senses.view())
+            self.send('aware', **self.senses.view(), ear=self.ear_view())
         return False
+
+    def ear_view(self):
+        """what her ear hears now, for the live list (numbers only)"""
+        if not self.music_on:
+            return None
+        if not self.ear:
+            return {'tier': self.tier, 'listen': False}
+        return {'tier': self.tier, 'listen': True, 'bpm': self.bpm(), 'speech': (self.heard or {}).get('speech', 0) >= 0.5}
 
     def aware_show(self, on):
         self.aware_shown = bool(on)
@@ -1381,6 +1392,8 @@ class Alice:
         elif not want and self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None
             self.set_music(False, '')
+        if self.ear and not self.settings['dance'].get('listen', True):
+            self.set_music(self.music_on, '', self.ear_idx)   # her ear switched off: she dances as before
 
     def _music_line(self, stream, res):
         try:
@@ -1434,7 +1447,7 @@ class Alice:
         D = self.settings['dance']
         pats = [re.compile(p, re.I) for p in D['apps']] if D['to_music'] else []
         players = None
-        playing, app = False, ''
+        playing, app, idx = False, '', None
         for s in streams:
             p = s.get('properties', {})
             if s is own:
@@ -1450,9 +1463,9 @@ class Alice:
             pid = int(p.get('application.process.id', 0) or 0)
             if pid in players and 'Playing' not in players[pid]:
                 continue                               # its player says paused / stopped (stream left open)
-            playing, app = True, names[0] or names[1]
+            playing, app, idx = True, names[0] or names[1], s.get('index')
             break
-        self.set_music(playing, app)
+        self.set_music(playing, app, idx)
 
     # --- her own stream (sound.py): muted or turned down in the mixer, she notices ---
     def start_sound(self):
@@ -1494,16 +1507,89 @@ class Alice:
             self.senses.own_sound(volume=vol, before=was)
         return False
 
-    def set_music(self, playing, app):
-        if playing == self.music_on:
+    def set_music(self, playing, app, idx=None):
+        """An allowed app plays (its stream: idx) or nothing does. With [dance] listen she listens to that one stream
+        (listen.py) and the page hears the tier: beat (dance), calm (sway), none (a podcast, a quiet part). Without it, 'beat'."""
+        listen = bool(self.settings['dance'].get('listen', True)) and playing and idx is not None
+        if listen and idx != self.ear_idx:
+            self.ear_start(idx)                         # a new stream of the app (another tab): her ear moves over, she goes on
+        elif not listen and self.ear:
+            self.ear_stop(keep=True)
+        tier = self.tier if listen else ('beat' if playing else 'none')
+        if playing == self.music_on and tier == self.tier:
             return
+        changed = playing != self.music_on
         self.music_on = playing
-        self.log('evt', kind='music-state', playing=playing, app=self.senses.public(app))
+        if changed:
+            self.log('evt', kind='music-state', playing=playing, app=self.senses.public(app), listen=listen)
+        if tier != self.tier:
+            self.set_tier(tier)                         # (tells the page)
+        elif self.page_ready:
+            self.send('music', playing=playing, tier=self.tier, bpm=self.bpm())
+
+    def set_tier(self, tier, heard=None):
+        if tier == self.tier:
+            return
+        self.tier = tier
+        self.log('evt', kind='music-tier', tier=tier, **(heard or {}))
         if self.page_ready:
-            self.send('music', playing=playing)
+            self.send('music', playing=self.music_on, tier=tier, bpm=self.bpm())
+
+    def bpm(self):
+        """the tempo her ear heard, if the beat was steady enough to sway to (else 0: a slow sway)"""
+        h = self.heard or {}
+        return h.get('bpm', 0) if (h.get('beat') or 0) >= 0.2 else 0
+
+    def ear_start(self, idx):
+        """listen.py on sink input idx: only that app's stream, never the whole output nor the microphone"""
+        self.ear_stop(keep=True)
+        name = 'Alice (listening)' if os.environ.get('ALICE_UNIT', 'alice') == 'alice' else 'Alice (test, listening)'
+        try:
+            launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+            launcher.unsetenv('LD_PRELOAD'); launcher.set_cwd(os.path.join(cfg.ROOT, 'app'))
+            self.ear = launcher.spawnv([sys.executable, '-m', 'alice.listen', str(idx), name, self.tier])
+        except GLib.Error as e:
+            self.log('error', where='listen', msg=e.message); self.ear = None
+            self.set_tier('beat'); return                # she can't listen: she dances as before
+        self.ear_idx = idx
+        ear = self.ear
+        stream = Gio.DataInputStream.new(ear.get_stdout_pipe())
+
+        def line(st, res):
+            try:
+                text, _n = st.read_line_finish_utf8(res)
+            except GLib.Error:
+                text = None
+            if ear is not self.ear:
+                return                                  # an ear we stopped
+            if text is None:
+                self.ear = None; self.ear_idx = None    # it ended: the stream went away (the music check follows), or it failed
+                now = time.monotonic()
+                self.ear_fails = [t for t in self.ear_fails if now - t < 60] + [now]
+                if len(self.ear_fails) >= 3:
+                    self.log('error', where='listen', msg='her ear keeps stopping: she dances as before')
+                    self.settings['dance']['listen'] = False
+                self.music_soon(); return
+            try:
+                v = json.loads(text)
+            except ValueError:
+                v = {}
+            if v.get('tier') in ('none', 'calm', 'beat'):
+                self.heard = v
+                self.set_tier(v['tier'], {k: v.get(k) for k in ('beat', 'bpm', 'speech', 'level')})
+                self.aware_soon()
+            st.read_line_async(GLib.PRIORITY_LOW, None, line)
+        stream.read_line_async(GLib.PRIORITY_LOW, None, line)
+
+    def ear_stop(self, keep=False):
+        if self.ear:
+            self.ear.send_signal(signal.SIGTERM)
+        self.ear = None; self.ear_idx = None
+        if not keep:
+            self.set_tier('none')
 
     def quit(self):
-        self.idle_watch.stop(); self.away_watch.stop(); self.notes.stop(); self.sound.close()
+        self.idle_watch.stop(); self.away_watch.stop(); self.notes.stop(); self.sound.close(); self.ear_stop(keep=True)
         if self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None
         self.unbind_hotkey()

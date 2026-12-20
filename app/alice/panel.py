@@ -158,8 +158,9 @@ TABS = [
         ('Private apps', [('awareness.private_apps', '', 'She only knows “a private app” is open: not its name, not its title. Names, or patterns such as bitwarden.*', {'kind': 'list', 'suggest': 'windows', 'hint': 'open now'})]),
         ('Private pages', [('awareness.private_titles', '', 'The same for every window with one of these in its title, such as your bank’s page in the browser.', {'kind': 'list'})]),
     ]),
-    ('music', 'Music', 'She hears that an app plays something, never what it plays.', [
+    ('music', 'Music', 'She knows when one of these apps plays. With “She listens” on she also hears how loud it is and its beat, from that app’s own sound only (never other apps, never the microphone), while it plays. Nothing is recorded or kept.', [
         ('Dancing', [MUSIC,
+                     ('dance.listen', 'She listens', 'A clear beat: she dances. Calm music: she sways. A podcast or a voice: neither. Off: she dances whenever one of these apps plays.', {}),
                      ('dance.switch', 'Changes the dance', '', {}),
                      ('dance.switch_seconds', 'Another dance every', '', {'min': 5, 'max': 120, 'step': 1, 'unit': 's'}),
                      ('dance.transition_seconds', 'Blend between dances', '', {'min': 0.2, 'max': 8, 'step': 0.1, 'unit': 's'})]),

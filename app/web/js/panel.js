@@ -516,6 +516,9 @@ export class Panel {
       line('heat', 'heat', 'Processor', n.heat ? `${n.heat.temp} °C` : '–', n.heat?.hot ? 'hot' : ''),
       line('time', 'clock', 'Time', n.time ? n.time.part : '–', ''),
       line('media', 'media', 'Music', n.media ? `${n.media.app}, ${n.media.status}` : 'nothing', n.media && since(n.media.since), n.media?.title),
+      m.ear && h('div', { class: 'now', t: 'aware:ear' }, h('span', {}, 'She hears'),
+        h('div', {}, h('b', {}, !m.ear.listen ? 'not listening: she dances' : { beat: 'a beat: she dances', calm: 'calm music: she sways', none: m.ear.speech ? 'a voice: no dancing' : 'nothing to dance to' }[m.ear.tier])),
+        h('small', {}, m.ear.listen && m.ear.bpm ? `about ${m.ear.bpm} a minute` : '')),
       line('notes', 'notifications', 'Notifications', n.notifications ? `${n.notifications.hour} in the last hour` : '–', n.notifications?.last ? `last ${span(Date.now() / 1000 - n.notifications.last)} ago` : ''),
     ];
     const S = this.c.settings().awareness, last = this.c.reacted?.()[0];
@@ -524,7 +527,7 @@ export class Panel {
         last && h('small', {}, `last: ${last.name.replace(/_/g, ' ')}`)), h('small', {}, last ? `${span(Date.now() / 1000 - last.at / 1000)} ago` : '')));
     if (n.quiet) rows.push(h('div', { class: 'now', t: 'aware:quiet' }, h('span', {}, 'Quiet hours'), h('div', {}, h('b', {}, 'now')), h('small', {}, 'she doesn’t react')));
     const past = m.events.slice(-8).reverse().map((e) => h('div', { class: 'past' }, h('small', {}, new Date(e.t * 1000).toLocaleTimeString('en-GB')), h('span', {}, happened(e))));
-    el.replaceChildren(...rows, h('div', { class: 'lately', t: 'aware:lately' }, past.length ? past : h('small', {}, 'Nothing has changed yet.')));
+    el.replaceChildren(...rows.filter(Boolean), h('div', { class: 'lately', t: 'aware:lately' }, past.length ? past : h('small', {}, 'Nothing has changed yet.')));
   }
 
   // what she really does: frames drawn in the last second, and why

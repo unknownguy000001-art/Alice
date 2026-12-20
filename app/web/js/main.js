@@ -538,16 +538,20 @@ on('power', (m) => {
   send('evt', { kind: 'power', ...power, liveliness: LIFE.liveliness }); sched.wake();
 });
 let musicOn = false;                          // an allowed app plays music (the host tells us)
+let musicTier = 'none';                       // what she hears ([dance] listen): beat (dance), calm (sway), none
+const groove = { w: 0, phase: 0 };            // the sway to calm music (an overlay on her idle or sitting clip)
+let musicBpm = 0;                             // its tempo, when her ear found a steady one
 let focusing = false;                         // a focus session runs (round 3.7): she reacts as in Focus
 on('bigscreen', (m) => setBig(!!m.on, !!m.saver));
-on('music', (m) => { musicOn = !!m.playing; brain.onEvent({ kind: 'music', playing: musicOn && S.dance.to_music }); sched.wake(); });
+on('music', (m) => { musicOn = !!m.playing; musicTier = musicOn ? m.tier || 'beat' : 'none'; musicBpm = m.bpm || 0; brain.onEvent({ kind: 'music', playing: dancing() }); sched.wake(); });
+function dancing() { return musicOn && musicTier === 'beat' && S.dance.to_music; }
 on('cursor', (m) => { cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
 on('settings', async (m) => { await applySettings(m.settings, m.model); panel.settings(); });
 // next: the settings; on top of them what you are changing on the panel right now (a preview: nothing is saved yet)
 async function applySettings(next, model = boot.model) {
   const old = S; S = panel.overlay(next);
   brain.configure(S);
-  brain.onEvent({ kind: 'music', playing: musicOn && S.dance.to_music });
+  brain.onEvent({ kind: 'music', playing: dancing() });
   applyLights();
   applyLife();
   hud.hidden = !S.debug.hud;
@@ -695,6 +699,20 @@ function loopFor(walking) {
     case 'peek': return brain.peekDir > 0 ? 'peek_left' : 'peek_right';
     default: return brain.pose;
   }
+}
+
+// Calm music ([dance] listen, the tier "calm"): she sways from side to side and nods a little, standing or sitting, at rest
+// only (not walking, not in a clip of its own, not asleep). Fades in over 2 s and out over 1 s. One sway = two beats when
+// the music has a tempo, else 3 s.
+function grooveStep(dt, walking) {
+  const rest = body.state === 'ground' && !walking && !anim.shotName && !brain.asleep && brain.taskName !== 'music' &&
+    ['idle', 'sit', 'sit_floor', 'lean'].includes(anim.loopName);
+  const want = musicOn && musicTier === 'calm' && S.dance.to_music && rest ? 1 : 0;
+  groove.w += Math.sign(want - groove.w) * Math.min(Math.abs(want - groove.w), dt / (want ? 2 : 1));
+  if (groove.w <= 0) { groove.phase = 0; return null; }
+  const bpm = musicBpm >= 60 && musicBpm <= 180 ? musicBpm : 0;
+  groove.phase += dt * (bpm ? bpm / 120 : 1 / 3) * Math.PI * 2;
+  return { w: groove.w, phase: groove.phase, sitting: anim.loopName !== 'idle' && anim.loopName !== 'lean' };
 }
 
 function yawFor(state, walking) {
@@ -1070,7 +1088,7 @@ function frame(now) {
   if (fk !== faceKey) { faceKey = fk; anim.setFace(face); }
   cutStep(dt);
   anim.update(dt, { swing: 0, yaw: yawFor(body.state, walking), yawRate: sleepy ? 1.8 : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose, tired: now < tired.until && !brain.asleep ? tired.level : 0,
-    sway: sw, swayHips: body.state === 'air' || body.state === 'fly', look: lookTarget(now) });
+    sway: sw, swayHips: body.state === 'air' || body.state === 'fly', look: lookTarget(now), groove: grooveStep(dt, walking) });
 
   // place the model; world position follows the screen so spring bones feel the motion
   const seated = (body.state === 'ground' && (brain.seat === 'edge' || anim.shotName === 'stand_up')) || (body.state === 'held' && body.snap?.kind === 'sit');
@@ -1409,7 +1427,7 @@ setInterval(() => {
     clip: anim.loop?.v?.file?.split('/').pop() ?? null, lastShot: anim.lastShot ?? null, look: [+anim.look.yaw.toFixed(2), +anim.look.pitch.toFixed(2), +anim.look.w.toFixed(2)],
     hips: hipsAt && hipsAt.map(Math.round), snap: body.snap?.kind ?? null, hand: hands.active ? hands.state : null, handSide: hands.active ? hands.side : null, handGap: hands.gap === null ? null : Math.round(hands.gap), led: Math.round(body.ledSpeed || 0), blush: +(av.blush?.level ?? 0).toFixed(2),
     hands: av ? ['leftHand', 'rightHand'].map((b) => { const n = av.vrm.humanoid.getNormalizedBoneNode(b); return n ? screenOf(n, [0, 0]).map(Math.round) : null; }) : null,
-    bubble: talk?.visible ? (talk.own ? '(private)' : talk.text) : null, tired: +anim.extra.tired.toFixed(2), sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangOwn: stats.hangOwn ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
+    bubble: talk?.visible ? (talk.own ? '(private)' : talk.text) : null, tired: +anim.extra.tired.toFixed(2), groove: +anim.extra.groove.toFixed(2), music: musicOn ? musicTier : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangOwn: stats.hangOwn ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, hangSide: body.hangSide, pull: body.pull?.kind ?? null,
     climbMode: body.wall?.mode ?? null, climbDir: body.state === 'climb' ? body.climbDir : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
   st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.boneJump = stats.boneJump ?? 0; st.boneJumpAt = stats.boneJumpAt; st.drape = stats.drape ?? null; st.sitLegs = +sitLegs.w.toFixed(2);
