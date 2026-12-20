@@ -103,6 +103,13 @@ def icon_pixmaps():
     return out
 
 
+def pixmaps_variant(pixmaps):
+    """a(iiay), the bytes in one piece: GLib.Variant('a(iiay)', ...) boxes every byte, 0.2 s each time the bar asks."""
+    ay = lambda b: GLib.Variant.new_from_bytes(GLib.VariantType.new('ay'), GLib.Bytes.new(b), True)
+    return GLib.Variant.new_array(GLib.VariantType.new('(iiay)'), [
+        GLib.Variant.new_tuple(GLib.Variant('i', w), GLib.Variant('i', h), ay(b)) for w, h, b in pixmaps])
+
+
 # "Do" submenu: ask her to do something now (also used by tools/movetest.py)
 DO = [(20, 'Walk around', 'stroll'), (21, 'Look around', 'gesture'), (22, 'Sit down', 'sit'), (23, 'Sleep', 'sleep'),
       (24, 'Wake up', 'wake'), (25, 'Jump to another window', 'jump'), (26, 'Climb a window', 'climb'),
@@ -144,8 +151,9 @@ class Tray:
         self.log = log
         self.rev = 1
         self.bus = None
+        self.registered = False           # the bar knows her icon
         self.name = f'org.kde.StatusNotifierItem-{os.getpid()}-1'
-        self.pixmaps = icon_pixmaps() if register else []
+        self.pixmaps = pixmaps_variant(icon_pixmaps() if register else [])
         if register:
             Gio.bus_get(Gio.BusType.SESSION, None, self._on_bus)
 
@@ -359,7 +367,8 @@ class Tray:
         self.bus.register_object('/StatusNotifierItem', sni, self._sni_call, self._sni_get, None)
         self.bus.register_object('/MenuBar', menu, self._menu_call, self._menu_get, None)
         Gio.bus_own_name_on_connection(self.bus, self.name, Gio.BusNameOwnerFlags.NONE, None, None)
-        Gio.bus_watch_name_on_connection(self.bus, WATCHER, Gio.BusNameWatcherFlags.NONE, self._watcher_up, None)
+        Gio.bus_watch_name_on_connection(self.bus, WATCHER, Gio.BusNameWatcherFlags.NONE, self._watcher_up,
+                                         lambda *_a: setattr(self, 'registered', False))
 
     def _watcher_up(self, conn, _name, _owner):
         # (Re-)register whenever the watcher appears, e.g. after the bar restarts.
@@ -369,15 +378,18 @@ class Tray:
     def _registered(self, conn, res):
         try:
             conn.call_finish(res)
+            self.registered = True
             self.log('evt', kind='tray', registered=True)
         except GLib.Error as e:
             self.log('error', where='tray-register', msg=str(e))
 
     def _sni_get(self, _c, _s, _p, _i, prop):
+        if prop == 'IconPixmap':
+            return self.pixmaps
         v = {
             'Category': ('s', 'ApplicationStatus'), 'Id': ('s', 'alice'), 'Title': ('s', 'Alice'),
             'Status': ('s', 'Active'), 'WindowId': ('i', 0), 'IconName': ('s', ''),
-            'IconPixmap': ('a(iiay)', self.pixmaps), 'OverlayIconName': ('s', ''), 'AttentionIconName': ('s', ''),
+            'OverlayIconName': ('s', ''), 'AttentionIconName': ('s', ''),
             'ToolTip': ('(sa(iiay)ss)', ('', [], 'Alice', 'Paused' if self.a.paused else 'Desktop companion')),
             'ItemIsMenu': ('b', False), 'Menu': ('o', '/MenuBar'),
         }.get(prop)

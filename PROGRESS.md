@@ -47,13 +47,14 @@ when). Notes and measurements: `docs/phase2-notes.md`.
    ```
    python3 spike/clicktest.py alice     # 4x PASS
    python3 tools/worldtest.py           # platforms, riding, falling, throws
+   python3 tools/hosttest.py            # tray, windows, special workspace, settings watcher, main loop never stalls
    python3 tools/movetest.py            # Phase 2: every activity, screenshots in spike/results/movetest/
    python3 tools/lifetest.py --films    # life layer: idle cycling, cursor look-at, sway, face, emotes, sleep
    python3 tools/cliptest.py            # the clip menus: every Quaternius choice plays (round 6)
    python3 tools/staytest.py            # asleep 4 min + sitting 4 min, still responding (the freeze test)
    python3 tools/perftest.py            # CPU/GPU per state (~12 min)
    ```
-4. Run her: `./alice` (`./alice stop`, `./alice restart`, `./alice log`).
+4. Run her: `./alice` (`./alice stop`, `./alice restart`, `./alice check` = does everything work, `./alice log`).
 
 ## How the app is put together
 
@@ -64,6 +65,8 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 | `app/alice/host.py` | layer surface (OVERLAY, all edges, exclusive -1, no keyboard, namespace `alice`), WebView, page bridge, input region, world refresh + poll policy, screencast detection, settings watcher, tray actions, JSON log |
 | `app/alice/hypr.py` | Hyprland sockets: `request('j/clients')`, event stream on the GLib loop (reconnects) |
 | `app/alice/world.py` | platforms from clients + monitor (stacking order: tiled < floating < fullscreen, then focus history) |
+| `app/alice/noctalia.py` | questions to Noctalia's socket, never waiting for the answer |
+| `app/check.py` | `./alice check` |
 | `app/alice/settings.py` | defaults + user TOML merge with type checks; paths (`~/.config/alice`, `~/.local/state/alice`) |
 | `app/alice/tray.py` | SNI + dbusmenu on Gio D-Bus; icon drawn with cairo |
 | `app/web/js/main.js` | renderer, canvas placement (follows her posed body), input (drag/throw/poke/hover), host messages, frame loop + frame policy, seat drop, sleep bubble, input box, stats |
@@ -91,7 +94,7 @@ release, land {platform}, fall, bounce, poke, command, mousemove if `debug.log_m
 frames are drawn: fps, modes, rafHz, p50/p99, late, timerLate, jsMsP50), `error`. Host → page (`aliceReceive`):
 `world` {w, h, top, platforms[{id, x1, x2, y, wx1, wx2, wy2, floating, active, cls}], fullscreen}, `settings`,
 `command` {pause|resume|hidden|shown|reset|do (what)}, `screencast` {active}, `cursor` {x, y} (monitor-local, only
-when it moved). Control: D-Bus `dev.alice.<unit>` `/dev/alice/Control` `dev.alice.Control.Toggle()` / `Do(s)`. Page → host evt also: clips
+when it moved). Control: D-Bus `dev.alice.<unit>` `/dev/alice/Control` `dev.alice.Control.Toggle()` / `Do(s)` / `Status()` (JSON). Page → host evt also: clips
 {loaded, missing, metrics}, brain {start|done|abort}, jump, takeoff, arrived.
 Log: `~/.local/state/alice/alice.jsonl` (previous run kept as `.1`), or `$ALICE_LOG`. Test overrides:
 `ALICE_SETTINGS`, `ALICE_SECONDS`, `ALICE_UNIT` (launcher).
@@ -460,17 +463,30 @@ settings menu (full text below). Don't merge into `main` until the user has test
 - Found and fixed on the way: the seated wave (`sitwave01`) lifted her ~110 px off the edge (recorded standing; now
   `place: "seat"`); her speech bubble covered her hands at the top of the screen (now beside her).
 
-**Test results (Lazuli unless noted, 2026-12-20):** climbtest side 15/15 and front 15/15 (all ways down, no pop over 14 px); sittest
+- [x] **After checkpoint 2: "she only animates" (no tray icon, no windows, no grabbing).** Not from this session's changes: a window on the
+  **special workspace** was enough. Hyprland 0.57 gives special workspaces no `id`, and `world.py` read `c['workspace']['id']`
+  (there since Phase 1; first seen in `alice.out` in the night of 2026-12-19/20). While she ran, every reading of the desktop failed; when
+  she *started* like that, the exception ended `Alice.__init__` before the tray, the polls and the settings watcher. It went unnoticed because exceptions
+  went only to `alice.out`, not to her log. Now: workspaces are told apart by id or name (`ws_key`); every part of the start runs on its own;
+  uncaught exceptions are `error` lines in her log (once per place); `./alice check` says what works (D-Bus `Status`).
+  The Noctalia poll was not the cause (it never even started), but it did wait up to 50 ms per read: now it never waits (`noctalia.py`).
+  Two other things held up her main loop 0.2-0.4 s: the tray icon (built byte by byte each time the bar asked) and
+  `pactl` (waited for); now at most ~12 ms. Test: `python3 tools/hosttest.py`. **After a restart, `./alice check`, not the log, says that she is fine.**
+
+**Test results (Lazuli unless noted, 2026-12-20):** after the fix: hosttest 17/17 (1/17 on the code before it) and 18/18 on the
+sample; bartest 17/17; worldtest all passed (sample). Before it: climbtest side 15/15 and front 15/15 (all ways down, no pop over 14 px); sittest
 6/6, Zome 6/6; bartest 17/17 (also on the VRM 1.0 sample); handtest 13/13; movetest gesture 2/2 (A6); lifetest 13/13; edgetest 9/9;
 acttest 20/20; blendtest 7/7 (Lazuli and the sample). Cloth through the edge with the ledge off / on: Lazuli 75 / 0 px, Aldina 87 / 0,
 Raiden 141 / 0, Zome 85 / 13, green hair 55 / 14, sample 9 / 1, white hair 0 / 0 (Zome and green hair: 1-3 tails on bones that are
-themselves under the edge). Not rerun: worldtest, stucktest, staytest, cliptest.
+themselves under the edge). Not rerun: stucktest, staytest, cliptest.
 
 **Known rough spots:**
 - Dead blending does not lower the measured pop (2-7 px, the cross-fades had 0-9): its gain is that the interrupted clip really
   stops. Before, a gesture kept playing while she was dragged.
 - CPU: 33-46 % of a core standing or sitting (perftest, liveliness 1, 21-32 fps), the same before and after this session
   (about 1.5 % per fps). Higher than the 17-18 % noted in round 2: the idles that play now move more, and the frame rate follows them.
+- Still waited for on the main loop: Hyprland's socket (at most 1 s per question) and, only while music plays or a window is fullscreen, the media
+  players on D-Bus (at most 0.3 s each).
 - Hanging: the ledge for hair and skirt is the window's face in front of her, so it can hardly be seen. Lying on a window top
   with it was not looked at.
 

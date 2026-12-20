@@ -100,6 +100,12 @@ def bar_rect(layers, monitor, top, w, shell=None):
     return {'x1': best['x'] - mx, 'x2': best['x'] - mx + best['w'], 'y1': 0, 'y2': y2, 'ns': best['namespace']}
 
 
+def ws_key(ws):
+    """What tells a workspace apart: its id, or its name where Hyprland 0.57 gives it no id (the special ones)."""
+    ws = ws or {}
+    return ws.get('id') or ws.get('name') or ws.get('address') or None
+
+
 def monitors_info(monitors):
     out = []
     for m in monitors or []:
@@ -108,8 +114,8 @@ def monitors_info(monitors):
         if m.get('transform', 0) % 2:
             mw, mh = mh, mw
         out.append({'name': m['name'], 'x': m['x'], 'y': m['y'], 'w': mw, 'h': mh, 'scale': sc,
-                    'reserved': m.get('reserved'), 'ws': m['activeWorkspace']['id'],
-                    'special': (m.get('specialWorkspace') or {}).get('id') or 0, 'focused': bool(m.get('focused'))})
+                    'reserved': m.get('reserved'), 'ws': ws_key(m.get('activeWorkspace')),
+                    'special': ws_key(m.get('specialWorkspace')) or 0, 'focused': bool(m.get('focused'))})
     return out
 
 
@@ -123,15 +129,13 @@ def build(clients, monitor, settings, height, media=None, layers=None, monitors=
     top = settings['physics']['top_reserved']
     if top < 0:
         top = (monitor.get('reserved') or [0, 0, 0, 0])[1]
-    ws = {monitor['activeWorkspace']['id']}
-    if monitor.get('specialWorkspace', {}).get('id'):
-        ws.add(monitor['specialWorkspace']['id'])
+    ws = {ws_key(monitor.get('activeWorkspace')), ws_key(monitor.get('specialWorkspace'))} - {None}
     vis = [c for c in clients
            if c.get('mapped', True) and not c.get('hidden') and c['size'][0] >= 40 and c['size'][1] >= 20
-           and (c['workspace']['id'] in ws or (c.get('pinned') and c.get('monitor') == monitor['id']))]
+           and (ws_key(c.get('workspace')) in ws or (c.get('pinned') and c.get('monitor') == monitor['id']))]
     order = stacking(vis)
     rects = [(c['at'][0] - mx, c['at'][1] - my, c['size'][0], c['size'][1]) for c in order]
-    windows = [{'id': c['address'], 'x': r[0], 'y': r[1], 'w': r[2], 'h': r[3], 'ws': c['workspace']['id'],
+    windows = [{'id': c['address'], 'x': r[0], 'y': r[1], 'w': r[2], 'h': r[3], 'ws': ws_key(c.get('workspace')),
                 'floating': bool(c.get('floating')), 'fullscreen': c.get('fullscreen', 0), 'pinned': bool(c.get('pinned')),
                 'cls': c.get('class', ''), 'title': c.get('title', '')} for c, r in zip(order, rects)]
     platforms, sides = [], []
@@ -166,4 +170,4 @@ def build(clients, monitor, settings, height, media=None, layers=None, monitors=
         top = max(top, br['y2'])
     return {'w': w, 'h': h, 'top': top, 'platforms': platforms, 'sides': sides, 'fullscreen': [c['address'] for c in fs], 'hide': hide,
             'bar': br, 'windows': windows, 'monitor': monitor['name'],
-            'ws': sorted(ws), 'monitors': monitors_info(monitors)}
+            'ws': sorted(ws, key=str), 'monitors': monitors_info(monitors)}

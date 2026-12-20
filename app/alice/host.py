@@ -11,7 +11,7 @@ three.js / three-vrm page in WebKitGTK 6.
 - Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG.
 
 Run it through ./alice (systemd user unit), not directly: see run.py for the environment it needs."""
-import json, os, re, shlex, signal, socket, subprocess, sys, time, urllib.parse
+import json, os, re, shlex, signal, sys, time, traceback, urllib.parse
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -21,7 +21,7 @@ gi.require_version('WebKit', '6.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Gtk4LayerShell as LS, WebKit  # noqa: E402
 import cairo  # noqa: E402
 
-from . import settings as cfg, world  # noqa: E402
+from . import noctalia, settings as cfg, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
@@ -47,8 +47,23 @@ class Log:
         self.path = path
         self.f = open(path, 'a', buffering=1)
         self.t0 = time.time()
+        self.errors, self.last_error, self.raised = 0, None, {}
+
+    def exception(self, typ, e, tb):
+        """sys.excepthook: an exception nobody caught, in any callback. Printed (alice.out) and in this log, the first
+        time it happens at that place; after that it is only counted."""
+        f = (traceback.extract_tb(tb) or [None])[-1]
+        at = f'{os.path.basename(f.filename)}:{f.lineno} {f.name}' if f else '?'
+        key = (at, typ.__name__, str(e))
+        self.raised[key] = self.raised.get(key, 0) + 1
+        if self.raised[key] == 1:
+            traceback.print_exception(typ, e, tb)
+            self('error', where='host', msg=f'{typ.__name__}: {e}', at=at)
 
     def __call__(self, type_, **kw):
+        if type_ == 'error':
+            self.errors += 1
+            self.last_error = f"{kw.get('where', '')}: {kw.get('msg', '')} {kw.get('at', '')}".strip()
         self.f.write(json.dumps({'t': round(time.time() - self.t0, 3), 'type': type_, **kw}) + '\n')
 
 
@@ -56,6 +71,7 @@ CONTROL_PATH = '/dev/alice/Control'
 CONTROL_XML = '''<node><interface name="dev.alice.Control">
   <method name="Toggle"/>
   <method name="Do"><arg type="s" name="what" direction="in"/></method>
+  <method name="Status"><arg type="s" name="json" direction="out"/></method>
 </interface></node>'''
 
 
@@ -72,6 +88,7 @@ class Alice:
     def __init__(self, app):
         self.app = app
         self.log = Log()
+        sys.excepthook = self.log.exception
         self.settings, errors = cfg.load()
         for e in errors:
             self.log('error', where='settings', msg=e)
@@ -106,8 +123,11 @@ class Alice:
         self.refresh_id = 0
         self.cursor_id = 0
         self.cursor_last = None
-        self.bar_vis = self.bar_status()         # is the bar shown (Noctalia; None: not running)
-        self.bar_top = None; self.bar_settles = 0.0; self.bar_size = 0; self.bar_misses = 0
+        self.bar_vis = None                      # is the bar shown (Noctalia; None: not running, or not known yet)
+        self.bar_top = None; self.bar_settles = 0.0; self.bar_size = 0; self.bar_misses = 0; self.bar_asking = False
+        self.tray = None
+        self.world_at = None; self.worlds = 0    # when the desktop was last read without trouble; how many times it had changed
+        self.beat_at = None; self.late = 0.0; self.late_at = 0; self.stalls = 0
         self.hypr = Hypr()
 
         css = Gtk.CssProvider()
@@ -152,23 +172,60 @@ class Alice:
                  egl=os.environ.get('__EGL_VENDOR_LIBRARY_FILENAMES'))
         win.present()
 
-        self.hypr.listen(self.on_hypr_event)
-        self.bind_hotkey()
-        self.own_control()
         self.app.connect('shutdown', lambda _a: self.unbind_hotkey())
-        self.refresh_world()
-        self.set_poll()
-        GLib.timeout_add(self.BAR_POLL_MS, self.bar_tick)
-        self.on_ac = self.read_power()
-        GLib.timeout_add_seconds(15, self._power_tick)
-        self.set_cursor_poll()
-        self.tray = Tray(self, self.log) if self.settings['tray']['enabled'] else None
-        self.watch_settings()
-        self.watch_music()
-        self.watch_idle()
+        self.on_ac = True
+        for part in (self.own_control, self.start_tray, self.start_world, self.watch_settings, self.bind_hotkey,
+                     self.start_power, self.set_cursor_poll, self.watch_music, self.watch_idle, self.start_beat):
+            try:                                 # each on its own: one that fails never takes the others with it
+                part()
+            except Exception:  # noqa: BLE001
+                self.log.exception(*sys.exc_info())
         secs = float(os.environ.get('ALICE_SECONDS') or 0)
         if secs > 0:
             GLib.timeout_add(int(secs * 1000), self.quit)
+
+    def start_tray(self):
+        if self.settings['tray']['enabled']:
+            self.tray = Tray(self, self.log)
+
+    def start_world(self):
+        self.hypr.listen(self.on_hypr_event)
+        self.bar_tick()
+        GLib.timeout_add(self.BAR_POLL_MS, self.bar_tick)
+        self.set_poll()
+        self.refresh_world()
+
+    def start_power(self):
+        self.on_ac = self.read_power()
+        GLib.timeout_add_seconds(15, self._power_tick)
+
+    # --- is the main loop alive? ---
+    # Everything here shares one thread: whatever waits in it stops the tray, the windows and her input region.
+    BEAT_MS, STALL = 100, 0.4
+
+    def start_beat(self):
+        self.beat_at = time.monotonic()
+        GLib.timeout_add(self.BEAT_MS, self._beat)
+
+    def _beat(self):
+        now = time.monotonic()
+        late, self.beat_at = now - self.beat_at - self.BEAT_MS / 1000, now
+        if late > self.late:
+            self.late, self.late_at = late, round(time.time() - self.log.t0, 1)
+        if late > self.STALL:
+            self.stalls += 1
+            self.log('evt', kind='stall', seconds=round(late, 2))
+        return True
+
+    def status(self):
+        """What works right now (D-Bus Status, ./alice check, tools/hosttest.py)."""
+        w, now = getattr(self, 'last_world', None) or {}, time.monotonic()
+        return {'pid': os.getpid(), 'page': self.page_ready, 'shown': self.shown, 'paused': self.paused,
+                'tray': bool(self.tray and self.tray.registered), 'tray_wanted': bool(self.settings['tray']['enabled']),
+                'world_age': None if self.world_at is None else round(now - self.world_at, 2), 'worlds': self.worlds,
+                'windows': [x['id'] for x in w.get('windows', [])], 'platforms': len(w.get('platforms', [])), 'ws': w.get('ws'),
+                'bar': bool(w.get('bar')), 'on': self.standing, 'late': round(self.late, 3), 'late_at': self.late_at, 'stalls': self.stalls,
+                'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
 
     # --- monitor ---
     def pick_monitor(self):
@@ -321,6 +378,7 @@ class Alice:
             self.log('error', where='hypr', msg=str(e)); return
         both = (raw_m, raw_l, raw)
         if both == self.clients_raw and self.world_key is not None and not force:
+            self.world_at = time.monotonic()
             return
         self.clients_raw = both
         try:
@@ -330,9 +388,15 @@ class Alice:
         except (ValueError, IndexError, KeyError) as e:
             self.log('error', where='hypr', msg=str(e)); return
         self.monitor_name = self.monitor['name']
-        media = self.playing_media() if any(c.get('fullscreen') == 2 for c in clients) else None
-        shell = self.shell_state()
-        w = world.build(clients, self.monitor, self.settings, self.settings['avatar']['height'], media, layers, mons, shell)
+        try:
+            media = self.playing_media() if any(c.get('fullscreen') == 2 for c in clients) else None
+            shell = self.shell_state()
+            w = world.build(clients, self.monitor, self.settings, self.settings['avatar']['height'], media, layers, mons, shell)
+        except Exception:  # noqa: BLE001        # something Hyprland says that we don't expect: she keeps the last
+            self.log.exception(*sys.exc_info())  # desktop she knew, and the next change is read again
+            self.clients_raw = None
+            return
+        self.world_at = time.monotonic(); self.worlds += 1
         self.fullscreen = w['fullscreen']
         self.set_hide(w.pop('hide'))
         key = json.dumps(w, sort_keys=True)
@@ -349,63 +413,63 @@ class Alice:
     # --- the bar (Noctalia) ---
     # Nothing announces that the bar hides or shows: Noctalia 5.8 has no hook for it (`noctalia msg config-get hooks`
     # lists them all) and its layer stays mapped. So its status is read from its own socket, here in this process,
-    # four times a second (~0.2 ms each). Hyprland's side (reserved space, window positions) changes at once, the
-    # status 50-160 ms later: for that moment the reserved space is the truth, after it the status is.
+    # four times a second, without waiting for the answer (noctalia.py). Hyprland's side (reserved space, window
+    # positions) changes at once, the status 50-160 ms later: for that moment the reserved space is the truth, after
+    # it the status is.
     BAR_POLL_MS, BAR_SETTLE = 250, 0.4
 
-    @staticmethod
-    def noctalia(command):
-        """One command to Noctalia's IPC socket (what `noctalia msg` does): the reply, or None (not running)."""
-        path = os.path.join(os.environ.get('XDG_RUNTIME_DIR', ''), f"noctalia-{os.environ.get('WAYLAND_DISPLAY', 'wayland-1')}.sock")
-        try:
-            with socket.socket(socket.AF_UNIX) as so:
-                so.settimeout(0.05)
-                so.connect(path)
-                so.sendall(command.encode())
-                so.shutdown(socket.SHUT_WR)
-                data = b''
-                while len(data) < 65536:
-                    chunk = so.recv(4096)
-                    if not chunk:
-                        break
-                    data += chunk
-            return data.decode()
-        except (OSError, ValueError):
-            return None
+    def bar_tick(self, then=False):
+        """Ask whether the bar is shown. then: read the desktop again after the answer, also when it is the same."""
+        if not self.shown or self.paused:
+            if then:
+                self.refresh_world(force=True)
+            return True
+        if self.bar_asking and not then:
+            return True
+        self.bar_asking = True
 
-    def bar_status(self):
-        """Noctalia's barVisible, or None when it isn't running (another bar: only its layer counts)."""
-        try:
-            return bool(json.loads(self.noctalia('status') or 'null')['barVisible'])
-        except (ValueError, KeyError, TypeError):
-            return None
-
-    def bar_tick(self):
-        if self.shown and not self.paused:
-            vis = self.bar_status()
+        def answer(reply):
+            """Noctalia's barVisible, or None when it isn't running (another bar: only its layer counts)."""
+            self.bar_asking = False
+            try:
+                vis = bool(json.loads(reply or 'null')['barVisible'])
+            except (ValueError, KeyError, TypeError):
+                vis = None
             self.bar_misses = self.bar_misses + 1 if vis is None else 0
             if vis is None and self.bar_misses < 8:                # one late answer doesn't mean it is gone
                 vis = self.bar_vis
-            if vis != self.bar_vis:
+            if vis != self.bar_vis or then:
                 self.bar_vis = vis
                 self.refresh_world(force=True)
+        noctalia.ask('status', answer)
         return True
+
+    def bar_measure(self):
+        """The bar's thickness from Noctalia's config (only used while it reserves no space)."""
+        got = {}
+
+        def answer(key, reply):
+            try:
+                got[key] = float(reply)
+            except (ValueError, TypeError):
+                return                                             # no answer: keep what it was
+            if len(got) == 2 and sum(got.values()) != self.bar_size:
+                self.bar_size = sum(got.values())
+                self.refresh_world(force=True)
+        for k in ('thickness', 'margin_edge'):
+            noctalia.ask(f'config-get bar.default.{k}', lambda r, k=k: answer(k, r))
 
     def shell_state(self):
         """What world.build needs to know about the bar: is it shown, how thick is it. None without Noctalia."""
-        if self.bar_vis is None:
-            return None
         now, top = time.monotonic(), (self.monitor.get('reserved') or [0, 0])[1]
+        if self.bar_vis is None:                                   # not known yet: the reserved space tells
+            return {'bar_visible': top > 0, 'bar_size': self.bar_size} if self.bar_misses < 8 else None
         if top != self.bar_top:
             if self.bar_top is not None:
                 self.bar_settles = now + self.BAR_SETTLE
-                GLib.timeout_add(int(self.BAR_SETTLE * 1000) + 30, lambda: (self.bar_tick(), self.refresh_world(force=True), False)[2])
+                GLib.timeout_add(int(self.BAR_SETTLE * 1000) + 30, lambda: (self.bar_tick(then=True), False)[1])
             self.bar_top = top
-            try:                                                   # (its settings may have changed: ask again)
-                num = lambda k: float(self.noctalia(f'config-get bar.default.{k}'))
-                self.bar_size = num('thickness') + num('margin_edge')
-            except (ValueError, TypeError):
-                pass                                               # no answer: keep what it was
+            self.bar_measure()                                     # (its settings may have changed: ask again)
         return {'bar_visible': top > 0 if now < self.bar_settles else self.bar_vis, 'bar_size': self.bar_size}
 
     def desktop_changes(self, old, new):
@@ -680,7 +744,7 @@ class Alice:
             self.hotkey_pressed()
         elif method == 'Do':
             self.do(params.unpack()[0])
-        inv.return_value(None)
+        inv.return_value(GLib.Variant('(s)', (json.dumps(self.status()),)) if method == 'Status' else None)
 
     def hotkey_pressed(self):
         """Hide her; or show her, also over the fullscreen video/game that hid her."""
@@ -1050,13 +1114,25 @@ class Alice:
         return out
 
     def _music_check(self):
+        """List the audio streams (pactl, without waiting for it)."""
         self.music_id = 0
+        try:
+            p = Gio.Subprocess.new(['pactl', '-f', 'json', 'list', 'sink-inputs'],
+                                   Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error as e:
+            self.log('error', where='music', msg=e.message); return False
+        p.communicate_utf8_async(None, None, self._music_streams)
+        GLib.timeout_add(2000, lambda: (p.force_exit(), False)[1])       # (nothing happens when it has ended)
+        return False
+
+    def _music_streams(self, p, res):
+        if not self.music_proc:
+            return                                     # switched off meanwhile
         D = self.settings['dance']
         try:
-            r = subprocess.run(['pactl', '-f', 'json', 'list', 'sink-inputs'], capture_output=True, text=True, timeout=2)
-            streams = json.loads(r.stdout or '[]')
-        except (OSError, ValueError, subprocess.SubprocessError) as e:
-            self.log('error', where='music', msg=str(e)); return False
+            streams = json.loads(p.communicate_utf8_finish(res)[1] or '[]')
+        except (GLib.Error, ValueError) as e:
+            self.log('error', where='music', msg=str(e)); return
         pats = [re.compile(p, re.I) for p in D['apps']]
         players = None
         playing, app = False, ''
@@ -1076,7 +1152,6 @@ class Alice:
             playing, app = True, names[0] or names[1]
             break
         self.set_music(playing, app)
-        return False
 
     def set_music(self, playing, app):
         if playing == self.music_on:
