@@ -11,8 +11,8 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
 
 **Phase 3 (Awareness), branch `phase-3`: rounds 3.0 (setup, memory check, plan), 3.1 (memory and crashes) and 3.2 (the senses, part 1) are done and tested by the user (2026-12-20).
-Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; the user's evening test of it is still open. Next session: round 3.4 (music titles and notifications).**
-How rounds 3.4-3.7 are tested is different (the user's decision, 2026-12-20): see "Testing rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
+Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; the user's evening test of it is still open. Now: rounds 3.4-3.7 built in one go.**
+Rounds 3.4-3.7 are built in one run without stopping (the user's decision, 2026-12-20): see "Rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
 this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
 **Phase 2 in short.** The rounds are below ("User test round 4", "... 5", "... 6"); see also `docs/mate-engine-parity.md` (every Mate Engine feature: what it does, Alice's status,
@@ -45,9 +45,9 @@ when). Notes and measurements: `docs/phase2-notes.md`.
 ## Start here (new session)
 
 1. Read `CLAUDE.md`, then this file: "Status" above, the newest "Phase 3, round 3.x" section (what was done last), and "Road ahead" at the end (the Phase 3 plan, its rules, and the
-   testing rule for rounds 3.4-3.7). `docs/phase1-perf.md` and `docs/phase0-report.md` only if needed.
+   rule for rounds 3.4-3.7). `docs/phase1-perf.md` and `docs/phase0-report.md` only if needed.
 2. `./setup.sh` (npm deps for `app/web`, sample VRM; prints any missing pacman packages).
-3. Check the machine still works before changing anything (some move the real cursor: warn the user first; in rounds 3.4-3.7 only the fast, mouse-free ones, see the testing rule):
+3. Check the machine still works before changing anything (some move the real cursor: warn the user first; in rounds 3.4-3.7 only the fast, mouse-free ones, see the rule for them):
    ```
    python3 spike/clicktest.py alice     # 4x PASS
    python3 tools/worldtest.py           # platforms, riding, falling, throws
@@ -798,12 +798,17 @@ and save: she reloads live. A missing file is logged (`./alice log`) and she kee
 One round at a time. Size: S about half an hour, M about an hour of Claude's time, tests included (estimates); only 3.8 is longer, because of the full test suite.
 Every round also: new options on the settings panel, its own automated test, this file updated (and, up to 3.3, costs measured).
 
-**Testing rule for rounds 3.4-3.7** (the user's decision, 2026-12-20; it replaces "costs measured" and "the user tests before the next round" for these rounds)
-- Only fast, mouse-free checks on what the round changed (its own test, e.g. `sensetest.py`, `--rules` parts, `acttest.py`, `hosttest.py` where the host changed), plus the
-  **privacy marker test** whenever a new sense is added (3.4: a song title and a notification text with a marker; then search every file she writes: 0 hits).
-- **No** full suite, **no** cost benchmarks (perftest, the CPU runs), **no** `paneltest.py` or any other test that moves the mouse, until 3.8.
-- After each round: update this file, commit, push, give the user a short test list, and stop. The user runs `/clear` between rounds, so this file must be enough to start the next one.
-- The user tests in two batches: **3.4 + 3.5 together**, then **3.6 + 3.7 together**. So after 3.4 the next session goes straight on with 3.5 (the user's test list for 3.4 waits for the batch).
+**Rule for rounds 3.4-3.7: built in one go** (the user's decision, 2026-12-20, second version; it replaces the earlier "testing rule for rounds 3.4-3.7" with its two test batches)
+- Rounds 3.4, 3.5, 3.6 and 3.7 are built one after the other in one run, **without stopping between rounds and without the user testing in between**.
+- After **each** round: this file updated (what is done, what is next), commit, push to `phase-3`. If the session ends or is compacted, the next one goes on from this file alone:
+  find the first round below that is not marked "built", and build it.
+- While building, only fast checks that never touch the mouse or keyboard: `sensetest.py`, `acttest.py`, the privacy marker test (3.4: a song title and a notification text
+  with a marker; then search every file she writes: 0 hits), `hosttest.py` where the host changed, and small checks of what changed.
+  **Never** `paneltest.py` or anything else that moves the mouse or types. **No** full suite, **no** cost benchmarks (perftest, the CPU runs) until 3.8.
+- Stop early only for a real blocker (a missing file, a decision only the user can make).
+- When 3.7 is done, do **not** start 3.8: give the user (A) a full report round by round (what was built, what differs from the plan and why, what is rough or unfinished, what to
+  download or install, what changed in her settings and the panel) and (B) a test menu (every test that can run now: what it checks, how long, mouse and keyboard or not,
+  recommended or not, plus what only the user can check by hand). Then wait: the user picks the tests.
 - In **3.8**: `paneltest.py`, the full suite, the cost measurements (perftest, every sense on and off), and the user's big test pass.
 
 **Rules for all rounds**
