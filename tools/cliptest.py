@@ -47,13 +47,25 @@ class Clips(climbtest.Climb):                     # (its floating test window: a
         run(['grim', '-s', '1', '-g', f'{x0},{y0} {w}x{h}', f])
         return f
 
+    def settle(self):
+        """on the floor, doing nothing. An order that waited for her feet (the hang of "automatic") starts when she lands:
+        so look at what she does after it, and put her down again if she went off."""
+        for _ in range(4):
+            self.control('test:hold 0'); self.control('test:place 640 715')
+            t0 = now_t()
+            calm = lambda s: s.get('state') == 'ground' and s.get('task') in (None, '', 'rest') and (s.get('hips') or [0, 0])[1] > 500  # noqa: E731
+            if wait_for(lambda: len(self.stats(t0)) >= 2 and all(calm(s) for s in self.stats(t0)[-2:]), 4):
+                return
+        self.check('she stands on the floor, ready for the next clip', False, self.state().get('state'))
+
     def one(self, state, item, label, file):
+        if state == 'held':                                   # (let go last time, she may have caught the window's edge)
+            self.settle()
         t0 = now_t()
         self.click(item)
         playing = lambda s: s.get('lastShot') == file if state in ONCE else s.get('loop') == state and s.get('clip') == file  # noqa: E731
         pic = None
         if state == 'held':                                   # only while she is dragged (moves the real cursor)
-            wait_for(lambda: self.state().get('state') == 'ground' and self.state().get('loop') == 'idle', 8)
             x, y = (self.state().get('hips') or [640, 630])
             self.pointer(x, y - 25); time.sleep(0.3); self.vp.button('left', True)
             for k in range(1, 21):
@@ -95,9 +107,7 @@ class Clips(climbtest.Climb):                     # (its floating test window: a
                 todo = [i for i in items if self.a.match.lower() in i[1].lower() or state == 'hang']      # (hang: both are Mixamo's)
                 if not todo:
                     continue
-                time.sleep(0.6); self.control('test:hold 0')                    # (drop what picking "automatic" started)
-                self.control('test:place 640 715')
-                wait_for(lambda: self.state().get('state') == 'ground' and not self.state().get('task'), 5)
+                self.settle()
                 for item, label, file in todo:
                     f = self.one(state, item, label, file)
                     if f:
