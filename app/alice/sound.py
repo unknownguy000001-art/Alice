@@ -339,6 +339,7 @@ class Sound:
         self.preview_n = 0
         self.lib = None                   # your library, once the Sound tab asked for it
         self.started = []                 # when the player was started lately (it must not restart in a loop)
+        self.prep, self.prep_id = [], 0   # files still to make ready (prepare())
         # A test instance (its own settings file, ALICE_SETTINGS) plays every sound at volume 0: tests never make noise.
         # The stream is the same, so the mixer's mute and volume can be tested. ALICE_SOUND=1: heard after all.
         self.silent = bool(os.environ.get('ALICE_SETTINGS')) and os.environ.get('ALICE_SOUND') != '1'
@@ -444,10 +445,34 @@ class Sound:
                     self.h.log('error', where='sound', msg=f'sound_choices.toml [{self.pack}.{kind}] {k}: {why}')
                 else:
                     self.choices.setdefault(kind, {})[k] = v
-        for kind in self.choices:                          # your library files: converted now, in the background
-            a = self.action(kind)
-            for p in a['voices'] + a['effects']:
-                self.ready(p)
+        self.prepare()
+
+    def prepare(self):
+        """Every file the pack or your choices name (your choices for the other packs too), made ready now in the
+        background: a few header checks per idle moment, conversions one ffmpeg at a time. So none is still being
+        converted the first time it is needed. Called at start, and whenever the pack or a choice changes."""
+        want = [p for kind in KINDS for a in (self.action(kind),) for p in a['voices'] + a['effects']]
+        for kinds in (self.all_choices or {}).values():
+            for fields in (kinds.values() if isinstance(kinds, dict) else ()):
+                for k in ('voices', 'effects'):
+                    v = fields.get(k) if isinstance(fields, dict) else None
+                    want += [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+        self.prep = list(dict.fromkeys(os.path.expanduser(p) for p in want))
+        if self.prep and not self.prep_id:
+            self.prep_id = self.GLib.idle_add(self._prep_some)
+
+    def _prep_some(self):
+        some, self.prep = self.prep[:8], self.prep[8:]
+        for p in some:
+            self.ready(p)
+        if self.prep:
+            return True
+        self.prep_id = 0
+        return False
+
+    def busy(self):
+        """How many files are still being made ready (0: all done)."""
+        return len(self.prep) + len(self.conv_queue) + (1 if self.conv_proc else 0)
 
     def choose(self, kind, **fields):
         """Your choice for one action of the current pack (any of mode, volume, chance, cooldown, voices, effects). None or why not."""
@@ -489,8 +514,6 @@ class Sound:
     def ready(self, path, then=None):
         """The player's WAV for this file, or None while it is converted (then(wav or None) when it is done)."""
         src = os.path.expanduser(path)
-        if src in self.meta:
-            return src
         wav = self.ready_at.get(src)
         if wav and os.path.isfile(wav):
             return wav
@@ -622,15 +645,13 @@ class Sound:
         return self._out(kind, a, now)
 
     def test(self, kind):
-        """The Sound tab's Test: one roll of this action as chosen now (its chance too, not its cooldown), also in Focus
+        """The Sound tab's Test: this action as chosen now, always heard (not its chance, not its cooldown), also in Focus
         and quiet hours, never while she is muted. None, or why not."""
         if self.h.settings['sound']['muted']:
             return 'muted'
         a = self.action(kind)
         if a['mode'] == 'off':
             return 'off'
-        if random.random() >= a['chance']:
-            return 'chance'
         if kind in ALARMS:
             return None if self.ring('test', kind, times=1, check=False) else 'no file'
         return self._out(kind, a, time.monotonic())

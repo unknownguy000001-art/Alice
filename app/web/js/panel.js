@@ -569,7 +569,7 @@ export class Panel {
       this.c.send('panel-do', { name: 'sound-set', what: { kind: k, fields } }); this.sync();
     };
     const pills = MODES.map(([m, t]) => h('button', { t: `smode:${k}:${m}`, onclick: () => set({ mode: m }) }, t));
-    const test = h('button', { class: 'btn', title: 'One roll, as set now (its chance too)', t: `stest:${k}`, onclick: () => this.c.send('panel-do', { name: 'sound-test', what: k }) }, '▶ Test');
+    const test = h('button', { class: 'btn', title: 'Plays it now, as set (always heard: no chance roll)', t: `stest:${k}`, onclick: () => this.c.send('panel-do', { name: 'sound-test', what: k }) }, '▶ Test');
     const edit = h('button', { class: 'btn', t: `sedit:${k}`, onclick: () => { this.sndOpen = this.sndOpen === k ? null : k; this.sndPick = false; this.sync(); } }, 'Edit');
     const el = h('div', { class: 'sact', t: `saction:${k}` }, h('div', { class: 'shead' }, h('span', { class: 'name' }, label), h('div', { class: 'seg' }, pills), test, edit));
     let drawer = null;
