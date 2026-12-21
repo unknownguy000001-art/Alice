@@ -13,7 +13,9 @@ Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. 
 **Phase 3 (Awareness), branch `phase-3`: rounds 3.0 (setup, memory check, plan), 3.1 (memory and crashes) and 3.2 (the senses, part 1) are done and tested by the user (2026-12-20).
 Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; the user's evening test of it is still open. Now: rounds 3.4-3.7 built in one go.
 Built so far: 3.4 (music titles and notifications), 3.5 (her own sound), 3.6 (music in two tiers), 3.7 (alarms, timers, Focus mode): all of 3.4-3.7.
-Next: the user's choice of tests from the test menu (the report and menu were given at the end of the run), then 3.8. Do not start 3.8 before the user says so.**
+Round 3.8 (built 2026-12-21, not tested): sound packs ([sound] pack: Kenney default, or private packs in ~/.config/alice/sounds/<pack>/ built by
+tools/make_sound_pack.py: "amitaro" and "energetic-girl"; voices with chance, chimes; mute/unmute voices), an instant gentle nod while her ear decides,
+docs/sound-sources.md. Next: the user's tests of 3.4-3.8 after their usage reset, then Phase 4.**
 Rounds 3.4-3.7 are built in one run without stopping (the user's decision, 2026-12-20): see "Rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
 this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
@@ -935,6 +937,11 @@ and save: she reloads live. A missing file is logged (`./alice log`) and she kee
   (git-ignored: model names/licenses are the user's, not the repo's). Two don't allow redistribution.
 
 ## Road ahead
+
+**Round 3.8 (2026-12-21, built, not tested):** sound packs + picker, per-sound `pitch_vary`/`chance`/`voice` in a pack's sounds.json, kinds `muted`
+(pout, played on volume down: while muted she can't be heard) and `unmuted`; voices on alarms/timers/breaks play once before the chime rings; the
+music nod. Map per pack: `python3 tools/make_sound_pack.py --list`. Known: no About tab yet (the Amitaro credit is on the Sound tab and in
+`assets/sounds/CREDITS.md`). Next: tests of 3.4-3.8 after the user's reset, then Phase 4.
 
 **Phase 2 is merged (2026-12-20).** Left over from it:
 - **`assets/animations/` stays fully git-ignored for now, CC0 clips included** (the user's decision, 2026-12-20). A fresh checkout needs the downloads:
