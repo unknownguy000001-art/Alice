@@ -1,5 +1,5 @@
 {
-  "_comment": "Her sounds (Phase 3, round 3.5): which file plays for what. The files are not in the repo: tools/import_sounds.py copies them in from the downloaded packs (assets/sounds/, git-ignored; credits in assets/sounds/CREDITS.md). A pack whose licence is not confirmed is never imported. Each kind picks one of its files at random; gain balances them (1 = as recorded). Kinds: picked_up, head_pat, poke, landing, landing_hard, chime, alarm, timer, break.",
+  "_comment": "Her sounds (Phase 3, round 3.5): which file plays for what. The files are not in the repo: tools/import_sounds.py copies them in from the downloaded packs (assets/sounds/, git-ignored; credits in assets/sounds/CREDITS.md). A pack whose licence is not confirmed is never imported. Each kind picks one of its files at random; gain balances them (1 = as recorded). Kinds: picked_up, head_pat, poke, landing, landing_hard, chime, alarm, timer, break, charger (welcome_back and unmuted: the chime). Each action's mode, volume, chance and cooldown: sound.py Sound.defaults(); your own choices on the Sound tab (sound_choices.toml).",
   "packs": {
     "kenney-interface": {
       "zip": "kenney_interface-sounds.zip",
@@ -53,6 +53,9 @@
     ],
     "break": [
       { "pack": "kenney-interface", "file": "confirmation_003.ogg", "gain": 0.6 }
+    ],
+    "charger": [
+      { "pack": "kenney-interface", "file": "glass_002.ogg", "gain": 0.25 }
     ]
   }
 }

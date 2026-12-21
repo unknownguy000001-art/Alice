@@ -2,13 +2,13 @@
 
 The host side (`Sound`) decides whether she may make a sound now and which file: app/defaults/sounds.json, the files
 copied in by tools/import_sounds.py (assets/sounds/) or a private pack ([sound] pack, ~/.config/alice/sounds/<pack>/,
-made by tools/make_sound_pack.py), a slight change of pitch, the volume of the kind and [sound]
-volume. It never waits: it writes one short line to the player and goes on.
+made by tools/make_sound_pack.py), with your per-action choices (sound_choices.toml, your library ~/Music/alice-sounds/),
+a slight change of pitch, the volume of the kind and [sound] volume. It never waits: it writes one short line to the player and goes on.
 
 The player is this file run as its own process (`python3 -m alice.sound NAME`), so that nothing about audio can ever
 hold up her main loop (GStreamer inside her process deadlocked in a trial). It reads JSON lines on stdin:
-    {"play": PATH, "gain": 0.6, "rate": 1.03}        one sound (rate: higher or lower)
-    {"ring": ID, "play": PATH, "gain": .., "every": 1.6, "times": 40}   again and again until stopped (alarms)
+    {"play": PATH, "gain": 0.6, "rate": 1.03, "tag": T}     one sound (rate: higher or lower; tag: "stop" stops it)
+    {"ring": ID, "play": PATH, "gain": .., "every": 1.6, "times": 40, "after": 1.2}   again and again until stopped (alarms)
     {"stop": ID}  {"keep": SECONDS}  {"open": true}  {"close": true}  {"quit": true}
 and mixes what plays into `paplay` (PipeWire's PulseAudio side) in 10 ms pieces, LEAD ahead of the moment they are heard,
 so that a sound starts about 30-40 ms after it is asked for and two sounds at once are mixed, not queued. While nothing plays
@@ -23,9 +23,15 @@ import json, os, random, select, subprocess, sys, time, wave
 RATE, CHUNK = 48000, 480          # 10 ms
 SHORT_S = float(os.environ.get('ALICE_SOUND_SHORT') or 30)   # her stream closes this long after her last sound (tests: shorter)
 LEAD = 0.03                       # write this far ahead of what is heard
-KINDS = ('picked_up', 'head_pat', 'poke', 'landing', 'landing_hard', 'chime', 'alarm', 'timer', 'break', 'muted', 'unmuted')
-FALLBACK = {'unmuted': 'chime'}               # a pack without this kind plays that one instead
+KINDS = ('picked_up', 'head_pat', 'poke', 'landing', 'landing_hard', 'chime', 'alarm', 'timer', 'break', 'muted', 'unmuted',
+         'welcome_back', 'charger')
+FALLBACK = {'unmuted': 'chime', 'welcome_back': 'chime', 'timer': 'alarm', 'break': 'alarm'}   # a pack without this kind: that one's files
 PACKS_DIR = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'alice', 'sounds')
+CACHE = os.path.join(PACKS_DIR, '_cache')     # library files converted to the player's WAV (48 kHz, 16 bit, mono), once
+LIBRARY = os.path.expanduser(os.environ.get('ALICE_SOUND_LIBRARY') or '~/Music/alice-sounds')   # your own sound files (never in the repo)
+AUDIO = ('.wav', '.mp3', '.ogg', '.flac', '.opus')
+MODES = ('off', 'voice', 'effect', 'both')
+COOLDOWN = 1.5                                # seconds before the same action may sound again (pack or your choice may change it)
 
 
 def packs():
@@ -124,14 +130,14 @@ def player(name):
             open_stream(); state['last'] = time.monotonic()
         if m.get('close'):
             voices.clear(); rings.clear(); close_stream()
-        if 'stop' in m:
+        if 'stop' in m:                            # a ring, or the sounds with this tag
             rings.pop(m['stop'], None)
             voices[:] = [v for v in voices if v['tag'] != m['stop']]
         if 'ring' in m:
             rings[m['ring']] = {'path': m['play'], 'gain': m.get('gain', 1), 'every': max(0.3, float(m.get('every', 1.6))),
-                                'times': int(m.get('times', 40)), 'next': time.monotonic()}
+                                'times': int(m.get('times', 40)), 'next': time.monotonic() + max(0.0, float(m.get('after', 0)))}
         elif 'play' in m:
-            voice(m['play'], m.get('gain', 1), m.get('rate', 1))
+            voice(m['play'], m.get('gain', 1), m.get('rate', 1), m.get('tag'))
 
     buf = b''
     while True:
@@ -188,8 +194,78 @@ def player(name):
 
 
 # ---------------------------------------------------------------- the host side ----------
+def choices_path():
+    """Your per-action sound choices: sound_choices.toml next to your settings file (a test instance: next to its own)."""
+    from alice.settings import user_path
+    return os.path.join(os.path.dirname(user_path()), 'sound_choices.toml')
+
+
+def _toml(v):
+    if isinstance(v, bool):
+        return 'true' if v else 'false'
+    if isinstance(v, (int, float)):
+        return repr(round(v, 3) if isinstance(v, float) else v)
+    if isinstance(v, (list, tuple)):
+        return '[' + ', '.join(_toml(x) for x in v) + ']'
+    return json.dumps(str(v), ensure_ascii=False)       # (a JSON string is a TOML basic string)
+
+
+def check_choice(kind, field, v):
+    """(value, None) or (None, why not): one field of one action's choice."""
+    if kind not in KINDS:
+        return None, f'unknown action {kind!r}'
+    if field == 'mode':
+        return (v, None) if v in MODES else (None, f'mode should be one of {", ".join(MODES)}')
+    if field in ('volume', 'chance'):
+        return (min(1.0, max(0.0, float(v))), None) if isinstance(v, (int, float)) and not isinstance(v, bool) else (None, f'{field} should be 0..1')
+    if field == 'cooldown':
+        return (max(0.0, float(v)), None) if isinstance(v, (int, float)) and not isinstance(v, bool) else (None, 'cooldown should be seconds')
+    if field in ('voices', 'effects'):
+        if isinstance(v, list) and all(isinstance(x, str) for x in v):
+            home = os.path.expanduser('~')
+            return [('~' + x[len(home):]) if x.startswith(home + '/') else x for x in v], None
+        return None, f'{field} should be a list of files'
+    return None, f'unknown field {field!r}'
+
+
+def amitaro_labels(path):
+    """{file name: what it says} from an Amitaro voice list (voice_list_*.txt: "  text<TAB>file.wav")."""
+    out = {}
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                text, tab, name = line.strip().rpartition('\t')
+                if tab and name.lower().endswith('.wav'):
+                    out[name.strip()] = text.strip('\u3000 ')
+    except OSError:
+        pass
+    return out
+
+
+def library(root=LIBRARY):
+    """Your sound library: [{path, name, label, folder}] of every sound file under ~/Music/alice-sounds/ (.wav .mp3 .ogg ...),
+    labelled with what it says from an Amitaro voice list when the folder has one (else the file's name). Only read."""
+    files, labels = [], {}
+    for d, dirs, names in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if not x.startswith('.'))
+        for n in sorted(names):
+            if n.startswith('voice_list') and n.endswith('.txt'):
+                labels.update(amitaro_labels(os.path.join(d, n)))
+            elif n.lower().endswith(AUDIO):
+                files.append((d, n))
+    return [{'path': os.path.join(d, n), 'name': n, 'label': labels.get(n) or os.path.splitext(n)[0].strip('「」'),
+             'folder': os.path.relpath(d, root)} for d, n in files]
+
+
 class Sound:
-    """In her host process. host: settings, log, senses (is_quiet), on_ac, focus_strength() -> the strength now."""
+    """In her host process. host: settings, log, senses (is_quiet), on_ac, focus_strength() -> the strength now.
+
+    Each action (a kind: picked_up, poke, ...) has a choice: mode (off, voice, effect, both), volume (0..1, under [sound]
+    volume), chance (0..1, one roll per action), cooldown (seconds) and its voice files and effect files. The pack gives
+    the defaults (its sounds.json: the files, voice or not, and "actions": {kind: {mode, volume, chance, cooldown}});
+    your choices override them per pack, in sound_choices.toml (choose(), reset()). A voice never plays over another
+    voice still playing (it is skipped; an alarm's voice stops the old one instead); a chance that says no plays nothing.
+    Files from your library are converted once, in the background (ffmpeg), into CACHE; until then they are left out."""
 
     def __init__(self, host, root, name):
         from gi.repository import GLib
@@ -198,7 +274,13 @@ class Sound:
         self.proc = self.out = None
         self.queue, self.writing = [], False
         self.pid = None                   # paplay's process: her stream in `pactl list sink-inputs`
-        self.files = {}                   # kind -> [(path, gain)] of the files that are there
+        self.files = {}                   # kind -> [entry] of the pack's files that are there
+        self.meta = {}                    # pack file path -> its entry (gain, pitch_vary)
+        self.pack, self.pack_actions = 'default', {}
+        self.choices, self.all_choices = {}, {}
+        self.last, self.voice_until, self.durs = {}, 0.0, {}
+        self.ready_at, self.converting, self.conv_queue, self.conv_proc, self.failed = {}, {}, [], None, set()
+        self.preview_n = 0
         self.started = []                 # when the player was started lately (it must not restart in a loop)
         # A test instance (its own settings file, ALICE_SETTINGS) plays every sound at volume 0: tests never make noise.
         # The stream is the same, so the mixer's mute and volume can be tested. ALICE_SOUND=1: heard after all.
@@ -207,9 +289,8 @@ class Sound:
 
     def load_list(self):
         """[sound] pack: "default" is app/defaults/sounds.json (Kenney, assets/sounds/); any other is a private pack,
-        ~/.config/alice/sounds/<pack>/sounds.json (never in the repo). Each file: path, gain, pitch_vary (None: [sound]
-        pitch_vary), chance (0..1: how often it plays), voice (a voice is tried first; when its chance says no, a chime of the same kind)."""
-        self.files = {}
+        ~/.config/alice/sounds/<pack>/sounds.json (never in the repo). Then your choices for that pack."""
+        self.files, self.meta, self.pack_actions = {}, {}, {}
         pack = str(self.h.settings['sound'].get('pack') or 'default')
         if pack != 'default':
             try:
@@ -220,9 +301,10 @@ class Sound:
                         p = os.path.join(PACKS_DIR, pack, pack_file(kind, x))
                         if os.path.isfile(p):
                             self.files.setdefault(kind, []).append(self._entry(p, x))
+                self.pack_actions = {k: v for k, v in (spec.get('actions') or {}).items() if isinstance(v, dict)}
             except (OSError, ValueError, KeyError, TypeError) as e:
                 self.h.log('error', where='sound', msg=f'pack {pack}: {e}: the default sounds instead')
-                self.files, pack = {}, 'default'
+                self.files, self.pack_actions, pack = {}, {}, 'default'
         if pack == 'default':
             try:
                 with open(os.path.join(self.root, 'app', 'defaults', 'sounds.json')) as f:
@@ -234,27 +316,215 @@ class Sound:
                     p = os.path.join(self.root, 'assets', 'sounds', x['pack'], os.path.splitext(x['file'])[0] + '.wav')
                     if spec['packs'].get(x['pack'], {}).get('confirmed') and os.path.isfile(p):
                         self.files.setdefault(kind, []).append(self._entry(p, x))
-        missing = sorted(set(KINDS) - set(self.files))
+            self.pack_actions = {k: v for k, v in (spec.get('actions') or {}).items() if isinstance(v, dict)}
+        self.pack = pack
+        self.meta = {e['path']: e for es in self.files.values() for e in es}
+        missing = sorted(set(KINDS) - set(self.files) - {k for k in FALLBACK if FALLBACK[k] in self.files})
         self.h.log('evt', kind='sounds', pack=pack, kinds=len(self.files), **({'missing': missing} if missing else {}))
+        self.load_choices()
 
     @staticmethod
     def _entry(path, x):
         vary = x.get('pitch_vary')
         return {'path': path, 'gain': float(x.get('gain', 1)), 'vary': None if vary is None else float(vary),
-                'chance': float(x.get('chance', 1)), 'voice': bool(x.get('voice'))}
+                'voice': bool(x.get('voice')), 'say': x.get('say', '')}
 
-    def pick(self, kind):
-        """One file of this kind, or None (its chance said no)."""
+    # --- the choice per action: the pack's, then yours ---
+    def defaults(self, kind):
+        """The pack's choice for one action: {mode, volume, chance, cooldown, voices, effects}."""
         es = self.files.get(kind) or self.files.get(FALLBACK.get(kind), [])
-        voices, chimes = [e for e in es if e['voice']], [e for e in es if not e['voice']]
-        if voices:
-            e = random.choice(voices)
-            if random.random() < e['chance']:
-                return e
-        if chimes:
-            e = random.choice(chimes)
-            return e if random.random() < e['chance'] else None
+        voices, effects = [e['path'] for e in es if e['voice']], [e['path'] for e in es if not e['voice']]
+        a = {'mode': 'both' if voices and effects and kind in ALARMS else 'voice' if voices else 'effect' if effects else 'off',
+             'volume': 1.0, 'chance': 1.0, 'cooldown': 0.0 if kind in ALARMS else COOLDOWN, 'voices': voices, 'effects': effects}
+        for k, v in self.pack_actions.get(kind, {}).items():
+            v, why = check_choice(kind, k, v)
+            if why is None:
+                a[k] = v
+        return a
+
+    def action(self, kind):
+        a = self.defaults(kind)
+        a.update(self.choices.get(kind, {}))
+        return a
+
+    def actions(self):
+        """For the Sound tab: {kind: {pack: the pack's choice, mine: what you changed, now: what plays}}."""
+        return {k: {'pack': self.defaults(k), 'mine': dict(self.choices.get(k, {})), 'now': self.action(k)} for k in KINDS}
+
+    def load_choices(self):
+        import tomllib
+        try:
+            with open(choices_path(), 'rb') as f:
+                self.all_choices = tomllib.load(f)
+        except FileNotFoundError:
+            self.all_choices = {}
+        except (OSError, tomllib.TOMLDecodeError) as e:
+            self.h.log('error', where='sound', msg=f'sound_choices.toml: {e}: the pack\'s choices instead'); self.all_choices = {}
+        self.choices = {}
+        for kind, fields in (self.all_choices.get(self.pack) or {}).items():
+            for k, v in (fields.items() if isinstance(fields, dict) else ()):
+                v, why = check_choice(kind, k, v)
+                if why:
+                    self.h.log('error', where='sound', msg=f'sound_choices.toml [{self.pack}.{kind}] {k}: {why}')
+                else:
+                    self.choices.setdefault(kind, {})[k] = v
+        for kind in self.choices:                          # your library files: converted now, in the background
+            a = self.action(kind)
+            for p in a['voices'] + a['effects']:
+                self.ready(p)
+
+    def choose(self, kind, **fields):
+        """Your choice for one action of the current pack (any of mode, volume, chance, cooldown, voices, effects). None or why not."""
+        mine = {}
+        for k, v in fields.items():
+            v, why = check_choice(kind, k, v)
+            if why:
+                return why
+            mine[k] = v
+        self.all_choices.setdefault(self.pack, {}).setdefault(kind, {}).update(mine)
+        return self.save_choices()
+
+    def reset(self, kind=None):
+        """Back to the pack's choice: one action, or every action of the current pack."""
+        mine = self.all_choices.get(self.pack) or {}
+        if kind is None:
+            mine.clear()
+        else:
+            mine.pop(kind, None)
+        if not mine:
+            self.all_choices.pop(self.pack, None)
+        return self.save_choices()
+
+    def save_choices(self):
+        path = choices_path()
+        out = ['# Her sound per action, as you chose it (the Sound tab, or by hand). Per pack: [<pack>.<action>].',
+               '# What you leave out comes from the pack. mode: off, voice, effect or both; volume and chance 0..1;',
+               '# cooldown in seconds; voices and effects: files (your library: ~/Music/alice-sounds/). Delete a section: back to the pack.', '']
+        for pack, kinds in sorted(self.all_choices.items()):
+            for kind, fields in sorted((kinds or {}).items()):
+                if fields:
+                    out.append(f'[{_toml(pack)}.{_toml(kind)}]')
+                    out += [f'{k} = {_toml(v)}' for k, v in fields.items()] + ['']
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + '.tmp', 'w') as f:
+                f.write('\n'.join(out))
+            os.replace(path + '.tmp', path)
+        except OSError as e:
+            self.h.log('error', where='sound', msg=f'sound_choices.toml: {e}'); return str(e)
+        self.load_choices()
         return None
+
+    # --- files: the pack's as they are, yours converted once ---
+    @staticmethod
+    def cache_name(src):
+        import hashlib
+        st = os.stat(src)
+        return os.path.join(CACHE, hashlib.sha1(f'{os.path.abspath(src)}|{st.st_size}|{st.st_mtime_ns}'.encode()).hexdigest()[:20] + '.wav')
+
+    def ready(self, path, then=None):
+        """The player's WAV for this file, or None while it is converted (then(wav or None) when it is done)."""
+        src = os.path.expanduser(path)
+        if src in self.meta:
+            return src
+        wav = self.ready_at.get(src)
+        if wav and os.path.isfile(wav):
+            return wav
+        if not os.path.isfile(src) or src in self.failed:
+            return None
+        if src.lower().endswith('.wav'):
+            try:
+                with wave.open(src) as w:
+                    if w.getframerate() == RATE and w.getsampwidth() == 2:
+                        self.ready_at[src] = src; return src
+            except (OSError, EOFError, wave.Error):
+                pass
+        try:
+            out = self.cache_name(src)
+        except OSError:
+            return None
+        if os.path.isfile(out):
+            self.ready_at[src] = out; return out
+        new = src not in self.converting
+        self.converting.setdefault(src, [])
+        if then:
+            self.converting[src].append(then)
+        if new:
+            self.conv_queue.append(src)
+            self._convert_next()
+        return None
+
+    def _convert_next(self):
+        """One ffmpeg at a time, never waited for: her main loop goes on."""
+        from gi.repository import Gio
+        GLib = self.GLib
+        if self.conv_proc or not self.conv_queue:
+            return
+        src = self.conv_queue.pop(0)
+        try:
+            out = self.cache_name(src)
+        except OSError:
+            for f in self.converting.pop(src, []):
+                f(None)
+            return self._convert_next()
+        part = out[:-4] + '.part.wav'
+
+        def finish(ok, msg=''):
+            if ok:
+                os.replace(part, out); self.ready_at[src] = out
+            else:
+                self.failed.add(src)                         # (not again until her next start)
+                self.h.log('error', where='sound', msg=f'convert {os.path.basename(src)}: {msg or "ffmpeg failed"}')
+                try:
+                    os.remove(part)
+                except OSError:
+                    pass
+            self.conv_proc = None
+            for f in self.converting.pop(src, []):
+                f(out if ok else None)
+            self._convert_next()
+        try:
+            os.makedirs(CACHE, exist_ok=True)
+            self.conv_proc = Gio.Subprocess.new(['nice', '-n', '10', 'ffmpeg', '-v', 'error', '-nostdin', '-y', '-i', src,
+                                                 '-ac', '1', '-ar', str(RATE), '-sample_fmt', 's16', part],
+                                                Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except (OSError, GLib.Error) as e:
+            finish(False, getattr(e, 'message', str(e))); return
+
+        def done(p, res):
+            try:
+                ok = p.wait_check_finish(res)
+            except GLib.Error:
+                ok = False
+            finish(ok)
+        self.conv_proc.wait_check_async(None, done)
+
+    def _dur(self, wav):
+        if wav not in self.durs:
+            try:
+                with wave.open(wav) as w:
+                    self.durs[wav] = w.getnframes() / float(w.getframerate())
+            except (OSError, EOFError, wave.Error):
+                self.durs[wav] = 0.0
+        return self.durs[wav]
+
+    def _pick(self, paths):
+        ok = [(os.path.expanduser(p), w) for p, w in ((p, self.ready(p)) for p in paths) if w]
+        return random.choice(ok) if ok else None
+
+    def _send_file(self, src, wav, vol, voice, rate=None):
+        e = self.meta.get(src, {})
+        if rate is None:
+            vary = e.get('vary')
+            if vary is None:
+                vary = 0.0 if voice else float(self.h.settings['sound']['pitch_vary'])
+            rate = 1 + random.uniform(-vary, vary)
+        m = {'play': wav, 'gain': round(e.get('gain', 1.0) * vol, 3), 'rate': round(rate, 3)}
+        if voice:
+            m['tag'] = 'voice'
+            self.voice_until = time.monotonic() + self._dur(wav) / m['rate']
+        self.send(m)
+        return self._dur(wav) / m['rate']
 
     # --- may she, and what ---
     def why_not(self, kind):
@@ -266,7 +536,7 @@ class Sound:
             return 'sounds off'
         if S['muted']:
             return 'muted'
-        if not S.get(kind if kind != 'landing_hard' else 'landing', True):
+        if not S.get({'landing_hard': 'landing', 'charger': 'chime'}.get(kind, kind), True):
             return 'this kind is off'
         if self.h.strength() == 'focus':
             return 'focus'
@@ -275,32 +545,84 @@ class Sound:
         return None
 
     def play(self, kind):
+        """One action's sound: its voice and/or effect, by its choice. None, or why not."""
         why = self.why_not(kind)
-        if why or not (self.files.get(kind) or self.files.get(FALLBACK.get(kind))):
-            return why or 'no file'
-        e = self.pick(kind)
-        if not e:
-            return 'chance'
-        vary = float(self.h.settings['sound']['pitch_vary']) if e['vary'] is None else e['vary']
-        self.send({'play': e['path'], 'gain': round(e['gain'] * self.volume(kind), 3), 'rate': round(1 + random.uniform(-vary, vary), 3)})
-        return None
+        if why:
+            return why
+        a = self.action(kind)
+        if a['mode'] == 'off':
+            return 'off'
+        now = time.monotonic()
+        if now - self.last.get(kind, -1e9) < a['cooldown']:
+            return 'cooldown'
+        if random.random() >= a['chance']:
+            return 'chance'                                  # (nothing at all: no chime instead)
+        vol, played, why = a['volume'] * self.volume(kind), False, 'no file'
+        if a['mode'] in ('voice', 'both'):
+            f = self._pick(a['voices'])
+            if f and now < self.voice_until:
+                why = 'voice busy'                           # never over a voice still playing
+            elif f:
+                self._send_file(*f, vol, True); played = True
+        if a['mode'] in ('effect', 'both'):
+            f = self._pick(a['effects'])
+            if f:
+                self._send_file(*f, vol, False); played = True
+        if played:
+            self.last[kind] = now
+        return None if played else why
 
     def volume(self, kind):
         return 0.0 if self.silent else float(self.h.settings['timers']['volume'] if kind in ALARMS else self.h.settings['sound']['volume'])
 
     def ring(self, rid, kind, every=1.6, times=40):
-        """An alarm: again and again until stop(rid). False when it can't (silent, or no file)."""
-        files = self.files.get(kind) or self.files.get('alarm')
-        if self.why_not(kind) or not files:
+        """An alarm: her voice once (it stops any voice still playing), then its effect again and again until stop(rid),
+        starting when the voice has ended. False when it can't (silent, off, or no file)."""
+        if self.why_not(kind):
             return False
-        chimes = [e for e in files if not e['voice']]
-        voices = [e for e in files if e['voice']]
-        if voices:                                          # her voice once ("time's up"), the chime after it
-            v = random.choice(voices)
-            self.send({'play': v['path'], 'gain': round(v['gain'] * self.volume(kind), 3), 'rate': 1})
-        if chimes:
-            self.send({'ring': rid, 'play': chimes[0]['path'], 'gain': round(chimes[0]['gain'] * self.volume(kind), 3), 'every': every, 'times': times})
-        return True
+        a = self.action(kind)
+        if a['mode'] == 'off':
+            return False
+        vol, after, sounded = a['volume'] * self.volume(kind), 0.0, False
+        if a['mode'] in ('voice', 'both'):
+            f = self._pick(a['voices'])
+            if f:
+                if self.proc:
+                    self.send({'stop': 'voice'})
+                after, sounded = self._send_file(*f, vol, True, rate=1.0) + 0.3, True
+        if a['mode'] in ('effect', 'both'):
+            f = self._pick(a['effects'])
+            if f:
+                e = self.meta.get(f[0], {})
+                self.send({'ring': rid, 'play': f[1], 'gain': round(e.get('gain', 1.0) * vol, 3), 'every': every, 'times': times,
+                           'after': round(after, 2)})
+                sounded = True
+        return sounded
+
+    def preview(self, path):
+        """Play one file through her stream (the Sound tab's preview; D-Bus "preview_sound PATH"): stops the last preview
+        first; also in Focus and quiet hours, never while she is muted. "stop" (or nothing): stop it. None, or why not."""
+        if self.proc:
+            self.send({'stop': 'preview'})
+        self.preview_n += 1
+        if not path or path == 'stop':
+            return None
+        if self.h.settings['sound']['muted']:
+            return 'muted'
+        path = os.path.expanduser(path)
+        if not os.path.isfile(path):
+            return 'no such file'
+        n = self.preview_n
+
+        def go(wav):
+            if wav and n == self.preview_n and not self.h.settings['sound']['muted']:
+                e = self.meta.get(path, {})
+                vol = 0.0 if self.silent else float(self.h.settings['sound']['volume'])
+                self.send({'play': wav, 'gain': round(e.get('gain', 1.0) * vol, 3), 'rate': 1, 'tag': 'preview'})
+        wav = self.ready(path, go)
+        if wav:
+            go(wav)
+        return None
 
     def stop(self, rid):
         if self.proc:

@@ -12,7 +12,7 @@ MOODS = {'happy', 'surprised', 'relaxed', 'angry', 'sad', 'tired'}
 ACTIONS = {'gesture': 'gesture', 'emote': 'emote', 'greet': 'greet', 'react': 'poke', 'dance': 'dance'}     # clip action: its state
 LOOKS = {'window', 'notification', 'you', 'cursor', 'left', 'right', 'up', 'down'}
 NUMBERS = {'mood_seconds': (0.5, 60), 'mood_level': (0, 1), 'look_seconds': (0.5, 30), 'cooldown': (0, 86400), 'keep': (0, 86400), 'then_after': (0.5, 30)}
-SOUNDS = {'chime', 'poke', 'head_pat', 'picked_up', 'landing', 'muted', 'unmuted'}
+SOUNDS = {'chime', 'poke', 'head_pat', 'picked_up', 'landing', 'muted', 'unmuted', 'welcome_back', 'charger'}
 FIELDS = {'on', 'value', 'at_least', 'mood', 'clip', 'then', 'look', 'line', 'sound', 'urgent', 'off', *NUMBERS}
 TEMPLATE = '''# Your changes to her reactions. What each field means, and every reaction there is:
 #   {defaults}
