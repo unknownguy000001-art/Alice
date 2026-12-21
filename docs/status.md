@@ -7,7 +7,6 @@ The handoff file. At the end of every round: replace what is finished here (each
 
 - `main` has Phases 0–3. **Phase 4 (Mind)** on `phase-4-mind`: planned (`docs/phase4-plan.md`), nothing built.
   **Next: round 4.1**, when the user says go.
-- `docs-lean-base` (from `phase-4-mind`): this docs reorganisation. Not pushed or merged; waits for the user's review.
 
 ## Last test results
 
