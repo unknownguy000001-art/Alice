@@ -18,9 +18,9 @@ fetches the project-local pieces; it never installs system packages itself, it p
 | `nvidia-utils`, `nvidia-prime` | dGPU for AI work | 4+ |
 | `libpulse` (`pactl`, `paplay`, `parec`; with `pipewire-pulse`) | dance to music: which apps play audio (`pactl subscribe`, `list sink-inputs`); her own sounds: `paplay` plays her stream, `pactl` sees it muted; her ear: `parec --monitor-stream` reads the music app's own stream (Phase 3) | 2, 3 |
 | `python-numpy` | her sound player mixes with it; her ear measures loudness and beat with it (Phase 3) | 3 |
-| `ffmpeg` | only to import her sounds (`tools/import_sounds.py`) | 3 |
+| `ffmpeg` | converts sound files: importing packs (`tools/import_sounds.py`, `tools/make_sound_pack.py`) and, at run time, library and pack files not yet in her player's format (`app/alice/sound.py`) | 3 |
 
-All of the above are installed on the dev machine. Phases 1, 2 and 3 added no system packages. The screen saver
+All of the above are installed on the dev machine. Phase 3 made `python-numpy` and `ffmpeg` needed. The screen saver
 uses the compositor's `ext_idle_notifier_v1` (Hyprland has it) over its own Wayland connection: no package.
 
 ## Optional (Phase 0 comparison spikes and tests)
@@ -47,7 +47,7 @@ uses the compositor's `ext_idle_notifier_v1` (Hyprland has it) over its own Wayl
 files, in `assets/animations/`. Most of these may be used but not redistributed, so each person downloads
 them: the pack links and folder names are in `assets/animations/CREDITS.md`. Mixamo (free Adobe account):
 pick any character, search the clip name, **Download → Format: FBX Binary, Skin: Without Skin, 30 fps,
-Keyframe Reduction: none**, and rename the file as in the CREDITS table. `./setup.sh` lists what is missing.
+Keyframe Reduction: none, In Place: off**, and rename the file as in the CREDITS table. `./setup.sh` lists what is missing.
 Without them she still works: a state with no clip falls back to another state's clip or a code-made pose.
 Which file plays for which state: `app/defaults/animations.json`.
 

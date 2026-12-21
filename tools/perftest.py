@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CPU / GPU cost of Alice in a few states, measured the Phase 1 way (docs/phase1-perf.md).
+"""CPU / GPU cost of Alice in a few states, measured the Phase 1 way (docs/performance.md).
 
     python3 tools/perftest.py [--seconds 40] [--wander-seconds 180] [--model PATH]
                               [--only rest,panel,sleep,sit,wander,cursor,drag] [--liveliness 0..2] [--power auto|full|saver]
