@@ -2,7 +2,7 @@
 
 Animation files are **not committed** (`*.fbx`, `*.vrma` are git-ignored). Each person downloads them into
 this folder; this file records where every clip came from and under what terms. Which clip plays for which
-of her states: `app/defaults/animations.json`. How they were chosen: `docs/animation-sources.md`.
+of her states: `app/defaults/animations.json`. How they are used and what is still missing: `docs/animations.md`.
 
 Downloaded 2026-12-18 (first Mixamo set) and 2026-12-19 (everything else), by the repo owner, from the
 pages below. Archives were unpacked into a temporary folder and only the motion files were kept.
@@ -81,10 +81,10 @@ They show up in Tray → Model. All three say "allowed: everyone" and **redistri
 | sit on the floor | booth/daraten/duck_sit_idle; cc0/ai77/sitting look-away, smile ×2 |
 | asleep on the floor | cc0/ai77/sitting …rest_the (head on knees); mixamo/laying_sleeping (lying down) |
 | jump | booth/daraten/jump (sliced: crouch 0.2–0.62 s, air 0.72–0.95 s back and forth, land from 1.0 s) |
-| fly / float | cc0/sachi/3airplane01, 3airplane02, 3airplane05; mixamo/flying, floating; Mate Engine Float_v3, Float_2, PET_INTRO_LOOP (all eight in Tray → Do → Fly ▸; licences in `docs/animation-sources.md`) |
+| fly / float | cc0/sachi/3airplane01, 3airplane02, 3airplane05; mixamo/flying, floating; Mate Engine Float_v3, Float_2, PET_INTRO_LOOP (all eight in Tray → Do → Fly ▸; their terms: the packs above) |
 | climb | mixamo/climbing_up_wall (default), climbing_ladder; optional downloads braced_hang_hop_up, climbing (Tray → Do → Climb ▸) |
-| climb down | mixamo/climbing_down_wall (most often); braced_hang (slide, braking); braced_hang_drop (push off); the climb backwards (Tray → Do → Climb down ▸) |
-| choices in the Tray → Do menus (played only when picked) | cc0/quaternius: 26 entries from 24 clips, listed in `docs/animation-sources.md`; mixamo/female_walk, happy_walk, hanging_idle_knees_up, and hanging_idle / floating while held |
+| climb down | mixamo/climbing_down_wall (most often); braced_hang (slide, braking); braced_hang_drop (push off) (Tray → Do → Climb down ▸) |
+| choices in the Tray → Do menus (played only when picked) | cc0/quaternius: 26 entries from 24 clips, listed by label in `app/defaults/animations.json`; mixamo/female_walk, happy_walk, hanging_idle_knees_up, and hanging_idle / floating while held |
 | hang / pull-up | mixamo/hanging_idle (front), braced_hang (at a corner); braced_hang_to_crouch then falling_to_landing from 0.45 s (crouch → stand), freehang_climb (free hang) |
 | reactions to what she notices (`app/defaults/reactions.toml`) | mixamo/yawn, arm_stretching; cc0/sachi happy01, the CC0 hand on the cheek, the greet clips, quaternius shake_head_no |
 | fall, land, held, sit down/up | mixamo/falling_idle, falling_to_landing, hard_landing, treading_water, stand_to_sit, sit_to_stand, floor_sit_to_stand |
