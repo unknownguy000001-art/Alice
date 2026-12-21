@@ -57,9 +57,8 @@ overlays (breathing, sway, eye darts, nods). If a clip must be downloaded by the
 
 ## Git
 
-- The repo is **public** (github.com/unknownguy000001-art/Alice, MIT, branch `main`). Use the `gh` account
-  `unknownguy000001-art` only, never `snietsk6205`. The repo-local git identity is `unknownguy000001-art` with the GitHub
-  noreply email; the global identity is the other account.
+- The repo is **public** (github.com/unknownguy000001-art/Alice, MIT, branch `main`). Use only the
+  `unknownguy000001-art` identity (repo-local); never the user's global git identity.
 - A branch per phase (`phase-0-spike`, …, `phase-4-mind`); merge into `main` only after the user has tested and said so.
 - Commit after each working step with a clear message, and push the phase branch, unless the user says not to push.
 - Stage files by name; never `git add .` or `git add -A`. Never commit secrets, memory databases, logs, screenshots,
