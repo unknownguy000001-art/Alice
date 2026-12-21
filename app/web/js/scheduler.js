@@ -1,7 +1,7 @@
 // Frame scheduling: the main lever for idle cost.
 //
 // Every rendered frame costs ~0.5% of a core in the web process, ~0.15% in the GTK host and ~0.4% in
-// Hyprland (measured, docs/phase1-perf.md), whatever she draws. So:
+// Hyprland (measured, docs/performance.md), whatever she draws. So:
 //   'raf'   : vsync-aligned frames while she moves, capped to an integer divisor of the display's rAF
 //             rate (WebKit gives 144, or 72 in the power-saver profile), so pacing stays even
 //   'timer' : plain timers at low rates while she stands still; no rAF loop runs at all

@@ -3,7 +3,7 @@
 OVERLAY layer, full screen, whose input region is only the red circle's box.
 
 Hyprland hit-tests layer surfaces against their input region (ViewHitTester::layerSurfaceAt ->
-effectiveInputRegion), but ordinary xdg windows only by their bounding box. See docs/phase0-report.md.
+effectiveInputRegion), but ordinary xdg windows only by their bounding box. See docs/hyprland.md.
 Logs motion and presses as JSON lines on stdout."""
 import os, sys
 
