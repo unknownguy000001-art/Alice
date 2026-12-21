@@ -30,8 +30,6 @@ The handoff file. At the end of every round: replace what is finished here (each
 
 ## Open items
 
-- **`setup.sh` does not check `python-numpy` or `ffmpeg`**, though both are needed since Phase 3 (`sound.py` and
-  `listen.py` import numpy; `sound.py` runs ffmpeg). A code change: needs the user's OK.
 - `pop1.ogg` stays unused until its licence is confirmed (`assets/sounds/CREDITS.md`).
 - The private sound packs have no truly gentle chime (Kenney `confirmation_004` stands in): the user may download one.
 - No About tab on the panel yet (the Amitaro credit is on the Sound tab and in `assets/sounds/CREDITS.md`).
