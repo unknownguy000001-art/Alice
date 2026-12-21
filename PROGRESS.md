@@ -10,15 +10,11 @@ running a three.js + @pixiv/three-vrm page in WebKitGTK 6. Evidence: `docs/phase
 **Phase 2 (Movement): done, tested by the user (2026-12-20), merged into `main`.** Rounds 1–3 came in with `phase-2-movement`, rounds 4–6 (Mate
 Engine parity, motion quality, the settings panel) with `phase-2b-mate-parity`. What was done last: "Where we are" in "User test round 6".
 
-**Phase 3 (Awareness), branch `phase-3`: rounds 3.0 (setup, memory check, plan), 3.1 (memory and crashes) and 3.2 (the senses, part 1) are done and tested by the user (2026-12-20).
-Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; the user's evening test of it is still open. Now: rounds 3.4-3.7 built in one go.
-Built so far: 3.4 (music titles and notifications), 3.5 (her own sound), 3.6 (music in two tiers), 3.7 (alarms, timers, Focus mode): all of 3.4-3.7.
-Round 3.8 (built 2026-12-21, not tested): sound packs ([sound] pack: Kenney default, or private packs in ~/.config/alice/sounds/<pack>/ built by
-tools/make_sound_pack.py: "amitaro" and "energetic-girl"; voices with chance, chimes; mute/unmute voices), an instant gentle nod while her ear decides,
-docs/sound-sources.md.
-Round A (built 2026-12-21, tested by the user: works, the clicks are gone): sound fixes + the backend for per-action sound choices.
-Round B (built 2026-12-21, not tested): the per-action sound picker on Settings > Sound (see "Round B" below).
-Next: the user's tests of Round B, then the Round 3.8 tests, then the merge of `phase-3` into `main`; then Phase 4.**
+**Phase 3 (Awareness): merged into `main` 2026-12-21 (the user's decision).** Rounds 3.0-3.3 tested by the user; 3.4-3.8, Round A and Round B built,
+Round A tested. **Still owed from Phase 3** (not run for 3.4-B): `paneltest.py`, `staytest.py`, `perftest.py` (the cost table with every sense on and off),
+and the Noctalia mic-light question (does Noctalia show its microphone light while her ear listens to a music app's stream? see round 3.6).
+Last step before the merge, the sound fix (2026-12-21): see "Sound fix" in "Road ahead".
+**Next: Phase 4 (Mind), branch `phase-4-mind`: the plan is in "Phase 4, mind: the plan" at the end of this file; it waits for the user's answers.**
 Rounds 3.4-3.7 are built in one run without stopping (the user's decision, 2026-12-20): see "Rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
 this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
@@ -983,6 +979,16 @@ music nod. Map per pack: `python3 tools/make_sound_pack.py --list`. Known: no Ab
 - The private packs' `src` paths now point at `~/Music/alice-sounds/` (moved from ~/Projects).
 - Known: a library file is converted (ffmpeg) the first time it is chosen or previewed: its first Test may say "no file ready yet".
   `sensetest.py` still expects `sound:chime` in some reactions (not run, not checked). paneltest not run.
+
+**Sound fix (2026-12-21, before the merge):** "after Round B most sounds don't play".
+- Cause: not the files. `tools/soundcheck.py` (new; no mouse, no sound) resolves, converts and decodes every file of every pack and action, plus
+  each private pack's library sources (Japanese mp3 names): 140/140 OK. The silent ones were the packs' **chance rolls** (picked_up 25 %,
+  head_pat/poke 50 %) and cooldowns: in the log 43 of 56 pick-ups were silent that way, and the Sound tab's Test rolled the chance too.
+- Fixed: Test always plays (no chance roll). The private packs' chances raised (in `~/.config/alice/sounds/<pack>/sounds.json`, old file kept as
+  `sounds.json.before-chance`): picked_up 0.7 (cooldown 2), head_pat 0.9, poke 0.8, landing_hard 0.9 (cooldown 2), muted and unmuted 1. Lower them on
+  Settings > Sound > Edit. `Sound.prepare()`: every file a pack or sound_choices.toml names (all packs' choices) is checked/converted in the
+  background at start and on every pack or choice change (8 header checks per idle moment, one ffmpeg at a time), not on first use.
+- Tests: sensetest 162/162 (expectations moved from the chime to the new kinds), hosttest 31/31, acttest 20/20, privacy marker 0 hits.
 
 **Phase 2 is merged (2026-12-20).** Left over from it:
 - **`assets/animations/` stays fully git-ignored for now, CC0 clips included** (the user's decision, 2026-12-20). A fresh checkout needs the downloads:
