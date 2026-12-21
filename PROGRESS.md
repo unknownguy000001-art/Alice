@@ -15,7 +15,9 @@ Round 3.3 (reactions as a text file, how often she reacts) is built and pushed; 
 Built so far: 3.4 (music titles and notifications), 3.5 (her own sound), 3.6 (music in two tiers), 3.7 (alarms, timers, Focus mode): all of 3.4-3.7.
 Round 3.8 (built 2026-12-21, not tested): sound packs ([sound] pack: Kenney default, or private packs in ~/.config/alice/sounds/<pack>/ built by
 tools/make_sound_pack.py: "amitaro" and "energetic-girl"; voices with chance, chimes; mute/unmute voices), an instant gentle nod while her ear decides,
-docs/sound-sources.md. Next: the user's tests of 3.4-3.8 after their usage reset, then Phase 4.**
+docs/sound-sources.md.
+Round A (built 2026-12-21, not tested): sound fixes + the backend for per-action sound choices (see "Round A" below).
+Next: Round B, the per-action sound picker UI on the Sound tab; then the user's tests of 3.4-3.8 + A/B, then Phase 4.**
 Rounds 3.4-3.7 are built in one run without stopping (the user's decision, 2026-12-20): see "Rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
 this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
@@ -942,6 +944,27 @@ and save: she reloads live. A missing file is logged (`./alice log`) and she kee
 (pout, played on volume down: while muted she can't be heard) and `unmuted`; voices on alarms/timers/breaks play once before the chime rings; the
 music nod. Map per pack: `python3 tools/make_sound_pack.py --list`. Known: no About tab yet (the Amitaro credit is on the Sound tab and in
 `assets/sounds/CREDITS.md`). Next: tests of 3.4-3.8 after the user's reset, then Phase 4.
+
+**Round A (2026-12-21, built, not tested; fast mode: only py_compile, no tests run):** sound fixes + per-action backend.
+- Each action (sound kind) has a choice: `mode` (off / voice / effect / both), `volume`, `chance` (one roll; a miss plays
+  **nothing**, no chime fallback), `cooldown` (default 1.5 s), `voices`, `effects`. Defaults: the pack (its sounds.json
+  `"actions"` block + its files, voice or not); the user's choices override per pack in **`~/.config/alice/sound_choices.toml`**
+  (`[<pack>.<action>]`, next to settings.toml; not in settings.toml because settings.py rejects unknown keys and keeps one
+  line per known key). `Sound.choose(kind, **fields)`, `Sound.reset(kind|None)` ("reset to pack"), `Sound.actions()` (pack / mine / now).
+- A voice never plays over a voice still playing (skipped; an alarm's voice stops the old one instead); alarms: the voice once,
+  the effect rings **after** it (`"after"` in the ring command).
+- New kinds `welcome_back` (おかえり / やっほー; default pack: the chime) and `charger` (off in the private packs; default pack:
+  one soft Kenney glass at 0.25). Reactions `welcome_back` and `charger_in` use them.
+- Private packs rebuilt (both): no 決定ボタン / メッセージ表示音 clicks anywhere; picked_up a rare surprised voice (25 %); landing off;
+  landing_hard voice only; alarm/timer/break voice + Kenney `confirmation_004` at 0.35 (the softest attack of the files there,
+  **not a real gentle chime: the user should download one**, see the round's report).
+- Library: `sound.library()` scans `~/Music/alice-sounds/` (or `ALICE_SOUND_LIBRARY`; .wav .mp3 .ogg .flac .opus), labels from an
+  Amitaro `voice_list_*.txt` if there. Files not in the player's format are converted once, one ffmpeg at a time (nice 10,
+  Gio async, never blocking), into `~/.config/alice/sounds/_cache/<sha1 of path+size+mtime>.wav`.
+- Preview: `Do "preview_sound PATH"` (D-Bus, docs/actions.md) / `Sound.preview()`: stops the last preview, plays at [sound] volume,
+  also in Focus and quiet hours, not when muted. Status `sound` now shows pack, mine, converting.
+- Known: hand edits of sound_choices.toml load on the next pack change or restart. The Kenney `landing` thuds in the default pack stay.
+  Not done: the UI (Round B), any test.
 
 **Phase 2 is merged (2026-12-20).** Left over from it:
 - **`assets/animations/` stays fully git-ignored for now, CC0 clips included** (the user's decision, 2026-12-20). A fresh checkout needs the downloads:

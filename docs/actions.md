@@ -95,6 +95,15 @@ Also through `do` (D-Bus `Do`, Tray > Timers, the right-click menu, the panel's 
 
 A wrong one is refused (an `act-refused` line in the log, with why). What is set is in `Status` under `timers`.
 
+**Sound preview** (the app's own, round A): `preview_sound PATH` plays one sound file through her stream ("Alice" in the mixer)
+at `[sound] volume`, after stopping the last preview; also in Focus and quiet hours, never while she is muted. A file that is not
+yet in her player's format (MP3, OGG, a WAV that is not 48 kHz 16 bit) is converted once in the background (ffmpeg, into
+`~/.config/alice/sounds/_cache/`) and plays when that is done. `preview_sound stop` stops it.
+
+```
+gdbus call --session --dest dev.alice.alice --object-path /dev/alice/Control --method dev.alice.Control.Do "preview_sound '$HOME/Music/alice-sounds/hello.wav'"
+```
+
 ```
 gdbus call --session --dest dev.alice.alice --object-path /dev/alice/Control --method dev.alice.Control.Do "timer 25"
 ```

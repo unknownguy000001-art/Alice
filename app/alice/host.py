@@ -284,7 +284,8 @@ class Alice:
                 'senses': {'now': self.senses.now(), 'recent': self.senses.recent(20), 'count': len(self.senses.events)},
                 'timers': self.timers.view(),
                 'music': {'playing': self.music_on, 'tier': self.tier, 'ear': bool(self.ear), 'on': self.ear_idx, 'heard': self.heard},
-                'sound': {'player': bool(self.sound.proc), 'stream': self.sound.pid, 'kinds': len(self.sound.files), 'silent': self.sound.silent},
+                'sound': {'player': bool(self.sound.proc), 'stream': self.sound.pid, 'kinds': len(self.sound.files), 'silent': self.sound.silent,
+                          'pack': self.sound.pack, 'mine': sorted(self.sound.choices), 'converting': len(self.sound.converting)},
                 'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
 
     # --- monitor ---
@@ -1120,12 +1121,17 @@ class Alice:
             for w in words:
                 k, eq, v = w.partition('=')
                 options[k if eq else {'go_to': 'surface', 'set_mood': 'name', 'say': 'text', 'look': 'at', 'timer': 'minutes', 'alarm': 'at',
-                                      'cancel': 'what'}.get(what, 'clip')] = v if eq else w
+                                      'cancel': 'what', 'preview_sound': 'path'}.get(what, 'clip')] = v if eq else w
         said = {k: senses.Private(v) if k == 'text' else v for k, v in options.items()}        # (what she is to say may hold a title)
         self.log('evt', kind='do', what=what, **({'options': said} if said else {}))
         if what == 'settings':                   # 'settings', 'settings tab=models', 'settings close'
             how = options.get('tab') or options.get('clip') or ''
             self.send('command', name='panel-close') if how == 'close' else self.open_panel(how)
+            return
+        if what == 'preview_sound':                    # one file through her stream (the Sound tab; also in Focus and quiet hours)
+            why = self.sound.preview(options.get('path', ''))
+            if why:
+                self.log('evt', kind='act-refused', what=what, error=why)
             return
         if what in self.APP:
             self.APP[what](self); return
