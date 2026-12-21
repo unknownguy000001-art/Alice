@@ -1119,10 +1119,80 @@ Together under 1 % without music. What she does when she reacts costs what any g
 
 **Not in Phase 3:** screenshots, reading notification texts, the AI, her voice. The blocklist is ready for them.
 
-**Phase 4, mind:**
-- Two outputs, two channels. **Body:** the model picks from `docs/actions.md` as tools, made from `ACTIONS` in `act.js` so list and code can't
-  drift apart; calls go through `host.do`, and a refusal goes back to it as text. **Upper body:** `gesture_upper(name)` (nod, small wave, point at
-  a window, shrug, hand to chin) on `upper.js`: never interrupts walking, sitting or typing beside you, and is dropped when her arms are busy.
-- For that, `upper.js` first needs short upper-body clips masked to spine, arms and head (clips first, code second), besides `reach`.
-- The brain keeps running without the model; the model only adds wishes with a time limit. A slow or missing answer is never visible in her body.
-- Order: text chat bubble with a cloud model → actions → gestures → memory (SQLite) → talking first → the small local model.
+### Phase 4, mind: the plan (written 2026-12-21, branch `phase-4-mind`; nothing built yet, waits for the user's answers below)
+
+**Fixed already (from Phase 3 notes):** two outputs, two channels. **Body:** the model picks from `docs/actions.md` as tools, made from `ACTIONS` in `act.js`
+so list and code can't drift apart; calls go through `host.do`, a refusal goes back to it as text. **Upper body:** `gesture_upper(name)` on `upper.js`, never
+interrupts walking, sitting or typing beside you, dropped when her arms are busy. The brain keeps running without the model; the model only adds wishes with
+a time limit. A slow or missing answer is never visible in her body. Never waiting: every model call runs off her main loop (`stalls` stays 0).
+
+**Rules for every round:** one round per session, stop for the user's test. Each round: its own mouse-free test (a fake provider, no network, no cost),
+the privacy marker test extended to what she *sends*, this file updated, commit, push. Real cloud calls only in the user's tests or with the user's OK
+(they cost money). No new system package without asking.
+
+**4.1 Text chat with a cloud model (M)**
+- `app/alice/mind.py`: one provider interface (send messages, get `{say, mood}` as structured output, stream the text), two backends: Anthropic and
+  OpenAI-compatible (the user picks one, Q1). Runs in a thread; time limit; an error becomes a short line from her, never a stall.
+- Chat bubble: a hotkey (default SUPER+ALT+C, checked against your binds first) and Tray > Talk to her open a small text box next to her; her answer
+  in the speech bubble she already has (`talk.js`); `mood` -> her face (expressions.json mapping, a default for now).
+- `[mind]` settings + a Mind tab: provider, model, on/off, "local only" (4.6), daily cap (Q5), what she may send (Q4), a live "last request" view
+  (what was sent, on the screen only).
+- Context: a short system prompt (who she is: a default `characters/alice/personality.md`, Q6) + a small snapshot from `senses.now()`, filtered by Q4.
+- Privacy: chat text is a private type in her log (like titles); the test sends a marker in the chat and as a window title: not in any file, and the
+  title not in the request unless you allowed titles.
+- *User test:* a few messages; a wrong key; no network; the cap.
+
+**4.2 Actions from docs/actions.md (M)**
+- Tools generated from `ACTIONS` (act.js) at start: name, what it does, arguments; strict schemas. A call goes through `host.do`; a refusal or error
+  goes back to the model as the tool's result. Body actions only (walk to, sit, jump, wave, sleep, look at a window, set a timer...): computer
+  control is Phase 6 with its permission tiers.
+- At most a few calls per answer, each a wish with a time limit; you (drag, poke) and the Focus/quiet rules always win.
+- *User test:* "go sit on my terminal", "set a 5 minute timer", "take a nap", something she can't do.
+
+**4.3 Upper-body gestures (M; clips first)**
+- Short upper-body clips masked to spine, arms and head: nod, small wave, point at a window, shrug, hand to chin. **Clips first:** find them in the
+  packs we have (VRoid, Booth, Mixamo already downloaded); what is missing goes on an exact download list for the user before any code.
+- `gesture_upper(name)` on `upper.js` as a tool; blended over walking/sitting, dropped when her arms are busy (hanging, climbing, held).
+- *User test:* each gesture while she stands, walks, sits on an edge.
+
+**4.4 Memory in SQLite (M)**
+- One file per character, outside the repo: `~/.local/share/alice/memory/<character>.sqlite` (git-ignored anyway). Facts you tell her ("remember
+  that..."), plus a rolling summary per conversation, made by the model when a conversation ends. Read back into the prompt: the facts and the
+  last few summaries, within a size limit.
+- Nothing private goes in by itself: no titles, song titles or notification texts; only what you said or she answered.
+- Mind tab: the list of facts, delete one, forget everything. Tools `remember` / `forget`.
+- *User test:* tell her a fact, restart, ask about it; delete it.
+
+**4.5 Talking first (M)**
+- She may start a conversation on a sense event (back after a while, a long time in one app, late at night, music) or a timer, through the same
+  limits as her reactions (`react.js`: strength, cooldowns, quiet hours; Focus = never). Talkativeness slider (0 = never starts). A model call only
+  after the limits said yes; the daily cap counts these too.
+- *User test:* an evening on Cozy with talkativeness at the default; too much, too little?
+
+**4.6 A small local model (M)**
+- Ollama or llama.cpp (ask before installing), a 3-4B model, 4-bit, on the RTX 3050 (her body renders on the iGPU, so CUDA is free). Measure VRAM
+  and first-token time; "local only" mode; the local model as the fallback when the cloud is down or the cap is reached. Structured output and
+  tools checked on the small model (it may need a simpler tool list).
+- *User test:* local only for an evening: good enough?
+
+**4.7 Wrap-up:** full suite, perftest with the mind on and off (idle cost must not change while nobody talks), `setup.sh` / `DEPENDENCIES.md`
+(the SDK package, the local runtime), docs, the user's big test, merge decision.
+
+**Questions only the user can answer (before 4.1)** (my recommendation after each)
+1. **Cloud provider and model?** Recommended: Anthropic API, Claude Opus 5.5 (`claude-opus-5-5`) at low effort for chat. Cheaper, if you prefer:
+   Claude Sonnet 5.5 or Claude Haiku 5.5 (list prices Nov 2026, per million tokens in/out: Opus 5.5 $4/$20, Sonnet 5.5 $2/$10, Haiku 5.5 $0.10/$0.50).
+   An OpenAI-compatible provider works too (the backend is provider-agnostic); your call.
+2. **Sign-in / key, and where it is stored?** Recommended for this machine: `ant auth login` (a browser sign-in to the Claude Console, separate from
+   claude.ai; usage is billed to the Console organization; no key file; the SDK picks it up). Note: Claude Code on this machine keeps its own `/login`;
+   if that one ends, Claude Code can switch to this sign-in without asking and bill the Console organization, so run `/login` when Claude Code warns.
+   Second choice: an API key in `~/.config/alice/secrets.env` (chmod 600, as CLAUDE.md says). Either way: never in the repo, logs or settings.toml;
+   the Mind tab only shows "signed in / key set / none".
+3. **Which language does she chat in first?** Recommended: English text now; Japanese with her voice in Phase 5.
+4. **Privacy: what may she send to the cloud?** Recommended defaults: what you type; app *class* (not for private apps); time in app, idle time, time of
+   day, battery, her mood and what she is doing. **Off unless you switch them on:** window titles, song titles, notification texts. **Never** in Phase 4:
+   screenshots (Phase 7), anything from a private app, clipboard. Her log never holds chat text.
+5. **A spending limit?** Recommended: a daily cap on cloud requests (e.g. 200 a day; then the local model or a short "I'm tired of talking" line),
+   shown on the Mind tab with today's count.
+6. **Who is she?** Recommended: I draft a short default `characters/alice/personality.md` (friendly, playful, brief replies, knows she lives on your
+   desktop); you edit it. Or you write it yourself.
+

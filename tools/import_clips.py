@@ -21,7 +21,7 @@ MIXAMO = {
     'Climbing Down Wall': 'climbing_down_wall.fbx',
     'Braced Hang Hop Up': 'braced_hang_hop_up.fbx',
     'Climbing': 'climbing.fbx',
-    # wanted (docs/animation-sources.md, "Still missing"); copied in, but nothing plays them yet
+    # wanted (docs/animations.md, "Still missing"); copied in, but nothing plays them yet
     'Drop To Freehang': 'drop_to_freehang.fbx', 'Freehang Drop': 'freehang_drop.fbx', 'Climbing Down': 'climbing_down.fbx',
     'Idle To Braced Hang': 'idle_to_braced_hang.fbx', 'Left Shimmy': 'left_shimmy.fbx', 'Right Shimmy': 'right_shimmy.fbx',
     'Sitting Side To Side': 'sitting_side_to_side.fbx', 'Sitting Rubbing Arm': 'sitting_rubbing_arm.fbx', 'Sitting Thumbs Up': 'sitting_thumbs_up.fbx',
