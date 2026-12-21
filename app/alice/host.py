@@ -9,10 +9,11 @@ three.js / three-vrm page in WebKitGTK 6.
   floating window (it can be dragged under her), 10 Hz while the cursor moves (a window may be dragged or
   resized), slower otherwise. A poll costs ~0.1 ms of IPC.
 - Settings live in ~/.config/alice/settings.toml and reload when saved.
-- Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG.
+- Logs JSON lines (start, evt, rect, stats, error) to ~/.local/state/alice/alice.jsonl or $ALICE_LOG. Never a window's
+  title, a song's or a notification's text: see Log and senses.py.
 
 Run it through ./alice (systemd user unit), not directly: see run.py for the environment it needs."""
-import json, os, re, shlex, signal, sys, time, traceback, urllib.parse
+import json, os, re, shlex, signal, sys, threading, time, traceback, urllib.parse
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -22,7 +23,7 @@ gi.require_version('WebKit', '6.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Gtk4LayerShell as LS, WebKit  # noqa: E402
 import cairo  # noqa: E402
 
-from . import models, noctalia, panel, settings as cfg, world  # noqa: E402
+from . import laptop, media, memory, models, noctalia, panel, reactions, senses, settings as cfg, sound, timers, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
@@ -37,7 +38,10 @@ WORLD_EVENTS = {'openwindow', 'closewindow', 'movewindow', 'movewindowv2', 'chan
 
 
 class Log:
+    """Her log. Two things keep private texts out of it: a senses.Private is written as "(private)", and error lines and
+    printed tracebacks, whose text comes from somewhere else, are searched for every title she has seen lately."""
     def __init__(self):
+        self.secrets = senses.Secrets()
         path = os.environ.get('ALICE_LOG')
         if not path:
             os.makedirs(cfg.STATE_DIR, mode=0o700, exist_ok=True)
@@ -57,14 +61,26 @@ class Log:
         key = (at, typ.__name__, str(e))
         self.raised[key] = self.raised.get(key, 0) + 1
         if self.raised[key] == 1:
-            traceback.print_exception(typ, e, tb)
+            print(self.secrets.clean(''.join(traceback.format_exception(typ, e, tb))), end='', file=sys.stderr, flush=True)
             self('error', where='host', msg=f'{typ.__name__}: {e}', at=at)
 
     def __call__(self, type_, **kw):
         if type_ == 'error':
+            kw = {k: v if k in ('where', 'at') else self._clean(v) for k, v in kw.items()}
             self.errors += 1
             self.last_error = f"{kw.get('where', '')}: {kw.get('msg', '')} {kw.get('at', '')}".strip()
-        self.f.write(json.dumps({'t': round(time.time() - self.t0, 3), 'type': type_, **kw}) + '\n')
+        self.f.write(json.dumps({'t': round(time.time() - self.t0, 3), 'type': type_, **kw}, default=self.plain) + '\n')
+
+    def _clean(self, v):
+        if isinstance(v, str):
+            return self.secrets.clean(v)
+        return {k: self._clean(x) for k, x in v.items()} if isinstance(v, dict) else [self._clean(x) for x in v] if isinstance(v, (list, tuple)) else v
+
+    @staticmethod
+    def plain(x):
+        if isinstance(x, senses.Private):
+            return str(x)
+        raise TypeError(f'{type(x).__name__} can not be logged')
 
 
 CONTROL_PATH = '/dev/alice/Control'
@@ -100,16 +116,33 @@ class Alice:
         self.hide_window = None            # the fullscreen window that hides her
         self.override = None               # hotkey pressed over that window: stay shown while it is fullscreen
         self.fullscreen = []               # addresses of fullscreen windows on her monitor
-        self.mpris_sub = 0
+        self.players = media.Players(self.on_player, self.log.secrets, self.log)      # the media players (MPRIS), never waited for
+        self.notes = media.Notifications(self.on_notification, self.log)               # notifications: their app and urgency only
+        self.note_corner = 'top_right'     # where Noctalia shows them (asked again with each one)
+        unit = os.environ.get('ALICE_UNIT', 'alice')
+        self.sound = sound.Sound(self, cfg.ROOT, 'Alice' if unit == 'alice' else 'Alice (test)')    # her own stream in the mixer
+        self.own_mute = self.own_vol = None; self.vol_id = 0; self.vol_seen = None    # what the mixer says about her stream
         self.music_proc = None; self.music_in = None; self.music_id = 0; self.music_on = False
+        self.ear = None; self.ear_idx = None; self.tier = 'none'; self.ear_fails = []     # listening to the music (listen.py, round 3.6)
+        self.heard = {}                                 # what her ear said last (numbers only: loudness, beat, ...)
+        self.focusing = False                           # a focus session's work time (round 3.7): she reacts as in Focus, makes no sounds
+        self.timers = timers.Timers(self, os.path.join(os.path.dirname(cfg.user_path()), 'alarms.toml'))
+        self.missed_list = []                           # missed alarms to tell, as soon as her page is there
         self.big = False; self.saver = False
         self.rect = None                   # her input box (the page reports it)
         self.panel_open = False; self.panel_rect = None; self.panel_want = None    # the settings panel, in the page
         self.settings_text = None          # the settings file as last read
         self.idle_watch = IdleWatch(self.on_idle, self.log)
+        self.away_watch = IdleWatch(self.on_away, self.log)
+        self.aware_shown = False; self.aware_id = 0; self.power_id = 0      # (the Awareness tab's live list is on the screen)
+        self.senses = senses.Senses(self.settings, self.on_sense, lambda ms, fn: GLib.timeout_add(ms, lambda: (fn(), False)[1]), self.aware_soon, self.log.secrets)
         self.hotkey = None                 # the key combo we bound in Hyprland (runtime only)
         self.paused = False
         self.page_ready = False
+        self.crashes = []                  # when her page crashed lately (page_died)
+        self.crashed = 0                   # ... and how often since she started
+        self.off = False                   # it crashed too often: she stays off until you ask for her
+        self.last_stats = {}               # her last 'stats' message: where she is, for coming back after a crash
         self.standing = 'floor'            # platform id she stands on, None in the air
         self.screencast_seen = 0.0
         self.screencast = False
@@ -176,8 +209,10 @@ class Alice:
 
         self.app.connect('shutdown', lambda _a: self.unbind_hotkey())
         self.on_ac = True
-        for part in (self.own_control, self.start_tray, self.start_world, self.watch_settings, self.bind_hotkey,
-                     self.start_power, self.set_cursor_poll, self.watch_music, self.watch_idle, self.start_beat):
+        self.reactions = []
+        for part in (self.load_reactions, self.own_control, self.start_tray, self.start_world, self.watch_settings, self.bind_hotkey,
+                     self.start_power, self.set_cursor_poll, self.start_media, self.start_sound, self.watch_music, self.watch_idle, self.start_beat, self.start_memory,
+                     self.timers.start):
             try:                                 # each on its own: one that fails never takes the others with it
                 part()
             except Exception:  # noqa: BLE001
@@ -198,8 +233,10 @@ class Alice:
         self.refresh_world()
 
     def start_power(self):
-        self.on_ac = self.read_power()
+        self.on_ac = laptop.read_power()['charger']
+        self._power_tick()
         GLib.timeout_add_seconds(15, self._power_tick)
+        laptop.watch_power(self.power_soon)           # plugged in or out: at once
 
     # --- is the main loop alive? ---
     # Everything here shares one thread: whatever waits in it stops the tray, the windows and her input region.
@@ -219,15 +256,36 @@ class Alice:
             self.log('evt', kind='stall', seconds=round(late, 2))
         return True
 
+    # --- her memory, once a minute in her log (so that the next question about it can be answered from there) ---
+    MEMORY_S = 60
+
+    def start_memory(self):
+        GLib.timeout_add_seconds(self.MEMORY_S, self._memory_tick)
+
+    def _memory_tick(self):
+        def work():                                # (a thread: it takes about 50 ms, the main loop must not wait)
+            try:
+                m = memory.read(os.getpid())
+            except Exception:  # noqa: BLE001
+                GLib.idle_add(lambda e=sys.exc_info(): (self.log.exception(*e), False)[1]); return
+            GLib.idle_add(lambda: (self.log('memory', **m, height=self.settings['avatar']['height'], model=os.path.basename(self.model)), False)[1])
+        threading.Thread(target=work, daemon=True).start()
+        return True
+
     def status(self):
         """What works right now (D-Bus Status, ./alice check, tools/hosttest.py)."""
         w, now = getattr(self, 'last_world', None) or {}, time.monotonic()
-        return {'pid': os.getpid(), 'page': self.page_ready, 'shown': self.shown, 'paused': self.paused,
+        return {'pid': os.getpid(), 'page': self.page_ready, 'off': self.off, 'crashes': self.crashed, 'shown': self.shown, 'paused': self.paused,
                 'tray': bool(self.tray and self.tray.registered), 'tray_wanted': bool(self.settings['tray']['enabled']),
                 'world_age': None if self.world_at is None else round(now - self.world_at, 2), 'worlds': self.worlds,
                 'windows': [x['id'] for x in w.get('windows', [])], 'platforms': len(w.get('platforms', [])), 'ws': w.get('ws'),
                 'panel': self.panel_open, 'keyboard': LS.get_keyboard_mode(self.win).name, 'focus': self.win.is_active(), 'region': len(self.region()),
                 'bar': bool(w.get('bar')), 'on': self.standing, 'late': round(self.late, 3), 'late_at': self.late_at, 'stalls': self.stalls,
+                'senses': {'now': self.senses.now(), 'recent': self.senses.recent(20), 'count': len(self.senses.events)},
+                'timers': self.timers.view(),
+                'music': {'playing': self.music_on, 'tier': self.tier, 'ear': bool(self.ear), 'on': self.ear_idx, 'heard': self.heard},
+                'sound': {'player': bool(self.sound.proc), 'stream': self.sound.pid, 'kinds': len(self.sound.files), 'silent': self.sound.silent,
+                          'pack': self.sound.pack, 'mine': sorted(self.sound.choices), 'converting': len(self.sound.converting)},
                 'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
 
     # --- monitor ---
@@ -255,14 +313,16 @@ class Alice:
         self.log('error', where='settings', msg=f'avatar.model not found: {path} (keeping {fallback})')
         return fallback
 
-    def load_page(self):
-        if self.settings['avatar'].get('random_model'):
+    def load_page(self, back=None):
+        """back: after a crash, where she was ({at, state, platform}); the model stays the one she has on."""
+        if not back and self.settings['avatar'].get('random_model'):
             import random
             ms = cfg.models()
             if ms:
                 self.settings['avatar']['model'] = random.choice(ms)[0]    # this run only; the file keeps yours
-        self.model = self.model_url('file://' + os.path.join(cfg.ROOT, 'models', 'samples', 'VRM1_Constraint_Twist_Sample.vrm'))
-        boot = {'settings': self.settings, 'model': self.model}
+        if not back:
+            self.model = self.model_url('file://' + os.path.join(cfg.ROOT, 'models', 'samples', 'VRM1_Constraint_Twist_Sample.vrm'))
+        boot = {'settings': self.settings, 'model': self.model, **({'back': back} if back else {})}
         q = urllib.parse.urlencode({'boot': json.dumps(boot)})
         self.page_ready = False
         self.web.load_uri('file://' + os.path.join(WEB, 'index.html') + '?' + q)
@@ -290,8 +350,17 @@ class Alice:
             self.refresh_world()
             self.send('screencast', active=self.screencast)
             self.send('power', ac=self.on_ac, full=self.full_life())
+            self.send('reactions', list=self.reactions)
             if self.music_on:
-                self.send('music', playing=True, app='')
+                self.send('music', playing=True, tier=self.tier, bpm=self.bpm())
+            self.send('timers', **self.timers.view())
+            if self.focusing:
+                self.send('focus', on=True, start=False)
+            if self.timers.ringing:
+                self.send('ring', on=True, what=self.timers.ringing['what'])
+            for kind, clock in self.missed_list:
+                self.send('missed', what=kind, clock=clock)
+            self.missed_list = []
             if self.big:
                 self.send('bigscreen', on=True, saver=self.saver)
             self.first_run_hint()
@@ -299,11 +368,22 @@ class Alice:
                 self.open_panel(self.panel_want)
             if self.paused:
                 self.send('command', name='pause')
+            if not self.shown:
+                self.send('command', name='hidden')
         elif kind == 'evt':
             k = msg.get('kind')
             if k == 'mousemove' and not self.settings['debug']['log_mouse']:
                 return
             self.log('evt', **msg)
+        elif kind == 'sound':
+            k = msg.get('kind')
+            if k in sound.KINDS and k not in sound.ALARMS:
+                why = self.sound.play(k)
+                self.log('evt', kind='sound', what=k, **({'not': why} if why else {}))
+        elif kind == 'dismiss':                       # a click on her while an alarm rings
+            why = self.timers.dismiss('click')
+            if why:
+                self.log('evt', kind='ring-not-stopped', why=why)
         elif kind == 'picture':
             self.save_picture(msg.get('data', ''))
         elif kind == 'menu':
@@ -332,6 +412,8 @@ class Alice:
             self.standing = msg.get('platform')
             self.set_poll()
         elif kind in ('stats', 'error'):
+            if kind == 'stats':
+                self.last_stats = msg
             self.log(kind, **msg)
 
     def region(self):
@@ -370,13 +452,102 @@ class Alice:
             LS.set_keyboard_mode(self.win, LS.KeyboardMode.NONE)
             self.log('evt', kind='panel', open=False)
         self.panel_rect = None
+        self.aware_shown = False
         self.update_region()
+
+    # --- what she notices (senses.py) ---
+    def on_sense(self, e):
+        """To her body, which decides whether she shows it (web/js/react.js). Without a title: she has no use for one there."""
+        self.send('sense', event={k: v for k, v in e.items() if k != 'title'}, quiet=self.senses.is_quiet())
+
+    def aware_soon(self):
+        """The live list on the Awareness tab, while it is on the screen."""
+        if self.aware_shown and not self.aware_id:
+            self.aware_id = GLib.timeout_add(100, self._aware_send)
+
+    def _aware_send(self):
+        self.aware_id = 0
+        if self.aware_shown:
+            self.send('aware', **self.senses.view(), ear=self.ear_view())
+        return False
+
+    def ear_view(self):
+        """what her ear hears now, for the live list (numbers only)"""
+        if not self.music_on:
+            return None
+        if not self.ear:
+            return {'tier': self.tier, 'listen': False}
+        return {'tier': self.tier, 'listen': True, 'bpm': self.bpm(), 'speech': (self.heard or {}).get('speech', 0) >= 0.5}
+
+    def aware_show(self, on):
+        self.aware_shown = bool(on)
+        self.aware_soon()
+
+    def load_reactions(self, watch=True):
+        """app/defaults/reactions.toml with your own file over it; read again when you save yours."""
+        seen = {}
+        self.reactions, problems = reactions.load(lambda s: seen.setdefault(s, self.state_clips(s)))
+        for p in problems:
+            self.log('error', where='reactions', msg=p)
+        missing = [r['missing'] for r in self.reactions if r.get('missing')]
+        self.log('evt', kind='reactions', count=len(self.reactions), problems=len(problems), **({'clips_not_there': sorted(set(missing))} if missing else {}))
+        if problems and self.panel_open:
+            self.send('note', text=f'Her reactions file: {problems[0]}', keys=[])
+        self.send('reactions', list=self.reactions)
+        if watch:
+            self.mon_reactions = Gio.File.new_for_path(reactions.user_path()).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            self.reactions_timer = 0
+
+            def changed(*_a):
+                if self.reactions_timer:
+                    GLib.source_remove(self.reactions_timer)
+                self.reactions_timer = GLib.timeout_add(250, lambda: (setattr(self, 'reactions_timer', 0), self.load_reactions(False), False)[2])
+            self.mon_reactions.connect('changed', changed)
+
+    def on_away(self, away):
+        self.senses.away(away, float(self.settings['awareness']['away_minutes']) * 60)
+
+    # --- her page crashes: she comes back by herself, where she was, with the model she has on ---
+    CRASHES, CRASH_S = 3, 300             # this many within so many seconds: something is really wrong, she stays off
+    GONE = {'en': ('Alice crashed', 'It happened 3 times in 5 minutes, so she stays off. Her icon in the bar > Bring her back, or ./alice restart.'),
+            'ja': ('アリスが落ちました', '5分間に3回落ちたので、お休みしています。バーのアイコン > Bring her back、または ./alice restart で戻ります。')}
 
     def page_died(self, why):
         """Her page has crashed: nothing is drawn any more, so no clicks and no keys may stay with it."""
-        self.log('error', where='webprocess', msg=why)
+        self.crashed += 1
+        self.log('evt', kind='page-crashed', why=why, count=self.crashed)       # (not an error line: she comes back from it)
         self.page_ready, self.rect = False, None
         self.panel_closed()
+        now = time.monotonic()
+        self.crashes = [t for t in self.crashes if now - t < self.CRASH_S] + [now]
+        if len(self.crashes) < self.CRASHES:
+            GLib.timeout_add(300, lambda: (self.come_back(), False)[1])
+            return
+        self.off = True
+        self.log('evt', kind='stays-off', crashes=len(self.crashes))
+        self.menus_changed()
+        self.notify(*self.GONE.get(self.settings['interact'].get('message_language'), self.GONE['en']))
+
+    def come_back(self, asked=False):
+        """Load her page again. asked: you want her back although it crashed too often (the tray)."""
+        if asked:
+            self.crashes, self.off = [], False
+            self.menus_changed()
+        s = self.last_stats
+        back = {'at': s.get('at'), 'state': s.get('state'), 'platform': s.get('platform')}
+        self.log('evt', kind='comes-back', after=len(self.crashes), **back)
+        self.load_page(back)
+
+    def notify(self, title, text):
+        """A desktop notification in her name. Only fixed texts of ours: never a window's or a song's title."""
+        def sent(bus, res):
+            try:
+                self.log('evt', kind='notified', id=bus.call_finish(res).unpack()[0])
+            except GLib.Error as e:
+                self.log('error', where='notify', msg=e.message)
+        Gio.bus_get_sync(Gio.BusType.SESSION).call(
+            'org.freedesktop.Notifications', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications', 'Notify',
+            GLib.Variant('(susssasa{sv}i)', ('Alice', 0, '', title, text, [], {}, -1)), None, Gio.DBusCallFlags.NONE, 3000, None, sent)
 
     def panel_state(self):
         return {'autostart': self.autostart, 'paused': self.paused, 'big': self.big}
@@ -395,11 +566,12 @@ class Alice:
         except (OSError, KeyError, ValueError, TypeError) as e:
             why = e.args[0] if isinstance(e, (ValueError, TypeError)) and e.args else str(e)
             keys = [f'{s}.{k}' for s, k, _v in changes]
-            self.log('evt', kind='setting-refused', keys=keys, why=str(why))
+            hush = any(k.startswith('private_') for _s, k, _v in changes)
+            self.log('evt', kind='setting-refused', keys=keys, why=senses.Private(str(why)) if hush else str(why))
             self.send('note', text=f"Not saved: {keys[0].split('.')[-1].replace('_', ' ') if len(keys) == 1 else 'these settings'} {why}", keys=keys)
             return False
         for s, k, v in done[:8]:
-            self.log('evt', kind='setting', section=s, key=k, value=v)
+            self.log('evt', kind='setting', section=s, key=k, value=senses.Private(str(v)) if k.startswith('private_') else v)
         if len(done) > 8:
             self.log('evt', kind='settings-changed', count=len(done))
         self.reload_settings()
@@ -409,12 +581,49 @@ class Alice:
     def panel_do(self, name, what=None):
         act = {'pause': self.toggle_pause, 'hide': self.toggle_visible, 'bigscreen': self.toggle_big, 'picture': self.take_picture, 'reset': self.reset,
                'autostart': self.toggle_autostart, 'restart': self.restart, 'quit': self.quit, 'open-settings': self.open_settings, 'credits': self.open_credits,
+               'open-reactions': lambda: self.open_path(reactions.make_user_file()),
                'open-models': lambda: self.open_path(os.path.join(cfg.ROOT, 'models')), 'open-pictures': lambda: self.open_path(self.pictures()),
                'rescan': lambda: setattr(self, '_models', None), 'models': self.scan_models, 'suggest': lambda: self.suggest(what),
-               'show': lambda: self.do(what or '')}.get(name)
+               'show': lambda: self.do(what or ''), 'aware': lambda: self.aware_show(what == 'on'),
+               'timer': lambda: self.do('timer', minutes=what), 'alarm': lambda: self.do('alarm', at=what or ''), 'dismiss': lambda: self.do('dismiss'),
+               'focus': lambda: self.do('cancel', what='focus') if self.timers.focus_item() else self.do('focus'),
+               'cancel': lambda: self.do('cancel', what=what or ''), 'timers': lambda: self.timers_changed(),
+               'sound-actions': lambda: self.sound_view(), 'sound-set': lambda: self.sound_set(what), 'sound-test': lambda: self.sound_test(what),
+               'sound-preview': lambda: self.sound_said(self.sound.preview(what if isinstance(what, str) else '')),
+               'sound-library': lambda: self.send('sound-library', files=self.sound.scan_library(), root=sound.tilde(sound.LIBRARY),
+                                                  home=os.path.expanduser('~'), pack=self.sound.pack, pack_src=self.sound.pack_sources())}.get(name)
         if act:
             self.log('evt', kind='panel-do', name=name, what=what)
             act()
+
+    # --- the Sound tab's per-action rows (sound_choices.toml) ---
+    def sound_view(self):
+        acts = self.sound.actions()
+        paths = {p for a in acts.values() for x in ('pack', 'now') for p in a[x]['voices'] + a[x]['effects']}
+        self.send('sound-actions', pack=self.sound.pack, actions=acts, labels=self.sound.labels(paths), converting=len(self.sound.converting))
+
+    def sound_said(self, why):
+        if why:
+            self.send('sound-said', text=why)
+
+    def sound_set(self, what):
+        """{kind, fields: {mode, volume, chance, cooldown, voices, effects}} or {reset: kind}: saved at once, live."""
+        what = what if isinstance(what, dict) else {}
+        k = what.get('reset') or what.get('kind')
+        if k not in sound.KINDS:
+            return
+        fields = what.get('fields')
+        why = self.sound.reset(k) if 'reset' in what else self.sound.choose(k, **fields) if isinstance(fields, dict) else 'nothing to change'
+        self.sound_said(why)
+        self.sound_view()
+
+    def sound_test(self, k):
+        if k not in sound.KINDS:
+            return
+        why = self.sound.test(k)
+        self.log('evt', kind='sound', what=k, test=True, **({'not': why} if why else {}))
+        self.sound_said({'chance': 'Test: the chance said no this time', 'off': 'Test: this one is off', 'muted': 'Test: she is muted',
+                         'voice busy': 'Test: a voice is still playing', 'no file': 'Test: no file ready yet (being converted?)'}.get(why, why))
 
     def open_path(self, path):
         os.makedirs(path, exist_ok=True) if not os.path.exists(path) else None
@@ -468,7 +677,7 @@ class Alice:
         """Names to offer for a list of apps: what plays audio now, or the windows that are open now."""
         if what == 'windows':
             names = {w.get('cls') for w in (getattr(self, 'last_world', None) or {}).get('windows', [])}
-            self.send('suggest', what=what, names=sorted(n for n in names if n))
+            self.send('suggest', what=what, names=sorted(n for n in names if n and not self.senses.private(n)))
         elif what == 'audio':
             def found(streams):
                 props = [s.get('properties', {}) for s in streams]
@@ -491,6 +700,7 @@ class Alice:
                     if on != self.screencast:
                         self.check_screencast()
             return
+        self.senses.hear(name, data)
         if name == 'configreloaded':
             self.hotkey = None                   # a config reload drops runtime binds: add it again
             self.bind_hotkey()
@@ -538,6 +748,7 @@ class Alice:
             self.log('error', where='hypr', msg=str(e)); return
         self.monitor_name = self.monitor['name']
         try:
+            self.senses.windows(clients, (self.monitor.get('activeWorkspace') or {}).get('name'))
             media = self.playing_media() if any(c.get('fullscreen') == 2 for c in clients) else None
             shell = self.shell_state()
             w = world.build(clients, self.monitor, self.settings, self.settings['avatar']['height'], media, layers, mons, shell)
@@ -546,6 +757,8 @@ class Alice:
             self.clients_raw = None
             return
         self.world_at = time.monotonic(); self.worlds += 1
+        seen = {x['id'] for x in w['windows']}
+        self.win_pids = {c['pid']: c['address'] for c in clients if c.get('address') in seen and c.get('pid')}   # (a player's window)
         self.fullscreen = w['fullscreen']
         self.set_hide(w.pop('hide'))
         key = json.dumps(w, sort_keys=True)
@@ -701,6 +914,15 @@ class Alice:
             self.send('note', text=why, keys=[])
         self.set_cursor_poll()
         self.watch_music()
+        self.senses.configure(self.settings)
+        self.watch_notifications()
+        if old['sound']['muted'] != self.settings['sound']['muted']:
+            self.senses.own_sound(muted=self.settings['sound']['muted'], how='switch')
+        if old['sound'].get('pack') != self.settings['sound'].get('pack'):
+            self.sound.load_list()                   # another sound pack: live, no restart
+            if self.panel_open:
+                self.sound_view()
+        self.sound.configure()
         self.watch_idle()
         if old['avatar']['height'] != self.settings['avatar']['height'] or old['physics'] != self.settings['physics']:
             self.world_key = None
@@ -710,33 +932,22 @@ class Alice:
         self.refresh_world()
 
     # --- power: full life on mains power, cheaper on battery ([life] power_mode) ---
-    @staticmethod
-    def read_power():
-        """True on mains (or USB-C) power, or on a machine without a battery."""
-        base, ac, battery = '/sys/class/power_supply', False, False
-        try:
-            names = os.listdir(base)
-        except OSError:
-            return True
-        for n in names:
-            try:
-                with open(os.path.join(base, n, 'type')) as f:
-                    typ = f.read().strip()
-                if typ == 'Battery':
-                    battery = True
-                elif typ in ('Mains', 'USB'):
-                    with open(os.path.join(base, n, 'online')) as f:
-                        ac = ac or f.read().strip() == '1'
-            except OSError:
-                continue
-        return ac or not battery
-
     def full_life(self):
         mode = self.settings['life']['power_mode']
         return mode == 'full' or (mode != 'saver' and self.on_ac)
 
+    def power_soon(self):
+        if not self.power_id:                        # (the kernel says it several times)
+            self.power_id = GLib.timeout_add(100, lambda: (setattr(self, 'power_id', 0), self._power_tick(), False)[2])
+
     def _power_tick(self):
-        ac = self.read_power()
+        """The laptop's state, every 15 s and when the charger goes in or out."""
+        power = laptop.read_power()
+        if power['charger'] != self.on_ac:
+            GLib.idle_add(lambda: (self.sound.configure(), False)[1])     # (her stream: kept open on mains only)
+        self.senses.laptop(power, laptop.cpu_temp() if self.settings['awareness']['heat'] else None)
+        self.senses.tick()
+        ac = power['charger']
         if ac != self.on_ac:
             self.on_ac = ac
             self.log('evt', kind='power', ac=ac, full=self.full_life())
@@ -811,46 +1022,49 @@ class Alice:
         if on == self.auto_hidden:
             return
         self.auto_hidden = on
+        if reason and self.senses.hides(window):     # 'video:CLASS'
+            reason = f"{reason.partition(':')[0]}:{senses.PRIVATE_APP}"
         self.log('evt', kind='fullscreen-hide', hidden=on, reason=reason)
         GLib.idle_add(lambda: (self.apply_visibility(), False)[1])
 
     def playing_media(self):
-        """{pid: [page/file urls]} of MPRIS players that are playing. Asked only while a window is
-        fullscreen; MPRIS changes then re-check (a video can start without any Hyprland event)."""
-        out = {}
-        try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-            if not self.mpris_sub:
-                self.mpris_sub = bus.signal_subscribe(
-                    None, 'org.freedesktop.DBus.Properties', 'PropertiesChanged', '/org/mpris/MediaPlayer2',
-                    'org.mpris.MediaPlayer2.Player', Gio.DBusSignalFlags.NONE, self.on_mpris)
-            names = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-                                  'ListNames', None, None, 0, 500).unpack()[0]
-            for n in names:
-                if not n.startswith('org.mpris.MediaPlayer2.'):
-                    continue
-                try:
-                    props = bus.call_sync(n, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties', 'GetAll',
-                                          GLib.Variant('(s)', ('org.mpris.MediaPlayer2.Player',)),
-                                          None, 0, 300).unpack()[0]
-                    if props.get('PlaybackStatus') != 'Playing':
-                        continue
-                    pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-                                        'GetConnectionUnixProcessID', GLib.Variant('(s)', (n,)),
-                                        None, 0, 300).unpack()[0]
-                    out.setdefault(pid, []).append((props.get('Metadata') or {}).get('xesam:url', ''))
-                except GLib.Error:
-                    continue                      # a player that went away or doesn't answer
-        except GLib.Error as e:
-            self.log('error', where='mpris', msg=e.message)
-        return out
+        """{pid: [page/file urls]} of the media players that play now: what is known, no call (media.py)."""
+        return self.players.playing()
 
-    def on_mpris(self, *_a):
+    # --- music players and notifications (media.py): what she hears of them, without ever waiting ---
+    def start_media(self):
+        self.players.start()
+        self.watch_notifications()
+
+    def watch_notifications(self):
+        if self.settings['awareness']['notifications']:
+            self.notes.start()
+        else:
+            self.notes.stop()
+
+    def on_player(self, p, what):
+        """A player plays, pauses, stops, plays another song, or is gone."""
+        at = getattr(self, 'win_pids', {}).get(p['pid'])
+        self.senses.player(p['app'], p['status'], what, p['title'], p['pid'], at)
         if self.music_proc:
             self.music_soon()
         if self.fullscreen and not self.refresh_id:
             self.clients_raw = None               # same windows, different media: re-check anyway
             self.refresh_id = GLib.timeout_add(150, self._refresh_soon)
+
+    def on_notification(self, app, urgency):
+        """A notification was shown (of someone else's: hers are no news to her). Noctalia's Do Not Disturb is asked
+        each time (it announces no change; one short question, never waited for): while it is on she ignores them."""
+        if app == 'Alice' or not self.settings['awareness']['notifications']:
+            return
+
+        def dnd(reply):
+            if (reply or '').strip() == 'on':
+                self.log('evt', kind='notification-ignored', why='do not disturb')
+                return
+            self.senses.notified(app, urgency, corner=self.note_corner)
+        noctalia.ask('notification-dnd-status', dnd)
+        noctalia.ask('config-get notification.position', lambda r: setattr(self, 'note_corner', (r or '').strip().strip("'\"") or self.note_corner))
 
     # --- hide/show hotkey: a Hyprland bind added at runtime (hyprctl eval), never in the config files ---
     HOTKEY_DESC = 'alice: hide/show'
@@ -910,7 +1124,7 @@ class Alice:
             self.hotkey_pressed()
         elif method == 'Do':
             self.do(params.unpack()[0])
-        inv.return_value(GLib.Variant('(s)', (json.dumps(self.status()),)) if method == 'Status' else None)
+        inv.return_value(GLib.Variant('(s)', (json.dumps(self.status(), default=Log.plain),)) if method == 'Status' else None)
 
     def hotkey_pressed(self):
         """Hide her; or show her, also over the fullscreen video/game that hid her."""
@@ -941,14 +1155,36 @@ class Alice:
                 self.log('error', where='do', msg=str(e)); return
             for w in words:
                 k, eq, v = w.partition('=')
-                options[k if eq else {'go_to': 'surface', 'set_mood': 'name'}.get(what, 'clip')] = v if eq else w
-        self.log('evt', kind='do', what=what, **({'options': options} if options else {}))
+                options[k if eq else {'go_to': 'surface', 'set_mood': 'name', 'say': 'text', 'look': 'at', 'timer': 'minutes', 'alarm': 'at',
+                                      'cancel': 'what', 'preview_sound': 'path'}.get(what, 'clip')] = v if eq else w
+        said = {k: senses.Private(v) if k == 'text' else v for k, v in options.items()}        # (what she is to say may hold a title)
+        self.log('evt', kind='do', what=what, **({'options': said} if said else {}))
         if what == 'settings':                   # 'settings', 'settings tab=models', 'settings close'
             how = options.get('tab') or options.get('clip') or ''
             self.send('command', name='panel-close') if how == 'close' else self.open_panel(how)
             return
+        if what == 'preview_sound':                    # one file through her stream (the Sound tab; also in Focus and quiet hours)
+            why = self.sound.preview(options.get('path', ''))
+            if why:
+                self.log('evt', kind='act-refused', what=what, error=why)
+            return
         if what in self.APP:
             self.APP[what](self); return
+        if what in self.TIMER_DO:                      # alarms, timers, focus (timers.py): the app's own, not her body's
+            t = self.timers
+            why = {'timer': lambda: t.timer(options.get('minutes'), options.get('seconds')), 'alarm': lambda: t.alarm(options.get('at', '')),
+                   'focus': lambda: t.focus(options.get('work'), options.get('pause'), options.get('rounds')),
+                   'dismiss': lambda: t.dismiss(), 'cancel': lambda: t.cancel(options.get('what', ''))}[what]()
+            if why:
+                self.log('evt', kind='act-refused', what=what, error=why)
+            return
+        if what.startswith('test:sound '):            # tools/sensetest.py: one of her sounds, as if her page asked for it
+            k = what.split()[1]
+            why = self.sound.play(k) if k not in sound.ALARMS else (None if self.sound.ring('test', k, times=1) else 'silent')
+            self.log('evt', kind='sound', what=k, **({'not': why} if why else {}))
+            return
+        if what in self.TEST:
+            self.TEST[what](self); return
         if not self.visible:
             self.toggle_visible()
         self.send('command', name='do', what=what, options=options)
@@ -961,9 +1197,16 @@ class Alice:
         if self.paused != on:
             self.toggle_pause()
 
+    TIMER_DO = ('timer', 'alarm', 'focus', 'dismiss', 'cancel')
     APP = {'show': lambda a: a._set_visible(True), 'hide': lambda a: a._set_visible(False), 'pause': lambda a: a._set_paused(True),
            'resume': lambda a: a._set_paused(False), 'reset': lambda a: a.reset(), 'picture': lambda a: a.take_picture(),
            'bigscreen': lambda a: a.toggle_big()}
+
+    # tools/sensetest.py: read the (pretended) laptop now; you were away for 10 minutes and are back; fail with a window's title in the error, as other code might
+    TEST = {'test:laptop': lambda a: a.power_soon(), 'test:back': lambda a: (a.senses.away(True, 600), a.senses.away(False)),
+            'test:private-error': lambda a: {}[next(reversed(a.senses.known.values()))[1]],
+            # as if the laptop had slept 5 minutes: everything set came due that much earlier, and logind says it woke up
+            'test:slept': lambda a: ([x.update(at=x['at'] - 300) for x in a.timers.items], a.timers.check())}
 
     def state_clips(self, state):
         """[(label, file exists)] of a state's labelled clips in animations.json (Tray > Do > Fly / Climb)."""
@@ -1118,6 +1361,8 @@ class Alice:
     def watch_idle(self):
         b = self.settings['bigscreen']
         self.idle_watch.start(float(b['screensaver_minutes']) * 60 if b['screensaver'] else 0)
+        a = self.settings['awareness']
+        self.away_watch.start(max(1, float(a['away_minutes']) * 60) if a['idle'] else 0)
 
     def on_idle(self, idle):
         """No keyboard or mouse input for screensaver_minutes: the screen saver; any input ends it."""
@@ -1207,7 +1452,8 @@ class Alice:
     # them: an allowed app with a stream that is not paused, muted or at zero volume, whose MPRIS player (if it
     # has one) says Playing, counts as music. No polling; no audio is read.
     def watch_music(self):
-        want = bool(self.settings['dance']['to_music'])
+        """`pactl subscribe` runs while she dances to music or has her own sound (to see it muted in the mixer)."""
+        want = bool(self.settings['dance']['to_music']) or bool(self.settings['sound']['on'])
         if want and not self.music_proc:
             try:
                 self.music_proc = Gio.Subprocess.new(['pactl', 'subscribe'], Gio.SubprocessFlags.STDOUT_PIPE)
@@ -1215,25 +1461,14 @@ class Alice:
                 self.log('error', where='music', msg=e.message); return
             self.music_in = Gio.DataInputStream.new(self.music_proc.get_stdout_pipe())
             self.music_in.read_line_async(GLib.PRIORITY_LOW, None, self._music_line)
-            self.music_mpris()
             self.music_soon()
         elif want:
             self.music_soon()                           # the app list may have changed
         elif not want and self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None
             self.set_music(False, '')
-
-    def music_mpris(self):
-        """Subscribe to MPRIS changes (pause/play in a player without a stream change)."""
-        if self.mpris_sub:
-            return
-        try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-            self.mpris_sub = bus.signal_subscribe(
-                None, 'org.freedesktop.DBus.Properties', 'PropertiesChanged', '/org/mpris/MediaPlayer2',
-                'org.mpris.MediaPlayer2.Player', Gio.DBusSignalFlags.NONE, self.on_mpris)
-        except GLib.Error as e:
-            self.log('error', where='mpris', msg=e.message)
+        if self.ear and not self.settings['dance'].get('listen', True):
+            self.set_music(self.music_on, '', self.ear_idx)   # her ear switched off: she dances as before
 
     def _music_line(self, stream, res):
         try:
@@ -1251,27 +1486,8 @@ class Alice:
             self.music_id = GLib.timeout_add(400, self._music_check)
 
     def mpris_status(self):
-        """{pid: set of PlaybackStatus} of the MPRIS players."""
-        out = {}
-        try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-            names = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-                                  'ListNames', None, None, 0, 500).unpack()[0]
-            for n in names:
-                if not n.startswith('org.mpris.MediaPlayer2.'):
-                    continue
-                try:
-                    st = bus.call_sync(n, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties', 'Get',
-                                       GLib.Variant('(ss)', ('org.mpris.MediaPlayer2.Player', 'PlaybackStatus')),
-                                       None, 0, 300).unpack()[0]
-                    pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-                                        'GetConnectionUnixProcessID', GLib.Variant('(s)', (n,)), None, 0, 300).unpack()[0]
-                    out.setdefault(pid, set()).add(st)
-                except GLib.Error:
-                    continue
-        except GLib.Error:
-            pass
-        return out
+        """{pid: set of PlaybackStatus} of the media players: what is known, no call (media.py)."""
+        return self.players.status()
 
     def _music_check(self):
         """List the audio streams (pactl, without waiting for it)."""
@@ -1299,12 +1515,18 @@ class Alice:
     def _music_streams(self, streams):
         if not self.music_proc:
             return                                     # switched off meanwhile
+        mine = str(self.sound.pid or '')
+        own = next((s for s in streams if mine and str(s.get('properties', {}).get('application.process.id')) == mine), None)
+        if own:
+            self.own_stream(own)
         D = self.settings['dance']
-        pats = [re.compile(p, re.I) for p in D['apps']]
+        pats = [re.compile(p, re.I) for p in D['apps']] if D['to_music'] else []
         players = None
-        playing, app = False, ''
+        playing, app, idx = False, '', None
         for s in streams:
             p = s.get('properties', {})
+            if s is own:
+                continue
             names = [p.get(k, '') for k in ('application.process.binary', 'application.name', 'application.id')]
             if not any(pt.fullmatch(n) for pt in pats for n in names if n):
                 continue
@@ -1316,20 +1538,167 @@ class Alice:
             pid = int(p.get('application.process.id', 0) or 0)
             if pid in players and 'Playing' not in players[pid]:
                 continue                               # its player says paused / stopped (stream left open)
-            playing, app = True, names[0] or names[1]
+            playing, app, idx = True, names[0] or names[1], s.get('index')
             break
-        self.set_music(playing, app)
+        self.set_music(playing, app, idx)
 
-    def set_music(self, playing, app):
-        if playing == self.music_on:
-            return
-        self.music_on = playing
-        self.log('evt', kind='music-state', playing=playing, app=app)
+    # --- alarms, timers, focus sessions (timers.py) ---
+    def set_focus(self, on, item):
+        """A focus session's work time starts (on) or ends (a break, its end, cancelled)."""
+        was, self.focusing = self.focusing, bool(on)
+        if was != self.focusing:
+            self.log('evt', kind='focus', on=self.focusing, **({'round': item['round'], 'rounds': item['rounds'], 'phase': item['phase']} if item else {}))
+            if self.page_ready:
+                self.send('focus', on=self.focusing, start=bool(on and item and item['round'] == 1 and item['phase'] == 'work'))
+            self.sound.configure()
+
+    def timers_changed(self):
         if self.page_ready:
-            self.send('music', playing=playing, app=app)
+            self.send('timers', **self.timers.view())
+        self.menus_changed()
+
+    def on_ring(self, r, how=None):
+        """Something rings now (r), or stopped ringing (how)."""
+        if self.page_ready:
+            self.send('ring', on=bool(r), what=r and r['what'], how=how)
+            self.send('timers', **self.timers.view())
+        if r and not self.shown and r['what'] in ('alarm', 'timer'):
+            self.notify('Alice', 'Your alarm' if r['what'] == 'alarm' else 'Your timer')   # (hidden behind a fullscreen window: the sound and this)
+        self.menus_changed()
+
+    def on_missed(self, kind, clock):
+        """One came due while the laptop slept or she wasn't running: she tells you, and a notification says when."""
+        self.notify('Alice', {'alarm': f'Your alarm at {clock} went off while I was away.', 'timer': f'Your timer ran out at {clock}, while I was away.',
+                              'focus': 'Your focus session ended while I was away.'}[kind])
+        if self.page_ready:
+            self.send('missed', what=kind, clock=clock)
+        else:
+            self.missed_list.append((kind, clock))
+
+    # --- her own stream (sound.py): muted or turned down in the mixer, she notices ---
+    def start_sound(self):
+        self.sound.configure()
+
+    def strength(self):
+        """How often she may react (and whether she makes sounds) now: [awareness] strength, or Focus during a focus session."""
+        return 'focus' if getattr(self, 'focusing', False) else self.settings['awareness']['strength']
+
+    def on_stream(self, pid):
+        """Her stream opened (paplay's pid) or closed (None)."""
+        self.log('evt', kind='stream', open=bool(pid))
+        if pid:
+            self.music_soon()
+
+    VOL_SETTLE_MS = 1500
+
+    def own_stream(self, s):
+        mute = bool(s.get('mute'))
+        vols = [int(str(v.get('value_percent', '100')).rstrip('%') or 0) for v in (s.get('volume') or {}).values()]
+        vol = round(sum(vols) / len(vols)) if vols else 100
+        if mute != self.own_mute:
+            first, self.own_mute = self.own_mute is None, mute
+            if mute or not first:                      # (muted when her stream opens: WirePlumber kept your mute from before)
+                self.senses.own_sound(muted=mute, how='mixer')
+        if self.own_vol is None:
+            self.own_vol = vol
+        self.vol_seen = vol
+        if vol != self.own_vol and not self.vol_id:    # a slider being dragged: what counts is where it stops
+            self.vol_id = GLib.timeout_add(self.VOL_SETTLE_MS, self._vol_settled)
+
+    def _vol_settled(self):
+        self.vol_id = 0
+        was, vol = self.own_vol, self.vol_seen
+        self.own_vol = vol
+        if vol <= 35 and vol <= was - 25:
+            self.senses.own_sound(volume=vol, before=was)
+        elif vol >= 100 and vol >= was + 25:
+            self.senses.own_sound(volume=vol, before=was)
+        return False
+
+    def set_music(self, playing, app, idx=None):
+        """An allowed app plays (its stream: idx) or nothing does. With [dance] listen she listens to that one stream
+        (listen.py) and the page hears the tier: beat (dance), calm (sway), none (a podcast, a quiet part). Without it, 'beat'."""
+        listen = bool(self.settings['dance'].get('listen', True)) and playing and idx is not None
+        if listen and idx != self.ear_idx:
+            self.ear_start(idx)                         # a new stream of the app (another tab): her ear moves over, she goes on
+        elif not listen and self.ear:
+            self.ear_stop(keep=True)
+        tier = self.tier if listen else ('beat' if playing else 'none')
+        if playing == self.music_on and tier == self.tier:
+            return
+        changed = playing != self.music_on
+        self.music_on = playing
+        if changed:
+            self.log('evt', kind='music-state', playing=playing, app=self.senses.public(app), listen=listen)
+        if tier != self.tier:
+            self.set_tier(tier)                         # (tells the page)
+        elif self.page_ready:
+            self.send('music', playing=playing, tier=self.tier, bpm=self.bpm())
+
+    def set_tier(self, tier, heard=None):
+        if tier == self.tier:
+            return
+        self.tier = tier
+        self.log('evt', kind='music-tier', tier=tier, **(heard or {}))
+        if self.page_ready:
+            self.send('music', playing=self.music_on, tier=tier, bpm=self.bpm())
+
+    def bpm(self):
+        """the tempo her ear heard, if the beat was steady enough to sway to (else 0: a slow sway)"""
+        h = self.heard or {}
+        return h.get('bpm', 0) if (h.get('beat') or 0) >= 0.2 else 0
+
+    def ear_start(self, idx):
+        """listen.py on sink input idx: only that app's stream, never the whole output nor the microphone"""
+        self.ear_stop(keep=True)
+        name = 'Alice (listening)' if os.environ.get('ALICE_UNIT', 'alice') == 'alice' else 'Alice (test, listening)'
+        try:
+            launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+            launcher.unsetenv('LD_PRELOAD'); launcher.set_cwd(os.path.join(cfg.ROOT, 'app'))
+            self.ear = launcher.spawnv([sys.executable, '-m', 'alice.listen', str(idx), name, self.tier])
+        except GLib.Error as e:
+            self.log('error', where='listen', msg=e.message); self.ear = None
+            self.set_tier('beat'); return                # she can't listen: she dances as before
+        self.ear_idx = idx
+        ear = self.ear
+        stream = Gio.DataInputStream.new(ear.get_stdout_pipe())
+
+        def line(st, res):
+            try:
+                text, _n = st.read_line_finish_utf8(res)
+            except GLib.Error:
+                text = None
+            if ear is not self.ear:
+                return                                  # an ear we stopped
+            if text is None:
+                self.ear = None; self.ear_idx = None    # it ended: the stream went away (the music check follows), or it failed
+                now = time.monotonic()
+                self.ear_fails = [t for t in self.ear_fails if now - t < 60] + [now]
+                if len(self.ear_fails) >= 3:
+                    self.log('error', where='listen', msg='her ear keeps stopping: she dances as before')
+                    self.settings['dance']['listen'] = False
+                self.music_soon(); return
+            try:
+                v = json.loads(text)
+            except ValueError:
+                v = {}
+            if v.get('tier') in ('none', 'calm', 'beat'):
+                self.heard = v
+                self.set_tier(v['tier'], {k: v.get(k) for k in ('beat', 'bpm', 'speech', 'level')})
+                self.aware_soon()
+            st.read_line_async(GLib.PRIORITY_LOW, None, line)
+        stream.read_line_async(GLib.PRIORITY_LOW, None, line)
+
+    def ear_stop(self, keep=False):
+        if self.ear:
+            self.ear.send_signal(signal.SIGTERM)
+        self.ear = None; self.ear_idx = None
+        if not keep:
+            self.set_tier('none')
 
     def quit(self):
-        self.idle_watch.stop()
+        self.timers.stop()
+        self.idle_watch.stop(); self.away_watch.stop(); self.notes.stop(); self.sound.close(); self.ear_stop(keep=True)
         if self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None
         self.unbind_hotkey()

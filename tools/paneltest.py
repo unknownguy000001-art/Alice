@@ -2,6 +2,7 @@
 """Settings panel test, with a real pointer and real keys on the real desktop:
 
     python3 tools/paneltest.py [--model models/x.vrm] [--shots]       --shots: pictures of every tab, in both themes
+    python3 tools/paneltest.py --static                               only part 1, without her: no pointer, no keys (2 s)
 
 1. what is on it: every option of settings.toml, on exactly one tab; presets; writing the file (nothing half-written)
 2. open and close: the input area and the keyboard are hers only while it is open, and go back to the window under it
@@ -110,8 +111,8 @@ class PanelTest(hosttest.Host):
         every = {f'{s}.{k}' for s in base for k in base[s]}
         on = panel.described()
         homes = {k: [t for t in v if t != 'quick'] for k, v in on.items()}
-        self.check('every option is described, on one tab', set(on) == every - panel.NOT_ROWS and all(len(set(v)) == 1 for v in homes.values()),
-                   f'{len(every)} options; missing {sorted(every - set(on) - panel.NOT_ROWS)}, odd {[k for k, v in homes.items() if len(set(v)) != 1]}')
+        self.check('every option is described, on one tab', set(on) == every - panel.NOT_ROWS and all(len(set(v)) == 1 + (k in panel.TWICE) for k, v in homes.items()),
+                   f'{len(every)} options; missing {sorted(every - set(on) - panel.NOT_ROWS)}, odd {[k for k, v in homes.items() if len(set(v)) != 1 + (k in panel.TWICE)]}')
         d = panel.build(lambda s: [('Some clip', True)])
         rows = [r for t in d['tabs'] for g in t['groups'] for r in g['rows'] if r.get('key')]
         out = [r['key'] for r in rows if r['kind'] in ('slider', 'hue') and not (r['default'] in r['steps'] if 'steps' in r else r['min'] <= r['default'] <= r['max'])]
@@ -402,7 +403,7 @@ class PanelTest(hosttest.Host):
         self.check('asked for while she is hidden: both come', wait_for(lambda: (lambda s: s.get('shown') and s.get('region') == 2)(self.status()), 4))
 
     def crash(self):
-        """(last: her page is gone after it)"""
+        """(last: her page is a new one after it)"""
         unit = run(['systemctl', '--user', 'show', '-p', 'ControlGroup', '--value', self.unit]).stdout.strip()
         kids = open(f'/sys/fs/cgroup{unit}/cgroup.procs').read().split() if unit else []
         mine = [int(p) for p in kids if os.path.basename(open(f'/proc/{p}/cmdline').read().split('\0')[0]) == 'WebKitWebProcess']      # (not its sandbox)
@@ -412,6 +413,8 @@ class PanelTest(hosttest.Host):
         os.kill(mine[0], signal.SIGKILL)
         s = wait_for(lambda: (lambda s: s if s.get('keyboard') == 'NONE' else None)(self.status()), 5)
         self.check('her page crashes while it is open: keyboard and clicks given back', bool(s) and not s['panel'] and s['region'] == 0, self.status().get('keyboard'))
+        s = wait_for(lambda: (lambda s: s if s.get('page') and s.get('region') == 1 else None)(self.status()), 15)
+        self.check('... she comes back by herself, the panel stays closed', bool(s) and not s['panel'] and s['keyboard'] == 'NONE')
 
     # --- 7 ---
     def speed(self):
@@ -447,6 +450,10 @@ class PanelTest(hosttest.Host):
         os.makedirs(OUT, exist_ok=True)
         print('== Alice settings panel test', flush=True)
         self.static()
+        if self.a.static:
+            ok = all(self.results)
+            print(f"== {'PASS' if ok else 'FAIL'} ({sum(self.results)}/{len(self.results)}, part 1 only)")
+            return 0 if ok else 1
         before, cur = self.active(), json.loads(run(['hyprctl', '-j', 'cursorpos']).stdout or '{"x":640,"y":60}')
         if os.path.exists(PROBE):
             os.remove(PROBE)
@@ -510,5 +517,6 @@ if __name__ == '__main__':
     ap.add_argument('--model', default='models/mate-engine/lazuli.vrm' if os.path.isfile(os.path.join(ROOT, 'models/mate-engine/lazuli.vrm')) else SAMPLE)
     ap.add_argument('--root', default=ROOT)
     ap.add_argument('--shots', action='store_true')
+    ap.add_argument('--static', action='store_true', help='only what is on the panel (part 1): without her, no pointer, no keys')
     ap.add_argument('--only', help='steps, e.g. controls,places (opens, controls, places, cards, gone, shots, speed)')
     sys.exit(0 if PanelTest(ap.parse_args()).main() else 1)

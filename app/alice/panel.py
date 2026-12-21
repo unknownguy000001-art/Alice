@@ -3,8 +3,9 @@ kind of control. The page draws it (web/js/panel.js); the file ~/.config/alice/s
 
 An option that is not described here still shows up: on its section's tab (HOME), with a control that fits its type and
 the comment from app/defaults/settings.toml. So a new setting needs nothing but its line in that file; describing it
-here makes it nicer. tools/paneltest.py checks that every option is on exactly one tab (Quick repeats a few)."""
+here makes it nicer. tools/paneltest.py checks that every option is on exactly one tab (Quick repeats a few; TWICE)."""
 from . import settings as cfg
+from . import sound
 from .tray import CLIP_MENUS
 
 FPS = [12, 16, 18, 24, 36, 48, 72, 144]            # her real rates: the display's 144 divided by a whole number
@@ -37,9 +38,22 @@ ACTIVITY = ('behavior.activity', 'Activity', 'How often she gets up to something
 WANDER = ('behavior.wander', 'Does things by herself', 'Off: she stays where she is until you move her or ask for something.', {})
 CURSOR = ('life.look_at_cursor', 'Watches the cursor', 'Her eyes, head and upper body follow it.', {})
 MUSIC = ('dance.to_music', 'Dances to music', 'While a music app plays.', {})
+STRENGTH = ('awareness.strength', 'How often she reacts', 'To what she notices. Focus: once in 10 minutes at most, without speech bubbles. Cozy: once in 2 minutes. Playful: once in 30 seconds.',
+            {'choices': [('focus', 'Focus'), ('cozy', 'Cozy'), ('playful', 'Playful')]})
 TALK = ('interact.random_messages', 'Speech bubbles', 'A line now and then while she is dragged, sits or dances.', {})
+MUTE = ('sound.muted', 'Muted', 'None of her sounds (also Tray > Mute her). She notices, as when you mute her in the mixer.', {})
 PRESET = {'kind': 'preset', 'label': 'Frame rate', 'note': 'Sets all the frame rates at once.',
           'presets': [{'id': i, 'label': label, 'values': preset_keys(v)} for i, label, v in PRESETS]}
+
+
+# The Sound tab's per-action rows (sound_choices.toml; the widget asks the host for the rest): [(kind, label)] per group.
+SOUND_ACTIONS = (
+    [('picked_up', 'You pick her up'), ('head_pat', 'A head pat'), ('poke', 'A poke'), ('landing', 'She lands'),
+     ('landing_hard', 'A hard landing, or a wall')],
+    [('muted', 'You turn her down or mute her'), ('unmuted', 'She can be heard again'), ('welcome_back', 'You are back'),
+     ('charger', 'The charger goes in'), ('chime', 'Other reactions')],
+    [('timer', 'A timer ends'), ('alarm', 'An alarm'), ('break', 'Time for a break')],
+)
 
 
 def buttons(*names):
@@ -49,7 +63,7 @@ def buttons(*names):
 TABS = [
     ('quick', 'Quick', 'The settings you change most.', [
         ('How alive she is', [LIVE, PRESET, POWER, {'kind': 'live'}]),
-        ('Her', [SIZE, ACTIVITY, WANDER, CURSOR, MUSIC, TALK]),
+        ('Her', [SIZE, ACTIVITY, WANDER, STRENGTH, CURSOR, MUSIC, TALK, MUTE]),
         ('Now', [buttons('pause', 'hide', 'bigscreen', 'picture', 'reset')]),
     ]),
     ('models', 'Models', 'Click one and she changes into it. Put your own .vrm files into the models folder.', [
@@ -134,12 +148,55 @@ TABS = [
                           ('interact.edge_hide_drag', 'Hides at the screen sides', 'And peeks out.', {})]),
         ('Talking', [TALK, ('interact.message_language', 'Language', '', {'choices': [('en', 'English'), ('ja', '日本語')]})]),
     ]),
-    ('music', 'Music', 'She hears that an app plays something, never what it plays.', [
+    ('awareness', 'Awareness', 'What she notices while you use the computer. She keeps it in mind while she runs: nothing is written down, and nothing leaves this computer.', [
+        ('What she notices now', [{'kind': 'aware'}]),
+        ('She notices', [('awareness.apps', 'Apps and windows', 'Which app you are in and for how long, what opens and closes, the workspace.', {}),
+                         ('awareness.idle', 'Whether you are there', 'From the keyboard and the mouse, not what you type.', {}),
+                         ('awareness.away_minutes', 'You are away after', '', {'min': 1, 'max': 60, 'step': 1, 'unit': 'min'}),
+                         ('awareness.power', 'Charger and battery', '', {}),
+                         ('awareness.battery_low', 'The battery is low from', '', {'min': 5, 'max': 50, 'step': 1, 'unit': '%'}),
+                         ('awareness.heat', 'How warm the processor is', '', {}),
+                         ('awareness.hot_degrees', 'It is hot from', '', {'min': 60, 'max': 100, 'step': 1, 'unit': '°C'}),
+                         ('awareness.clock', 'The time of day', '', {}),
+                         ('awareness.media', 'Music and videos', 'A player plays, pauses or plays another song. The title stays in her memory only.', {}),
+                         ('awareness.notifications', 'Notifications', 'From which app, and how urgent: never what they say. Not while Noctalia’s Do Not Disturb is on.', {}),
+                         ('awareness.long_minutes', 'A long time in one app', 'Then she offers you a break.', {'min': 10, 'max': 180, 'step': 5, 'unit': 'min'})]),
+        ('She shows it', [('awareness.react', 'Reacts to it', 'Off: she only notices. What she does: her reactions file.', {}), STRENGTH,
+                          ('awareness.quiet_hours', 'Quiet at night', 'In these hours she notices, but doesn’t react. A nearly empty battery still counts.', {}),
+                          ('behavior.night_start', 'From', 'The same hours as her bedtime (Behaviour).', HOUR),
+                          ('behavior.night_end', 'To', '', HOUR),
+                          buttons('open-reactions')]),
+        ('Private apps', [('awareness.private_apps', '', 'She only knows “a private app” is open: not its name, not its title. Names, or patterns such as bitwarden.*', {'kind': 'list', 'suggest': 'windows', 'hint': 'open now'})]),
+        ('Private pages', [('awareness.private_titles', '', 'The same for every window with one of these in its title, such as your bank’s page in the browser.', {'kind': 'list'})]),
+    ]),
+    ('music', 'Music', 'She knows when one of these apps plays. With “She listens” on she also hears how loud it is and its beat, from that app’s own sound only (never other apps, never the microphone), while it plays. Nothing is recorded or kept.', [
         ('Dancing', [MUSIC,
+                     ('dance.listen', 'She listens', 'A clear beat: she dances. Calm music: she sways. A podcast or a voice: neither. Off: she dances whenever one of these apps plays.', {}),
                      ('dance.switch', 'Changes the dance', '', {}),
                      ('dance.switch_seconds', 'Another dance every', '', {'min': 5, 'max': 120, 'step': 1, 'unit': 's'}),
                      ('dance.transition_seconds', 'Blend between dances', '', {'min': 0.2, 'max': 8, 'step': 0.1, 'unit': 's'})]),
         ('Apps she dances to', [('dance.apps', '', 'Names, or patterns such as firefox.*', {'kind': 'list', 'suggest': 'audio', 'hint': 'playing now'})]),
+    ]),
+    ('sound', 'Sound', 'Her own sounds: a stream called “Alice” in your mixer, where you can turn her down or mute her (she notices). None in Focus or in quiet hours.', [
+        ('Her sounds', [('sound.on', 'Sounds', 'Off: she makes none (alarms and timers still ring, see below).', {}), MUTE,
+                        ('sound.pack', 'Sound pack', 'Default: Kenney’s chimes. Others: your private packs in ~/.config/alice/sounds/ (voices and chimes; tools/make_sound_pack.py). Switches at once. Amitaro pack — Voice: Amitaro’s Voice Material Studio (https://amitaro.net/).', {'choices': sound.packs}),
+                        ('sound.volume', 'Volume', 'Of all her sounds, under the mixer’s own volume for her.', {'min': 0, 'max': 1, 'step': 0.05, 'scale': 100, 'unit': '%'}),
+                        ('sound.pitch_vary', 'A little different each time', 'Higher or lower, up to this much.', {'min': 0, 'max': 0.2, 'step': 0.01, 'scale': 100, 'unit': '%'})]),
+        ('Touch & motion', [{'kind': 'sound_actions', 'actions': SOUND_ACTIONS[0]}]),
+        ('Reactions', [{'kind': 'sound_actions', 'actions': SOUND_ACTIONS[1]}]),
+        ('Timers & alarms', [{'kind': 'sound_actions', 'actions': SOUND_ACTIONS[2]}]),
+        ('In the mixer', [('sound.keep_open', 'Her stream stays open', 'An open stream keeps the sound chip awake. Closed, she is not in the mixer until her next sound: use the mute switch here or in the tray.',
+                           {'choices': [('mains', 'On mains power'), ('always', 'Always'), ('short', '30 s after a sound')]})]),
+    ]),
+    ('timers', 'Timers', 'A timer, an alarm or a focus session (also Tray > Timers, or right-click her). They survive a restart. While one rings, one click on her stops it.', [
+        (None, [{'kind': 'timers'}]),
+        ('Focus sessions', [('timers.focus_minutes', 'Work', 'While you work she sits quietly on your window and reacts as in Focus.', {'min': 1, 'max': 120, 'step': 1, 'unit': 'min'}),
+                            ('timers.break_minutes', 'Break', 'She stretches and calls you.', {'min': 1, 'max': 60, 'step': 1, 'unit': 'min'}),
+                            ('timers.focus_rounds', 'Rounds', '', {'min': 1, 'max': 12, 'step': 1})]),
+        ('Ringing', [('timers.sound', 'They ring', 'Also in Focus, in quiet hours and when she is muted. Off: she only calls you.', {}),
+                     ('timers.volume', 'How loud', '', {'min': 0, 'max': 1, 'step': 0.05, 'scale': 100, 'unit': '%'}),
+                     ('timers.ring_seconds', 'Rings for', 'When nobody comes.', {'min': 10, 'max': 600, 'step': 5, 'unit': 's'}),
+                     ('timers.timer_minutes', 'A timer without a length', 'D-Bus “timer” on its own.', {'min': 1, 'max': 240, 'step': 1, 'unit': 'min'})]),
     ]),
     ('rates', 'Frame rates', 'More frames look smoother and cost more CPU. Her real rate is always the display’s divided by a whole number.', [
         (None, [PRESET, POWER, {'kind': 'live'}]),
@@ -212,8 +269,9 @@ TABS = [
 
 # the tab of an option that is not described above, by its section
 HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour',
-        'dance': 'music', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
-NOT_ROWS = {'avatar.model'}                        # the cards on the Models tab
+        'dance': 'music', 'sound': 'sound', 'timers': 'timers', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
+NOT_ROWS = {'avatar.model', 'sound.actions'}      # the cards on the Models tab; the per-action sound rows (sound_choices.toml, not settings)
+TWICE = {'behavior.night_start', 'behavior.night_end'}       # her night is also her quiet hours: Behaviour and Awareness
 
 
 def comments():
@@ -239,7 +297,7 @@ def _row(spec, base, clips):
     row = {'key': name, 'label': label, 'note': note, 'default': value, 'kind': _kind(value), **{k: v for k, v in more.items() if not (k == 'note' and not v)}}
     if 'choices' in more:
         row['kind'] = 'choice'
-        row['choices'] = [{'value': v, 'label': t} for v, t in more['choices']]
+        row['choices'] = [{'value': v, 'label': t} for v, t in (more['choices']() if callable(more['choices']) else more['choices'])]
     if 'names' in more:
         row['names'] = {str(k): v for k, v in more['names'].items()}
     if row['kind'] == 'clip':

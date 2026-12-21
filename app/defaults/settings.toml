@@ -133,17 +133,70 @@ awake_minutes = 90    # roughly how long she stays up before she is tired
 sleep_minutes = 20    # how long a full recharge takes
 bored_seconds = 180   # standing around this long makes her fully bored
 
+[awareness]
+# What she notices while you use the computer. It stays in memory while she runs: nothing of it is written to a file
+# or a log, and nothing leaves this computer. A sense that is off is not looked at at all.
+apps = true           # which app you are in and for how long, apps opening and closing, the workspace
+idle = true           # whether you are at the keyboard and mouse
+power = true          # the charger and the battery
+heat = true           # how warm the processor is
+clock = true          # morning, day, evening, night
+media = true          # music and videos: a player plays, pauses, plays another song (its title stays in memory only)
+notifications = true  # a notification comes: from which app and how urgent, never its text. While Noctalia's Do Not
+                      # Disturb is on she ignores them
+react = true          # she shows it (a happy face when the charger goes in); off: she only notices
+strength = "cozy"     # how often she may react: "focus" (at most once in 10 minutes, no speech bubbles), "cozy" (once in
+                      # 2 minutes), "playful" (once in 30 seconds). What she does: app/defaults/reactions.toml
+long_minutes = 50     # this long in one app without a break away: she offers you one
+quiet_hours = true    # from behavior.night_start to night_end she notices but doesn't react (a nearly empty battery
+                      # still counts)
+away_minutes = 5      # no key and no mouse for this long: you are away
+battery_low = 20      # %: low from here on
+hot_degrees = 90      # °C: the processor is hot from here on
+# Apps she only knows as "a private app": not their name, not their window's title. Window classes as in
+# [hide], as regular expressions, any case.
+private_apps = ["org\\.keepassxc\\.KeePassXC", "keepassxc", "(com\\.)?bitwarden.*", "1password", "proton-?pass", "enpass", "org\\.gnome\\.(seahorse|World\\.Secrets).*", "org\\.kde\\.kwalletmanager.*", ".*pinentry.*", "gcr-prompter", ".*polkit.*"]
+private_titles = ["\\bbank(ing)?\\b", "paypal", "private browsing", "incognito", "inkognito", "privater? (modus|tab|fenster)", "\\bbanque\\b", "navigation privée"]   # the same
+                      # for any window whose title has one of these in it: a bank's page in your browser
+
 [dance]
 # Dance to music (Mate Engine's): while one of these apps plays audio she dances, changing dances now and then.
-# Audio is never read: an app counts as playing while its stream is open, not paused, not muted and not at
-# zero volume, and (if it has a media player interface, like browsers) that player says it is playing.
+# An app counts as playing while its stream is open, not paused, not muted and not at zero volume, and (if it has a
+# media player interface, like browsers) that player says it is playing.
 to_music = true
+listen = true         # she listens to that app's own stream (never the whole output, never the microphone): its loudness
+                      # and beat, about 47 times a second; nothing is recorded or kept. A clear beat: she dances; calm music:
+                      # she sways; a podcast or a voice: neither. Off: she dances whenever an allowed app plays.
 apps = ["spotify", "rhythmbox", "lollypop", "amberol", "elisa", "strawberry", "audacious", "deadbeef", "clementine", "cmus", "mpd", "tauon", "quodlibet", "g4music", "youtube.?music.*", "zen.*", "firefox.*", "chrom.*", "brave.*"]
                       # app names as regular expressions (any case), as `pactl list sink-inputs` shows them
                       # (application.process.binary / application.name)
 switch = true         # change to another dance now and then ...
 switch_seconds = 15   # ... this often (Mate Engine: 15)
 transition_seconds = 2   # blend between dances (Mate Engine: 2)
+
+[sound]
+# Her own sounds: a stream called "Alice" in your mixer (pavucontrol, Noctalia's volume), played by a small process of its
+# own. Which file plays for what: app/defaults/sounds.json; tools/import_sounds.py copies them in from the downloaded packs.
+# In Focus and in quiet hours she makes none (alarms and timers are [timers]).
+on = true             # she makes sounds at all
+muted = false         # the mute switch (Tray > Mute her, the panel): no sound at all; she notices it like a mute in the mixer
+volume = 0.6          # all her sounds (0..1), under the mixer's own volume for her
+pack = "default"      # her sound pack: "default" (Kenney), or a private pack in ~/.config/alice/sounds/<pack>/ (tools/make_sound_pack.py)
+pitch_vary = 0.06     # each sound a little higher or lower, up to this much (0 = always the same)
+keep_open = "mains"   # her stream stays in the mixer: "mains" (on battery it closes 30 s after her last sound: an open stream
+                      # keeps the sound chip awake), "always", or "short" (always closes 30 s after her last sound)
+
+[timers]
+# Alarms, timers and focus sessions: Tray (or right-click her) > Timers, the panel's Timers tab, or D-Bus (docs/actions.md).
+# What is set is kept in alarms.toml next to this file, so it survives a restart; one that came due while the laptop
+# slept (or she was not running) she tells you about when she can.
+sound = true          # they ring, also in Focus, in quiet hours and when she is muted (false: she only calls you)
+volume = 0.8          # how loud they ring (0..1)
+ring_seconds = 60     # how long one rings when nobody comes (one click on her stops it)
+timer_minutes = 5     # a timer without a length (D-Bus "timer")
+focus_minutes = 25    # a focus session: work this long ...
+break_minutes = 5     # ... then a break this long ...
+focus_rounds = 4      # ... this many times. While you work she sits quietly on your window and reacts as in Focus.
 
 [bigscreen]
 # Big Screen (Tray > Big screen, or right-click her): she fills the screen, head and upper body, looking at you.

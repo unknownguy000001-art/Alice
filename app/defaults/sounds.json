@@ -1,0 +1,61 @@
+{
+  "_comment": "Her sounds (Phase 3, round 3.5): which file plays for what. The files are not in the repo: tools/import_sounds.py copies them in from the downloaded packs (assets/sounds/, git-ignored; credits in assets/sounds/CREDITS.md). A pack whose licence is not confirmed is never imported. Each kind picks one of its files at random; gain balances them (1 = as recorded). Kinds: picked_up, head_pat, poke, landing, landing_hard, chime, alarm, timer, break, charger (welcome_back and unmuted: the chime). Each action's mode, volume, chance and cooldown: sound.py Sound.defaults(); your own choices on the Sound tab (sound_choices.toml).",
+  "packs": {
+    "kenney-interface": {
+      "zip": "kenney_interface-sounds.zip",
+      "folder": "Audio",
+      "title": "Interface Sounds 1.0",
+      "author": "Kenney (www.kenney.nl)",
+      "url": "https://kenney.nl/assets/interface-sounds",
+      "licence": "CC0 1.0 (License.txt in the zip, read 2026-12-20)",
+      "confirmed": true
+    },
+    "pop-sounds": {
+      "file": "pop1.ogg",
+      "title": "Pop sounds (OpenGameArt)",
+      "author": "cogitollc",
+      "url": "https://opengameart.org/content/pop-sounds",
+      "licence": "not confirmed: the file has no licence in it and the page could not be read automatically (2026-12-20)",
+      "confirmed": false
+    }
+  },
+  "sounds": {
+    "picked_up": [
+      { "pack": "kenney-interface", "file": "maximize_007.ogg", "gain": 0.7 },
+      { "pack": "kenney-interface", "file": "maximize_009.ogg", "gain": 0.55 }
+    ],
+    "head_pat": [
+      { "pack": "kenney-interface", "file": "glass_002.ogg", "gain": 0.55 },
+      { "pack": "kenney-interface", "file": "glass_003.ogg", "gain": 0.45 },
+      { "pack": "kenney-interface", "file": "glass_005.ogg", "gain": 0.6 }
+    ],
+    "poke": [
+      { "pack": "kenney-interface", "file": "pluck_001.ogg", "gain": 0.9 },
+      { "pack": "kenney-interface", "file": "pluck_002.ogg", "gain": 0.9 },
+      { "pack": "pop-sounds", "file": "pop1.ogg", "gain": 0.6 }
+    ],
+    "landing": [
+      { "pack": "kenney-interface", "file": "drop_002.ogg", "gain": 0.8 },
+      { "pack": "kenney-interface", "file": "drop_003.ogg", "gain": 0.8 }
+    ],
+    "landing_hard": [
+      { "pack": "kenney-interface", "file": "bong_001.ogg", "gain": 0.8 }
+    ],
+    "chime": [
+      { "pack": "kenney-interface", "file": "confirmation_001.ogg", "gain": 0.5 },
+      { "pack": "kenney-interface", "file": "confirmation_004.ogg", "gain": 0.5 }
+    ],
+    "alarm": [
+      { "pack": "kenney-interface", "file": "confirmation_002.ogg", "gain": 0.7 }
+    ],
+    "timer": [
+      { "pack": "kenney-interface", "file": "confirmation_004.ogg", "gain": 0.7 }
+    ],
+    "break": [
+      { "pack": "kenney-interface", "file": "confirmation_003.ogg", "gain": 0.6 }
+    ],
+    "charger": [
+      { "pack": "kenney-interface", "file": "glass_002.ogg", "gain": 0.25 }
+    ]
+  }
+}

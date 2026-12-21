@@ -9,6 +9,9 @@
 2. She starts while Noctalia doesn't answer (a socket that accepts nothing): her main loop must not wait for it.
    A music player that starts is heard meanwhile.
 3. Her process is frozen for a second: the stall has to be noticed (or this test would prove nothing).
+4. Her page is killed: she comes back where she was, standing and hanging, with the same model and her click area; the third time
+   within 5 minutes she stays off and says so (one notification, closed again by this test); the tray brings her back.
+   Killed while paused in Big Screen: the same again.
 
 Opens two small windows of its own; your windows and your Alice are left alone."""
 import argparse, json, os, re, signal, socket, subprocess, sys, time, wave
@@ -17,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'app')]
 import lifetest  # noqa: E402
 import check as health  # noqa: E402
+from alice import memory  # noqa: E402
 from lifetest import events, now_t, wait_for, run, IGPU  # noqa: E402
 from gi.repository import Gio, GLib  # noqa: E402
 
@@ -77,14 +81,14 @@ class Host:
         run(['gdbus', 'call', '--session', '--dest', 'dev.alice.' + re.sub(r'[^A-Za-z0-9_]', '_', self.unit), '--object-path',
              '/dev/alice/Control', '--method', 'dev.alice.Control.Do', what], timeout=3)
 
-    def window(self, n, rule):
+    def window(self, n, rule, *title):
         """a window of this test (the click probe) under its own runtime-only rule: its address"""
         cls = f'alice.test.host{n}'
         run(['hyprctl', 'eval', 'hl.window_rule({ name = "alice-test-host%d", match = { class = "^(alice\\\\.test\\\\.host%d)$" }, '
              'no_initial_focus = true, %s })' % (n, n, rule)])
         unit = f'alice-hw{n}-{os.getpid()}'
         self.units.append(unit)
-        run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={unit}', 'python3', os.path.join(ROOT, 'spike', 'tools', 'probe.py'), '180', cls])
+        run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={unit}', 'python3', os.path.join(ROOT, 'spike', 'tools', 'probe.py'), '180', cls, *title])
         c = wait_for(lambda: clients(cls), 8)
         if not c:
             raise RuntimeError(f'test window {n} did not open')
@@ -182,6 +186,69 @@ class Host:
         s = wait_for(lambda: (lambda s: s if s.get('stalls') else None)(self.status()), 3) or {}
         self.check('frozen for 1 s on purpose: the stall is noticed', s.get('stalls') and s['late'] > 0.7, f"{s.get('late')} s late")
 
+    def crash(self):
+        self.start()
+        if not wait_for(lambda: events('clips'), 40):
+            raise RuntimeError('her page never loaded')
+        cg = '/sys/fs/cgroup' + run(['systemctl', '--user', 'show', '-P', 'ControlGroup', self.unit]).stdout.strip()
+        procs = lambda: {int(p) for p in open(cg + '/cgroup.procs').read().split()}
+        name = lambda p: os.path.basename(open(f'/proc/{p}/cmdline').read().split('\0')[0])
+        self.check('her memory counts all of her processes', set(memory.family(self.pid)) == procs(), f'{len(procs())}')
+        model = events('model')[-1]['url']
+
+        def kill(n):
+            t0 = now_t()
+            page = [p for p in procs() if name(p) == 'WebKitWebProcess']
+            for p in page:
+                os.kill(p, signal.SIGKILL)
+            return t0, bool(page)
+
+        def again(what, n, state, x):
+            t0, hit = kill(n)
+            s = wait_for(lambda: [e for e in events(typ='stats', since=t0) if events('back', since=t0) and e['t'] > events('back', since=t0)[-1]['t'] and e['state'] == state], 20)
+            m = events('model', since=t0)
+            self.check(f'her page is killed while she {what}: she is back there, same model', hit and s and abs(s[0]['at'][0] - x) <= 6 and m and m[-1]['url'] == model,
+                       f"{s[0]['at']} {s[0]['platform']}, {round(m[-1]['t'] - t0, 1)} s" if s and m else events(typ='error')[-1:])
+            self.check('... and can be clicked again', wait_for(lambda: self.status().get('region') == 1, 5))
+        self.do('test:place 900 715'); self.do('test:hold 90')
+        s = wait_for(lambda: [e for e in events(typ='stats') if e['state'] == 'ground' and abs(e['at'][0] - 900) < 5], 8)
+        again('stands', 1, 'ground', 900)
+        rows = health.check(self.unit)[0]
+        self.check('./alice check: a crash she is back from is no trouble', all(r[0] for r in rows) and (True, 'crashes', '1, recovered') in rows, next((r for r in rows if not r[0]), ''))
+        wait_for(lambda: len(events('clips')) >= 2, 30)
+        self.do('test:catch 700 ' + str(int((events('world') or [{}])[-1].get('top', 26) + 100))); self.do('test:hold 90')
+        hung = wait_for(lambda: [e for e in events(typ='stats') if e['state'] == 'hang'], 8)
+        self.check('she hangs from the bar', hung and hung[-1]['platform'] == 'bar', hung[-1]['platform'] if hung else self.state())
+        again('hangs', 2, 'hang', 700)
+        t0, _hit = kill(3)
+        off = wait_for(lambda: events('stays-off', since=t0), 5)
+        told = wait_for(lambda: events('notified', since=t0), 5)
+        time.sleep(1)                                      # (longer than it takes her to come back: 0.3 s)
+        self.check('the third crash: she stays off and says so', off and told and not events('comes-back', since=t0) and self.status().get('off'), told)
+        if told:
+            self.bus.call_sync('org.freedesktop.Notifications', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications', 'CloseNotification',
+                               GLib.Variant('(u)', (told[-1]['id'],)), None, 0, 2000, None)
+        bad = [r for r in health.check(self.unit)[0] if not r[0]]
+        self.check('./alice check says so', any(r[1] == 'her page is loaded' and 'stays off' in r[2] for r in bad), bad[0] if bad else '')
+        run(['gdbus', 'call', '--session', '--dest', f'org.kde.StatusNotifierItem-{self.pid}-1', '--object-path', '/MenuBar', '--method', 'com.canonical.dbusmenu.Event', '60', 'clicked', '<"">', '0'])
+        self.check('tray > Bring her back', wait_for(lambda: (lambda s: s.get('page') and not s.get('off'))(self.status()), 15) and wait_for(lambda: events('back', since=t0), 10))
+        tray = lambda i: run(['gdbus', 'call', '--session', '--dest', f'org.kde.StatusNotifierItem-{self.pid}-1', '--object-path', '/MenuBar', '--method', 'com.canonical.dbusmenu.Event', str(i), 'clicked', '<"">', '0'])
+        big = lambda since: [e for e in events(typ='rect', since=since) if e['height'] > 400]
+        small = lambda since: [e for e in events(typ='rect', since=since) if e['height'] < 300]
+        t0 = now_t(); tray(14)
+        up = wait_for(lambda: big(t0), 5)
+        tray(2); wait_for(lambda: self.status().get('paused'), 3)
+        t0, _hit = kill(4)
+        here = wait_for(lambda: events('back', since=t0), 20)      # (a big box from just before the kill doesn't count)
+        back = here and wait_for(lambda: big(here[-1]['t']), 5)
+        time.sleep(1.5); n = len(events(typ='stats')); time.sleep(2.5)
+        self.check('her page is killed while she is paused in Big Screen: both again, nothing is drawn', up and back and self.status().get('paused') and len(events(typ='stats')) == n)
+        t0 = now_t(); tray(14)
+        self.check('... Big Screen off while paused: she is small again', wait_for(lambda: small(t0), 5))
+        tray(2)
+        others = [e.get('msg') for e in events(typ='error')]
+        self.check('no other errors', not others, others[:1] or '')
+
     def rect(self):
         r = events(typ='rect')[-1]
         return r['x'] + r['width'] / 2, r['y'] + r['height']
@@ -198,6 +265,8 @@ class Host:
             self.stop(self.unit)
             self.silent()
             self.frozen()
+            self.stop(self.unit)
+            self.crash()
         except (RuntimeError, IndexError) as e:
             self.check('test ran to the end', False, e)
         finally:

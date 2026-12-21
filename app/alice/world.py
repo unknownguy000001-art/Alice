@@ -137,7 +137,7 @@ def build(clients, monitor, settings, height, media=None, layers=None, monitors=
     rects = [(c['at'][0] - mx, c['at'][1] - my, c['size'][0], c['size'][1]) for c in order]
     windows = [{'id': c['address'], 'x': r[0], 'y': r[1], 'w': r[2], 'h': r[3], 'ws': ws_key(c.get('workspace')),
                 'floating': bool(c.get('floating')), 'fullscreen': c.get('fullscreen', 0), 'pinned': bool(c.get('pinned')),
-                'cls': c.get('class', ''), 'title': c.get('title', '')} for c, r in zip(order, rects)]
+                'cls': c.get('class', '')} for c, r in zip(order, rects)]
     platforms, sides = [], []
     for i, c in enumerate(order):
         x, y, cw, ch = rects[i]

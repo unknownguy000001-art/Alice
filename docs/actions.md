@@ -13,6 +13,7 @@ set_mood(name, options)    set_mood("happy", { seconds: 5 })
 | Tray > Do, the right-click menu on her | `host.do("sit")` in `app/alice/host.py`, then `act.do` in her page |
 | D-Bus (scripts, tests, a Hyprland bind) | method `Do`, one line of text: `"climb route=front"`, the same `host.do` |
 | Her own choices (wandering, sleep after idle) | `act.do(choice, {}, "her")` in `brain.js` |
+| What she notices (the charger, the battery) | `act.do(..., "sense")` in `react.js`: a face, a clip, a line |
 | Later: the AI mind (Phase 4) | `host.do("climb", route="front")`, nothing else |
 
 What does *not* go through it are her reflexes: being dragged, poked, patted or thrown, falling, catching an edge,
@@ -59,6 +60,8 @@ Options are always optional, except `surface`. Without them she picks for hersel
 | `fly` | flies around, or straight to a place | `to` |
 | `visit` | goes to the window you are using and sits on it | `seconds` |
 | `go_to` | goes to a surface her own way (jump, climb or fly) | `surface` |
+| `say` | says it in a speech bubble, over what she is doing | `text`, or `line`: a line of that kind from `app/defaults/messages.json` |
+| `look` | looks there for a moment, over what she is doing | `at`: you, cursor, left, right, up, down, a screen corner (top_right, bottom_left, top_center, ...), or a place as below; `seconds` (3) |
 
 - `to` and `surface` name a place: `floor`, `bar`, `active` (the focused window), a window's class (`firefox`; a part of it
   is enough) or its Hyprland address. `go_to` also takes `left` and `right`: along what she stands on, to that side.
@@ -66,7 +69,7 @@ Options are always optional, except `surface`. Without them she picks for hersel
 
 ## Moods
 
-`happy`, `surprised`, `relaxed`, `angry`, `sad`, and `neutral` (back to normal). Options: `level` 0 to 1 (0.8) and `seconds`
+`happy`, `surprised`, `relaxed`, `angry`, `sad`, `tired` (her head droops, her eyes half close), and `neutral` (back to normal). Options: `level` 0 to 1 (0.8) and `seconds`
 (4). A mood is her face; what she is doing keeps its own expression underneath.
 
 ## The app itself
@@ -77,7 +80,35 @@ closes it).
 
 The hotkey (`[hide] hotkey`) is D-Bus `Toggle`: hide her, or show her even over the fullscreen window that hid her.
 
+## Alarms, timers, focus sessions
+
+Also through `do` (D-Bus `Do`, Tray > Timers, the right-click menu, the panel's Timers tab). The app keeps the time
+(`app/alice/timers.py`, kept in `alarms.toml` next to your settings file); she only calls you.
+
+| Command | What happens | Options |
+|---|---|---|
+| `timer` | rings so many minutes from now (`timer 10`) | `minutes` (`[timers] timer_minutes`), or `seconds` |
+| `alarm` | rings the next time the clock shows this (`alarm 7:30`) | `at` |
+| `focus` | a focus session: work, a break, so many rounds; while you work she sits on your window and reacts as in Focus | `work`, `pause` (minutes), `rounds` (`[timers]`) |
+| `dismiss` | stops what rings (one click on her does the same, not in its first 1.5 s) | |
+| `cancel` | cancels what is set: one (`cancel t3`), a kind (`cancel focus`) or everything (`cancel all`) | `what` |
+
+A wrong one is refused (an `act-refused` line in the log, with why). What is set is in `Status` under `timers`.
+
+**Sound preview** (the app's own, round A): `preview_sound PATH` plays one sound file through her stream ("Alice" in the mixer)
+at `[sound] volume`, after stopping the last preview; also in Focus and quiet hours, never while she is muted. A file that is not
+yet in her player's format (MP3, OGG, a WAV that is not 48 kHz 16 bit) is converted once in the background (ffmpeg, into
+`~/.config/alice/sounds/_cache/`) and plays when that is done. `preview_sound stop` stops it.
+
+```
+gdbus call --session --dest dev.alice.alice --object-path /dev/alice/Control --method dev.alice.Control.Do "preview_sound '$HOME/Music/alice-sounds/hello.wav'"
+```
+
+```
+gdbus call --session --dest dev.alice.alice --object-path /dev/alice/Control --method dev.alice.Control.Do "timer 25"
+```
+
 ## Adding one
 
-Write `*do_name(forced, options)` in `brain.js`, add it to `ACTIONS` in `act.js` with its options and to the table above,
+Write `*do_name(forced, options)` in `brain.js` (`say` and `look` need nothing from her body: `act.js` does them itself), add it to `ACTIONS` in `act.js` with its options and to the table above,
 and to `DO` in `tray.py` if it belongs in the menu. `python3 tools/acttest.py` fails if the code and this page disagree.

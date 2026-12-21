@@ -33,7 +33,7 @@ def _merge(base, user, path, errors):
             elif want is int and isinstance(v, float):
                 pass                      # numbers are interchangeable; keep the float
             elif not isinstance(v, want) or (want is int and isinstance(v, bool)):
-                errors.append(f'{where} should be {want.__name__}, got {v!r}')
+                errors.append(f'{where} should be {want.__name__}' + ('' if k.startswith('private_') else f', got {v!r}'))
                 continue
             base[k] = v
 
@@ -71,7 +71,37 @@ CHANGED = [
     ('life', 'plugged_life_fps_min', 15, 16),
     ('physics', 'throw_scale', 0.8, 1.0),       # a throw leaves at the cursor's real speed
     ('behavior', 'climb_speed', 45, 0),         # 2026-12-20: 0 = the clip's own pace (no slipping on the wall)
+    ('awareness', 'private_titles', ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)'], ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)', '\\bbanque\\b', 'navigation privée']),     # 2026-12-20: French
 ]
+
+
+# Settings that are gone. upgrade() takes them out of your file (after handing their values on), load() ignores them quietly.
+RETIRED = {('sound', k) for k in ('picked_up', 'head_pat', 'poke', 'landing', 'chime')}   # 2026-12-21: per-action sound choices
+
+
+def _retire(lines, user):
+    """Hand on the values of RETIRED settings still in the user's file (the old sound switches: a false one becomes
+    mode off in sound_choices.toml), then remove their lines. Returns what was removed."""
+    gone = {f'{sec}.{key}': user[sec][key] for sec, key in RETIRED if isinstance(user.get(sec), dict) and key in user[sec]}
+    if not gone:
+        return []
+    from . import sound
+    try:
+        sound.migrate_switches({k.split('.', 1)[1]: v for k, v in gone.items() if k.startswith('sound.')})
+    except OSError:
+        return []                                 # not handed on: keep the lines for the next start
+    sec, skip, keep = None, False, []
+    for line in lines:
+        if (m := _SECTION.match(line)):
+            sec, skip = m.group(1), False
+        elif (k := _KEY.match(line)):
+            skip = (sec, k.group(1)) in RETIRED
+        elif not (line.startswith(' ') and line.strip().startswith('#')):
+            skip = False
+        if not (sec and skip):
+            keep.append(line)
+    lines[:] = keep
+    return [f'{k}: retired' for k in sorted(gone)]
 
 
 def _migrate(lines, user, defaults):
@@ -102,7 +132,7 @@ def upgrade(path):
         return []                                 # broken file: leave it alone (load() reports it)
     lines = text.splitlines()
     defaults = _default_lines()
-    added = _migrate(lines, user, defaults)
+    added = _retire(lines, user) + _migrate(lines, user, defaults)
     stamp = f'# added by Alice {datetime.date.today().isoformat()} (new setting)'
     for sec, keys in defaults.items():
         have = user.get(sec)
@@ -146,7 +176,11 @@ def load():
         load.added = upgrade(p)
     try:
         with open(p, 'rb') as f:
-            _merge(s, tomllib.load(f), '', errors)
+            user = tomllib.load(f)
+        for sec, key in RETIRED:
+            if isinstance(user.get(sec), dict):
+                user[sec].pop(key, None)
+        _merge(s, user, '', errors)
     except (OSError, tomllib.TOMLDecodeError) as e:
         errors.append(f'{p}: {e} (using defaults)')
     return s, errors
@@ -170,7 +204,8 @@ def defaults():
 
 
 # lists of regular expressions (app names, page addresses): a broken one is refused
-PATTERNS = {('dance', 'apps'), ('hide', 'video_sites'), ('hide', 'always_apps'), ('hide', 'never_apps'), ('hide', 'game_apps')}
+PATTERNS = {('dance', 'apps'), ('hide', 'video_sites'), ('hide', 'always_apps'), ('hide', 'never_apps'), ('hide', 'game_apps'),
+            ('awareness', 'private_apps'), ('awareness', 'private_titles')}
 
 
 def coerce(section, key, value, base=None):

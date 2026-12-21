@@ -71,6 +71,12 @@ if command -v blender >/dev/null; then
   fi
 fi
 
+echo "== her sounds (Kenney Interface Sounds, CC0, downloaded by you: see app/defaults/sounds.json)"
+# kenney_interface-sounds.zip in your Downloads folder: the files sounds.json names, converted once into assets/sounds/
+if [ ! -d assets/sounds/kenney-interface ]; then
+  python3 tools/import_sounds.py || echo "  not there yet: she works without sounds (download it, then python3 tools/import_sounds.py)"
+fi
+
 echo "== animation clips (Mixamo + Booth, downloaded by you: see assets/animations/CREDITS.md)"
 # clips in your Downloads folder that belong here (Mixamo .fbx, Quaternius .zip): copied / converted once
 python3 tools/import_clips.py || true

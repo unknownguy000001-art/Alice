@@ -63,7 +63,7 @@ export class Animator {
     this.timeScale = 1; this.scaleTarget = 1;
     this.walkPace = 1;
     this.t = 0;
-    this.extra = { swing: 0, sleepy: 0, breath: 0 };
+    this.extra = { swing: 0, sleepy: 0, breath: 0, tired: 0, groove: 0 };
     this.metrics = {};
     // every bone: clean = the pose the clips gave it (what the mixer goes on from); out, prev = the pose after dead
     // blending, this frame's and the last one's, before anything is added on top (see update)
@@ -386,7 +386,17 @@ export class Animator {
     }
     ex.swing = ctx.swing || 0;
     if (ex.swing) { this._rot('hips', 0, 0, ex.swing * 0.5); this._rot('spine', 0, 0, -ex.swing * 0.2); this._rot('head', 0, 0, -ex.swing * 0.25); }
-    ex.sleepy += ((ctx.sleepy ? 1 : 0) - ex.sleepy) * Math.min(1, dt * 1.5);
+    // calm music (main.js grooveStep): a slow sway from side to side and a small nod on every beat; sitting, only the upper body
+    const g = ctx.groove; ex.groove = g ? g.w : 0;
+    if (g && g.w > 0.01) {
+      // g.nod: the first seconds, while her ear decides: only a gentle nod, barely a sway
+      const s = Math.sin(g.phase) * g.w * (1 - 0.75 * (g.nod || 0)), nod = Math.max(0, Math.sin(g.phase * 2)) ** 2 * g.w * (1 + 0.4 * (g.nod || 0));
+      if (!g.sitting) this._rot('hips', 0, 0, 0.03 * s);
+      this._rot('spine', 0, 0, (g.sitting ? 0.035 : -0.02) * s); this._rot('chest', 0, 0.02 * s, 0.025 * s);
+      this._rot('neck', 0.03 * nod, 0, 0.02 * s); this._rot('head', 0.04 * nod, 0, 0.03 * s);
+    }
+    ex.tired += ((ctx.tired || 0) - ex.tired) * Math.min(1, dt * 2);           // awake, but her head droops and her eyes half close
+    ex.sleepy += ((ctx.sleepy ? 1 : ex.tired * 0.4) - ex.sleepy) * Math.min(1, dt * 1.5);
     if (ex.sleepy > 0.01) { this._rot('neck', 0.25 * ex.sleepy, 0, 0.05 * ex.sleepy); this._rot('head', 0.35 * ex.sleepy, 0, 0.12 * ex.sleepy); }
 
     // sway spring: lean against acceleration (radians, in her own frame: x forward/back, z sideways)
@@ -466,7 +476,7 @@ export class Animator {
       }
     }
     const b = this.blinkT >= 0 ? Math.max(0, 1 - Math.abs(this.blinkT - 0.055) / 0.055) : 0;   // 0.11 s
-    this.expr.blink[0] = this.expr.blink[1] = Math.max(b, this.eyes);
+    this.expr.blink[0] = this.expr.blink[1] = Math.max(b, this.eyes, this.extra.tired * 0.45);
     const em = this.vrm.expressionManager;
     // mouth while a speech bubble types out (Mate Engine's Speak layer): open and close at a syllable pace
     const m = this.talking ? 0.12 + 0.5 * Math.abs(Math.sin(this.t * 10.5)) * (0.65 + 0.35 * Math.sin(this.t * 3.3)) : 0;

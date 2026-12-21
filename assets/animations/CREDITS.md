@@ -12,7 +12,7 @@ pages below. Archives were unpacked into a temporary folder and only the motion 
 | Folder | Source | Author | Terms (from the pack's readme / page) |
 |---|---|---|---|
 | `vroid/` | [VRMアニメーション7種セット](https://booth.pm/ja/items/5512385) (B1) | pixiv Inc., VRoid Project | free; modifying OK; **no redistribution** in a form the files can be taken out of; commercial use needs the credit "Animation credits to pixiv Inc.'s VRoid Project"; no sexual or significantly violent use |
-| `booth/daraten/` | [シンプル座り](https://booth.pm/ja/items/9089908) (B2), [アヒルさん座り待機](https://booth.pm/ja/items/9348298) (B3), [シンプル歩き](https://booth.pm/ja/items/9091581) (B4), [シンプル駆け足](https://booth.pm/ja/items/9095783) (B5), [ジャンプ](https://booth.pm/ja/items/9295129) (B6), [フーとする](https://booth.pm/ja/items/9344044) (B7) | だらてん (AirisuAsbel, daraten.booth.pm) | free; personal and commercial use OK; modifying OK; credit optional; **no redistribution** of the files themselves |
+| `booth/daraten/` | [シンプル座り](https://booth.pm/ja/items/9089908) (B2), [アヒルさん座り待機](https://booth.pm/ja/items/9348298) (B3), [シンプル歩き](https://booth.pm/ja/items/9091581) (B4), [シンプル駆け足](https://booth.pm/ja/items/9095783) (B5), [ジャンプ](https://booth.pm/ja/items/9295129) (B6), [フーとする](https://booth.pm/ja/items/9344044) (B7) | だらてん (AirisuAsbel, daraten.booth.pm) | free; personal and commercial use OK; modifying OK; credit optional; **no redistribution** of the files themselves, changed or not; inside an avatar or asset that is sold or given away only with the credit (motion name, author, shop URL) and never as the motion alone; not against public order, not for politics or religion, not to defame anyone. Terms may change without notice (readme dated 2026-11-03, read again 2026-12-20: the second downloads are byte for byte the same files) |
 | `booth/natural_standing_idle.vrma` | [自然な立ち待機モーション VRMA](https://booth.pm/ja/items/8815790) (B8) | 手久野 愛 | free; commercial use OK; no resale |
 | `booth/arm_waving.vrma` | [腕をぶんぶんするvrmaモーション](https://booth.pm/ja/items/5819446) (B13) | abegen | free; other terms not stated (treat as: use, don't redistribute) |
 | `booth/head_shake.vrma` | [首を振るアニメーション](https://booth.pm/ja/items/6186161) (B14) | あずき物語 | free; other terms not stated (same) |
@@ -86,6 +86,7 @@ They show up in Tray → Model. All three say "allowed: everyone" and **redistri
 | climb down | mixamo/climbing_down_wall (most often); braced_hang (slide, braking); braced_hang_drop (push off); the climb backwards (Tray → Do → Climb down ▸) |
 | choices in the Tray → Do menus (played only when picked) | cc0/quaternius: 26 entries from 24 clips, listed in `docs/animation-sources.md`; mixamo/female_walk, happy_walk, hanging_idle_knees_up, and hanging_idle / floating while held |
 | hang / pull-up | mixamo/hanging_idle (front), braced_hang (at a corner); braced_hang_to_crouch then falling_to_landing from 0.45 s (crouch → stand), freehang_climb (free hang) |
+| reactions to what she notices (`app/defaults/reactions.toml`) | mixamo/yawn, arm_stretching; cc0/sachi happy01, the CC0 hand on the cheek, the greet clips, quaternius shake_head_no |
 | fall, land, held, sit down/up | mixamo/falling_idle, falling_to_landing, hard_landing, treading_water, stand_to_sit, sit_to_stand, floor_sit_to_stand |
 
 ## Mixamo clips
@@ -134,6 +135,9 @@ FBX Binary, "Without Skin", 30 fps. File name here ← clip name on Mixamo.
 | `shaking_head_no.fbx`, `annoyed_head_shake.fbx` | Shaking Head No, Annoyed Head Shake | |
 | `waving.fbx` | Waving | |
 | `having_a_meeting_female.fbx` | Having A Meeting, Female | not used (seated at a table) |
+| `yawn.fbx` | Yawn | added 2026-12-20; reactions only (weight 0): low battery, late at night |
+| `arm_stretching.fbx` | Arm Stretching | added 2026-12-20; reactions only: the break offer after a long time in one app |
+| `sad_idle.fbx` | Sad Idle | added 2026-12-20; for later (3.5: when you mute her); has a small leg lift to judge then |
 | `gestures/*.fbx` | Gestures Pack Basic (15 clips: acknowledging, angry gesture, annoyed head shake, being cocky, dismissing gesture, happy hand gesture, hard head nod, head nod yes, lengthy head nod, look away gesture, relieved sigh, sarcastic head nod, shaking head no, thoughtful head shake, weight shift) | only happy_hand_gesture used now; the nods/shakes are for the talking phase |
 
 Incomplete downloads on 2026-12-18 ("Look Around" first try, "Sitting Idle", "Sitting Idle (2)": 0-byte or

@@ -13,7 +13,10 @@ const ICONS = {          // 20 x 20, strokes
   behaviour: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14M12.800 7.200l-1.700 3.900-3.900 1.700 1.700-3.900z',
   moves: 'M3.500 5h13v10h-13zM8.500 7.700v4.600l3.800-2.300z',
   touch: 'M8 11V4.500a1.300 1.300 0 0 1 2.600 0V9l4 .9c.9.200 1.400 1 1.300 1.900l-.5 3.300c-.2 1.100-1 1.900-2.100 1.900H9.800c-.7 0-1.300-.3-1.700-.8L4.700 12.300c-.9-1.100.5-2.500 1.600-1.700z',
+  awareness: 'M2.500 10c1.800-3.200 4.300-4.900 7.500-4.900s5.700 1.700 7.500 4.900c-1.800 3.200-4.300 4.900-7.500 4.900s-5.700-1.700-7.500-4.900zM10 7.600a2.400 2.400 0 1 0 0 4.800 2.400 2.400 0 0 0 0-4.800z',
   music: 'M8 14.500V4.500L16 3v10M8 14.500a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM16 13a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+  timers: 'M10 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM10 7v3.500l2.500 1.500M8 2h4',
+  sound: 'M3 8h3l4-3.500v11L6 12H3zM13 7.500a3.500 3.500 0 0 1 0 5M15.500 5a7 7 0 0 1 0 10',
   rates: 'M4 15a7 7 0 1 1 12 0M10 12l3.200-4.200',
   screen: 'M3 4h14v9H3zM7.500 16.500h5M10 13v3.500',
   physics: 'M4 4c4.500.5 7 3 7.600 7M12 11a2.700 2.700 0 1 0 0 5.400A2.700 2.700 0 0 0 12 11M3 17h14',
@@ -27,7 +30,7 @@ const ICONS = {          // 20 x 20, strokes
 const W = 500, MAXH = 590, GAP = 16, EDGE = 8;       // her panel, logical px; distance to her and to the screen's edges
 const BUTTONS = {        // name: [label, the state (from the host) that makes it "on", label while on]
   pause: ['Pause', 'paused', 'Go on'], hide: ['Hide her'], bigscreen: ['Big screen', 'big', 'End big screen'], picture: ['Take a picture'],
-  reset: ['Put her back'], 'open-models': ['Open the models folder'], rescan: ['Look again'], restart: ['Restart her'], quit: ['Quit'],
+  reset: ['Put her back'], 'open-models': ['Open the models folder'], 'open-reactions': ['Her reactions file'], rescan: ['Look again'], restart: ['Restart her'], quit: ['Quit'],
   'open-settings': ['Settings file'], 'open-pictures': ['Pictures'], credits: ['Credits'], 'reset-all': ['Reset everything'],
 };
 
@@ -50,6 +53,29 @@ function icon(name) {
   s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true');
   p.setAttribute('d', ICONS[name]); s.append(p);
   return s;
+}
+// a length of time, roughly, as you would say it
+function span(s) {
+  s = Math.max(0, Math.round(s));
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+}
+// one of her senses' events as a sentence
+function happened(e) {
+  const v = e.value;
+  switch (e.what) {
+    case 'app': return (v === null ? 'No window' : `In ${v}`) + (e.before ? `, after ${span(e.before_s)} in ${e.before}` : '');
+    case 'opened': case 'closed': return `${v} ${e.what}`;
+    case 'workspace': return `Workspace ${v}`;
+    case 'away': return v ? 'You went away' : `You are back after ${span(e.gone_s)}`;
+    case 'charger': return `Charger ${v ? 'in' : 'out'} (${e.percent} %)`;
+    case 'battery': return `The battery is ${v} (${e.percent} %)`;
+    case 'heat': return v ? `The processor is hot (${e.temp} °C)` : `The processor has cooled down (${e.temp} °C)`;
+    case 'time': return `It is ${v} now`;
+    case 'media': return `${e.app}: ${v}`;
+    case 'song': return `${v} plays another song`;
+    case 'notification': return `A notification from ${v}${e.count > 1 ? ` (and ${e.count - 1} more)` : ''}${e.urgency === 2 ? ', urgent' : ''}`;
+    default: return `${e.what}`;
+  }
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const same = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]) : a === b);
@@ -142,7 +168,8 @@ export class Panel {
     this.el.classList.remove('in');
     this.c.send('panel', { open: false });       // the host gives back the keyboard and the clicks at once
     this.sent = '';
-    this.hiding = setTimeout(() => { this.el.hidden = true; this.page.replaceChildren(); this.rows = []; this.livings = []; }, 160);
+    this.sndLib = null; this.sndLibAsked = false;  // (your sound library: read again next time)
+    this.hiding = setTimeout(() => { this.el.hidden = true; this.page.replaceChildren(); this.rows = []; this.livings = []; this.awareEl = this.aware = null; }, 160);
     this.c.closed();
   }
 
@@ -274,7 +301,7 @@ export class Panel {
   draw() {
     this.closePop();
     for (const r of this.rows) r.leave?.();
-    this.rows = []; this.livings = []; this.editing = null;
+    this.rows = []; this.livings = []; this.awareEl = null; this.editing = null;
     const out = [];
     if (this.query) {
       const words = this.query.split(/\s+/), seen = new Set();
@@ -305,7 +332,7 @@ export class Panel {
 
   row(r) {
     const make = { switch: 'asSwitch', slider: 'asSlider', hue: 'asSlider', choice: 'asChoice', clip: 'asClip', color: 'asColor', list: 'asList', text: 'asText' }[r.kind];
-    if (!make) return { buttons: () => this.asButtons(r), models: () => this.asModels(), preset: () => this.asPreset(r), live: () => this.asLive(), state: () => this.asState(r) }[r.kind]();
+    if (!make) return { buttons: () => this.asButtons(r), models: () => this.asModels(), preset: () => this.asPreset(r), live: () => this.asLive(), aware: () => this.asAware(), timers: () => this.asTimers(), state: () => this.asState(r), sound_actions: () => this.asSoundActions(r) }[r.kind]();
     const ctl = this[make](r);                   // { el, update(), wide, leave() }
     const back = h('button', { class: 'back', title: 'Back to how it came', t: `reset:${r.key}`, onclick: () => {
       const was = this.get(r.key); this.save(r.key, r.default); this.say(`${r.label || 'List'}: back to how it came`, { undo: { [r.key]: was } }); } }, icon('reset'));
@@ -467,6 +494,217 @@ export class Panel {
     return h('div', { class: 'row wide' }, h('div', { class: 'text' }, h('span', { class: 'name' }, r.label), h('small', {}, r.note), own), h('div', { class: 'seg' }, bs), h('span', { class: 'back' }));
   }
 
+  // what she notices right now (app/alice/senses.py view()): sent by the host only while this is on the screen
+  asAware() {
+    this.awareEl = h('div', { class: 'aware', t: 'aware' });
+    this.c.send('panel-do', { name: 'aware', what: 'on' });
+    this.rows.push({ any: true, update() {}, leave: () => { this.aware = null; this.c.send('panel-do', { name: 'aware', what: 'off' }); } });
+    this.paintAware();
+    return this.awareEl;
+  }
+  setAware(m) { this.aware = m; this.paintAware(); }
+
+  // alarms, timers, a focus session (the host's timers.py): what is set, with a countdown, and new ones
+  asTimers() {
+    const list = h('div', { class: 'aware', t: 'timers' });
+    const mins = h('input', { type: 'number', min: 1, max: 1440, value: 5, class: 'num', t: 'timer:minutes' });
+    const clock = h('input', { type: 'time', value: '07:30', t: 'alarm:at' });
+    const focus = h('button', { class: 'btn', t: 'button:focus', onclick: () => this.c.send('panel-do', { name: 'focus' }) }, 'Start a focus session');
+    const two = (n) => String(n).padStart(2, '0');
+    const left = (s) => { s = Math.max(0, Math.round(s)); const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60); return hh ? `${hh}:${two(mm)}:${two(s % 60)}` : `${mm}:${two(s % 60)}`; };
+    const what = (x) => x.kind === 'alarm' ? `Alarm at ${x.clock}` : x.kind === 'timer' ? `Timer, rings at ${x.at}` :
+      `Focus: ${x.phase === 'work' ? 'work' : 'a break'}, round ${x.round} of ${x.rounds}`;
+    const paint = () => {
+      const m = this.timers || { items: [] }, age = (performance.now() - (this.timersAt || 0)) / 1000;
+      const rows = m.items.map((x) => h('div', { class: 'now', t: `timer:${x.id}` }, h('span', {}, { alarm: 'Alarm', timer: 'Timer', focus: 'Focus' }[x.kind]),
+        h('div', {}, h('b', {}, left(x.left - age)), h('small', {}, what(x))),
+        h('button', { class: 'btn', t: `cancel:${x.id}`, onclick: () => this.c.send('panel-do', { name: 'cancel', what: x.id }) }, 'Cancel')));
+      const ring = m.ringing && h('button', { class: 'btn careful', t: 'button:dismiss', onclick: () => this.c.send('panel-do', { name: 'dismiss' }) }, 'Stop the alarm');
+      list.replaceChildren(...[ring, ...rows].filter(Boolean), ...(rows.length || ring ? [] : [h('small', {}, 'Nothing is set.')]));
+      focus.textContent = m.items.some((x) => x.kind === 'focus') ? 'Stop the focus session' : 'Start a focus session';
+    };
+    const tick = setInterval(paint, 1000);
+    this.rows.push({ any: true, update() {}, leave: () => { clearInterval(tick); this.paintTimers = null; } });
+    this.paintTimers = paint; paint();
+    this.c.send('panel-do', { name: 'timers' });           // (the host sends what is set now)
+    const start = h('div', { class: 'row wide' }, h('div', { class: 'text' }, h('span', { class: 'name' }, 'New'), h('small', {}, 'A timer of so many minutes, an alarm at a time (the next time the clock shows it).')),
+      h('div', { class: 'seg' }, mins, h('button', { class: 'btn', t: 'button:timer', onclick: () => this.c.send('panel-do', { name: 'timer', what: String(mins.value) }) }, 'Start a timer'),
+        clock, h('button', { class: 'btn', t: 'button:alarm', onclick: () => this.c.send('panel-do', { name: 'alarm', what: clock.value }) }, 'Set the alarm'), focus));
+    return h('div', {}, list, start);
+  }
+  setTimers(m) { this.timers = m; this.timersAt = performance.now(); this.paintTimers?.(); }
+  // --- the Sound tab: one row per action (the host's sound_choices.toml, saved at once); Edit opens a drawer, one at a time ---
+  asSoundActions(r) {
+    if (!this.sndAsk) { this.sndAsk = true; queueMicrotask(() => { this.sndAsk = false; this.c.send('panel-do', { name: 'sound-actions' }); }); }
+    const rows = r.actions.map(([k, label]) => this.soundRow(k, label));
+    this.rows.push({ any: true, update: () => rows.forEach((x) => x.update()), leave: () => rows.forEach((x) => x.leave()) });
+    rows.forEach((x) => x.update());
+    return h('div', { class: 'sacts', t: `sound:${r.actions[0][0]}` }, rows.map((x) => x.el));
+  }
+  setSound(m) {
+    if (this.sndLib && this.sndLib.packName !== m.pack) this.sndLib = null;      // another pack: "This pack" differs
+    this.snd = m; this.sync();
+  }
+  setSoundLib(m) {
+    this.sndHome = m.home; this.sndLibAsked = false;
+    for (const x of m.files) x.hay = `${x.name} ${x.folder} ${x.label}`.toLowerCase();
+    this.sndLib = { files: m.files, pack: new Set(m.pack_src || []), packName: m.pack, root: m.root };
+    this.sync();
+  }
+  wantSoundLib() {                               // read once per opening of the panel
+    if (!this.sndLib && !this.sndLibAsked) { this.sndLibAsked = true; this.c.send('panel-do', { name: 'sound-library' }); }
+  }
+  sndNorm(p) { const H = this.sndHome; return H && p.startsWith(`${H}/`) ? `~${p.slice(H.length)}` : p; }
+  sndName(p) {
+    const x = this.sndLib?.files.find((f) => f.path === this.sndNorm(p));
+    return this.snd?.labels?.[p] || x?.label || p.split('/').pop().replace(/\.[^.]+$/, '');
+  }
+  sndListen(p) { this.c.send('panel-do', { name: 'sound-preview', what: p }); }
+
+  soundRow(k, label) {
+    const MODES = [['off', 'Off'], ['voice', 'Voice'], ['effect', 'Effect'], ['both', 'Both']];
+    const act = () => this.snd?.actions?.[k];
+    const set = (fields) => {                    // (shown at once; the host saves it and sends the actions back)
+      const a = act(); if (a) { Object.assign(a.now, fields); Object.assign(a.mine, fields); }
+      this.c.send('panel-do', { name: 'sound-set', what: { kind: k, fields } }); this.sync();
+    };
+    const pills = MODES.map(([m, t]) => h('button', { t: `smode:${k}:${m}`, onclick: () => set({ mode: m }) }, t));
+    const test = h('button', { class: 'btn', title: 'Plays it now, as set (always heard: no chance roll)', t: `stest:${k}`, onclick: () => this.c.send('panel-do', { name: 'sound-test', what: k }) }, '▶ Test');
+    const edit = h('button', { class: 'btn', t: `sedit:${k}`, onclick: () => { this.sndOpen = this.sndOpen === k ? null : k; this.sndPick = false; this.sync(); } }, 'Edit');
+    const el = h('div', { class: 'sact', t: `saction:${k}` }, h('div', { class: 'shead' }, h('span', { class: 'name' }, label), h('div', { class: 'seg' }, pills), test, edit));
+    let drawer = null;
+    const update = () => {
+      const a = act();
+      pills.forEach((b, i) => b.classList.toggle('on', !!a && a.now.mode === MODES[i][0]));
+      el.classList.toggle('changed', !!a && Object.keys(a.mine).length > 0);
+      edit.classList.toggle('on', this.sndOpen === k);
+      if (a && this.sndOpen === k) {
+        if (!drawer) { drawer = this.soundDrawer(k, act, set); el.append(drawer.el); }
+        drawer.update();
+      } else if (drawer) { drawer.leave(); drawer.el.remove(); drawer = null; }
+    };
+    return { el, update, leave: () => drawer?.leave() };
+  }
+
+  soundDrawer(k, act, set) {
+    const slider = (f, label, max, step, unit, scale) => {
+      const range = h('input', { type: 'range', min: 0, max, step, t: `sslider:${k}:${f}`, 'aria-label': label }), val = h('small', {});
+      let holding = false;
+      const show = (v) => { val.textContent = `${+(v * scale).toFixed(scale === 1 ? 1 : 0)} ${unit}`; range.style.setProperty('--p', String(v / max)); };
+      range.addEventListener('input', () => { holding = true; show(+range.value); });
+      range.addEventListener('change', () => { holding = false; set({ [f]: +range.value }); });
+      return { el: h('div', { class: 'srow' }, h('small', {}, label), range, val), update: (a) => { if (!holding) { range.value = a.now[f]; show(+a.now[f]); } },
+        leave: () => { if (holding) { holding = false; set({ [f]: +range.value }); } } };
+    };
+    const sl = [slider('volume', 'Volume', 1, 0.05, '%', 100), slider('chance', 'Chance', 1, 0.05, '%', 100), slider('cooldown', 'Cooldown', 10, 0.1, 's', 1)];
+    const voices = h('div', { class: 'chips' }), effects = h('div', { class: 'chips' });
+    let drawn = '';
+    const chips = (a) => {
+      const key = JSON.stringify([a.voices, a.effects]);
+      if (key === drawn) return;
+      drawn = key;
+      const chip = (p, f) => h('span', { class: 'chip', title: p }, h('b', {}, this.sndName(p)),
+        h('button', { title: 'Listen', t: `sprev:${p}`, onclick: () => this.sndListen(p) }, icon('play')),
+        h('button', { title: 'Take it off', t: `stake:${k}:${p}`, onclick: () => set({ [f]: act().now[f].filter((x) => x !== p) }) }, icon('close')));
+      voices.replaceChildren(...(a.voices.length ? a.voices.map((p) => chip(p, 'voices')) : [h('small', {}, 'none')]));
+      effects.replaceChildren(...(a.effects.length ? a.effects.map((p) => chip(p, 'effects')) : [h('small', {}, 'none')]));
+    };
+    const pick = h('button', { class: 'btn', t: `spick:${k}`, onclick: () => { this.sndPick = !this.sndPick; this.sync(); } }, '+ Pick sounds');
+    const reset = h('button', { class: 'btn', t: `sreset:${k}`, onclick: () => this.c.send('panel-do', { name: 'sound-set', what: { reset: k } }) }, 'Reset to pack');
+    const el = h('div', { class: 'sdrawer' }, sl.map((x) => x.el), h('small', {}, 'Voices'), voices, h('small', {}, 'Effects'), effects, h('div', { class: 'btns' }, pick, reset));
+    let picker = null;
+    return {
+      el,
+      update: () => {
+        const a = act(); if (!a) return;
+        sl.forEach((x) => x.update(a)); chips(a.now);
+        reset.disabled = !Object.keys(a.mine).length;
+        pick.classList.toggle('on', !!this.sndPick);
+        if (this.sndPick && !picker) { picker = this.soundPicker(k, act, set); el.append(picker.el); } else if (!this.sndPick && picker) { picker.el.remove(); picker = null; }
+        picker?.update();
+      },
+      leave: () => sl.forEach((x) => x.leave()),
+    };
+  }
+
+  // your library (~/Music/alice-sounds/): search, a filter, listen, tick to add
+  soundPicker(k, act, set) {
+    this.wantSoundLib();
+    const F = [['voice', 'Voices'], ['effect', 'Effects'], ['pack', 'This pack'], ['all', 'All']], MAX = 120;
+    const find = h('input', { type: 'text', class: 'line', placeholder: 'Search: file, folder, what she says', spellcheck: false, t: `sfind:${k}` });
+    const fb = F.map(([f, t]) => h('button', { t: `sfilter:${f}`, onclick: () => { this.sndFilter = f; paint(); } }, t));
+    const list = h('div', { class: 'slist' });
+    let boxes = [], lib = null;
+    const chosen = () => { const a = act().now; return new Set([...a.voices, ...a.effects].map((p) => this.sndNorm(p))); };
+    const toggle = (x, on) => {
+      const a = act().now, fields = {};
+      for (const g of ['voices', 'effects']) { const l = a[g].filter((p) => this.sndNorm(p) !== x.path); if (l.length !== a[g].length) fields[g] = l; }
+      if (on) {
+        const g = x.voice ? 'voices' : 'effects', want = x.voice ? 'voice' : 'effect';
+        fields[g] = [...(fields[g] || a[g]), x.path];
+        if (a.mode === 'off') fields.mode = want; else if (a.mode !== want && a.mode !== 'both') fields.mode = 'both';
+      }
+      set(fields);
+    };
+    const paint = () => {
+      lib = this.sndLib;
+      const f = this.sndFilter || 'all';
+      fb.forEach((b, i) => b.classList.toggle('on', f === F[i][0]));
+      if (!lib) { boxes = []; list.replaceChildren(h('small', {}, 'Reading ~/Music/alice-sounds/ …')); return; }
+      const have = chosen(), words = find.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const hits = lib.files.filter((x) => (f === 'all' || (f === 'voice' ? x.voice : f === 'effect' ? !x.voice : lib.pack.has(x.path) || have.has(x.path)))
+        && words.every((w) => x.hay.includes(w)));
+      boxes = [];
+      const rows = hits.slice(0, MAX).map((x) => {
+        const box = h('input', { type: 'checkbox', checked: have.has(x.path), t: `stick:${x.path}`, onchange: () => toggle(x, box.checked) });
+        boxes.push([box, x.path]);
+        return h('div', { class: 'sfile' }, box, h('span', { title: x.path }, x.label), h('small', { title: x.folder }, x.folder),
+          h('button', { class: 'again', title: 'Listen', t: `slisten:${x.path}`, onclick: () => this.sndListen(x.path) }, icon('play')));
+      });
+      list.replaceChildren(...rows, ...(hits.length > MAX ? [h('small', {}, `${hits.length - MAX} more: search to narrow it down`)] : []),
+        ...(hits.length ? [] : [h('small', {}, lib.files.length ? 'Nothing matches.' : `No sound files in ${lib.root} yet.`)]));
+    };
+    find.addEventListener('input', paint);
+    paint();
+    return {
+      el: h('div', { class: 'spicker' }, find, h('div', { class: 'seg' }, fb), list),
+      update: () => {
+        if (!this.sndLib) this.wantSoundLib();
+        if (lib !== this.sndLib) { paint(); return; }
+        const have = chosen();
+        for (const [b, p] of boxes) b.checked = have.has(p);
+      },
+    };
+  }
+  paintAware() {
+    const el = this.awareEl, m = this.aware;
+    if (!el) return;
+    if (!m) { el.replaceChildren(h('small', {}, 'Looking …')); return; }
+    const n = m.now, since = (t) => `for ${span(Date.now() / 1000 - t)}`;
+    const line = (id, sense, name, what, more, title) => h('div', { class: `now${m.on[sense] ? '' : ' off'}`, t: `aware:${id}` }, h('span', {}, name),
+      h('div', {}, h('b', {}, m.on[sense] ? what : 'not looking'), m.on[sense] && title && h('small', { class: 'private', title }, title)), h('small', {}, m.on[sense] ? more || '' : ''));
+    const rows = [
+      line('app', 'apps', 'App', n.app ? n.app.name : 'no window', n.app && since(n.app.since), n.app?.title),
+      line('space', 'apps', 'Workspace', n.workspace ? n.workspace.name : '–', n.workspace && since(n.workspace.since)),
+      line('you', 'idle', 'You', n.away?.on ? 'away' : 'here', n.away && since(n.away.since)),
+      line('power', 'power', 'Battery', n.battery ? `${n.battery.percent} %` : 'none', n.charger && `${n.battery?.level ? `${n.battery.level}, ` : ''}charger ${n.charger.on ? 'in' : 'out'} ${since(n.charger.since)}`),
+      line('heat', 'heat', 'Processor', n.heat ? `${n.heat.temp} °C` : '–', n.heat?.hot ? 'hot' : ''),
+      line('time', 'clock', 'Time', n.time ? n.time.part : '–', ''),
+      line('media', 'media', 'Music', n.media ? `${n.media.app}, ${n.media.status}` : 'nothing', n.media && since(n.media.since), n.media?.title),
+      m.ear && h('div', { class: 'now', t: 'aware:ear' }, h('span', {}, 'She hears'),
+        h('div', {}, h('b', {}, !m.ear.listen ? 'not listening: she dances' : { beat: 'a beat: she dances', calm: 'calm music: she sways', none: m.ear.speech ? 'a voice: no dancing' : 'nothing to dance to' }[m.ear.tier])),
+        h('small', {}, m.ear.listen && m.ear.bpm ? `about ${m.ear.bpm} a minute` : '')),
+      line('notes', 'notifications', 'Notifications', n.notifications ? `${n.notifications.hour} in the last hour` : '–', n.notifications?.last ? `last ${span(Date.now() / 1000 - n.notifications.last)} ago` : ''),
+    ];
+    const S = this.c.settings().awareness, last = this.c.reacted?.()[0];
+    rows.push(h('div', { class: `now${S.react ? '' : ' off'}`, t: 'aware:reacts' }, h('span', {}, 'Reacts'),
+      h('div', {}, h('b', {}, S.react ? { focus: 'Focus', cozy: 'Cozy', playful: 'Playful' }[S.strength] || S.strength : 'no'),
+        last && h('small', {}, `last: ${last.name.replace(/_/g, ' ')}`)), h('small', {}, last ? `${span(Date.now() / 1000 - last.at / 1000)} ago` : '')));
+    if (n.quiet) rows.push(h('div', { class: 'now', t: 'aware:quiet' }, h('span', {}, 'Quiet hours'), h('div', {}, h('b', {}, 'now')), h('small', {}, 'she doesn’t react')));
+    const past = m.events.slice(-8).reverse().map((e) => h('div', { class: 'past' }, h('small', {}, new Date(e.t * 1000).toLocaleTimeString('en-GB')), h('span', {}, happened(e))));
+    el.replaceChildren(...rows.filter(Boolean), h('div', { class: 'lately', t: 'aware:lately' }, past.length ? past : h('small', {}, 'Nothing has changed yet.')));
+  }
+
   // what she really does: frames drawn in the last second, and why
   asLive() {
     const n = h('b', {}, '–'), why = h('small', {});
@@ -476,6 +714,7 @@ export class Panel {
   live(st) {
     if (st) { this.last = { ...st, at: performance.now() }; }
     if (!this.open) return;
+    this.paintAware();
     const m = this.c.model(), p = this.c.power(), s = this.last, on = s && performance.now() - s.at < 2500;
     this.title.textContent = m.name || 'Alice';
     this.sub.textContent = `${m.tris ? `${m.tris.toLocaleString('en')} triangles · ` : ''}${on ? `${s.fps} fps` : 'resting'}`;
@@ -561,8 +800,9 @@ export class Panel {
     const e = [...this.el.querySelectorAll('[data-t]')].find((x) => x.dataset.t === name);
     if (!e || !this.open) return { name, found: false };
     if (this.page.contains(e)) e.scrollIntoView({ block: 'center' }); else e.scrollIntoView({ block: 'nearest' });
-    const b = e.getBoundingClientRect();
-    return { name, found: true, x: b.x, y: b.y, w: b.width, h: b.height, value: e.value ?? null, text: e.textContent.slice(0, 80), p: +(e.style.getPropertyValue('--p') || 0),
+    const b = e.getBoundingClientRect(), shown = e.cloneNode(true);             // (this goes into the log of a test: without titles)
+    for (const x of shown.querySelectorAll('.private')) x.textContent = '(private)';
+    return { name, found: true, x: b.x, y: b.y, w: b.width, h: b.height, value: e.value ?? null, text: e.matches('.private') ? '(private)' : shown.textContent.slice(0, 80), p: +(e.style.getPropertyValue('--p') || 0),
       on: e.classList.contains('on') || e.getAttribute('aria-checked') === 'true', focus: document.activeElement === e };
   }
 }

@@ -61,7 +61,21 @@ export class Body {
   }
 
   configure(settings, heightPx) {
+    const was = this.H;
     this.S = settings.physics; this.B = settings.behavior; this.H = heightPx;
+    if (was && was !== heightPx) this.resized(heightPx / was);
+  }
+
+  // Another size while she stands, sits, hangs or climbs somewhere: she stays there. What she may overhang an end by,
+  // and how far beside a wall she is, go with her size (smaller, and she would be past the end and fall off).
+  resized(k) {
+    if (this.hangOff) this.hangOff *= k;
+    const w = this.wall;
+    if (this.state === 'climb' && w && w.edge !== undefined) { w.x = this.climbX = w.edge + (w.x - w.edge) * k; return; }
+    const p = this.state === 'ground' || this.state === 'hang' ? this.plats.get(this.platform) : null;
+    if (!p || p.floor || this.hangSide) return;
+    const x = Math.max(p.x1 - this.footTol, Math.min(p.x2 + this.footTol, this.x));
+    if (x !== this.x) { this.lag[0] += this.x - x; this.x = x; }
   }
 
   get halfWidth() { return this.H * 0.22; }
@@ -632,6 +646,7 @@ export class Body {
     const headroom = Math.max(this.H * 0.95, this.extentUp || 0), ceil = this.ceilY;
     if (this.y - headroom < ceil && this.vy < 0) {
       this.y = ceil + headroom;
+      if (this.vy < -400) this.events.push({ kind: 'hit', where: 'ceiling', impact: Math.round(-this.vy) });
       this.vy = -this.vy * S.bounce_ceiling;
       this.vx *= 0.7;
     }
@@ -777,8 +792,13 @@ export class Body {
   }
 
   wallClamp(hw, W) {
-    if (this.x < hw) { this.x = hw; if (this.vx < 0) this.vx = -this.vx * this.S.bounce_wall; }
-    if (this.x > W - hw) { this.x = W - hw; if (this.vx > 0) this.vx = -this.vx * this.S.bounce_wall; }
+    const side = this.x < hw ? -1 : this.x > W - hw ? 1 : 0;
+    if (!side) return;
+    this.x = side < 0 ? hw : W - hw;
+    if (this.vx * side > 0) {
+      if (this.vx * side > 400) this.events.push({ kind: 'hit', where: 'wall', impact: Math.round(this.vx * side) });
+      this.vx = -this.vx * this.S.bounce_wall;
+    }
   }
 
   // Room to walk on the current platform before the edge (or the screen side).
