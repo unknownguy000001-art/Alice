@@ -6,7 +6,7 @@ root="$(cd "$(dirname "$0")" && pwd)"
 cd "$root"
 
 # Needed to run Alice (stack b)
-need_pkgs=(hyprland nodejs npm python python-gobject python-cairo gtk4 gtk4-layer-shell webkitgtk-6.0 mesa vulkan-intel libpulse)
+need_pkgs=(hyprland nodejs npm python python-gobject python-cairo python-numpy gtk4 gtk4-layer-shell webkitgtk-6.0 mesa vulkan-intel libpulse ffmpeg)
 # Only for the Phase 0 comparison spikes and test tools
 spike_pkgs=(electron godot grim)
 # Only for importing and editing animation clips (tools/blender, tools/import_clips.py)
