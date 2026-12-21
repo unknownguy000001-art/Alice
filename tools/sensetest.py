@@ -89,20 +89,20 @@ for (let i = 0; i < 20000; i++) { r.notice({ what: 'opened', value: 'Foot', at: 
 out.cost_react = (performance.now() - t0) / 20; done.length = 0;
 console.log(JSON.stringify(out));
 """
-WANT = {'charger': 'happy emote sound:chime', 'charger again after 5 s': '', 'charger out': '', 'battery 7 s later (Cozy)': '', '... after a minute': '',
+WANT = {'charger': 'happy emote sound:charger', 'charger again after 5 s': '', 'charger out': '', 'battery 7 s later (Cozy)': '', '... after a minute': '',
         '... after 2 minutes': 'tired gesture say:battery_low', 'dragged': '', 'let go': 'tired gesture say:battery_low', 'charger, let go 20 s later': '',
         'quiet hours': '', 'quiet hours, nearly empty': 'tired gesture say:battery_very_low', 'asleep': '', 'asleep, nearly empty': 'wake tired say:battery_very_low',
-        'busy with something': 'tired say:battery_low', 'low while dragged, then plugged in': 'happy emote sound:chime', 'a window opens': 'surprised look@0xabc',
-        '... and another, 200 s later': 'surprised look@0xdef', 'back after 100 s': '', 'back after 400 s': 'happy greet sound:chime say:welcome_back',
+        'busy with something': 'tired say:battery_low', 'low while dragged, then plugged in': 'happy emote sound:charger', 'a window opens': 'surprised look@0xabc',
+        '... and another, 200 s later': 'surprised look@0xdef', 'back after 100 s': '', 'back after 400 s': 'happy greet sound:welcome_back say:welcome_back',
         '50 minutes in one app': 'relaxed gesture say:break_offer', 'many workspaces': 'surprised react say:dizzy', '22:00': 'tired gesture say:late',
         'hot': 'tired gesture say:hot', 'one workspace switch': '', 'Focus: battery low': 'tired gesture', 'Focus: charger 5 minutes later': '',
-        '... after 10 minutes': '', 'Playful: charger': 'happy emote sound:chime', 'Focus: nearly empty': 'tired gesture say:battery_very_low', 'Playful: battery low 25 s after': '',
+        '... after 10 minutes': '', 'Playful: charger': 'happy emote sound:charger', 'Focus: nearly empty': 'tired gesture say:battery_very_low', 'Playful: battery low 25 s after': '',
         '... 31 s after': 'tired gesture say:battery_low', 'speech bubbles off': 'tired gesture', 'switched off': '',
         'a new song': 'happy look@0xabc', '... another, 130 s later': '', 'a notification': 'surprised look@top_right',
         'an urgent notification': 'surprised look@top_right say:notification_urgent', 'music paused': '',
-        'muted': 'sad react say:muted', '... 3 s later: she pouts': 'gesture', 'unmuted 5 s later': 'happy emote sound:chime say:unmuted',
-        'muted, busy afterwards: no pout': 'sad react say:muted', 'turned far down': 'sad look@up say:volume_down', 'turned far up': 'surprised say:volume_up',
-        'Focus: muted': 'sad react say:muted', 'Focus: unmuted 5 s later': 'happy emote sound:chime say:unmuted'}
+        'muted': 'sad react say:muted', '... 3 s later: she pouts': 'gesture', 'unmuted 5 s later': 'happy emote sound:unmuted say:unmuted',
+        'muted, busy afterwards: no pout': 'sad react say:muted', 'turned far down': 'sad look@up sound:muted say:volume_down', 'turned far up': 'surprised say:volume_up',
+        'Focus: muted': 'sad react say:muted', 'Focus: unmuted 5 s later': 'happy emote sound:unmuted say:unmuted'}
 
 
 def clips(state):
