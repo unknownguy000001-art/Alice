@@ -555,6 +555,9 @@ function dancing() { return musicOn && musicTier === 'beat' && S.dance.to_music;
 
 // --- alarms, timers, focus sessions (the host's timers.py keeps the time; here only what she does) ---
 on('timers', (m) => panel.setTimers?.(m));
+on('sound-actions', (m) => panel.setSound?.(m));
+on('sound-library', (m) => panel.setSoundLib?.(m));
+on('sound-said', (m) => panel.say(m.text, { bad: true }));
 on('focus', (m) => {
   focusing = brain.focus = !!m.on;
   if (focusing) {

@@ -587,10 +587,43 @@ class Alice:
                'show': lambda: self.do(what or ''), 'aware': lambda: self.aware_show(what == 'on'),
                'timer': lambda: self.do('timer', minutes=what), 'alarm': lambda: self.do('alarm', at=what or ''), 'dismiss': lambda: self.do('dismiss'),
                'focus': lambda: self.do('cancel', what='focus') if self.timers.focus_item() else self.do('focus'),
-               'cancel': lambda: self.do('cancel', what=what or ''), 'timers': lambda: self.timers_changed()}.get(name)
+               'cancel': lambda: self.do('cancel', what=what or ''), 'timers': lambda: self.timers_changed(),
+               'sound-actions': lambda: self.sound_view(), 'sound-set': lambda: self.sound_set(what), 'sound-test': lambda: self.sound_test(what),
+               'sound-preview': lambda: self.sound_said(self.sound.preview(what if isinstance(what, str) else '')),
+               'sound-library': lambda: self.send('sound-library', files=self.sound.scan_library(), root=sound.tilde(sound.LIBRARY),
+                                                  home=os.path.expanduser('~'), pack=self.sound.pack, pack_src=self.sound.pack_sources())}.get(name)
         if act:
             self.log('evt', kind='panel-do', name=name, what=what)
             act()
+
+    # --- the Sound tab's per-action rows (sound_choices.toml) ---
+    def sound_view(self):
+        acts = self.sound.actions()
+        paths = {p for a in acts.values() for x in ('pack', 'now') for p in a[x]['voices'] + a[x]['effects']}
+        self.send('sound-actions', pack=self.sound.pack, actions=acts, labels=self.sound.labels(paths), converting=len(self.sound.converting))
+
+    def sound_said(self, why):
+        if why:
+            self.send('sound-said', text=why)
+
+    def sound_set(self, what):
+        """{kind, fields: {mode, volume, chance, cooldown, voices, effects}} or {reset: kind}: saved at once, live."""
+        what = what if isinstance(what, dict) else {}
+        k = what.get('reset') or what.get('kind')
+        if k not in sound.KINDS:
+            return
+        fields = what.get('fields')
+        why = self.sound.reset(k) if 'reset' in what else self.sound.choose(k, **fields) if isinstance(fields, dict) else 'nothing to change'
+        self.sound_said(why)
+        self.sound_view()
+
+    def sound_test(self, k):
+        if k not in sound.KINDS:
+            return
+        why = self.sound.test(k)
+        self.log('evt', kind='sound', what=k, test=True, **({'not': why} if why else {}))
+        self.sound_said({'chance': 'Test: the chance said no this time', 'off': 'Test: this one is off', 'muted': 'Test: she is muted',
+                         'voice busy': 'Test: a voice is still playing', 'no file': 'Test: no file ready yet (being converted?)'}.get(why, why))
 
     def open_path(self, path):
         os.makedirs(path, exist_ok=True) if not os.path.exists(path) else None
@@ -887,6 +920,8 @@ class Alice:
             self.senses.own_sound(muted=self.settings['sound']['muted'], how='switch')
         if old['sound'].get('pack') != self.settings['sound'].get('pack'):
             self.sound.load_list()                   # another sound pack: live, no restart
+            if self.panel_open:
+                self.sound_view()
         self.sound.configure()
         self.watch_idle()
         if old['avatar']['height'] != self.settings['avatar']['height'] or old['physics'] != self.settings['physics']:

@@ -18,7 +18,7 @@ seconds after the last sound (0: open while the player runs). It says on stdout:
 Why paplay and not pw-cat: pw-cat reads its input inside its audio thread, so when her sounds pause that read waits there;
 paplay waits outside it, and the server plays silence. Both open a stream that keeps the sound chip awake (measured:
 the card's PCM stays RUNNING while it is open), hence `keep` on battery."""
-import json, os, random, select, subprocess, sys, time, wave
+import json, os, random, re, select, subprocess, sys, time, wave
 
 RATE, CHUNK = 48000, 480          # 10 ms
 SHORT_S = float(os.environ.get('ALICE_SOUND_SHORT') or 30)   # her stream closes this long after her last sound (tests: shorter)
@@ -210,6 +210,11 @@ def _toml(v):
     return json.dumps(str(v), ensure_ascii=False)       # (a JSON string is a TOML basic string)
 
 
+def tilde(p):
+    home = os.path.expanduser('~')
+    return ('~' + p[len(home):]) if p.startswith(home + '/') else p
+
+
 def check_choice(kind, field, v):
     """(value, None) or (None, why not): one field of one action's choice."""
     if kind not in KINDS:
@@ -222,8 +227,7 @@ def check_choice(kind, field, v):
         return (max(0.0, float(v)), None) if isinstance(v, (int, float)) and not isinstance(v, bool) else (None, 'cooldown should be seconds')
     if field in ('voices', 'effects'):
         if isinstance(v, list) and all(isinstance(x, str) for x in v):
-            home = os.path.expanduser('~')
-            return [('~' + x[len(home):]) if x.startswith(home + '/') else x for x in v], None
+            return [tilde(x) for x in v], None
         return None, f'{field} should be a list of files'
     return None, f'unknown field {field!r}'
 
@@ -290,6 +294,9 @@ def amitaro_labels(path):
     return out
 
 
+VOICE_HINT = re.compile(r'voice|lines|セリフ|ボイス|台詞|声', re.I)   # a folder of voices (else: effects), for the picker's filter
+
+
 def library(root=LIBRARY):
     """Your sound library: [{path, name, label, folder}] of every sound file under ~/Music/alice-sounds/ (.wav .mp3 .ogg ...),
     labelled with what it says from an Amitaro voice list when the folder has one (else the file's name). Only read."""
@@ -301,8 +308,9 @@ def library(root=LIBRARY):
                 labels.update(amitaro_labels(os.path.join(d, n)))
             elif n.lower().endswith(AUDIO):
                 files.append((d, n))
+    voiced = lambda d, n: bool(labels.get(n)) or bool(VOICE_HINT.search(os.path.relpath(d, root)))   # noqa: E731
     return [{'path': os.path.join(d, n), 'name': n, 'label': labels.get(n) or os.path.splitext(n)[0].strip('「」'),
-             'folder': os.path.relpath(d, root)} for d, n in files]
+             'folder': os.path.relpath(d, root), 'voice': voiced(d, n)} for d, n in files]
 
 
 class Sound:
@@ -329,6 +337,7 @@ class Sound:
         self.last, self.voice_until, self.durs = {}, 0.0, {}
         self.ready_at, self.converting, self.conv_queue, self.conv_proc, self.failed = {}, {}, [], None, set()
         self.preview_n = 0
+        self.lib = None                   # your library, once the Sound tab asked for it
         self.started = []                 # when the player was started lately (it must not restart in a loop)
         # A test instance (its own settings file, ALICE_SETTINGS) plays every sound at volume 0: tests never make noise.
         # The stream is the same, so the mixer's mute and volume can be tested. ALICE_SOUND=1: heard after all.
@@ -398,6 +407,29 @@ class Sound:
     def actions(self):
         """For the Sound tab: {kind: {pack: the pack's choice, mine: what you changed, now: what plays}}."""
         return {k: {'pack': self.defaults(k), 'mine': dict(self.choices.get(k, {})), 'now': self.action(k)} for k in KINDS}
+
+    def labels(self, paths):
+        """{path: what it says, else its name} for the Sound tab's chips."""
+        lib = {tilde(f['path']): f['label'] for f in self.lib or ()}
+        out = {}
+        for p in paths:
+            e = self.meta.get(os.path.expanduser(p)) or {}
+            out[p] = e.get('say') or lib.get(tilde(p)) or os.path.splitext(os.path.basename(p))[0].strip('「」')
+        return out
+
+    def pack_sources(self):
+        """Library files the current pack was made from (its sounds.json "src"), as ~/..."""
+        try:
+            with open(os.path.join(PACKS_DIR, self.pack, 'sounds.json')) as f:
+                spec = json.load(f)
+            return sorted({tilde(os.path.expanduser(x['src'])) for xs in spec['sounds'].values() for x in xs if x.get('src')})
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return []
+
+    def scan_library(self):
+        """Your library for the Sound tab's picker (read again each time the panel asks), paths as ~/..."""
+        self.lib = library()
+        return [{**f, 'path': tilde(f['path'])} for f in self.lib]
 
     def load_choices(self):
         try:
@@ -587,6 +619,23 @@ class Sound:
             return 'cooldown'
         if random.random() >= a['chance']:
             return 'chance'                                  # (nothing at all: no chime instead)
+        return self._out(kind, a, now)
+
+    def test(self, kind):
+        """The Sound tab's Test: one roll of this action as chosen now (its chance too, not its cooldown), also in Focus
+        and quiet hours, never while she is muted. None, or why not."""
+        if self.h.settings['sound']['muted']:
+            return 'muted'
+        a = self.action(kind)
+        if a['mode'] == 'off':
+            return 'off'
+        if random.random() >= a['chance']:
+            return 'chance'
+        if kind in ALARMS:
+            return None if self.ring('test', kind, times=1, check=False) else 'no file'
+        return self._out(kind, a, time.monotonic())
+
+    def _out(self, kind, a, now):
         vol, played, why = a['volume'] * self.volume(kind), False, 'no file'
         if a['mode'] in ('voice', 'both'):
             f = self._pick(a['voices'])
@@ -605,10 +654,10 @@ class Sound:
     def volume(self, kind):
         return 0.0 if self.silent else float(self.h.settings['timers']['volume'] if kind in ALARMS else self.h.settings['sound']['volume'])
 
-    def ring(self, rid, kind, every=1.6, times=40):
+    def ring(self, rid, kind, every=1.6, times=40, check=True):
         """An alarm: her voice once (it stops any voice still playing), then its effect again and again until stop(rid),
         starting when the voice has ended. False when it can't (silent, off, or no file)."""
-        if self.why_not(kind):
+        if check and self.why_not(kind):
             return False
         a = self.action(kind)
         if a['mode'] == 'off':

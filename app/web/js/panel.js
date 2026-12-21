@@ -168,6 +168,7 @@ export class Panel {
     this.el.classList.remove('in');
     this.c.send('panel', { open: false });       // the host gives back the keyboard and the clicks at once
     this.sent = '';
+    this.sndLib = null; this.sndLibAsked = false;  // (your sound library: read again next time)
     this.hiding = setTimeout(() => { this.el.hidden = true; this.page.replaceChildren(); this.rows = []; this.livings = []; this.awareEl = this.aware = null; }, 160);
     this.c.closed();
   }
@@ -331,7 +332,7 @@ export class Panel {
 
   row(r) {
     const make = { switch: 'asSwitch', slider: 'asSlider', hue: 'asSlider', choice: 'asChoice', clip: 'asClip', color: 'asColor', list: 'asList', text: 'asText' }[r.kind];
-    if (!make) return { buttons: () => this.asButtons(r), models: () => this.asModels(), preset: () => this.asPreset(r), live: () => this.asLive(), aware: () => this.asAware(), timers: () => this.asTimers(), state: () => this.asState(r) }[r.kind]();
+    if (!make) return { buttons: () => this.asButtons(r), models: () => this.asModels(), preset: () => this.asPreset(r), live: () => this.asLive(), aware: () => this.asAware(), timers: () => this.asTimers(), state: () => this.asState(r), sound_actions: () => this.asSoundActions(r) }[r.kind]();
     const ctl = this[make](r);                   // { el, update(), wide, leave() }
     const back = h('button', { class: 'back', title: 'Back to how it came', t: `reset:${r.key}`, onclick: () => {
       const was = this.get(r.key); this.save(r.key, r.default); this.say(`${r.label || 'List'}: back to how it came`, { undo: { [r.key]: was } }); } }, icon('reset'));
@@ -532,6 +533,149 @@ export class Panel {
     return h('div', {}, list, start);
   }
   setTimers(m) { this.timers = m; this.timersAt = performance.now(); this.paintTimers?.(); }
+  // --- the Sound tab: one row per action (the host's sound_choices.toml, saved at once); Edit opens a drawer, one at a time ---
+  asSoundActions(r) {
+    if (!this.sndAsk) { this.sndAsk = true; queueMicrotask(() => { this.sndAsk = false; this.c.send('panel-do', { name: 'sound-actions' }); }); }
+    const rows = r.actions.map(([k, label]) => this.soundRow(k, label));
+    this.rows.push({ any: true, update: () => rows.forEach((x) => x.update()), leave: () => rows.forEach((x) => x.leave()) });
+    rows.forEach((x) => x.update());
+    return h('div', { class: 'sacts', t: `sound:${r.actions[0][0]}` }, rows.map((x) => x.el));
+  }
+  setSound(m) {
+    if (this.sndLib && this.sndLib.packName !== m.pack) this.sndLib = null;      // another pack: "This pack" differs
+    this.snd = m; this.sync();
+  }
+  setSoundLib(m) {
+    this.sndHome = m.home; this.sndLibAsked = false;
+    for (const x of m.files) x.hay = `${x.name} ${x.folder} ${x.label}`.toLowerCase();
+    this.sndLib = { files: m.files, pack: new Set(m.pack_src || []), packName: m.pack, root: m.root };
+    this.sync();
+  }
+  wantSoundLib() {                               // read once per opening of the panel
+    if (!this.sndLib && !this.sndLibAsked) { this.sndLibAsked = true; this.c.send('panel-do', { name: 'sound-library' }); }
+  }
+  sndNorm(p) { const H = this.sndHome; return H && p.startsWith(`${H}/`) ? `~${p.slice(H.length)}` : p; }
+  sndName(p) {
+    const x = this.sndLib?.files.find((f) => f.path === this.sndNorm(p));
+    return this.snd?.labels?.[p] || x?.label || p.split('/').pop().replace(/\.[^.]+$/, '');
+  }
+  sndListen(p) { this.c.send('panel-do', { name: 'sound-preview', what: p }); }
+
+  soundRow(k, label) {
+    const MODES = [['off', 'Off'], ['voice', 'Voice'], ['effect', 'Effect'], ['both', 'Both']];
+    const act = () => this.snd?.actions?.[k];
+    const set = (fields) => {                    // (shown at once; the host saves it and sends the actions back)
+      const a = act(); if (a) { Object.assign(a.now, fields); Object.assign(a.mine, fields); }
+      this.c.send('panel-do', { name: 'sound-set', what: { kind: k, fields } }); this.sync();
+    };
+    const pills = MODES.map(([m, t]) => h('button', { t: `smode:${k}:${m}`, onclick: () => set({ mode: m }) }, t));
+    const test = h('button', { class: 'btn', title: 'One roll, as set now (its chance too)', t: `stest:${k}`, onclick: () => this.c.send('panel-do', { name: 'sound-test', what: k }) }, '▶ Test');
+    const edit = h('button', { class: 'btn', t: `sedit:${k}`, onclick: () => { this.sndOpen = this.sndOpen === k ? null : k; this.sndPick = false; this.sync(); } }, 'Edit');
+    const el = h('div', { class: 'sact', t: `saction:${k}` }, h('div', { class: 'shead' }, h('span', { class: 'name' }, label), h('div', { class: 'seg' }, pills), test, edit));
+    let drawer = null;
+    const update = () => {
+      const a = act();
+      pills.forEach((b, i) => b.classList.toggle('on', !!a && a.now.mode === MODES[i][0]));
+      el.classList.toggle('changed', !!a && Object.keys(a.mine).length > 0);
+      edit.classList.toggle('on', this.sndOpen === k);
+      if (a && this.sndOpen === k) {
+        if (!drawer) { drawer = this.soundDrawer(k, act, set); el.append(drawer.el); }
+        drawer.update();
+      } else if (drawer) { drawer.leave(); drawer.el.remove(); drawer = null; }
+    };
+    return { el, update, leave: () => drawer?.leave() };
+  }
+
+  soundDrawer(k, act, set) {
+    const slider = (f, label, max, step, unit, scale) => {
+      const range = h('input', { type: 'range', min: 0, max, step, t: `sslider:${k}:${f}`, 'aria-label': label }), val = h('small', {});
+      let holding = false;
+      const show = (v) => { val.textContent = `${+(v * scale).toFixed(scale === 1 ? 1 : 0)} ${unit}`; range.style.setProperty('--p', String(v / max)); };
+      range.addEventListener('input', () => { holding = true; show(+range.value); });
+      range.addEventListener('change', () => { holding = false; set({ [f]: +range.value }); });
+      return { el: h('div', { class: 'srow' }, h('small', {}, label), range, val), update: (a) => { if (!holding) { range.value = a.now[f]; show(+a.now[f]); } },
+        leave: () => { if (holding) { holding = false; set({ [f]: +range.value }); } } };
+    };
+    const sl = [slider('volume', 'Volume', 1, 0.05, '%', 100), slider('chance', 'Chance', 1, 0.05, '%', 100), slider('cooldown', 'Cooldown', 10, 0.1, 's', 1)];
+    const voices = h('div', { class: 'chips' }), effects = h('div', { class: 'chips' });
+    let drawn = '';
+    const chips = (a) => {
+      const key = JSON.stringify([a.voices, a.effects]);
+      if (key === drawn) return;
+      drawn = key;
+      const chip = (p, f) => h('span', { class: 'chip', title: p }, h('b', {}, this.sndName(p)),
+        h('button', { title: 'Listen', t: `sprev:${p}`, onclick: () => this.sndListen(p) }, icon('play')),
+        h('button', { title: 'Take it off', t: `stake:${k}:${p}`, onclick: () => set({ [f]: act().now[f].filter((x) => x !== p) }) }, icon('close')));
+      voices.replaceChildren(...(a.voices.length ? a.voices.map((p) => chip(p, 'voices')) : [h('small', {}, 'none')]));
+      effects.replaceChildren(...(a.effects.length ? a.effects.map((p) => chip(p, 'effects')) : [h('small', {}, 'none')]));
+    };
+    const pick = h('button', { class: 'btn', t: `spick:${k}`, onclick: () => { this.sndPick = !this.sndPick; this.sync(); } }, '+ Pick sounds');
+    const reset = h('button', { class: 'btn', t: `sreset:${k}`, onclick: () => this.c.send('panel-do', { name: 'sound-set', what: { reset: k } }) }, 'Reset to pack');
+    const el = h('div', { class: 'sdrawer' }, sl.map((x) => x.el), h('small', {}, 'Voices'), voices, h('small', {}, 'Effects'), effects, h('div', { class: 'btns' }, pick, reset));
+    let picker = null;
+    return {
+      el,
+      update: () => {
+        const a = act(); if (!a) return;
+        sl.forEach((x) => x.update(a)); chips(a.now);
+        reset.disabled = !Object.keys(a.mine).length;
+        pick.classList.toggle('on', !!this.sndPick);
+        if (this.sndPick && !picker) { picker = this.soundPicker(k, act, set); el.append(picker.el); } else if (!this.sndPick && picker) { picker.el.remove(); picker = null; }
+        picker?.update();
+      },
+      leave: () => sl.forEach((x) => x.leave()),
+    };
+  }
+
+  // your library (~/Music/alice-sounds/): search, a filter, listen, tick to add
+  soundPicker(k, act, set) {
+    this.wantSoundLib();
+    const F = [['voice', 'Voices'], ['effect', 'Effects'], ['pack', 'This pack'], ['all', 'All']], MAX = 120;
+    const find = h('input', { type: 'text', class: 'line', placeholder: 'Search: file, folder, what she says', spellcheck: false, t: `sfind:${k}` });
+    const fb = F.map(([f, t]) => h('button', { t: `sfilter:${f}`, onclick: () => { this.sndFilter = f; paint(); } }, t));
+    const list = h('div', { class: 'slist' });
+    let boxes = [], lib = null;
+    const chosen = () => { const a = act().now; return new Set([...a.voices, ...a.effects].map((p) => this.sndNorm(p))); };
+    const toggle = (x, on) => {
+      const a = act().now, fields = {};
+      for (const g of ['voices', 'effects']) { const l = a[g].filter((p) => this.sndNorm(p) !== x.path); if (l.length !== a[g].length) fields[g] = l; }
+      if (on) {
+        const g = x.voice ? 'voices' : 'effects', want = x.voice ? 'voice' : 'effect';
+        fields[g] = [...(fields[g] || a[g]), x.path];
+        if (a.mode === 'off') fields.mode = want; else if (a.mode !== want && a.mode !== 'both') fields.mode = 'both';
+      }
+      set(fields);
+    };
+    const paint = () => {
+      lib = this.sndLib;
+      const f = this.sndFilter || 'all';
+      fb.forEach((b, i) => b.classList.toggle('on', f === F[i][0]));
+      if (!lib) { boxes = []; list.replaceChildren(h('small', {}, 'Reading ~/Music/alice-sounds/ …')); return; }
+      const have = chosen(), words = find.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const hits = lib.files.filter((x) => (f === 'all' || (f === 'voice' ? x.voice : f === 'effect' ? !x.voice : lib.pack.has(x.path) || have.has(x.path)))
+        && words.every((w) => x.hay.includes(w)));
+      boxes = [];
+      const rows = hits.slice(0, MAX).map((x) => {
+        const box = h('input', { type: 'checkbox', checked: have.has(x.path), t: `stick:${x.path}`, onchange: () => toggle(x, box.checked) });
+        boxes.push([box, x.path]);
+        return h('div', { class: 'sfile' }, box, h('span', { title: x.path }, x.label), h('small', { title: x.folder }, x.folder),
+          h('button', { class: 'again', title: 'Listen', t: `slisten:${x.path}`, onclick: () => this.sndListen(x.path) }, icon('play')));
+      });
+      list.replaceChildren(...rows, ...(hits.length > MAX ? [h('small', {}, `${hits.length - MAX} more: search to narrow it down`)] : []),
+        ...(hits.length ? [] : [h('small', {}, lib.files.length ? 'Nothing matches.' : `No sound files in ${lib.root} yet.`)]));
+    };
+    find.addEventListener('input', paint);
+    paint();
+    return {
+      el: h('div', { class: 'spicker' }, find, h('div', { class: 'seg' }, fb), list),
+      update: () => {
+        if (!this.sndLib) this.wantSoundLib();
+        if (lib !== this.sndLib) { paint(); return; }
+        const have = chosen();
+        for (const [b, p] of boxes) b.checked = have.has(p);
+      },
+    };
+  }
   paintAware() {
     const el = this.awareEl, m = this.aware;
     if (!el) return;

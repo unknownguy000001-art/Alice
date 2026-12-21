@@ -174,3 +174,21 @@
 #panel .toast.bad { color: var(--bad); }
 #panel .link { color: var(--acc); white-space: nowrap; }
 #panel .link:hover { text-decoration: underline; }
+/* the Sound tab: one row per action, its drawer, the library picker */
+#panel .sact { padding: 6px 0; border-top: 1px solid var(--line); }
+#panel .sact:first-child { border-top: none; }
+#panel .shead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#panel .shead .name { flex: 1 1 110px; min-width: 0; }
+#panel .shead .seg button { padding: 3px 7px; }
+#panel .shead .btn { padding: 4px 9px; }
+#panel .sact.changed .name::after { content: ' •'; color: var(--acc); }
+#panel .sdrawer { display: flex; flex-direction: column; gap: 6px; margin-top: 7px; padding: 9px; border-radius: 10px; background: var(--bg2); }
+#panel .srow { display: grid; grid-template-columns: 64px minmax(0, 1fr) 44px; gap: 8px; align-items: center; }
+#panel .sdrawer .btn:disabled { opacity: .45; pointer-events: none; }
+#panel .spicker { display: flex; flex-direction: column; gap: 6px; }
+#panel .spicker .line { width: 100%; }
+#panel .slist { max-height: 210px; overflow-y: auto; }
+#panel .sfile { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 96px) 28px; gap: 6px; align-items: center; padding: 2px 0; }
+#panel .sfile span, #panel .sfile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#panel .sdrawer .btns { display: flex; gap: 6px; }
+#panel .sdrawer .seg { background: var(--bg); }
