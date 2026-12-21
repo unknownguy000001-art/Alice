@@ -19,7 +19,7 @@ One line per file: what it holds and when to read it. Each fact lives in one fil
 | `docs/hyprland.md` | verified Hyprland 0.57.2 and Noctalia facts: hit-testing, Lua syntax, IPC, bar | anything touching Hyprland, Noctalia, the overlay |
 | `docs/performance.md` | latest measured CPU/GPU/memory numbers (dated), frame and poll policy | changing frame rates, polls, anything costly |
 | `docs/animations.md` | how clips play, where they come from, the still-missing download list | any motion work, new clips |
-| `docs/actions.md` | every command she takes (`act.js`, D-Bus `Do`), moods, timers | adding or calling an action (`acttest.py` reads its table) |
+| `docs/actions.md` | every command she takes (`act.js`, D-Bus `Do`), moods, timers. The one allowed exception to the ~80-line rule: a reference table that `acttest.py` reads | adding or calling an action |
 | `docs/sound-sources.md` | where her sounds may come from and on what terms | adding sounds or sound packs |
 | `docs/changelog.md` | one line per finished round | finding when something landed |
 
