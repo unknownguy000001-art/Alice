@@ -541,14 +541,16 @@ on('power', (m) => {
 });
 let musicOn = false;                          // an allowed app plays music (the host tells us)
 let musicTier = 'none';                       // what she hears ([dance] listen): beat (dance), calm (sway), none
-const groove = { w: 0, phase: 0 };            // the sway to calm music (an overlay on her idle or sitting clip)
+const groove = { w: 0, phase: 0, nod: 0 };            // the sway to calm music (an overlay on her idle or sitting clip)
 let musicBpm = 0;                             // its tempo, when her ear found a steady one
+let musicSince = 0;                           // when the music started (her ear decides in ~5 s; she nods meanwhile)
+const EAR_DECIDES_MS = 5500;
 let focusing = false;                         // a focus session's work time (round 3.7): she reacts as in Focus, sits on your window
 let ringing = null;                           // an alarm, a timer or a break call rings: { what, since, timer }
 const RING_GUARD_MS = 1500;                   // a click this soon after it starts is still a poke (it was on its way already)
 const CALL_LINE = { alarm: 'alarm_ring', timer: 'timer_done', focus_done: 'focus_done', focus_break: 'focus_break', focus_back: 'focus_back' };
 on('bigscreen', (m) => setBig(!!m.on, !!m.saver));
-on('music', (m) => { musicOn = !!m.playing; musicTier = musicOn ? m.tier || 'beat' : 'none'; musicBpm = m.bpm || 0; brain.onEvent({ kind: 'music', playing: dancing() }); sched.wake(); });
+on('music', (m) => { if (m.playing && !musicOn) musicSince = performance.now(); musicOn = !!m.playing; musicTier = musicOn ? m.tier || 'beat' : 'none'; musicBpm = m.bpm || 0; brain.onEvent({ kind: 'music', playing: dancing() }); sched.wake(); });
 function dancing() { return musicOn && musicTier === 'beat' && S.dance.to_music; }
 
 // --- alarms, timers, focus sessions (the host's timers.py keeps the time; here only what she does) ---
@@ -748,12 +750,15 @@ function loopFor(walking) {
 function grooveStep(dt, walking) {
   const rest = body.state === 'ground' && !walking && !anim.shotName && !brain.asleep && brain.taskName !== 'music' &&
     ['idle', 'sit', 'sit_floor', 'lean'].includes(anim.loopName);
-  const want = musicOn && musicTier === 'calm' && S.dance.to_music && rest && !focusing ? 1 : 0;
-  groove.w += Math.sign(want - groove.w) * Math.min(Math.abs(want - groove.w), dt / (want ? 2 : 1));
+  // the music just started and her ear is still deciding: a small gentle nod at once, then sway (calm), dance (beat) or stop (a voice)
+  const deciding = musicOn && musicTier === 'none' && S.dance.listen && performance.now() - musicSince < EAR_DECIDES_MS;
+  const want = musicOn && (musicTier === 'calm' || deciding) && S.dance.to_music && rest && !focusing ? 1 : 0;
+  groove.w += Math.sign(want - groove.w) * Math.min(Math.abs(want - groove.w), dt / (want ? (deciding ? 0.8 : 2) : 1));
   if (groove.w <= 0) { groove.phase = 0; return null; }
   const bpm = musicBpm >= 60 && musicBpm <= 180 ? musicBpm : 0;
   groove.phase += dt * (bpm ? bpm / 120 : 1 / 3) * Math.PI * 2;
-  return { w: groove.w, phase: groove.phase, sitting: anim.loopName !== 'idle' && anim.loopName !== 'lean' };
+  groove.nod += ((musicTier === 'calm' ? 0 : 1) - groove.nod) * Math.min(1, dt / 1.5);    // (nod -> sway: eased, no snap)
+  return { w: groove.w, phase: groove.phase, nod: groove.nod, sitting: anim.loopName !== 'idle' && anim.loopName !== 'lean' };
 }
 
 function yawFor(state, walking) {

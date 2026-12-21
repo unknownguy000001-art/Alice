@@ -389,7 +389,8 @@ export class Animator {
     // calm music (main.js grooveStep): a slow sway from side to side and a small nod on every beat; sitting, only the upper body
     const g = ctx.groove; ex.groove = g ? g.w : 0;
     if (g && g.w > 0.01) {
-      const s = Math.sin(g.phase) * g.w, nod = Math.max(0, Math.sin(g.phase * 2)) ** 2 * g.w;
+      // g.nod: the first seconds, while her ear decides: only a gentle nod, barely a sway
+      const s = Math.sin(g.phase) * g.w * (1 - 0.75 * (g.nod || 0)), nod = Math.max(0, Math.sin(g.phase * 2)) ** 2 * g.w * (1 + 0.4 * (g.nod || 0));
       if (!g.sitting) this._rot('hips', 0, 0, 0.03 * s);
       this._rot('spine', 0, 0, (g.sitting ? 0.035 : -0.02) * s); this._rot('chest', 0, 0.02 * s, 0.025 * s);
       this._rot('neck', 0.03 * nod, 0, 0.02 * s); this._rot('head', 0.04 * nod, 0, 0.03 * s);
