@@ -31,6 +31,7 @@ One line per file: what it holds and when to read it. Each fact lives in one fil
 | `README.md` | public intro | editing the public front page |
 | `DEPENDENCIES.md` | system packages, project-local pieces, what each person downloads | adding a dependency, setting up |
 | `tools/blender/README.md` | the Blender clip tools (convert, edit, sheet, check) | converting or editing clips |
+| `tools/motiongen/README.md` | the text-to-motion tool (Kimodo): install, making takes, films of them | generating clips |
 | `assets/animations/CREDITS.md` | every clip pack: source, author, terms; which clips play where | adding clips, licence questions |
 | `assets/sounds/CREDITS.md` | sound packs and their licences | adding sounds |
 | `models/MODELS.md` | the local models and their licences (git-ignored, this PC only) | licence questions about a model |

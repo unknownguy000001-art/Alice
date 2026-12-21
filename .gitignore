@@ -90,3 +90,9 @@ spike/godot/.godot/
 # --- Her sounds: copied in from downloaded packs by tools/import_sounds.py, never committed (except the credits) ---
 /assets/sounds/**
 !/assets/sounds/CREDITS.md
+
+# --- Text-to-motion tool (tools/motiongen/): its venv, model weights and downloaded sources stay local ---
+/tools/motiongen/.venv/
+/tools/motiongen/weights/
+/tools/motiongen/src/
+/tools/motiongen/work/

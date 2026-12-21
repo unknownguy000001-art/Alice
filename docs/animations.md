@@ -34,6 +34,7 @@ Rule: clips first, code second (`docs/conventions.md`). Clip files are never com
 | `cc0/fm/`, `cc0/sachi/`, `cc0/josie/`, `cc0/ai77/` | CC0 `.vrma` sets from Booth |
 | `cc0/quaternius/ual1/`, `ual2/`, `edited/` | Quaternius Universal Animation Library 1 + 2 (CC0): 84 clips converted with Blender; 18 adapted ones made by `tools/blender/recipes.json` |
 | `mixamo/`, `mixamo/gestures/` | Mixamo FBX (free Adobe account; no redistribution of the files) |
+| `generated/` | made here with `tools/motiongen` (text to motion, offline; how: its README): start, stop, turns between her own idle and walk |
 | `mate-engine/` | Mate Engine's 119 clips, converted locally by `setup.sh` (© Shiny, personal use, never committed) |
 
 Mixamo download settings and the Quaternius zips: `DEPENDENCIES.md`. Then `python3 tools/import_clips.py`, which copies

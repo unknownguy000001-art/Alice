@@ -1,12 +1,16 @@
-# Status (2026-12-21)
+# Status (2026-12-22)
 
 The handoff file. At the end of every round: replace what is finished here (each finished round becomes one line in
 `docs/changelog.md`) and keep this file under ~80 lines.
 
 ## Now
 
-- `main` has Phases 0–3. **Phase 4 (Mind)** on `phase-4-mind`: planned (`docs/phase4-plan.md`), nothing built.
-  **Next: round 4.1**, when the user says go.
+- `main` has Phases 0–3. Phase 4 (Mind) is paused: planned (`docs/phase4-plan.md`), nothing built; next there: round 4.1.
+- **Polish phase, branch `polish-feel`, round 1 (movement).** Part A done: `tools/motiongen` works (q4, RTX 3050) and made 3 takes each
+  of start, stop, turn left and turn right (`assets/animations/generated/`, films in `preview/`). **Waiting for the user's choice.**
+  Then Part B: ease the walk in and out with the clips and turn before walking off; 6-8 calm idles held 20-40 s (show the list
+  first); planted feet with leg IK; eye jumps and lids; a mouse-free test for foot sliding and walk speed.
+- Found on the way: idle 3 stands ~2 cm deeper than her walk, so she dips when she stops (Part B, feet).
 
 ## Last test results
 

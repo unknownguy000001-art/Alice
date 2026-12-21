@@ -4,8 +4,8 @@ Everything works on one clip format, `Clip`: rotations of the VRM humanoid bones
 child ("normalized", as three-vrm uses them), Y up, facing +Z, her left = +X; the hips' position in units of the
 hips' rest height. So a clip doesn't depend on the rig it came from, and edits are the same for every source.
 
-  load(path, ...)   .vrma, or .glb/.gltf/.fbx on a Mixamo or Unreal-style (Quaternius) skeleton -> Clip
-  save(clip, path)  -> .vrma, through the VRM add-on's exporter, on a VRM rig
+  load(path, ...)   .vrma, .npz (a Clip as plain arrays), or .glb/.gltf/.fbx on a Mixamo or Unreal-style (Quaternius) skeleton -> Clip
+  save(clip, path)  -> .vrma, through the VRM add-on's exporter, on a VRM rig; or .npz (for tools/motiongen, outside Blender)
   Rig(model)        a VRM model in Blender (cached as .blend: importing one takes ~20 s, opening it ~1 s)
 """
 import hashlib, math, os, sys
@@ -255,6 +255,10 @@ def actions(path):
 def load(path, clip=None, rig=None):
     """Load a clip from a file (clip: its name, in a file with several)."""
     path = os.path.abspath(path)
+    if path.lower().endswith('.npz'):                       # rot_<bone> (n, 4), hips (n, 3), fps: see save()
+        z = np.load(path, allow_pickle=False)
+        return Clip({k[4:]: z[k].astype(float) for k in z.files if k.startswith('rot_')}, z['hips'].astype(float), float(z['fps']),
+                    os.path.splitext(os.path.basename(path))[0])
     if path.lower().endswith('.vrma'):
         r = rig or Rig(SAMPLE)
         return r.read_vrma(path)
@@ -384,7 +388,11 @@ class Rig:
 
 
 def save(clip, path, rig=None):
-    """Write a clip as .vrma (on the sample rig unless given another)."""
+    """Write a clip as .vrma (on the sample rig unless given another), or as .npz (plain arrays)."""
+    if path.lower().endswith('.npz'):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        np.savez_compressed(path, hips=clip.hips, fps=clip.fps, **{'rot_' + b: q for b, q in clip.rot.items()})
+        return
     r = rig or Rig(SAMPLE)
     r.apply(clip)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)

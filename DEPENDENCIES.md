@@ -56,6 +56,19 @@ Which file plays for which state: `app/defaults/animations.json`.
 
 **Avatars**: your own `.vrm` files in `models/` (see `models/MODELS.md` locally for their licenses).
 
+## Optional: the text-to-motion tool (`tools/motiongen`, not needed to run Alice)
+
+`tools/motiongen/setup.sh` puts everything into `tools/motiongen/` (git-ignored; ~6 GB to download, ~10 GB on disk). It needs `uv`,
+`git`, `gcc` and an NVIDIA card with its driver; Blender and `ffmpeg` for the clips and films. `setup.sh` does not install it.
+
+| What | Size | License |
+|---|---|---|
+| [Kimodo](https://github.com/nv-tlabs/kimodo) (code, with its C++ foot-skate cleanup; fetches Eigen, MPL-2.0) | ~0.1 GB | Apache-2.0 |
+| [`nvidia/Kimodo-SOMA-RP-v1.2`](https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2) (the motion model) | 1.13 GB | NVIDIA Open Model License: commercial use OK, NVIDIA claims no ownership of outputs |
+| [kimodo-qwen-adapter](https://github.com/ubaada/kimodo-qwen-adapter) (code) and [`ubaada/kimodo-qwen3-0.6b-adapter`](https://huggingface.co/ubaada/kimodo-qwen3-0.6b-adapter) (weights) | 0.07 GB | Apache-2.0 |
+| [`Qwen/Qwen3-Embedding-0.6B`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) (text encoder; replaces the gated 16 GB Llama 3 one) | 1.21 GB | Apache-2.0 |
+| Python 3.12, PyTorch with CUDA and ~100 packages (`tools/motiongen/requirements.txt`) | 3.4 GB | each its own (PyTorch: BSD-3-Clause; the CUDA libraries: NVIDIA's EULA) |
+
 ## Not needed
 
 - `ydotool`/`wlrctl`: automated input uses `spike/tools/vpointer.py` (Wayland virtual pointer, stdlib only, no root).

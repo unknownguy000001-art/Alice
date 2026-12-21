@@ -25,6 +25,8 @@ pages below. Archives were unpacked into a temporary folder and only the motion 
 | `cc0/quaternius/ual1/`, `ual2/` | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) 1 and 2, Standard (free) editions | Quaternius | **CC0** (License.txt in both zips). 42 + 42 clips, converted from the `_RM` `.glb` files (root motion kept) to `.vrma` with `tools/blender` |
 | `cc0/quaternius/edited/` | made from the two above | Quaternius, adapted for Alice | **CC0**. 18 clips; what was changed: `tools/blender/recipes.json` |
 
+| `generated/` | made on this PC with `tools/motiongen` (text to motion) | [Kimodo](https://github.com/nv-tlabs/kimodo) by NVIDIA, model `Kimodo-SOMA-RP-v1.2` ("Licensed by NVIDIA Corporation under the NVIDIA Open Model License"), with the [Qwen adapter](https://github.com/ubaada/kimodo-qwen-adapter) by ubaada | commercial use OK; NVIDIA claims no ownership of outputs. **Not committed**: their first and last frames are poses from Mate Engine clips (© Shiny, below), so Shiny's terms apply to them too |
+
 CC0 clips (everything under `cc0/`) could be committed to this repo; the others must not be. For now everything stays
 ignored; the commented line at the end of the clip rules in `.gitignore` switches on tracking for `cc0/` only.
 

@@ -2,6 +2,8 @@
 // Job (URL query `job`, JSON):
 //   { models: [{label, url}], clips: [{label, url, from?, to?, n?, times?, inPlaceY?, yaw?}], cell: [w, h], yaw: radians,
 //     spring: bool (run spring bones between samples), out: 'name' }
+//   video: { fps, seconds, zoom?, slow? }: instead of a sheet, a film: a row per clip, all at once, each on its own copy of the first
+//     model, with its travel kept (inPlace: false) and marks on the floor every 10 cm; sent frame by frame (type 'frame').
 // One PNG per model: a row per clip, `n` evenly spaced samples (or the given `times`).
 import * as THREE from 'three';
 import { loadAvatar, disposeAvatar } from './avatar.js';
@@ -23,6 +25,39 @@ const scene = new THREE.Scene();
 scene.add(new THREE.AmbientLight(0xffffff, 1.2));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(1, 2, 3); scene.add(sun);
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+
+async function film() {
+  const V = job.video, m = job.models[0], rows = [];
+  const out = document.createElement('canvas'); out.width = CW; out.height = CH * job.clips.length;
+  const g = out.getContext('2d');
+  for (const c of job.clips) {
+    const av = await loadAvatar(m.url); av.root.rotation.y = c.yaw || 0; av.root.position.x = c.x || 0;
+    const clip = retarget(await loadSource(c.url), av.vrm, { inPlace: false }), mixer = new THREE.AnimationMixer(av.vrm.scene);
+    const a = mixer.clipAction(clip); a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; a.play();
+    rows.push({ av, c, clip, mixer });
+  }
+  const h = rows[0].av.height * 1.12 / (V.zoom || 1), w = h * CW / CH;
+  cam.top = h * 0.93; cam.bottom = -h * 0.07; cam.left = -w / 2; cam.right = w / 2; cam.position.set(0, 0, 5); cam.updateProjectionMatrix();
+  for (const r of rows) { r.mixer.setTime(0); for (let i = 0; i < 30; i++) r.av.vrm.update(1 / 30); }       // let the hair settle first
+  const N = Math.round(V.seconds * V.fps);
+  for (let f = 0; f < N; f++) {
+    rows.forEach((r, i) => {
+      const t = f / V.fps, y = i * CH;
+      r.mixer.setTime(Math.min(t, r.clip.duration - 1e-3)); r.av.vrm.update(1 / V.fps);
+      scene.add(r.av.root); renderer.render(scene, cam); scene.remove(r.av.root);
+      g.fillStyle = i % 2 ? '#353a42' : '#2d3138'; g.fillRect(0, y, CW, CH);
+      const fy = y + CH * 0.93; g.strokeStyle = '#6b7280'; g.beginPath(); g.moveTo(0, fy); g.lineTo(CW, fy);
+      for (let k = Math.ceil(-w / 2 / 0.1); k * 0.1 < w / 2; k++) { const x = (k * 0.1 / w + 0.5) * CW; g.moveTo(x, fy); g.lineTo(x, fy + (k % 5 ? 5 : 11)); }
+      g.stroke(); g.drawImage(canvas, 0, y);
+      const mark = (r.c.marks || []).filter((q) => t >= q[0]).pop();
+      g.fillStyle = '#fff'; g.font = 'bold 20px sans-serif'; g.fillText(r.c.label, 12, y + 28);
+      g.fillStyle = mark && mark[2] ? '#fbbf24' : '#9ca3af'; g.font = '16px sans-serif'; g.fillText(`${mark ? mark[1] : ''}  ${t.toFixed(2)} s`, 12, y + 50);
+    });
+    send({ type: 'frame', data: out.toDataURL('image/jpeg', 0.92) });
+    if (f % 4 === 3) await new Promise((ok) => setTimeout(ok, 0));
+  }
+  send({ type: 'done' });
+}
 
 async function run() {
   const LABEL = 150;
@@ -77,4 +112,4 @@ async function run() {
   }
   send({ type: 'done' });
 }
-run();
+if (job.video) film(); else run();

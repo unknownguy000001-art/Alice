@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Text to motion, offline: makes takes with Kimodo, then writes them as .vrma with the Blender tools. See README.md.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; root="$(dirname "$(dirname "$here")")"
+[[ -x "$here/.venv/bin/python" ]] || { echo "not installed: run tools/motiongen/setup.sh first" >&2; exit 2; }
+if [[ " $* " != *" -h "* ]] && pgrep -f 'app/run\.py' >/dev/null; then echo "Alice is running: ./alice stop first (this needs the graphics card)" >&2; exit 3; fi
+"$here/.venv/bin/python" "$here/generate.py" "$@"
+[[ " $* " == *" -h "* ]] || "$root/tools/blender/run" edit --batch "$here/work/recipes.json"
