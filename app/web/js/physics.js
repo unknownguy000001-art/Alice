@@ -646,6 +646,7 @@ export class Body {
     const headroom = Math.max(this.H * 0.95, this.extentUp || 0), ceil = this.ceilY;
     if (this.y - headroom < ceil && this.vy < 0) {
       this.y = ceil + headroom;
+      if (this.vy < -400) this.events.push({ kind: 'hit', where: 'ceiling', impact: Math.round(-this.vy) });
       this.vy = -this.vy * S.bounce_ceiling;
       this.vx *= 0.7;
     }
@@ -791,8 +792,13 @@ export class Body {
   }
 
   wallClamp(hw, W) {
-    if (this.x < hw) { this.x = hw; if (this.vx < 0) this.vx = -this.vx * this.S.bounce_wall; }
-    if (this.x > W - hw) { this.x = W - hw; if (this.vx > 0) this.vx = -this.vx * this.S.bounce_wall; }
+    const side = this.x < hw ? -1 : this.x > W - hw ? 1 : 0;
+    if (!side) return;
+    this.x = side < 0 ? hw : W - hw;
+    if (this.vx * side > 0) {
+      if (this.vx * side > 400) this.events.push({ kind: 'hit', where: 'wall', impact: Math.round(this.vx * side) });
+      this.vx = -this.vx * this.S.bounce_wall;
+    }
   }
 
   // Room to walk on the current platform before the edge (or the screen side).

@@ -46,6 +46,16 @@ PRESET = {'kind': 'preset', 'label': 'Frame rate', 'note': 'Sets all the frame r
           'presets': [{'id': i, 'label': label, 'values': preset_keys(v)} for i, label, v in PRESETS]}
 
 
+# The Sound tab's per-action rows (sound_choices.toml; the widget asks the host for the rest): [(kind, label)] per group.
+SOUND_ACTIONS = (
+    [('picked_up', 'You pick her up'), ('head_pat', 'A head pat'), ('poke', 'A poke'), ('landing', 'She lands'),
+     ('landing_hard', 'A hard landing, or a wall')],
+    [('muted', 'You turn her down or mute her'), ('unmuted', 'She can be heard again'), ('welcome_back', 'You are back'),
+     ('charger', 'The charger goes in'), ('chime', 'Other reactions')],
+    [('timer', 'A timer ends'), ('alarm', 'An alarm'), ('break', 'Time for a break')],
+)
+
+
 def buttons(*names):
     return {'kind': 'buttons', 'names': list(names)}
 
@@ -172,11 +182,9 @@ TABS = [
                         ('sound.pack', 'Sound pack', 'Default: Kenney’s chimes. Others: your private packs in ~/.config/alice/sounds/ (voices and chimes; tools/make_sound_pack.py). Switches at once. Amitaro pack — Voice: Amitaro’s Voice Material Studio (https://amitaro.net/).', {'choices': sound.packs}),
                         ('sound.volume', 'Volume', 'Of all her sounds, under the mixer’s own volume for her.', {'min': 0, 'max': 1, 'step': 0.05, 'scale': 100, 'unit': '%'}),
                         ('sound.pitch_vary', 'A little different each time', 'Higher or lower, up to this much.', {'min': 0, 'max': 0.2, 'step': 0.01, 'scale': 100, 'unit': '%'})]),
-        ('When', [('sound.picked_up', 'You pick her up', '', {}),
-                  ('sound.head_pat', 'A head pat', '', {}),
-                  ('sound.poke', 'A poke', '', {}),
-                  ('sound.landing', 'She lands', 'After a fall or a throw.', {}),
-                  ('sound.chime', 'Some reactions', 'The charger goes in, you are back, she can be heard again.', {})]),
+        ('Touch & motion', [{'kind': 'sound_actions', 'actions': SOUND_ACTIONS[0]}]),
+        ('Reactions', [{'kind': 'sound_actions', 'actions': SOUND_ACTIONS[1]}]),
+        ('Timers & alarms', [{'kind': 'sound_actions', 'actions': SOUND_ACTIONS[2]}]),
         ('In the mixer', [('sound.keep_open', 'Her stream stays open', 'An open stream keeps the sound chip awake. Closed, she is not in the mixer until her next sound: use the mute switch here or in the tray.',
                            {'choices': [('mains', 'On mains power'), ('always', 'Always'), ('short', '30 s after a sound')]})]),
     ]),
@@ -262,7 +270,7 @@ TABS = [
 # the tab of an option that is not described above, by its section
 HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour',
         'dance': 'music', 'sound': 'sound', 'timers': 'timers', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
-NOT_ROWS = {'avatar.model'}                        # the cards on the Models tab
+NOT_ROWS = {'avatar.model', 'sound.actions'}      # the cards on the Models tab; the per-action sound rows (sound_choices.toml, not settings)
 TWICE = {'behavior.night_start', 'behavior.night_end'}       # her night is also her quiet hours: Behaviour and Awareness
 
 

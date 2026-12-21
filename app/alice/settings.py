@@ -75,6 +75,35 @@ CHANGED = [
 ]
 
 
+# Settings that are gone. upgrade() takes them out of your file (after handing their values on), load() ignores them quietly.
+RETIRED = {('sound', k) for k in ('picked_up', 'head_pat', 'poke', 'landing', 'chime')}   # 2026-12-21: per-action sound choices
+
+
+def _retire(lines, user):
+    """Hand on the values of RETIRED settings still in the user's file (the old sound switches: a false one becomes
+    mode off in sound_choices.toml), then remove their lines. Returns what was removed."""
+    gone = {f'{sec}.{key}': user[sec][key] for sec, key in RETIRED if isinstance(user.get(sec), dict) and key in user[sec]}
+    if not gone:
+        return []
+    from . import sound
+    try:
+        sound.migrate_switches({k.split('.', 1)[1]: v for k, v in gone.items() if k.startswith('sound.')})
+    except OSError:
+        return []                                 # not handed on: keep the lines for the next start
+    sec, skip, keep = None, False, []
+    for line in lines:
+        if (m := _SECTION.match(line)):
+            sec, skip = m.group(1), False
+        elif (k := _KEY.match(line)):
+            skip = (sec, k.group(1)) in RETIRED
+        elif not (line.startswith(' ') and line.strip().startswith('#')):
+            skip = False
+        if not (sec and skip):
+            keep.append(line)
+    lines[:] = keep
+    return [f'{k}: retired' for k in sorted(gone)]
+
+
 def _migrate(lines, user, defaults):
     changed = []
     for sec, key, old, new in CHANGED:
@@ -103,7 +132,7 @@ def upgrade(path):
         return []                                 # broken file: leave it alone (load() reports it)
     lines = text.splitlines()
     defaults = _default_lines()
-    added = _migrate(lines, user, defaults)
+    added = _retire(lines, user) + _migrate(lines, user, defaults)
     stamp = f'# added by Alice {datetime.date.today().isoformat()} (new setting)'
     for sec, keys in defaults.items():
         have = user.get(sec)
@@ -147,7 +176,11 @@ def load():
         load.added = upgrade(p)
     try:
         with open(p, 'rb') as f:
-            _merge(s, tomllib.load(f), '', errors)
+            user = tomllib.load(f)
+        for sec, key in RETIRED:
+            if isinstance(user.get(sec), dict):
+                user[sec].pop(key, None)
+        _merge(s, user, '', errors)
     except (OSError, tomllib.TOMLDecodeError) as e:
         errors.append(f'{p}: {e} (using defaults)')
     return s, errors

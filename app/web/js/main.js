@@ -1282,6 +1282,8 @@ function onBodyEvent(ev) {
     mood('surprised', 0.6, 1000, 0);                    // her hands had to move to another edge
   } else if (ev.kind === 'bounce') {
     anim.once('land', { fade: 0.05, fadeOut: 0.2 });
+  } else if (ev.kind === 'hit') {                       // a screen edge (wall, ceiling) hit hard: the hard landing's sound and cooldown
+    if (ev.impact > 1100) send('sound', { kind: 'landing_hard' });
   } else if (ev.kind === 'fall') {
     if (!brain.expectFall) mood('surprised', 0.6);
   } else if (ev.kind === 'jump' || ev.kind === 'takeoff') {

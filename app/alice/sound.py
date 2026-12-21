@@ -228,6 +228,54 @@ def check_choice(kind, field, v):
     return None, f'unknown field {field!r}'
 
 
+def read_choices():
+    """{pack: {action: {field: value}}} from sound_choices.toml ({} if there is none). OSError, ValueError (broken)."""
+    import tomllib
+    try:
+        with open(choices_path(), 'rb') as f:
+            return tomllib.load(f)
+    except FileNotFoundError:
+        return {}
+
+
+def write_choices(all_choices):
+    """All your choices into sound_choices.toml (OSError if it can't)."""
+    path = choices_path()
+    out = ['# Her sound per action, as you chose it (the Sound tab, or by hand). Per pack: [<pack>.<action>].',
+           '# What you leave out comes from the pack. mode: off, voice, effect or both; volume and chance 0..1;',
+           '# cooldown in seconds; voices and effects: files (your library: ~/Music/alice-sounds/). Delete a section: back to the pack.', '']
+    for pack, kinds in sorted(all_choices.items()):
+        for kind, fields in sorted((kinds or {}).items()):
+            if fields:
+                out.append(f'[{_toml(pack)}.{_toml(kind)}]')
+                out += [f'{k} = {_toml(v)}' for k, v in fields.items()] + ['']
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.tmp', 'w') as f:
+        f.write('\n'.join(out))
+    os.replace(path + '.tmp', path)
+
+
+# The old [sound] switches (until 2026-12-21) and the actions each one silenced.
+SWITCHES = {'picked_up': ('picked_up',), 'head_pat': ('head_pat',), 'poke': ('poke',), 'landing': ('landing', 'landing_hard'),
+            'chime': ('chime', 'charger')}
+
+
+def migrate_switches(old):
+    """old: {switch: value} from a settings file that still has them. A false one: its actions off in every pack."""
+    off = [k for sw, v in old.items() if v is False for k in SWITCHES.get(sw, ())]
+    if not off:
+        return []
+    try:
+        all_choices = read_choices()
+    except ValueError as e:
+        raise OSError(f'sound_choices.toml is broken: {e}')
+    for pack, _title in packs():
+        for k in off:
+            all_choices.setdefault(pack, {}).setdefault(k, {})['mode'] = 'off'
+    write_choices(all_choices)
+    return off
+
+
 def amitaro_labels(path):
     """{file name: what it says} from an Amitaro voice list (voice_list_*.txt: "  text<TAB>file.wav")."""
     out = {}
@@ -352,13 +400,9 @@ class Sound:
         return {k: {'pack': self.defaults(k), 'mine': dict(self.choices.get(k, {})), 'now': self.action(k)} for k in KINDS}
 
     def load_choices(self):
-        import tomllib
         try:
-            with open(choices_path(), 'rb') as f:
-                self.all_choices = tomllib.load(f)
-        except FileNotFoundError:
-            self.all_choices = {}
-        except (OSError, tomllib.TOMLDecodeError) as e:
+            self.all_choices = read_choices()
+        except (OSError, ValueError) as e:
             self.h.log('error', where='sound', msg=f'sound_choices.toml: {e}: the pack\'s choices instead'); self.all_choices = {}
         self.choices = {}
         for kind, fields in (self.all_choices.get(self.pack) or {}).items():
@@ -396,20 +440,8 @@ class Sound:
         return self.save_choices()
 
     def save_choices(self):
-        path = choices_path()
-        out = ['# Her sound per action, as you chose it (the Sound tab, or by hand). Per pack: [<pack>.<action>].',
-               '# What you leave out comes from the pack. mode: off, voice, effect or both; volume and chance 0..1;',
-               '# cooldown in seconds; voices and effects: files (your library: ~/Music/alice-sounds/). Delete a section: back to the pack.', '']
-        for pack, kinds in sorted(self.all_choices.items()):
-            for kind, fields in sorted((kinds or {}).items()):
-                if fields:
-                    out.append(f'[{_toml(pack)}.{_toml(kind)}]')
-                    out += [f'{k} = {_toml(v)}' for k, v in fields.items()] + ['']
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path + '.tmp', 'w') as f:
-                f.write('\n'.join(out))
-            os.replace(path + '.tmp', path)
+            write_choices(self.all_choices)
         except OSError as e:
             self.h.log('error', where='sound', msg=f'sound_choices.toml: {e}'); return str(e)
         self.load_choices()
@@ -536,8 +568,6 @@ class Sound:
             return 'sounds off'
         if S['muted']:
             return 'muted'
-        if not S.get({'landing_hard': 'landing', 'charger': 'chime'}.get(kind, kind), True):
-            return 'this kind is off'
         if self.h.strength() == 'focus':
             return 'focus'
         if self.h.senses.is_quiet():
