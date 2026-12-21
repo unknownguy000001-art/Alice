@@ -181,6 +181,7 @@ transition_seconds = 2   # blend between dances (Mate Engine: 2)
 on = true             # she makes sounds at all
 muted = false         # the mute switch (Tray > Mute her, the panel): no sound at all; she notices it like a mute in the mixer
 volume = 0.6          # all her sounds (0..1), under the mixer's own volume for her
+pack = "default"      # her sound pack: "default" (Kenney), or a private pack in ~/.config/alice/sounds/<pack>/ (tools/make_sound_pack.py)
 picked_up = true      # when you pick her up
 head_pat = true       # a head pat
 poke = true           # a poke

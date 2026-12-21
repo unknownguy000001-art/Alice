@@ -60,6 +60,15 @@ def main():
     return 0 if done else 1
 
 
+PRIVATE = '''## Private packs (on your disk only, never in the repo)
+
+Made by `tools/make_sound_pack.py` in `~/.config/alice/sounds/<pack>/`, picked on the Sound tab. Sources: `docs/sound-sources.md`.
+
+- Voice: Amitaro's Voice Material Studio (https://amitaro.net/) (pack "amitaro"; credit required, files may not be passed on)
+- Sound Effect Lab (https://soundeffect-lab.info/): no credit needed; files may not be passed on, so private packs only
+'''
+
+
 def write_credits(spec):
     os.makedirs(OUT, exist_ok=True)
     lines = ['# Her sounds: where they come from', '',
@@ -70,7 +79,7 @@ def write_credits(spec):
         lines += [f"## {p['title']}", '', f"- By {p['author']}, {p['url']}", f"- Licence: {p['licence']}",
                   f"- {'Used' if p.get('confirmed') else 'Not used until its licence is confirmed'}: {', '.join(used)}", '']
     with open(os.path.join(OUT, 'CREDITS.md'), 'w') as f:
-        f.write('\n'.join(lines))
+        f.write('\n'.join(lines) + '\n' + PRIVATE)
 
 
 if __name__ == '__main__':

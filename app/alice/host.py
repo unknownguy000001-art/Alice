@@ -884,6 +884,8 @@ class Alice:
         self.watch_notifications()
         if old['sound']['muted'] != self.settings['sound']['muted']:
             self.senses.own_sound(muted=self.settings['sound']['muted'], how='switch')
+        if old['sound'].get('pack') != self.settings['sound'].get('pack'):
+            self.sound.load_list()                   # another sound pack: live, no restart
         self.sound.configure()
         self.watch_idle()
         if old['avatar']['height'] != self.settings['avatar']['height'] or old['physics'] != self.settings['physics']:

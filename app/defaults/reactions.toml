@@ -25,7 +25,8 @@
 # look          where she looks a moment: "window" (the one it is about), "notification" (where Noctalia shows them),
 #               "you", "cursor", "left", "right", "up", "down"; look_seconds (2.5)
 # line          a kind of line from app/defaults/messages.json, in her speech bubble (never in Focus)
-# sound         one of her sounds: chime, poke, head_pat, picked_up, landing ([sound] in the settings; never in Focus or
+# sound         one of her sounds: chime, poke, head_pat, picked_up, landing, muted (a pout), unmuted (happy; a pack
+#               without it: chime) ([sound] in the settings and pack; never in Focus or
 #               quiet hours)
 # cooldown      seconds before this one may come again
 # keep          seconds it may wait while she can't show it (dragged, the panel open); 0: now or never
@@ -171,7 +172,7 @@ mood = "happy"
 mood_seconds = 4
 clip = "emote: Happy (Sachi, CC0)"
 line = "unmuted"
-sound = "chime"
+sound = "unmuted"
 urgent = true
 cooldown = 20
 keep = 30
@@ -185,6 +186,7 @@ mood_seconds = 3
 look = "up"
 look_seconds = 1.5
 line = "volume_down"
+sound = "muted"
 cooldown = 120
 keep = 10
 

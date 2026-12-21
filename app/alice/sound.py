@@ -1,7 +1,8 @@
 """Her own sound (Phase 3, round 3.5): a stream under her name in the mixer, played by a small process of its own.
 
 The host side (`Sound`) decides whether she may make a sound now and which file: app/defaults/sounds.json, the files
-copied in by tools/import_sounds.py (assets/sounds/), a slight change of pitch, the volume of the kind and [sound]
+copied in by tools/import_sounds.py (assets/sounds/) or a private pack ([sound] pack, ~/.config/alice/sounds/<pack>/,
+made by tools/make_sound_pack.py), a slight change of pitch, the volume of the kind and [sound]
 volume. It never waits: it writes one short line to the player and goes on.
 
 The player is this file run as its own process (`python3 -m alice.sound NAME`), so that nothing about audio can ever
@@ -22,7 +23,30 @@ import json, os, random, select, subprocess, sys, time, wave
 RATE, CHUNK = 48000, 480          # 10 ms
 SHORT_S = float(os.environ.get('ALICE_SOUND_SHORT') or 30)   # her stream closes this long after her last sound (tests: shorter)
 LEAD = 0.03                       # write this far ahead of what is heard
-KINDS = ('picked_up', 'head_pat', 'poke', 'landing', 'landing_hard', 'chime', 'alarm', 'timer', 'break')
+KINDS = ('picked_up', 'head_pat', 'poke', 'landing', 'landing_hard', 'chime', 'alarm', 'timer', 'break', 'muted', 'unmuted')
+FALLBACK = {'unmuted': 'chime'}               # a pack without this kind plays that one instead
+PACKS_DIR = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'alice', 'sounds')
+
+
+def packs():
+    """[(id, title)]: "default" (the Kenney sounds of assets/sounds/) and every private pack, ~/.config/alice/sounds/<id>/sounds.json."""
+    out = [('default', 'Default (Kenney)')]
+    try:
+        names = sorted(os.listdir(PACKS_DIR))
+    except OSError:
+        names = []
+    for n in names:
+        try:
+            with open(os.path.join(PACKS_DIR, n, 'sounds.json')) as f:
+                out.append((n, json.load(f).get('title') or n))
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def pack_file(kind, x):
+    """The WAV of one entry of a private pack, in its folder: "file", else made from "src" by tools/make_sound_pack.py."""
+    return x.get('file') or f"{kind}-{os.path.splitext(os.path.basename(x['src']))[0]}.wav"
 ALARMS = ('alarm', 'timer', 'break')         # these get past Focus and quiet hours (when [timers] sound is on)
 
 
@@ -182,19 +206,55 @@ class Sound:
         self.load_list()
 
     def load_list(self):
-        try:
-            with open(os.path.join(self.root, 'app', 'defaults', 'sounds.json')) as f:
-                spec = json.load(f)
-        except (OSError, ValueError) as e:
-            self.h.log('error', where='sound', msg=f'sounds.json: {e}'); spec = {'packs': {}, 'sounds': {}}
+        """[sound] pack: "default" is app/defaults/sounds.json (Kenney, assets/sounds/); any other is a private pack,
+        ~/.config/alice/sounds/<pack>/sounds.json (never in the repo). Each file: path, gain, pitch_vary (None: [sound]
+        pitch_vary), chance (0..1: how often it plays), voice (a voice is tried first; when its chance says no, a chime of the same kind)."""
         self.files = {}
-        for kind, xs in spec['sounds'].items():
-            for x in xs:
-                p = os.path.join(self.root, 'assets', 'sounds', x['pack'], os.path.splitext(x['file'])[0] + '.wav')
-                if spec['packs'].get(x['pack'], {}).get('confirmed') and os.path.isfile(p):
-                    self.files.setdefault(kind, []).append((p, float(x.get('gain', 1))))
+        pack = str(self.h.settings['sound'].get('pack') or 'default')
+        if pack != 'default':
+            try:
+                with open(os.path.join(PACKS_DIR, pack, 'sounds.json')) as f:
+                    spec = json.load(f)
+                for kind, xs in spec['sounds'].items():
+                    for x in xs:
+                        p = os.path.join(PACKS_DIR, pack, pack_file(kind, x))
+                        if os.path.isfile(p):
+                            self.files.setdefault(kind, []).append(self._entry(p, x))
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                self.h.log('error', where='sound', msg=f'pack {pack}: {e}: the default sounds instead')
+                self.files, pack = {}, 'default'
+        if pack == 'default':
+            try:
+                with open(os.path.join(self.root, 'app', 'defaults', 'sounds.json')) as f:
+                    spec = json.load(f)
+            except (OSError, ValueError) as e:
+                self.h.log('error', where='sound', msg=f'sounds.json: {e}'); spec = {'packs': {}, 'sounds': {}}
+            for kind, xs in spec['sounds'].items():
+                for x in xs:
+                    p = os.path.join(self.root, 'assets', 'sounds', x['pack'], os.path.splitext(x['file'])[0] + '.wav')
+                    if spec['packs'].get(x['pack'], {}).get('confirmed') and os.path.isfile(p):
+                        self.files.setdefault(kind, []).append(self._entry(p, x))
         missing = sorted(set(KINDS) - set(self.files))
-        self.h.log('evt', kind='sounds', kinds=len(self.files), **({'missing': missing} if missing else {}))
+        self.h.log('evt', kind='sounds', pack=pack, kinds=len(self.files), **({'missing': missing} if missing else {}))
+
+    @staticmethod
+    def _entry(path, x):
+        vary = x.get('pitch_vary')
+        return {'path': path, 'gain': float(x.get('gain', 1)), 'vary': None if vary is None else float(vary),
+                'chance': float(x.get('chance', 1)), 'voice': bool(x.get('voice'))}
+
+    def pick(self, kind):
+        """One file of this kind, or None (its chance said no)."""
+        es = self.files.get(kind) or self.files.get(FALLBACK.get(kind), [])
+        voices, chimes = [e for e in es if e['voice']], [e for e in es if not e['voice']]
+        if voices:
+            e = random.choice(voices)
+            if random.random() < e['chance']:
+                return e
+        if chimes:
+            e = random.choice(chimes)
+            return e if random.random() < e['chance'] else None
+        return None
 
     # --- may she, and what ---
     def why_not(self, kind):
@@ -216,12 +276,13 @@ class Sound:
 
     def play(self, kind):
         why = self.why_not(kind)
-        files = self.files.get(kind)
-        if why or not files:
+        if why or not (self.files.get(kind) or self.files.get(FALLBACK.get(kind))):
             return why or 'no file'
-        path, gain = random.choice(files)
-        vary = float(self.h.settings['sound']['pitch_vary'])
-        self.send({'play': path, 'gain': round(gain * self.volume(kind), 3), 'rate': round(1 + random.uniform(-vary, vary), 3)})
+        e = self.pick(kind)
+        if not e:
+            return 'chance'
+        vary = float(self.h.settings['sound']['pitch_vary']) if e['vary'] is None else e['vary']
+        self.send({'play': e['path'], 'gain': round(e['gain'] * self.volume(kind), 3), 'rate': round(1 + random.uniform(-vary, vary), 3)})
         return None
 
     def volume(self, kind):
@@ -232,8 +293,13 @@ class Sound:
         files = self.files.get(kind) or self.files.get('alarm')
         if self.why_not(kind) or not files:
             return False
-        path, gain = files[0]
-        self.send({'ring': rid, 'play': path, 'gain': round(gain * self.volume(kind), 3), 'every': every, 'times': times})
+        chimes = [e for e in files if not e['voice']]
+        voices = [e for e in files if e['voice']]
+        if voices:                                          # her voice once ("time's up"), the chime after it
+            v = random.choice(voices)
+            self.send({'play': v['path'], 'gain': round(v['gain'] * self.volume(kind), 3), 'rate': 1})
+        if chimes:
+            self.send({'ring': rid, 'play': chimes[0]['path'], 'gain': round(chimes[0]['gain'] * self.volume(kind), 3), 'every': every, 'times': times})
         return True
 
     def stop(self, rid):

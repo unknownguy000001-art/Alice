@@ -5,6 +5,7 @@ An option that is not described here still shows up: on its section's tab (HOME)
 the comment from app/defaults/settings.toml. So a new setting needs nothing but its line in that file; describing it
 here makes it nicer. tools/paneltest.py checks that every option is on exactly one tab (Quick repeats a few; TWICE)."""
 from . import settings as cfg
+from . import sound
 from .tray import CLIP_MENUS
 
 FPS = [12, 16, 18, 24, 36, 48, 72, 144]            # her real rates: the display's 144 divided by a whole number
@@ -168,6 +169,7 @@ TABS = [
     ]),
     ('sound', 'Sound', 'Her own sounds: a stream called “Alice” in your mixer, where you can turn her down or mute her (she notices). None in Focus or in quiet hours.', [
         ('Her sounds', [('sound.on', 'Sounds', 'Off: she makes none (alarms and timers still ring, see below).', {}), MUTE,
+                        ('sound.pack', 'Sound pack', 'Default: Kenney’s chimes. Others: your private packs in ~/.config/alice/sounds/ (voices and chimes; tools/make_sound_pack.py). Switches at once. Amitaro pack — Voice: Amitaro’s Voice Material Studio (https://amitaro.net/).', {'choices': sound.packs}),
                         ('sound.volume', 'Volume', 'Of all her sounds, under the mixer’s own volume for her.', {'min': 0, 'max': 1, 'step': 0.05, 'scale': 100, 'unit': '%'}),
                         ('sound.pitch_vary', 'A little different each time', 'Higher or lower, up to this much.', {'min': 0, 'max': 0.2, 'step': 0.01, 'scale': 100, 'unit': '%'})]),
         ('When', [('sound.picked_up', 'You pick her up', '', {}),
@@ -287,7 +289,7 @@ def _row(spec, base, clips):
     row = {'key': name, 'label': label, 'note': note, 'default': value, 'kind': _kind(value), **{k: v for k, v in more.items() if not (k == 'note' and not v)}}
     if 'choices' in more:
         row['kind'] = 'choice'
-        row['choices'] = [{'value': v, 'label': t} for v, t in more['choices']]
+        row['choices'] = [{'value': v, 'label': t} for v, t in (more['choices']() if callable(more['choices']) else more['choices'])]
     if 'names' in more:
         row['names'] = {str(k): v for k, v in more['names'].items()}
     if row['kind'] == 'clip':
