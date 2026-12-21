@@ -16,8 +16,9 @@ Built so far: 3.4 (music titles and notifications), 3.5 (her own sound), 3.6 (mu
 Round 3.8 (built 2026-12-21, not tested): sound packs ([sound] pack: Kenney default, or private packs in ~/.config/alice/sounds/<pack>/ built by
 tools/make_sound_pack.py: "amitaro" and "energetic-girl"; voices with chance, chimes; mute/unmute voices), an instant gentle nod while her ear decides,
 docs/sound-sources.md.
-Round A (built 2026-12-21, not tested): sound fixes + the backend for per-action sound choices (see "Round A" below).
-Next: Round B, the per-action sound picker UI on the Sound tab; then the user's tests of 3.4-3.8 + A/B, then Phase 4.**
+Round A (built 2026-12-21, tested by the user: works, the clicks are gone): sound fixes + the backend for per-action sound choices.
+Round B (built 2026-12-21, not tested): the per-action sound picker on Settings > Sound (see "Round B" below).
+Next: the user's tests of Round B, then the Round 3.8 tests, then the merge of `phase-3` into `main`; then Phase 4.**
 Rounds 3.4-3.7 are built in one run without stopping (the user's decision, 2026-12-20): see "Rule for rounds 3.4-3.7" in "Road ahead". The plan, round by round: "Road ahead" at the end of
 this file. What was done: "Phase 3, round 3.0", "... 3.1", "... 3.2" and "... 3.3".
 
@@ -965,6 +966,23 @@ music nod. Map per pack: `python3 tools/make_sound_pack.py --list`. Known: no Ab
   also in Focus and quiet hours, not when muted. Status `sound` now shows pack, mine, converting.
 - Known: hand edits of sound_choices.toml load on the next pack change or restart. The Kenney `landing` thuds in the default pack stay.
   Not done: the UI (Round B), any test.
+
+**Round B (2026-12-21, built, not tested; fast mode: only py_compile / node --check):** the per-action sound picker.
+- Hard hits on the screen's walls and ceiling (> 1100 px/s; physics event `hit`) play `landing_hard`, with its cooldown.
+- The old `[sound]` switches (picked_up, head_pat, poke, landing, chime) are retired (`settings.RETIRED`): on load a false one
+  becomes `mode = "off"` in sound_choices.toml for every pack (landing: + landing_hard; chime: + charger), then its line is
+  removed from settings.toml (logged as `settings-upgraded ... retired`, no warning). why_not() no longer reads them.
+- Sound tab: groups Touch & motion / Reactions / Timers & alarms (`panel.SOUND_ACTIONS`, widget `sound_actions`, in NOT_ROWS);
+  each row: mode pill, ▶ Test (`Sound.test`: one roll, its chance, no cooldown, also in Focus/quiet hours, not muted), Edit.
+  Drawer (one open): volume / chance / cooldown, voices + effects as chips (▶, ×), + Pick sounds, Reset to pack. Saved at once.
+- Picker: `~/Music/alice-sounds/` read once per panel opening (`sound-library`); search (file, folder, Amitaro label); filters
+  Voices / Effects (a folder with voice/lines/セリフ in its name, or an Amitaro label = voice) / This pack (the pack's sounds.json
+  `src` files + yours) / All; at most 120 shown. Ticking a voice into an action that was Off/Effect switches it to Voice/Both.
+- Host messages: panel-do `sound-actions`, `sound-set` ({kind, fields} or {reset}), `sound-test`, `sound-preview`, `sound-library`;
+  back: `sound-actions`, `sound-library`, `sound-said` (a toast).
+- The private packs' `src` paths now point at `~/Music/alice-sounds/` (moved from ~/Projects).
+- Known: a library file is converted (ffmpeg) the first time it is chosen or previewed: its first Test may say "no file ready yet".
+  `sensetest.py` still expects `sound:chime` in some reactions (not run, not checked). paneltest not run.
 
 **Phase 2 is merged (2026-12-20).** Left over from it:
 - **`assets/animations/` stays fully git-ignored for now, CC0 clips included** (the user's decision, 2026-12-20). A fresh checkout needs the downloads:
