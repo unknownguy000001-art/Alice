@@ -651,7 +651,7 @@ class Alice:
     def restart(self):
         """./alice restart, from outside her own unit (stopping that would take the restart with it)."""
         keep = ('WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'HYPRLAND_INSTANCE_SIGNATURE', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_CURRENT_DESKTOP', 'XDG_SESSION_TYPE',
-                'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_DIRS', 'PATH', 'HOME', 'LANG', 'ALICE_LOG', 'ALICE_SETTINGS', 'ALICE_UNIT', 'ALICE_MIND_RECORD')
+                'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_DIRS', 'PATH', 'HOME', 'LANG', 'ALICE_LOG', 'ALICE_SETTINGS', 'ALICE_UNIT', 'ALICE_MIND_RECORD')
         try:
             Gio.Subprocess.new(['systemd-run', '--user', '--collect', '--quiet', *[f'--setenv={k}={os.environ[k]}' for k in keep if os.environ.get(k)],
                                 os.path.join(cfg.ROOT, 'alice'), 'restart'], Gio.SubprocessFlags.NONE)

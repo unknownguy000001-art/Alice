@@ -5,6 +5,7 @@
 #   tools/mindalice stop            stop this version      tools/mindalice check | log      as ./alice check, ./alice log
 #   tools/mindalice times           what you typed, what she said and did, how long it took
 #   tools/mindalice forget          delete that list
+#   tools/mindalice memory          what she remembers about you: memory list [all] | edit NUMBER text | delete NUMBER | clear
 # Her settings here are a copy (~/.config/alice-mind/), made at the first start: your normal Alice's files stay as they are.
 # Your two keys and your own personality.md are still read from ~/.config/alice/.
 set -euo pipefail
@@ -43,6 +44,13 @@ for line in open(sys.argv[1], encoding='utf-8'):
           f"{r['requests']} request(s), {r['tokens_in']} + {r['tokens_out']} tokens{', problem: ' + r['problem'] if r['problem'] else ''}")
 P
     ;;
+  memory) shift
+    cd "$root/app" && exec python3 -c 'import sys
+from alice import settings as cfg
+from alice.mind import character, store
+import os
+who = character.current(cfg.load()[0])
+sys.exit(store.terminal(sys.argv[1:], store.Store(os.path.join(cfg.DATA_DIR, f"memory-{who.key}.db")), who.name))' "$@" ;;
   forget) rm -f "$ALICE_MIND_RECORD"; echo "The list is deleted." ;;
-  *) sed -n '2,9p' "$0"; exit 1 ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
 esac

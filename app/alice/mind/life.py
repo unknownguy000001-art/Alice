@@ -200,14 +200,14 @@ class Life:
 
     # --- the thread ---
     def work(self, name, spec, note, last, event, activity, can):
-        from .mind import cfg, personality
+        from .mind import cfg, character
         log = lambda **kw: self.mind.later(lambda: self.host.log('mind', **kw))
         plan, why, t = None, None, time.monotonic()
         try:
             who = providers.make(name, cfg.CONFIG_DIR, time.sleep)
             who.ready()
-            t_ = tool(spec)
-            messages = [{'role': 'system', 'content': RULES + tools.as_tags(personality())}, {'role': 'user', 'content': f'<now>{note}</now>\nWhat do you do next?'}]
+            t_, text = tool(spec), character.text(self.mind.who())
+            messages = [{'role': 'system', 'content': RULES + tools.as_tags(text)}, {'role': 'user', 'content': f'<now>{note}</now>\nWhat do you do next?'}]
             size = providers.tokens(messages, t_)
             most = who.cost(size, providers.MAX_OUT)
             who.total_s = PATIENCE

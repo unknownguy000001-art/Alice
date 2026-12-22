@@ -21,7 +21,7 @@ OWN = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.c
 TMP = tempfile.mkdtemp(prefix='alice-mindtest-')
 os.environ['XDG_CONFIG_HOME'], os.environ['XDG_STATE_HOME'] = os.path.join(TMP, 'config'), os.path.join(TMP, 'state')
 sys.path[:0] = [os.path.join(ROOT, 'app'), os.path.join(ROOT, 'tools')]
-from alice.mind import apps, feel, mind, providers, tools  # noqa: E402
+from alice.mind import apps, character, feel, mind, providers, store, tools  # noqa: E402
 from alice.mind.budget import CAP, Budget, Spent  # noqa: E402
 from alice.mind.talk import MOST, Talk  # noqa: E402
 
@@ -137,11 +137,11 @@ def the_tag(sp):
 
 class Run:
     """a conversation without her: what was said, what she was told to do"""
-    def __init__(self, sp, provider, act=None, name='talk.json', who='You are a test.'):
+    def __init__(self, sp, provider, act=None, name='talk.json', who='You are a test.', store=None):
         self.said, self.did, self.log, self.slept = [], [], [], []
         self.budget = Budget(os.path.join(TMP, name))
         self.talk = Talk(provider, self.budget, sp, who, act or (lambda w, o: self.did.append((w, o))), lambda n: None,
-                         lambda who, t: self.said.append((who, t)), lambda **kw: self.log.append(kw), self.slept.append)
+                         lambda who, t: self.said.append((who, t)), lambda **kw: self.log.append(kw), self.slept.append, store=store)
 
 
 class Script:
@@ -213,7 +213,7 @@ def talking(sp):
     r = Run(sp, providers.Fake(), name='j.json')
     r.talk.say(MARK + ' wave')
     check('the log has numbers only', MARK not in json.dumps(r.log) and 'Hi hi' not in json.dumps(r.log), r.log[0])
-    who = mind.personality()
+    who = character.text(WHO)
     check('the notes in personality.md are not sent', '<!--' not in who and 'made up' not in who and who.startswith('# '), f'{len(who)} characters')
 
     # the size of a request, with her real character
@@ -300,7 +300,7 @@ def alice(sp):
     check('her name in front of her words is not said', r.said == [('she', 'Fine.')], (r.said, r.did))
     check('kitty is a terminal', mind.situation_text('19:51', 'evening', 'kitty', False, apps.kind('kitty')) == 'It is 19:51 (evening). They are in kitty (a terminal).' and apps.kind('org.kde.konsole') == 'a terminal'
           and apps.kind('firefox') == 'a web browser' and apps.kind('org.gnome.Nautilus') == 'a file manager' and apps.kind('something') is None)
-    who = mind.personality()
+    who = character.text(WHO)
     ex = [tools.read(sp, x)[0] for x in re.findall(r'^You: (.*)$', tools.as_tags(who), re.M)]
     check('personality.md: its examples use only moves and faces she has', OWN_USED or (len(ex) == 6 and all(e['mood'] in sp['moods'] and not re.search(r'[\[(]', e['say']) for e in ex)), [e.get('action') for e in ex])
     check('... none of them announces a move without one', all('action' in e or not feel.announces(e['say']) for e in ex))
@@ -308,6 +308,58 @@ def alice(sp):
     r.talk.say(MARK + ' hi', body=body())
     check("the test version's list has her words; the normal log has none", r.talk.report['she'] == ['Mm.'] and 'Mm.' not in json.dumps(r.log) and MARK not in json.dumps(r.log))
     check('nonsense from the page is not used', feel.usable({'can': 5}, sp['actions']) is None and feel.usable(None, sp['actions']) is None and 'rm' not in feel.usable({**raw, 'can': ['rm', 'sit']}, sp['actions'])['can'])
+
+
+def remembering(sp):
+    print('3c. Her memory')
+    path = os.path.join(TMP, 'data', 'memory-test.db')
+    st = store.Store(path)
+    talk = lambda *a, **k: Run(sp, Script(*a), name=f'm{len(results)}.json', store=store.Store(path), **k)
+    r = talk(words('[happy] Physics, huh?\n[note: They study physics at university]'), words('[none, sad] Oh.\n[note: They have a pet dragon]'), words('Noted.'), words('Fine.'))
+    r.talk.say('i study physics at university'); r.talk.say('my friend broke his arm'); r.talk.say('My name is Quentin. How are you?'); r.talk.say('the password for my bank is ' + MARK)
+    facts = [f[1] for f in st.facts()]
+    check('a fact you told her is kept, also when the model forgets to', facts == ['They study physics at university', 'They said: "My name is Quentin."'], facts)
+    check('one it made up is not', not any('dragon' in f for f in facts))
+    check('nothing with a password in it is kept', MARK not in json.dumps(st.chats()) and len(st.chats()) == 3, len(st.chats()))
+    check('a fact is not said out loud', not any('note' in x[1] for x in r.said), r.said[0])
+    r = talk(words('ok'))
+    check('after a restart: the conversation goes on', len(r.talk.turns) == 3 and r.talk.turns[0][0]['content'] == 'i study physics at university')
+    r.talk.say("what's my name?")
+    sent = r.talk.provider.bodies[0][0][-1]['content']
+    check('... and she is told what she remembers, and that it is all', 'My name is Quentin' in sent and 'You remember nothing else' in sent, sent[:200])
+    r.talk.say('in a private app', private=True)
+    check('in a private app nothing is kept', 'private app' not in json.dumps(st.chats()))
+    old = store.Store(os.path.join(TMP, 'data', 'memory-old.db')); now = time.time()
+    for i in range(300):
+        old.add_chat(f'message {i} about the weather number {i}', 'Mm.', at=now - (300 - i) * 7200)
+    for text, days in (('They like green tea', 90), ('They play the cello', 40), ('They are tired today', 0.2), ('Their sister is called Mia', 200), ('They hate mornings', 3), ('They have an exam in maths', 1), ('They saw a film', 100), ('They drink water', 100)):
+        old.add_fact(text, at=now - days * 86400)
+    old.add_chat('I burned the lasagna completely yesterday', 'Oh no.', at=now - 20 * 86400)
+    t = time.time(); f, c = old.find('do you remember the lasagna?'); took = time.time() - t
+    check('search by words: an old message among 300 is found', [x[1] for x in c][:1] == ['I burned the lasagna completely yesterday'], f'{took * 1000:.0f} ms')
+    check('... and a fact by another form of its word', old.find('do I still play cello?')[0][0][1] == 'They play the cello' and old.find('any sisters?')[0][0][1] == 'Their sister is called Mia')
+    f = [x[1] for x in old.find('hmm')[0]]
+    check('without a hit: the important and the recent ones first', len(f) == store.FACTS and set(f[:3]) <= {'They have an exam in maths', 'Their sister is called Mia', 'They hate mornings'} and 'They saw a film' not in f, f)
+    n = len(old.facts()); old.add_fact('They really like green tea')
+    check('the same fact again: one line, not two', len(old.facts()) == n)
+    big = len(old.words('lasagna weather message cello tea'))
+    check('what goes along with a message stays small', big < 900, f'{big} characters')
+    i = next(f[0] for f in st.facts() if 'Quentin' in f[1])
+    check('edit: your wording counts', st.edit(i, 'Their name is Quentin Zog') and 'Quentin Zog' in st.words('name'))
+    talk(words('Hi Quentin.')).talk.say('quentin here')
+    st.delete(next(f[0] for f in st.facts() if 'Quentin' in f[1])); st.delete(st.facts()[0][0])
+    raw = b''.join(open(os.path.join(TMP, 'data', x), 'rb').read() for x in os.listdir(os.path.join(TMP, 'data')) if 'test' in x)
+    check('deleted: gone from the file too, with the messages it came from', not re.search(rb'Zog|physics', raw), re.findall(rb'.{0,20}(?:Zog|physics).{0,10}', raw)[:2])
+    r = talk(words('ok')); st.clear(); r.talk.say('hello there')
+    check('everything deleted while she runs: she knows nothing of it any more', 'You remember nothing about them yet' in r.talk.provider.bodies[0][0][-1]['content'] and len(r.talk.provider.bodies[0][0]) == 2)
+    check('only you can read the file', os.stat(path).st_mode & 0o777 == 0o600 and os.stat(os.path.dirname(path)).st_mode & 0o777 == 0o700)
+    conf = os.path.join(TMP, 'config', 'alice'); os.makedirs(conf, exist_ok=True)
+    if not OWN_USED:
+        for f, t in (('personality.md', '<!-- # Not this -->\n# Personality: Mira\nx'), ('personality-other.md', '# Alice\ny')):
+            open(os.path.join(conf, f), 'w').write(t)
+        k = lambda n: tuple(character.current({'mind': {'personality': n}}))[:2]
+        check('two personality files: each with its own name and memory', (k(''), k('mira'), k('other'), k('../../etc')) == (('mira', 'Mira'), ('mira', 'Mira'), ('other', 'Alice'), ('mira', 'Mira')), [k(''), k('other')])
+        [os.remove(os.path.join(conf, f)) for f in ('personality.md', 'personality-other.md')]
 
 
 class PretendCloudflare:
@@ -553,7 +605,7 @@ def live(a):
     txt = ''.join(open(f, errors='replace').read() for f in files)
     check('what you typed is in none of her other files', MARK not in txt and 'please wave' not in txt, f'{len(files)} files, {len(txt) // 1000} kB')
     txt += said_status + open(record).read()
-    check('no line of her personality.md is in any of them', not any(x.strip() in txt for x in mind.personality().splitlines() if len(x) > 25))
+    check('no line of her personality.md is in any of them', not any(x.strip() in txt for x in character.text(WHO).splitlines() if len(x) > 25))
     check('the token, the account id and the address are in none of her files', not any(x in txt for x in (KEY, ID, '/accounts/', 'Bearer ')))
 
 
@@ -568,9 +620,10 @@ if __name__ == '__main__':
     if a.own:                                    # (a link, not a copy)
         os.makedirs(os.path.join(TMP, 'config', 'alice'), mode=0o700, exist_ok=True)
         os.symlink(OWN, os.path.join(TMP, 'config', 'alice', 'personality.md'))
-    print('personality:', 'your own' if a.own else 'the example', '' if (mind.personality_path() != mind.DEFAULT_PERSONALITY) == a.own else 'WRONG FILE')
+    WHO = character.current({})
+    print('personality:', 'your own' if a.own else 'the example', '' if (WHO.path != character.DEFAULT) == a.own else 'WRONG FILE')
     SP = spec()
-    budget(); the_tag(SP); talking(SP); alice(SP); https(SP)
+    budget(); the_tag(SP); talking(SP); alice(SP); remembering(SP); https(SP)
     if a.live:
         live(a)
     print(f'{sum(results)} of {len(results)} passed')

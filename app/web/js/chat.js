@@ -18,6 +18,10 @@ const CSS = `
 #chat .log { max-height: 260px; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; }
 #chat .log:empty { display: none; }
 #chat .log p { margin: 0; padding: 6px 10px; border-radius: 12px; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; cursor: text; }
+#chat .log[hidden] { display: none; }
+#chat .book div { display: flex; gap: 4px; align-items: flex-start; }
+#chat .book div p { flex: 1; min-width: 0; max-width: none; padding: 4px 8px; border: 1px solid transparent; outline: none; }
+#chat .book div p:focus { border-color: var(--acc); background: var(--bg2); }
 #chat .you { align-self: flex-end; background: var(--bg2); }
 #chat .she { align-self: flex-start; border: 1px solid var(--line); }
 #chat .log p.note { align-self: center; max-width: 100%; padding: 2px 6px; color: var(--dim); font-size: 11.5px; text-align: center; }
@@ -32,10 +36,11 @@ const STAYS = new Set(['sit', 'sitfloor', 'dangle', 'lie', 'lean', 'stand', 'vis
 export function startChat(c) {
   const el = document.createElement('div'), make = (tag, cls = '', text = '') => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
   el.id = 'chat'; el.hidden = true;
-  const head = make('header'), info = make('span'), fresh = make('button', '', 'New'), close = make('button', '', 'Close');
+  const head = make('header'), info = make('span'), fresh = make('button', '', 'New'), mem = make('button', '', 'Memory'), close = make('button', '', 'Close');
   const log = make('div', 'log'), field = make('textarea'), wait = make('p', 'note', '...');
-  fresh.title = 'Start over: she forgets this conversation'; field.maxLength = 1000; field.placeholder = 'Say something to her (Enter sends)';
-  head.append(info, fresh, close); el.append(head, log, field);
+  fresh.title = 'A new conversation. What she remembers about you stays'; mem.title = 'What she remembers about you: change it, delete it'; field.maxLength = 1000; field.placeholder = 'Say something to her (Enter sends)';
+  const book = make('div', 'log book'); book.hidden = true;
+  head.append(info, fresh, mem, close); el.append(head, book, log, field);
   let at = [0, 0], moved = null, styled = false, thinks = 0, typed = -1e9;
 
   const rect = () => (el.hidden ? null : { x: at[0], y: at[1], width: el.offsetWidth, height: el.offsetHeight });
@@ -129,6 +134,23 @@ export function startChat(c) {
     log.scrollTop = log.scrollHeight;
   }
 
+  // what she remembers about you (store.py): click a line to change it, Enter keeps it
+  const memory = (o) => send('mind', { what: 'memory', ...o });
+  function showMemory(m) {
+    const rows = m.facts.map((f) => {
+      const row = make('div'), p = make('p', '', f.text), x = make('button', '', 'Delete');
+      p.contentEditable = 'plaintext-only'; p.title = 'Click to change it, Enter keeps it';
+      p.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); p.blur(); } });
+      p.addEventListener('blur', () => { const t = p.textContent.trim(); if (t && t !== f.text) memory({ do: 'edit', id: f.id, text: t }); else p.textContent = f.text; });
+      x.addEventListener('click', () => memory({ do: 'delete', id: f.id }));
+      row.append(p, x); return row;
+    });
+    const all = make('button', '', 'Delete everything'); let sure = false;
+    all.addEventListener('click', () => { if (sure) memory({ do: 'clear' }); else { sure = true; all.textContent = 'Really delete everything? Click again'; } });
+    book.replaceChildren(make('p', 'note', m.facts.length ? `What ${m.name} remembers about you, and ${m.chats} messages` : `${m.name} remembers nothing about you yet (${m.chats} messages)`), ...rows, ...(m.facts.length || m.chats ? [all] : []));
+  }
+  mem.addEventListener('click', () => { book.hidden = !book.hidden; log.hidden = !book.hidden; mem.textContent = book.hidden ? 'Memory' : 'Chat'; if (!book.hidden) memory({ do: 'list' }); });
+
   // what happens on the box is not on her (unless you are dragging her across it)
   for (const type of ['mousedown', 'mousemove', 'mouseup', 'contextmenu', 'wheel']) {
     el.addEventListener(type, (e) => {
@@ -158,6 +180,7 @@ export function startChat(c) {
     if (m.show === true) show(); else if (m.show === false) hide();
     if (m.view) view(m.view);
     if (m.typed) say(m.typed);
+    if (m.memory) showMemory(m.memory);
     if (m.said) {
       add(m.said.who === 'she' ? 'she' : 'note', m.said.text);
       clearTimeout(thinks);

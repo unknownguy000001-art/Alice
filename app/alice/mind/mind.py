@@ -9,24 +9,13 @@ import json, os, queue, re, threading, time
 from gi.repository import GLib
 
 from .. import settings as cfg
-from . import apps, feel, providers, tools
+from . import apps, character, feel, providers, tools
 from .budget import Budget
 from .life import Life
+from .store import Store
 from .talk import NO_BODY, Talk
 
-DEFAULT_PERSONALITY = os.path.join(cfg.ROOT, 'app', 'defaults', 'personality.md')
 BODY_S = 3                                      # she answers an order at once; a page that doesn't is gone
-
-
-def personality_path():
-    own = os.path.join(cfg.CONFIG_DIR, 'personality.md')
-    return own if os.path.exists(own) else DEFAULT_PERSONALITY
-
-
-def personality():
-    """her character for the model, without the <!-- notes --> that are only for you"""
-    with open(personality_path(), encoding='utf-8') as f:
-        return re.sub(r'<!--.*?-->\n?', '', f.read(), flags=re.S).strip()
 
 
 def situation_text(clock, part, app, back, kind=None):
@@ -42,11 +31,23 @@ class Mind:
         self.round = 0                           # 'New' starts another one: what still comes from the one before is dropped
         self.budget = Budget(os.path.join(cfg.STATE_DIR, 'mind-requests.json'))
         self.talked = -1e9                       # when you last wrote, or she answered
+        self.stores = {}                         # her memory, of the personality she has now
         self.life = Life(self)                   # her own plans
 
     # --- main loop ---
     def option(self, k):
         return str(self.host.settings.get('mind', {}).get(k, ''))
+
+    def who(self):
+        """the personality she has now (character.py)"""
+        return character.current(self.host.settings)
+
+    def store(self, who=None):
+        """her memory: a file for each personality"""
+        who = who or self.who()
+        if self.stores.get('key') != who.key:
+            self.stores = {'key': who.key, 'store': Store(os.path.join(cfg.DATA_DIR, f'memory-{who.key}.db'))}
+        return self.stores['store']
 
     def view(self):
         """what the chat box shows about her mind"""
@@ -83,9 +84,22 @@ class Mind:
             self.warm()
         elif what == 'life':                     # her page wants a plan (life.js)
             self.life.want(m)
-        elif what == 'new':                      # start over: she forgets this conversation
+        elif what == 'new':                      # a new conversation; what she remembers stays
             self.round += 1
+            self.store().meta('fresh', time.time())
             self.inbox.put(None)
+        elif what == 'memory':                   # the list in the chat box: look, change, delete
+            self.memory(m)
+
+    def memory(self, m):
+        st, i = self.store(), m.get('id')
+        if m.get('do') == 'edit' and isinstance(i, int) and isinstance(m.get('text'), str):
+            st.edit(i, m['text'])
+        elif m.get('do') == 'delete' and isinstance(i, int):
+            st.delete(i)
+        elif m.get('do') == 'clear':
+            st.clear()
+        self.host.send('chat', memory={'name': self.who().name, 'facts': [{'id': f[0], 'text': f[1]} for f in st.facts()], 'chats': len(st.chats())})
 
     def warm(self):
         if self.option('provider') == 'cloudflare' and not providers.test_port():
@@ -97,11 +111,15 @@ class Mind:
             self.tell('note', 'Her mind is off. Switch it on in Settings > Behaviour > Her mind.'); return
         if not self.spec:
             self.tell('note', 'She is still waking up. Try again in a moment.'); return
-        self.inbox.put({'text': text, 'provider': p, 'spec': self.spec, 'situation': self.situation(), 'body': body, 'round': self.round, 'at': time.monotonic()})
+        self.inbox.put({'text': text, 'provider': p, 'spec': self.spec, 'situation': self.situation(), 'body': body, 'round': self.round, 'at': time.monotonic(),
+                        'who': self.who(), 'private': self.in_private()})
         self.busy, self.talked = True, time.monotonic()
         self.refresh()
         if not self.thread:
             self.thread = threading.Thread(target=self.work, name='mind', daemon=True); self.thread.start()
+
+    def in_private(self):
+        return (self.host.senses.now().get('app') or {}).get('name') == 'a private app'
 
     def situation(self):
         """What may be told about the moment (docs/decisions.md): the time, the app you are in (never a private one, never a
@@ -179,17 +197,15 @@ class Mind:
             self.later(self.life.talked)
 
     def answer(self, m):
-        who = personality()
-        key = (m['provider'], who, repr(m['spec']))
-        if not self.talk or key != self.key:     # another mind or character: the conversation goes on with it
-            old = self.talk
-            self.talk = Talk(providers.make(m['provider'], cfg.CONFIG_DIR, time.sleep), self.budget, m['spec'], who, self.act, self.window,
-                             tell=self.said, log=lambda **kw: self.later(lambda: self.host.log('mind', **kw)))
-            if old and old.provider.name == m['provider']:
-                self.talk.turns = old.turns
+        who = m['who']
+        text = character.text(who)
+        key = (m['provider'], who, text, repr(m['spec']))
+        if not self.talk or key != self.key:     # another mind or character: with her own memory of what you two said
+            self.talk = Talk(providers.make(m['provider'], cfg.CONFIG_DIR, time.sleep), self.budget, m['spec'], text, self.act, self.window,
+                             tell=self.said, log=lambda **kw: self.later(lambda: self.host.log('mind', **kw)), name=who.name, store=Store(self.store(who).path))
             self.key = key
         self.now, self.first = m, None
-        self.talk.say(m['text'], m['situation'], m['body'], newer=lambda: not self.inbox.empty())
+        self.talk.say(m['text'], m['situation'], m['body'], newer=lambda: not self.inbox.empty(), private=m['private'])
         self.write_down(m)
 
     def said(self, who, text):
