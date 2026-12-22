@@ -229,6 +229,7 @@ class Alice:
             GLib.timeout_add(int(secs * 1000), self.quit)
 
     def start_parts(self):
+        self.senses.screen.start()
         self.parts = Parts(self)
         if self.page_ready:
             self.parts.tell('page')
@@ -390,6 +391,8 @@ class Alice:
                 self.send('command', name='hidden')
             if self.parts:
                 self.parts.tell('page')
+        elif kind == 'shown':                          # she reacted to what is on the screen (react.js)
+            self.senses.screen.shown(self.mind, msg.get('kind', ''), msg.get('n'))
         elif kind == 'evt':
             k = msg.get('kind')
             if k == 'mousemove' and not self.settings['debug']['log_mouse']:
@@ -1202,7 +1205,7 @@ class Alice:
                 k, eq, v = w.partition('=')
                 options[k if eq else {'go_to': 'surface', 'set_mood': 'name', 'say': 'text', 'look': 'at', 'timer': 'minutes', 'alarm': 'at',
                                       'cancel': 'what', 'preview_sound': 'path'}.get(what, 'clip')] = v if eq else w
-        said = {k: senses.Private(v) if k in ('text', 'ja') else v for k, v in options.items()}        # (what she is to say may hold a title)
+        said = {k: senses.Private(v) if k in ('text', 'ja', 'project') else v for k, v in options.items()}        # (what she is to say may hold a title)
         self.log('evt', kind='do', what=what, **({'options': said} if said else {}))
         if what == 'settings':                   # 'settings', 'settings tab=models', 'settings close'
             how = options.get('tab') or options.get('clip') or ''
@@ -1549,6 +1552,7 @@ class Alice:
             return                                     # pactl ended (or we stopped it)
         if 'sink-input' in line:
             self.music_soon()
+        self.senses.screen.audio(line)
         stream.read_line_async(GLib.PRIORITY_LOW, None, self._music_line)
 
     def music_soon(self):

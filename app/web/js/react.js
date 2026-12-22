@@ -8,13 +8,22 @@
 //   - never while you drag her, hold her hand or have the settings open, nor while she sleeps: what still matters a
 //     moment later waits for that (`keep` seconds), the rest is dropped
 //   - in quiet hours only what is urgent; urgent also gets past the strength's limit and wakes her
+//   - what is on your screen (the event 'screen', app/alice/screen.py) has a limit of its own (`screen` seconds): see notice_screen()
 //   - the clip only when she stands around with nothing to do; otherwise just the face, the look and the line
-export const STRENGTH = { focus: { gap: 600, lines: false }, cozy: { gap: 120, lines: true }, playful: { gap: 30, lines: true } };
+import { MOODS } from './act.js';
+
+export const STRENGTH = { focus: { gap: 600, screen: 1200, lines: false }, cozy: { gap: 120, screen: 300, lines: true }, playful: { gap: 30, screen: 150, lines: true } };
+
+// a face of hers (docs/architecture.md) on a model or a version that doesn't have it: what comes nearest
+const NEAREST = { smug: { happy: 0.45, relaxed: 0.3 }, teasing: { happy: 0.6 }, pout: { angry: 0.55, sad: 0.35 }, shy: { happy: 0.4 }, love: { happy: 0.9 }, shocked: { surprised: 1 }, worried: { sad: 0.55, surprised: 0.2 },
+  crying: { sad: 1 }, bored: { relaxed: 0.5, sad: 0.25 }, sleepy: { relaxed: 0.7 } };
+const POINT_MS = 4000, LEAN_MS = 4500;
 
 export class React {
   // c: { act, settings(), busy(urgent) why she can't show anything right now or null, calm() free for a whole clip,
   //      asleep(), sound(kind) one of her sounds (the host decides whether she may), strength() the strength now, log(kind, data) }
-  constructor(c) { this.c = c; this.list = []; this.last = -1e9; this.at = new Map(); this.waiting = null; this.lately = []; this.then = null; }
+  constructor(c) { this.c = c; this.list = []; this.last = -1e9; this.at = new Map(); this.waiting = null; this.lately = []; this.then = null;
+    this.scr = null; this.scrLast = -1e9; this.kinds = new Map(); this.steps = []; this.arm = null; this.lean = null; }
 
   setList(list) { this.list = list || []; }
   strength() { return STRENGTH[this.c.strength?.() || this.c.settings().awareness.strength] || STRENGTH.cozy; }
@@ -25,6 +34,7 @@ export class React {
   }
 
   notice(e, quiet, now = performance.now()) {
+    if (e.what === 'screen') return this.notice_screen(e, quiet, now);
     // (what waits is out of date: the charger went in or out, or the same kind of thing happened again)
     if (this.waiting && (e.what === 'charger' || e.what === this.waiting.e.what) && !this.waiting.r.urgent) this.waiting = null;
     const hits = this.list.filter((r) => this.matches(r, e));
@@ -44,6 +54,97 @@ export class React {
 
   blocked(r, now) {
     return this.c.busy(r.urgent) || (!r.urgent && now - this.last < this.strength().gap * 1000 ? 'too soon after another' : null);
+  }
+
+  // --- what is on your screen: a card { kind, n, line, face, move, every, big, dull, night } (app/alice/screen.py) ---
+  // Quiet in calls, over a fullscreen window and in a focus session, except for something big (a scam). At night softly and a third as often.
+  notice_screen(e, quiet, now) {
+    const c = e.card, no = (why) => this.c.log('react', { to: `screen: ${c?.kind}`, not: why }), S = this.strength();
+    if (!c) return;
+    if (!this.c.settings().awareness.react) return no('switched off');
+    const since = now - (this.kinds.get(c.kind) ?? -1e9);
+    if (since < c.every * 60000) return no('not again so soon');
+    if (!c.big) {
+      if (e.call) return no('a call');
+      if (this.c.fullscreen?.()) return no('fullscreen');
+      if (!S.lines) return no('focus');
+      const soft = quiet && !c.night ? 3 : 1;
+      if (now - this.scrLast < S.screen * 1000 * soft * (c.dull ? 2 : 1)) return no('too soon after another');
+    }
+    this.play({ ...c, at: e.at }, now, c.big ? 15000 : 5000);
+  }
+
+  // Shows a card: now, or as soon as she can within `keep` ms.   card.urgent: also wakes her
+  play(card, now = performance.now(), keep = 5000) {
+    if (this.scr?.card.big && !card.big) return false;
+    this.scr = { card, until: now + keep };
+    return this.trying(now);
+  }
+  trying(now) {
+    const { card, until } = this.scr;
+    // (climbing or flying she can look, pull a face and speak; only her body has to wait)
+    const why = this.c.busy(!!card.urgent);
+    if (why && why !== 'on the move') {
+      if (now > until) { this.scr = null; this.c.log('react', { to: `screen: ${card.kind}`, not: why }); }
+      return false;
+    }
+    this.scr = null; this.last = now; if (!card.apart) this.scrLast = now;       // (Claude Code has nothing to do with how often she may speak of your screen)
+    this.kinds.set(card.kind, now);
+    this.enact(card, now);
+    return true;
+  }
+  face(name, seconds) {
+    const { act } = this.c;
+    if (name === 'neutral' || MOODS.includes(name)) return act.set_mood(name, { level: 0.9, seconds }, 'sense');
+    act.set_mood('neutral', {}, 'sense');
+    for (const [k, v] of Object.entries(NEAREST[name] || { happy: 0.5 })) this.c.mood?.(k, v, seconds * 1000, 0);
+    if (name === 'shy' || name === 'love') this.c.blush?.(0.7, seconds * 1000);
+  }
+  // Her eyes first, then her face, then the line, then she goes: what she does has a cause you can see.
+  enact(card, now) {
+    const { act } = this.c, away = card.move === 'sulk';
+    if (this.c.asleep()) act.do('wake', {}, 'sense');
+    this.look = { at: this.c.place?.(card.at) ? card.at : card.at ? 'active' : 'you', until: now + 6000 };
+    if (!this.c.place?.(this.look.at)) this.look.at = 'you';
+    act.do('look', { at: this.look.at, seconds: card.line ? 2.2 : 4 }, 'sense');
+    this.face(card.face, 6);
+    this.steps = [{ at: now + 350, do: () => this.speak(card) }];
+    if (this.look.at !== 'you' && !away) this.steps.push({ at: now + 2300, do: () => act.do('look', { at: 'you', seconds: 2 }, 'sense') });        // (does he notice?)
+    const [how, action, label] = String(card.move || 'stay').split(':');
+    if (how === 'point' || how === 'lean') this.steps.push({ at: now + 700, until: now + 6000, free: true, do: () => this.c.watch?.(card.at, { sit: false, seconds: 5 }) });      // (over to it, if she isn't there)
+    if (how === 'point') this.steps.push({ at: now + 1200, do: (t) => { this.arm = { at: this.look.at, until: t + POINT_MS }; } });
+    else if (how === 'lean') this.steps.push({ at: now + 1200, do: (t) => { this.lean = { at: this.look.at, until: t + LEAN_MS }; } });
+    else if (how !== 'stay') this.steps.push({ at: now + (how === 'clip' ? 450 : 1500), until: now + 12000, free: true, do: () => {
+      const w = this.c.where?.(card.at);
+      if (how === 'visit') { if (w === null || w === undefined) this.c.watch?.(card.at, { sit: true, seconds: 22 }); else act.do('visit', { seconds: 22 }, 'sense'); }
+      else if (how === 'sulk') {
+        this.face('pout', 16); this.c.watch?.(card.at, { away: true, seconds: 14 });
+      } else act.do(action, { clip: label }, 'sense');
+    } });
+    this.lately = [{ name: card.kind, at: Date.now() }, ...this.lately].slice(0, 5);
+    this.c.log('react', { to: `screen: ${card.kind}`, n: card.n, face: card.face, move: card.move || null, look: this.look.at.startsWith('0x') ? 'window' : this.look.at });
+    this.c.shown?.(card);
+  }
+  speak(card) {
+    const S = this.c.settings().interact;
+    if (card.line && S.random_messages !== false && (this.strength().lines || card.big || card.urgent)) this.c.say?.(card.line);
+  }
+  // each frame (parts/claude.js): the steps that are due, her pointing arm, leaning in. True while she needs every frame.
+  frame(now) {
+    if (this.scr) this.trying(now);
+    for (const s of this.steps) {
+      if (now < s.at) continue;
+      const br = this.c.free?.() ?? true;
+      if (s.free && !br && now < s.until) continue;
+      s.done = true;
+      if (!s.free || br) s.do(now);
+    }
+    if (this.steps.some((s) => s.done)) this.steps = this.steps.filter((s) => !s.done);
+    this.arm = this.c.point?.(this.arm && now < this.arm.until ? this.arm : null) ? this.arm : null;
+    const l = this.lean && now < this.lean.until ? this.lean : null;
+    if (l || this.lean) this.c.leanTo?.(l);
+    this.lean = l;
+    return !!(this.steps.length || this.arm || this.lean || this.scr);
   }
 
   // once a second: what waits, if it can be shown now
