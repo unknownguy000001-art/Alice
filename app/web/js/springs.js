@@ -292,6 +292,15 @@ export class Springs {
     this.mgr.reset(); this.fresh = true; this.acc = 0;
     this.fromJoints();
   }
+  // back to the rest shape, and then as it hangs after a while in the pose she is in now: all at once, before anybody sees her
+  settle(secs = 2) {
+    this.reset(); if (!this.list.length || this.today) return;
+    this.readNodes(this.n1); if (this.shell.ok) { this.shell.update(); this.armsNear = armsNear(this); }
+    for (const a of [this.n0, this.nn, this.np]) a.set(this.n1);
+    this.fresh = false; this.vx = this.vy = this.vz = 0; this.sink = 0; this.capped = this.upright !== false && (this.level === 0 || this.level === 3) ? 1 : 0; this.wind = this.windTo = 0; this.lx = this.cx; this.ly = this.cy; this.lz = this.cz;
+    for (let s = Math.round(secs / STEP); s > 0; s--) { this.between(1); if (this.whips) this.along(); this.step(); }
+    this.prv.set(this.cur); this.b0.set(this.b1); this.show(1);
+  }
   fromJoints() {
     this.list.forEach((o, i) => {
       const j = o.j, k = i * 3;

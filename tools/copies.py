@@ -1,11 +1,12 @@
-"""Before a test starts a copy of Alice: wait for free memory, and keep what she prints out of the system log.
+"""Before a test starts a copy of Alice: wait for free memory and a free place, and keep what she prints out of the system log.
 
 Every test's run() passes its commands through ready(). A systemd-run of app/run.py then waits while less than NEED GB of memory is
-available, and her output (three.js warns about every file it loads) goes into <her log>.out beside her log, in spike/results/."""
-import re, threading, time
+available or MOST copies of her run already (yours counts too), and her output (three.js warns about every file it loads) goes into <her log>.out beside her log, in spike/results/."""
+import re, subprocess, threading, time
 
 NEED = 6.0                                                # GB, the "available" column of free -h
-_seen, _lock = set(), threading.Lock()
+MOST = 2
+_seen, _lock, _new = set(), threading.Lock(), []
 
 
 def available():
@@ -22,10 +23,28 @@ def wait_for_memory(need=NEED, pause=5.0, free=available, say=print):
         time.sleep(pause)
 
 
+def running():
+    """how many of her run now, yours and other tests' included; those this script started a moment ago count already"""
+    n = len(subprocess.run(['pgrep', '-f', r'^\S*python3 \S*app/run\.py'], capture_output=True, text=True).stdout.split())
+    _new[:] = [t for t in _new if time.time() - t < 2]
+    return n + len(_new)
+
+
+def wait_for_place(pause=1.0, say=print):
+    told = 0.0
+    while True:
+        with _lock:
+            if (n := running()) < MOST:
+                _new.append(time.time()); return
+        if time.time() - told > 60:
+            say(f'  waiting: {n} copies of her are running, at most {MOST} at once', flush=True); told = time.time()
+        time.sleep(pause)
+
+
 def ready(cmd):
     if not (cmd and cmd[0] == 'systemd-run' and str(cmd[-1]).endswith('app/run.py')):
         return cmd
-    wait_for_memory()
+    wait_for_place(); wait_for_memory()
     log = next((x.split('=', 2)[2] for x in cmd if x.startswith('--setenv=ALICE_LOG=')), None)
     if not log or any('StandardOutput' in x for x in cmd):
         return cmd

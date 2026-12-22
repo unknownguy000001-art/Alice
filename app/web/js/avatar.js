@@ -40,6 +40,11 @@ export async function loadAvatar(url) {
   const height = box.max.y - Math.min(0, box.min.y);
   const head = vrm.humanoid.getNormalizedBoneNode('head').getWorldPosition(new THREE.Vector3());
 
+  // where her spring bones begin and end as she was made: nobody has posed, placed or turned her yet (hangs.js)
+  const rest = new Map(), hx = vrm.humanoid.getNormalizedBoneNode('hips').matrixWorld.elements;
+  for (const j of vrm.springBoneManager?.joints ?? []) rest.set(j.bone, [j.bone.getWorldPosition(new THREE.Vector3()), j.bone.localToWorld(j._initialLocalChildPosition.clone())]);
+  rest.yaw = Math.atan2(-hx[2], hx[0]);
+
   let tris = 0;
   vrm.scene.traverse((o) => {
     if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
@@ -49,7 +54,7 @@ export async function loadAvatar(url) {
   root.add(vrm.scene);
   const headTop = Math.max(0.05, box.max.y - head.y);
   return {
-    vrm, root, height, headTop, blush: new Blush(vrm, headTop), drape: new Drape(vrm),
+    vrm, root, height, headTop, rest, url, blush: new Blush(vrm, headTop), drape: new Drape(vrm),
     info: { name: vrm.meta?.name ?? vrm.meta?.title, version: vrm.meta?.metaVersion, loadMs: Math.round(performance.now() - t0),
       tris: Math.round(tris), springJoints: vrm.springBoneManager?.joints?.size ?? null, heightM: +height.toFixed(3) },
   };

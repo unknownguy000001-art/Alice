@@ -213,11 +213,17 @@ function comeBack() {
 async function springNames(url) {
   try { const j = await (await fetch(new URL(`app/defaults/springs/${url.split('/').pop().replace(/\.vrm$/i, '')}.json`, ROOT))).json(); return new Map(Object.entries(j.joints).flatMap(([k, ns]) => ns.map((n) => [n, k]))); } catch { return new Map(); }
 }
+let modelAsk = 0;
+// returns false when another model was asked for meanwhile: that one comes, this one is thrown away
 async function setModel(url) {
-  const returns = !!back;
-  const next = await loadAvatar(url);
-  if (av) { anim?.dispose(); disposeAvatar(av.vrm); }
-  av = next; av.springs = new Springs(av.vrm, springRules, av.height, await springNames(url));
+  const returns = !!back, ask = ++modelAsk, asked = performance.now();
+  const next = await loadAvatar(url), names = await springNames(url);
+  if (ask !== modelAsk) { disposeAvatar(next.vrm); return false; }
+  // Her clothes are measured from the shape she was made in, so before anybody poses, places or turns her. From here on nothing waits:
+  // no frame may see a half-made model.
+  next.springs = new Springs(next.vrm, springRules, next.height, names);
+  if (av) { if (hands.active) hands.letGo(null); gait.end(); softTurn = false; anim?.dispose(); disposeAvatar(av.vrm); }
+  av = next; av.asked = asked;
   av.shell = av.springs.shell; av.info.springs = av.springs.count();
   anim = new Animator(av.vrm, (k, d) => send('evt', { kind: k, ...d }));
   anim.onInterrupt = (d) => { if (S.debug?.jumps) cutLog = { ...d, px: 0, bone: null, at: 0, t: 0 }; };
@@ -613,9 +619,9 @@ async function applySettings(next, model = boot.model) {
   applyLife();
   hud.hidden = !S.debug.hud;
   if (model !== boot.model) {
-    const before = boot.model, name = S.avatar.model; boot.model = model;
-    try { await setModel(model); wearing = name; panel.modelDone(); } catch (e) {       // a damaged file: she keeps the one she has
-      if (boot.model === model) boot.model = before;
+    const name = S.avatar.model; boot.model = model;
+    try { if (await setModel(model) !== false) { wearing = name; panel.modelDone(); } } catch (e) {       // a damaged file: she keeps the one she has
+      if (boot.model === model) boot.model = av.url;
       send('error', { where: 'model', msg: String(e?.message || e) }); panel.modelDone(String(e?.message || e));
     }
     body.configure(S, H);
@@ -729,6 +735,7 @@ function testCommand([cmd, a, b, ...more]) {
       .catch((e) => send('error', { where: 'springbench', msg: String(e?.stack || e) }));
     else if (a === 'hang') import('./hangbench.js').then((m) => { const { img, ...r } = m.hang(av, b || ''); send('evt', { kind: 'hang', ...r }); send('picture', { data: img }); prevRoot.copy(av.root.position); hairOf = null; })
       .catch((e) => send('error', { where: 'hangbench', msg: String(e?.stack || e) }));
+    else if (a === 'hangs') import('./hangs.js').then(async (m) => send('evt', { kind: 'hangs', url: boot.model, measured: m.measured(av), rows: await m.hangs(av) })).catch((e) => send('error', { where: 'hangs', msg: String(e?.stack || e) }));
     else if (a === 'before' || a === 'after') { av.springs.setBefore(a === 'before'); upper.guarded = a === 'after'; }
     else av.springs.setToday(a === 'today');
     lastActivity = performance.now(); return;
@@ -951,14 +958,16 @@ const prevRoot = new THREE.Vector3(), _hd = new THREE.Vector3();
 let hairOf = null;                                     // the model whose hair this is
 function springStep(dt, walking) {
   const p = av.root.position, sp = av.springs;
-  if (hairOf !== av) {                                 // her first frame: the way here from where a model is built is no movement
-    hairOf = av; prevRoot.copy(p);
-    av.root.updateMatrixWorld(true); sp.reset();
-  }
+  const first = hairOf !== av;                         // her first frame: the way here from where a model is built is no movement
+  if (first) { hairOf = av; prevRoot.copy(p); }
   _hd.subVectors(p, prevRoot);
   const felt = body.state === 'air' || body.state === 'fly' ? Math.max(0.7, LIFE.hair_motion) : LIFE.hair_motion;
   sp.upright = brain.pose === 'stand' && !brain.asleep && (body.state === 'ground' || body.state === 'air' || (body.state === 'held' && !body.snap)) && !/^(sit|sleep|lie|floor|stand_up)/.test(anim.shotName || anim.loopName || '');       // (springs.js, WHIP)
   sp.setLevel(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : body.state === 'held' ? 3 : 0);
+  if (first) {                                         // everything hangs still already when she is seen
+    const t = performance.now(); av.root.updateMatrixWorld(true); sp.settle();
+    if (av.asked) { send('evt', { kind: 'worn', ms: Math.round(performance.now() - av.asked), settle: Math.round(performance.now() - t) }); av.asked = 0; }
+  }
   // (a change of size moves her only in metres, not on the screen; a jump across the screen: they feel none of it)
   sp.update(dt, _hd, clampN(felt, 0, 1), rescaled || _hd.length() > H / PPM,
     body.state === 'ground' && !walking && brain.pose === 'stand' && !brain.asleep && !big.on);
