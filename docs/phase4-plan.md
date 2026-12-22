@@ -21,6 +21,7 @@ One round per session; stop for the user's test after each. Round 4.1 is built a
   near-duplicates are merged, not stored twice. Save 20–30 test questions with expected answers as an eval set.
 - **4.4 Hebbian links + spreading activation,** combined with keyword + meaning search (not replacing them). Kept only if
   the 4.3 eval set does not get worse.
+- **4.1c-f (2026-12-22): simple versions** of memory, mood, speaking first and the personality switch are built ahead of their rounds (`docs/mind.md`).
 - **4.5 Mind cubes + nightly diary.** Cubes are topics that grow and update.
 - **4.6 Rollback.** A daily backup of the memory DB; undo the last change.
 - **4.7 Upper-body gestures,** clips first (`docs/animations.md`; missing clips go on its download list).

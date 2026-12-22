@@ -24,7 +24,7 @@ or `[avatar] model` (relative to the repo, absolute, or `~/…`); a missing file
 
 **Her mind** (round 4.1, not in your normal Alice yet): two lines in `~/.config/alice/secrets.env` (`chmod 600`),
 `ALICE_CF_ACCOUNT_ID=…` and `ALICE_CF_API_TOKEN=…` (Cloudflare dashboard > Workers AI > Use REST API). To try it beside your
-normal Alice: `tools/mindalice start | stop | times | forget`.
+normal Alice: `tools/mindalice start | stop | times | forget | memory | personality`.
 
 ## Tests
 

@@ -6,12 +6,12 @@ The handoff file. At the end of every round: replace what is finished here (each
 ## Now
 
 - `main` has Phases 0–3.
-- **Phase 4 (Mind), round 4.1, branch `mind-4.1`** (not merged): chat box, Cloudflare's free model, actions through `act.js`
-  (`docs/mind.md`). Her words match her moves, the personality is private.
-  **Round 4.1b "Her own life", first version:** she plans her next minutes herself and reacts to you (film: `spike/results/life/life-1.mp4`).
-  Next: the user looks at it and says what to change. Owed before the merge: mindtest (some checks expect the old limits: 10,000
-  neurons, no second try after 3 s), acttest, hosttest, paneltest. Known: jumps to windows near the top of the screen miss, because her
-  hair hits the edge (`physics.js`, headroom); `brain.js` avoids them for now.
+- **Phase 4 (Mind), branch `mind-4.1`** (not merged, not pushed): the first complete Alice, simple versions (`docs/mind.md`): she talks in her
+  character, reacts at once, has a life of her own, a memory, a mood, speaks first, and changes her personality by command.
+  **Next: the user tries it** (`tools/mindalice restart`) and chooses the voice, A, B or C (blind test of three models); then set `MODEL` in `providers.py`.
+  Owed before the merge: acttest, hosttest, sensetest, paneltest with the mouse. Not looked at on the real desktop: the Memory page, the new
+  rows on the Behaviour tab. Known: jumps to windows near the top of the screen miss, because her hair hits the edge (`physics.js`,
+  headroom); `brain.js` avoids them. Getting up to wave from a half-finished sit she floats some pixels for ~3 s. Her mood shows only a little in her face on some models.
 - **Polish phase, branch `polish-feel`** (not merged). Stop after each step for the user's look. Clips first, code second. Don't break
   dragging, climbing, sitting, hand holding.
   - Done and approved (2026-12-22): walking (step 1); hair and clothes with weight (step 1.5, `docs/animations.md`).
@@ -39,7 +39,7 @@ Known from the polish phase:
 
 ## Last test results
 
-- 2026-12-22 (round 4.1, pretend Cloudflare): mindtest --live 139/139 with the example, 138/139 with a private personality (an order in a flight waits until she lands; new check for that not finished), sensetest --rules and paneltest --static passed; acttest and hosttest not run.
+- 2026-12-22 (round 4.1f): mindtest --live 171/171 with the example personality, paneltest --static 7/7; acttest, hosttest, sensetest not run.
 - 2026-12-22 (end of step 1.5), 7 models: springtest 65/65, --hang 18/18, --float 5/5 (new), --moves 25/27 (Raiden's seat, see above),
   switchtest --quick 28/28, walktest 29/29. Before the float fix: armtest 49/49, full switchtest 140/140, sensetest --rules 94/94, paneltest --static 7/7.
 - 2026-12-21 (after the sound fix): sensetest 162/162, hosttest 31/31, acttest 20/20, soundcheck 140/140, privacy marker 0 hits.

@@ -89,6 +89,8 @@ class Life:
         txt = txt.replace('night_start = 23', 'night_start = 0').replace('night_end = 7', 'night_end = 0')
         if self.a.model:
             txt = txt.replace('model = "models/samples/VRM1_Constraint_Twist_Sample.vrm"', f'model = "{self.a.model}"')
+        if getattr(self, 'env', {}).get('ALICE_GHOST'):          # (unseen: your own fullscreen video or game is no reason to hide)
+            txt = txt.replace('\nvideos = true', '\nvideos = false').replace('\ngames = true', '\ngames = false')
         with open(SETTINGS, 'w') as f:
             f.write(txt)
         run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={self.unit}', *IGPU,

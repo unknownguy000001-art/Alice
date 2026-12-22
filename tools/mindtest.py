@@ -434,13 +434,15 @@ class PretendCloudflare:
 
     def __init__(self):
         me = self
-        self.seen, self.plan, self.let_go, self.lines = [], [], threading.Event(), set()
+        self.seen, self.plan, self.let_go, self.lines, self.gone = [], [], threading.Event(), set(), False
 
         class H(http.server.BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'          # (connections stay open, as at Cloudflare)
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers['content-length'])))
+                if me.gone:                        # (stopped: a line that was kept open gets no answer either)
+                    self.close_connection = True; return
                 me.lines.add(self.client_address)
                 me.seen.append((self.path, {k.lower(): v for k, v in self.headers.items()}, body))
                 status, out, *how = me.plan.pop(0) if me.plan else me.by_word(body)
@@ -486,7 +488,7 @@ class PretendCloudflare:
         return 200, self.words('Mm, nice.')
 
     def stop(self):
-        self.let_go.set(); self.srv.shutdown(); self.srv.server_close()
+        self.gone = True; self.let_go.set(); self.srv.shutdown(); self.srv.server_close()
 
 
 def keys(path, text, mode=0o600):
@@ -566,7 +568,7 @@ def live(a):
     keys(os.path.join(TMP, 'config', 'alice', 'secrets.test.env'), KEYS)
 
     class Life(lifetest.Life):
-        env = {'ALICE_GHOST': '1', 'XDG_STATE_HOME': os.environ['XDG_STATE_HOME'], 'XDG_CONFIG_HOME': os.environ['XDG_CONFIG_HOME'],
+        env = {'ALICE_GHOST': '1', 'XDG_STATE_HOME': os.environ['XDG_STATE_HOME'], 'XDG_CONFIG_HOME': os.environ['XDG_CONFIG_HOME'], 'XDG_DATA_HOME': os.path.join(TMP, 'live-data'),
                'ALICE_MIND_TEST_PORT': str(srv.port), 'ALICE_MIND_RECORD': record}
     L = Life(a)
     L.results = results
@@ -629,7 +631,7 @@ def live(a):
         time.sleep(1.2)
         t = type_('surprise me')
         got = wait_for(lambda: [e for e in events('brain', since=t) if e.get('start') and e.get('by') == 'mind'], 40)
-        landed = [e['t'] for e in events('brain', since=t) if e.get('done') == 'fly']
+        landed = [e['t'] for e in events('brain', since=t) if e.get('done') == 'fly' or e.get('abort') == 'request']      # (an order waiting: the landing ends the flight as a 'request')
         check('the choice is hers in the middle of a flight: the move starts when she has landed', bool(up and got and landed and landed[0] <= got[0]['t']), (got and got[0]['start'], f"{got[0]['t'] - t:.1f} s later" if got else None))
         for text, why in (('answer slowly', 'timeout'), ('let it drip', 'timeout'), ('limit', 'http-429-3036'), ('wrong key', 'http-401-10000'), ('broken', 'broken-answer')):
             wait_for(lambda: not status()['mind']['busy'], 8)
@@ -667,7 +669,7 @@ def live(a):
     rows = [json.loads(x) for x in open(record, encoding='utf-8')]
     waved = next((x for x in rows if x['you'] == 'please wave again'), {})
     check("the test version's list: what you typed, what she did, how long", waved.get('orders') and waved['she'] == ['Hi!'] and waved['first_word_s'] <= waved['total_s'] and os.stat(record).st_mode & 0o777 == 0o600, waved)
-    files = [os.path.join(d, f) for top in (out, TMP) for d, _s, fs in os.walk(top) for f in fs if not f.endswith(('.png', '.env', 'personality.md')) and os.path.join(d, f) != record]
+    files = [os.path.join(d, f) for top in (out, TMP) for d, _s, fs in os.walk(top) for f in fs if not f.endswith(('.png', '.env', 'personality.md')) and os.path.join(d, f) != record and not d.startswith(os.path.join(TMP, 'live-data'))]        # (her memory holds it: that is what it is for)
     txt = ''.join(open(f, errors='replace').read() for f in files)
     check('what you typed is in none of her other files', MARK not in txt and 'please wave' not in txt, f'{len(files)} files, {len(txt) // 1000} kB')
     txt += said_status + open(record).read()

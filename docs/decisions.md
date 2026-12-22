@@ -68,7 +68,11 @@ A decision is changed only by the user. When one changes, edit its line and add 
   happened (back after n minutes, another app, music started or stopped, evening). Never a title, never a private app. Nothing while they are away.
 - **2026-12-22 We stop at 9,500 neurons a day,** chat included.
 - **Cap:** 200 requests a day, hard. It comes before the free amount is used up: 200 of the largest requests are ~6,100 neurons.
-- **Memory database:** in `~/.local/share/alice/`.
+- **2026-12-22 Memory:** SQLite in `~/.local/share/alice/`, a file for each personality, no new packages. With each message up to 6 facts, 2 old
+  messages of the user and the last exchanges go to Cloudflare, also when she speaks first; nothing else of it. Nothing from private apps.
+  The user can see, change and delete everything; deleted means gone from the file. Only what is in it counts as a memory.
+- **2026-12-22 Also newly sent:** her mood in words, with the reason ("they threw you across the screen").
+- **2026-12-22 She may speak first,** a few times an hour at most, never in fullscreen; a slider with off.
 - **Python only** (NumPy; `kernel.py` is the one math boundary). No Rust.
 - **2026-12-22 Personality:** the user's own version is private: `~/.config/alice/personality.md`, only on their laptop, never in the repo,
   its text never in docs, tests, logs or commit messages. The repo has a short neutral example (`app/defaults/personality.md`). For every
