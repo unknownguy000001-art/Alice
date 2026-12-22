@@ -378,7 +378,8 @@ def live(a):
         return json.loads(eval(t)[0]) if t else {}                       # noqa: S307 (gdbus prints a Python tuple)
 
     def type_(text):
-        t = now_t(); call('Do', f'chat text="{text}"'); return t
+        t = now_t() + 0.0005                     # (after the last line of the log, not with it)
+        call('Do', f'chat text="{text}"'); return t
 
     def minds(t, event):
         return [e for e in events(typ='mind', since=t) if e.get('event') == event]
@@ -386,7 +387,7 @@ def live(a):
     def moves(t0, t1):
         """does her body go on? frames drawn in each second of the log between two times"""
         s = [e for e in L.stats(t0) if e['t'] <= t1]
-        return len(s) >= int(t1 - t0) - 1 and all(e.get('frames', e.get('fps', 0)) > 0 for e in s), [e.get('frames', e.get('fps')) for e in s]
+        return len(s) >= max(1, int(t1 - t0) - 1) and all(e['fps'] > 0 for e in s), [e['fps'] for e in s]
     try:
         print('5. A copy of her, unseen, with the pretend mind')
         L.start()
@@ -414,7 +415,8 @@ def live(a):
             wait_for(lambda: not status()['mind']['busy'], 8)
             t = type_(text)
             got = wait_for(lambda: minds(t, 'failed'), 10)
-            ok, frames = moves(t, got[0]['t']) if got else (False, '')
+            time.sleep(2.2)                      # (she goes on after it, too)
+            ok, frames = moves(t, now_t()) if got else (False, '')
             check(f'{why}: said, not stuck, her body goes on', got and got[0]['why'] == why and ok and wait_for(lambda: not status()['mind']['busy'], 5), f"{got[0]['seconds'] if got else '-'} s, frames per second {frames}")
             if text == 'limit':
                 check('... 0 left in the chat box, and she says it herself', status()['mind']['left'] == 0 and wait_for(lambda: events('say', since=t), 3))
