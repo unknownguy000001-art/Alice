@@ -3,7 +3,7 @@ kind of control. The page draws it (web/js/panel.js); the file ~/.config/alice/s
 
 An option that is not described here still shows up: on its section's tab (HOME), with a control that fits its type and
 the comment from app/defaults/settings.toml. So a new setting needs nothing but its line in that file; describing it
-here makes it nicer. tools/paneltest.py checks that every option is on exactly one tab (Quick repeats a few; TWICE)."""
+here makes it nicer. tools/paneltest.py checks that every option is on exactly one tab (the short page repeats a few; TWICE)."""
 from . import settings as cfg
 from . import sound
 from .tray import CLIP_MENUS
@@ -50,6 +50,9 @@ PRESET = {'kind': 'preset', 'label': 'Frame rate', 'note': 'Sets all the frame r
           'presets': [{'id': i, 'label': label, 'values': preset_keys(v)} for i, label, v in PRESETS]}
 
 
+AUTOSTART = {'kind': 'state', 'state': 'autostart', 'do': 'autostart', 'label': 'Starts with the desktop', 'note': 'An autostart entry in ~/.config/autostart.'}
+
+
 # The Sound tab's per-action rows (sound_choices.toml; the widget asks the host for the rest): [(kind, label)] per group.
 SOUND_ACTIONS = (
     [('picked_up', 'You pick her up'), ('head_pat', 'A head pat'), ('poke', 'A poke'), ('landing', 'She lands'),
@@ -70,12 +73,20 @@ def characters():
     return [('' if n == 0 else w.key, w.name if w.key == character.slug(w.name) else f'{w.name} ({w.key})') for n, w in enumerate(character.all_of_them().values())]
 
 
+VOICE = [('voice.on', 'Her voice', 'She speaks Japanese, with English subtitles.', {}),
+         ('voice.volume', 'How loud', '', {'min': 0, 'max': 1, 'step': 0.05})]
+PRANKS = ('control.pranks', 'Pranks', 'Now and then. Everything is put back.', {})
+CORNER = ('corner.show', 'Her corner', 'Bed, desk, lamp and shelf.', {'choices': [('auto', 'When she needs it'), ('always', 'Always'), ('never', 'Never')]})
+
+# The one short page the panel opens with; everything else is behind its "Advanced" button (panel.js). Each row stands on its own tab too.
+SHORT = [
+    *VOICE,
+    ('awareness.strength', 'How often she wants you', 'Always quiet in fullscreen, in calls and in focus time.', {'choices': [('focus', 'Rarely'), ('cozy', 'Normal'), ('playful', 'Often')]}),
+    SIZE, PRANKS, CORNER, AUTOSTART,
+]
+
 TABS = [
-    ('quick', 'Quick', 'The settings you change most.', [
-        ('How alive she is', [LIVE, PRESET, POWER, {'kind': 'live'}]),
-        ('Her', [SIZE, ACTIVITY, WANDER, STRENGTH, CURSOR, MUSIC, TALK, MUTE]),
-        ('Now', [buttons('pause', 'hide', 'bigscreen', 'picture', 'reset')]),
-    ]),
+    ('quick', 'Settings', '', [(None, SHORT), (None, [buttons('pause', 'hide', 'quit')])]),
     ('models', 'Models', 'Click one and she changes into it. Put your own .vrm files into the models folder.', [
         (None, [{'kind': 'models'}, buttons('open-models', 'rescan')]),
         (None, [('avatar.random_model', 'A random one each time', 'She starts as one of these, picked by chance.', {})]),
@@ -122,7 +133,7 @@ TABS = [
                         {'min': 0, 'max': 1, 'step': 0.1, 'ends': ['calm', 'lively'], 'names': {0: 'off'}}),
                        ('mind.talk_first', 'Starts talking', 'When you come back, when it is late, or when she has a thought. So often an hour at most. Never in fullscreen, quiet hours, private apps or a focus session.',
                         {'min': 0, 'max': 6, 'step': 1, 'unit': '× / hour', 'names': {0: 'never'}})]),
-        ('What she may do', [('behavior.jump', 'Jump between windows', '', {}),
+        ('What she may do', [PRANKS, CORNER, ('behavior.jump', 'Jump between windows', '', {}),
                              ('behavior.climb', 'Climb windows', '', {}),
                              ('behavior.hang', 'Hang from edges', '', {}),
                              ('behavior.fly', 'Fly', '', {}),
@@ -202,6 +213,7 @@ TABS = [
         ('Apps she dances to', [('dance.apps', '', 'Names, or patterns such as firefox.*', {'kind': 'list', 'suggest': 'audio', 'hint': 'playing now'})]),
     ]),
     ('sound', 'Sound', 'Her own sounds: a stream called “Alice” in your mixer, where you can turn her down or mute her (she notices). None in Focus or in quiet hours.', [
+        ('Her voice', VOICE),
         ('Her sounds', [('sound.on', 'Sounds', 'Off: she makes none (alarms and timers still ring, see below).', {}), MUTE,
                         ('sound.pack', 'Sound pack', 'Default: Kenney’s chimes. Others: your private packs in ~/.config/alice/sounds/ (voices and chimes; tools/make_sound_pack.py). Switches at once. Amitaro pack — Voice: Amitaro’s Voice Material Studio (https://amitaro.net/).', {'choices': sound.packs}),
                         ('sound.volume', 'Volume', 'Of all her sounds, under the mixer’s own volume for her.', {'min': 0, 'max': 1, 'step': 0.05, 'scale': 100, 'unit': '%'}),
@@ -276,7 +288,8 @@ TABS = [
                                 ('physics.top_reserved', 'Its height', 'Auto: asks Hyprland.', {'min': -1, 'max': 100, 'step': 1, 'unit': 'px', 'names': {-1: 'auto'}})]),
     ]),
     ('system', 'System', 'Starting, files, and starting over.', [
-        ('Starting', [{'kind': 'state', 'state': 'autostart', 'do': 'autostart', 'label': 'Starts with the desktop', 'note': 'An autostart entry in ~/.config/autostart.'},
+        ('Now', [buttons('pause', 'hide', 'bigscreen', 'picture', 'reset')]),
+        ('Starting', [AUTOSTART,
                       ('tray.enabled', 'Icon in the bar', 'Without it: right-click her for the menu.', {'restart': True}),
                       ('render.gpu', 'Graphics card', 'Intel keeps the NVIDIA card asleep.', {'choices': [('igpu', 'Intel'), ('default', 'Driver picks')], 'restart': True}),
                       buttons('restart', 'quit')]),

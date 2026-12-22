@@ -4,3 +4,7 @@
 class Part:
     def __init__(self, host):
         self.host = host
+        self.settings()
+
+    def settings(self):
+        self.pranks = self.host.settings['control']['pranks']

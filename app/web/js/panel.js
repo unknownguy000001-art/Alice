@@ -27,7 +27,7 @@ const ICONS = {          // 20 x 20, strokes
   play: 'M7 5l8 5-8 5z',
   down: 'M6 8l4 4 4-4',
 };
-const W = 500, MAXH = 590, GAP = 16, EDGE = 8;       // her panel, logical px; distance to her and to the screen's edges
+const W = 500, SHORT = 370, MAXH = 590, GAP = 16, EDGE = 8;       // her panel, logical px; distance to her and to the screen's edges
 const BUTTONS = {        // name: [label, the state (from the host) that makes it "on", label while on]
   pause: ['Pause', 'paused', 'Go on'], hide: ['Hide her'], bigscreen: ['Big screen', 'big', 'End big screen'], picture: ['Take a picture'],
   reset: ['Put her back'], 'open-models': ['Open the models folder'], 'open-reactions': ['Her reactions file'], rescan: ['Look again'], restart: ['Restart her'], quit: ['Quit'],
@@ -110,8 +110,8 @@ export class Panel {
     this.title = h('b', {}, 'Alice'); this.sub = h('span', {});
     this.search = h('input', { type: 'text', class: 'find', placeholder: 'Find a setting', spellcheck: false, t: 'search',
       oninput: () => { this.query = this.search.value.trim().toLowerCase(); this.draw(); } });
-    this.head = h('header', { t: 'head' }, h('div', { class: 'who' }, this.title, this.sub),
-      h('label', { class: 'findbox' }, icon('find'), this.search),
+    this.find = h('label', { class: 'findbox' }, icon('find'), this.search);
+    this.head = h('header', { t: 'head' }, h('div', { class: 'who' }, this.title, this.sub), this.find,
       h('button', { class: 'x', title: 'Close (Esc)', t: 'close', onclick: () => this.close() }, icon('close')));
     this.rail = h('nav', {});
     this.page = h('div', { class: 'page', tabIndex: -1 });
@@ -119,8 +119,9 @@ export class Panel {
     this.undoBtn = h('button', { class: 'link', hidden: true, t: 'undo', onclick: () => this.undo() }, 'Undo');
     this.resetBtn = h('button', { class: 'link', t: 'reset-tab', onclick: () => this.resetTab() }, 'Reset this tab');
     this.tail = h('i', { class: 'tail' });
-    this.card = h('div', { class: 'card' }, this.head, h('div', { class: 'mid' }, this.rail, this.page),
-      h('footer', {}, this.toast, this.undoBtn, this.resetBtn));
+    this.deepBtn = h('button', { class: 'link', t: 'advanced', onclick: () => this.go(this.deep || 'models') }, 'Advanced…');
+    this.foot = h('footer', {}, this.toast, this.undoBtn, this.resetBtn, this.deepBtn);
+    this.card = h('div', { class: 'card' }, this.head, h('div', { class: 'mid' }, this.rail, this.page), this.foot);
     this.el.append(this.tail, this.card);
     document.body.append(this.el);
     // drag it by its header
@@ -173,10 +174,23 @@ export class Panel {
     this.c.closed();
   }
 
-  go(tab) { this.tab = tab; this.search.value = this.query = ''; this.draw(); }
+  go(tab) { if (tab !== 'quick') this.deep = tab; this.tab = tab; this.search.value = this.query = ''; this.draw(); this.place(!this.moved); this.fit(); }
+  // the short page it opens with: no tabs, no search, only as high as its rows
+  get short() { return this.tab === 'quick' && !this.query; }
+  fit() { if (this.at) this.put(...this.at); }
 
   // --- where it is: beside her, on the side with room, inside the screen; where you put it once you dragged it ---
-  size() { return [Math.min(W, this.c.world.w - 2 * EDGE), Math.min(MAXH, this.c.world.h - (this.c.world.top || 0) - 2 * EDGE)]; }
+  size() {
+    const most = Math.min(this.short ? MAXH + 90 : MAXH, this.c.world.h - (this.c.world.top || 0) - 2 * EDGE), w = Math.min(this.short ? SHORT : W, this.c.world.w - 2 * EDGE);
+    if (!this.short || this.el.hidden) return [w, most];
+    if (!this.tall) {                                                                    // (measured once for each drawing of the page)
+      const was = this.el.style.height;
+      this.el.style.width = `${w}px`; this.el.style.height = '120px';                    // smaller than its rows: scrollHeight is theirs
+      this.tall = this.page.scrollHeight + this.head.offsetHeight + this.foot.offsetHeight + 2;
+      this.el.style.height = was;
+    }
+    return [w, Math.min(most, this.tall)];
+  }
   place(force = false) {
     if (!this.open || (this.moved && !force)) return;
     const b = this.c.box(), [w, ht] = this.size(), sw = this.c.world.w;
@@ -299,7 +313,7 @@ export class Panel {
 
   // --- the page: a tab, or what you searched for ---
   draw() {
-    this.closePop();
+    this.closePop(); this.tall = 0;
     for (const r of this.rows) r.leave?.();
     this.rows = []; this.livings = []; this.awareEl = null; this.editing = null;
     const out = [];
@@ -317,12 +331,13 @@ export class Panel {
       if (!out.length) out.push(h('p', { class: 'none' }, `No setting has “${this.search.value.trim()}” in its name.`));
     } else {
       const t = this.desc.tabs.find((x) => x.id === this.tab) || this.desc.tabs[0];
-      out.push(h('h2', {}, t.title), h('p', { class: 'lead' }, t.note));
+      if (!this.short) out.push(h('h2', {}, t.title), h('p', { class: 'lead' }, t.note));
       for (const g of t.groups) out.push(this.group(g.title, g.rows));
     }
     for (const b of this.rail.children) b.classList.toggle('on', !this.query && b.dataset.tab === this.tab);
     const resets = !this.query && this.desc.tabs.find((x) => x.id === this.tab)?.groups.some((g) => g.rows.some((r) => r.key));
-    this.resetBtn.hidden = !resets;
+    this.rail.hidden = this.find.hidden = this.short; this.deepBtn.hidden = !this.short;
+    this.resetBtn.hidden = !resets || this.short;
     this.page.replaceChildren(...out); this.page.scrollTop = 0;
     this.live();
   }

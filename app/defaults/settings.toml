@@ -269,3 +269,13 @@ enabled = true
 hud = false           # frame-rate readout above her
 log_mouse = false     # log every mouse move over her (tests only; noisy)
 jumps = false         # log every frame her hips jump (tests only)
+
+[voice]                       # parts/voice: she speaks Japanese, the subtitles are English
+on = true                     # false: subtitles only
+volume = 0.8                  # 0 to 1, on top of her stream in the mixer
+
+[corner]                      # parts/corner: her bed, desk, lamp and shelf
+show = "auto"                 # auto (an empty workspace, or while she uses it) | always | never
+
+[control]                     # parts/control: what she may do on the computer
+pranks = true                 # at most two a day, everything is put back

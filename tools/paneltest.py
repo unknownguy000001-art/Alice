@@ -275,7 +275,7 @@ class PanelTest(hosttest.Host):
         self.check('a broken pattern is refused, the file stays as it was', wait_for(lambda: events('setting-refused', since=t0), 2) and self.val('hide.never_apps') == [],
                    (events('setting-refused', since=t0) or [{}])[-1].get('why'))
 
-        self.tab('quick')
+        self.tab('rates')
         self.click('preset:saver')
         ok = self.becomes('life.cursor_fps', 24) and self.val('render.fps_drag') == 72
         self.check('frame-rate preset: all rates at once', ok and wait_for(lambda: self.ui('preset:saver').get('on'), 2))
