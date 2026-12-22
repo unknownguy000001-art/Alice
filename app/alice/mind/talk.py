@@ -125,6 +125,9 @@ class Talk:
         elif no := [a for a in self.spec['actions'] if a in feel.REAL and a not in body['can'] and a not in ('wake', 'climbdown', 'react')]:
             self.hint = f"Not possible right now: {', '.join(no)}."
 
+        if feel.worn(you):
+            self.hint = f'{self.hint} They are worn out or sad: now be soft and warm with them, no teasing about it.'.strip()
+
     def room(self):
         """tokens left for the conversation"""
         return MOST - providers.tokens(self.system)

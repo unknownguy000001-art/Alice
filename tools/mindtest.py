@@ -108,6 +108,9 @@ def budget():
 
 def the_tag(sp):
     print('2. The tag in front of her words, against act.js')
+    js = "import(process.argv[1]).then((m) => { let got; const a = new m.Act({ log() {}, say(o) { got = o; return true; } }); console.log(JSON.stringify([a.do('say', { text: 'Late.', ja: '遅い。', how: 'teasing, low' }, 'mind'), got])); })"
+    got = json.loads(subprocess.run(['node', '-e', js, os.path.join(ROOT, 'app/web/js/act.js')], capture_output=True, text=True, check=True).stdout)
+    check('act.js passes a whole line on: subtitle, Japanese, how', got == [{'ok': True}, {'text': 'Late.', 'ja': '遅い。', 'how': 'teasing, low'}], got)
     listed = set(re.findall(r'(?:^|, )(\w+) \(', tools.moves(sp)))
     check("every action of act.js is explained; she is told of all but a few that make no sense in a talk", set(sp['actions']) - {'say'} == set(tools.WHAT) and set(sp['actions']) - listed == {'say', 'rest', 'react', 'wake', 'climbdown'}, len(listed))
     R = lambda w: tools.read(sp, w)
@@ -269,6 +272,8 @@ def alice(sp):
     body = lambda **kw: feel.usable({**raw, **kw}, sp['actions'])
     check('free choice: these wordings are understood', all(map(feel.left_to_her, FREE_WAYS)), [w for w in FREE_WAYS if not feel.left_to_her(w)] or f'{len(FREE_WAYS)} in 13 languages')
     check('... and these are something else', not any(map(feel.left_to_her, NOT_FREE)), [w for w in NOT_FREE if feel.left_to_her(w)])
+    yes, no = ("ugh i'm so tired", 'i had a really bad day', "i can't sleep", 'bin total müde', '疲れた'), ("i'm not tired", "i'm tired of this app", 'good day!', 'i won')
+    check('worn out or sad: she is told to be soft', all(map(feel.worn, yes)) and not any(map(feel.worn, no)), [w for w in yes if not feel.worn(w)] + [w for w in no if feel.worn(w)])
     lazy = {'only words': words('Mm, let me think about that.'), 'nothing': words(''), 'a tag without a move': words('[none, happy] Hmm~'), 'a move she can not do now': words('[jump, happy] Hop!'),
             'a look': words('[look, happy] Hm?'), 'broken': words('[dan'), 'cut off': words('[none, happy] Let me', 'cut'), 'refused': words('', 'refused'), 'no network': providers.Problem('x', 'OSError')}
     bad, n = [], 0

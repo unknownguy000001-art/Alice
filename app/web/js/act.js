@@ -23,12 +23,12 @@ export const VALUES = { seconds: [1, 3600], minutes: [1, 600], level: [0, 1], di
 export const MOODS = ['happy', 'surprised', 'relaxed', 'angry', 'sad', 'tired'];
 
 // wrong or unknown options are refused with a reason (an AI can read it and try again)
-function check(allowed, options) {
+function check(allowed, options, free = false) {
   const out = {};
   for (const [k, v] of Object.entries(options || {})) {
     if (v === undefined || v === null || v === '') continue;
     if (!allowed.includes(k)) return { error: `unknown option "${k}" (${allowed.join(', ') || 'none'})` };
-    const want = VALUES[k];
+    const want = free ? null : VALUES[k];
     if (!want) out[k] = String(v);
     else if (typeof want[0] === 'number') {
       const n = Number(v);
@@ -47,7 +47,7 @@ export class Act {
   do(action, options = {}, by = 'you') {
     if (action === 'set_mood') return this.set_mood(options.name, { level: options.level, seconds: options.seconds }, by);
     if (!Object.hasOwn(ACTIONS, action)) return this._no(action, `unknown action "${action}"`);
-    const c = check(ACTIONS[action], options);
+    const c = check(ACTIONS[action], options, action === 'say');        // (what she says is free text; its `how` is not climbdown's)
     if (c.error) return this._no(action, c.error);
     if (action === 'go_to' && !c.options.surface) return this._no(action, 'go_to needs a surface');
     if (action === 'say') {

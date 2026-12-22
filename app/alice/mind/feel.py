@@ -49,6 +49,15 @@ _NAMES = {'dance': r'\bdanc\w+|\btanz\w*|\bdans\w*', 'jump': r'\bjump\w*|\bhop\b
 NOT = re.compile(r"\b(don'?t|not|no|without|except|but|nicht|kein\w*|ohne|außer)\b", re.I)
 
 
+# they are worn out or sad: a small model would tease on
+_WORN = re.compile(r"\b(i'?m|i am|im|feel(ing)?|so|really|too|dead) (\w+ ){0,2}(tired|exhausted|sad|down|sick|lonely|stressed|burned out|burnt out|depressed|awful|terrible|overwhelmed)\b|\b(bad|awful|terrible|horrible|rough|long|worst) day\b|\bcan'?t (sleep|do this|anymore)\b|"
+                   r"\bi (failed|messed up|cried|give up)\b|\bheadache\b|\b(bin|so) (\w+ )?(müde|traurig|kaputt|fertig|krank)\b|疲れた|つかれた|しんどい|つらい|悲しい", re.I)
+
+
+def worn(you):
+    return bool(_WORN.search(you)) and not re.search(r"\bnot (\w+ )?(tired|sad|sick)|\b(tired|sick) of\b", you, re.I)
+
+
 def left_to_her(you):
     return bool(_FREE.search(you))
 
