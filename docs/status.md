@@ -34,7 +34,7 @@ Found in step 1:
 ## Last test results
 
 - 2026-12-22 (hair, hands): armtest 21/21 (before the fix 7/21), springtest 43/43, springtest --hang 18/18, all on 7 models; walktest
-  29/29, sensetest --rules 94/94, paneltest --static 7/7. `springtest.py --moves` not run since the fix.
+  29/29, sensetest --rules 94/94, paneltest --static 7/7. `springtest.py --moves` 3/3.
 - Fast suite, 2026-12-21 (after the sound fix): sensetest 162/162, hosttest 31/31, acttest 20/20, soundcheck 140/140,
   privacy marker 0 hits.
 - Full suite, last run 2026-12-20 (end of Phase 2), all passed: clicktest 4/4, hosttest 18/18, paneltest 60/60,
@@ -70,6 +70,7 @@ Found in step 1:
 - Her input box is a rectangle around her posed bones, not her silhouette. Only one monitor (the focused one at start).
 - Lying on a window top: whether hair and dress go through the edge was not checked. Chibi: hair can clip into the head.
 - About 1 s of her default pose before the intro clip starts. Big Screen: fixed framing, no dragging there.
+- `settings-upgraded` is logged before the re-exec, so it never shows in her log.
 - Hand edits of `sound_choices.toml` load on the next pack change or restart. A library file's first preview may say
   "no file ready yet" while ffmpeg converts it.
 
