@@ -24,7 +24,7 @@
     "  Quaternius clips (cc0/quaternius/, CC0): edited/ = adapted in Blender, see tools/blender/recipes.json.",
     "  speed on Mate Engine clips: the speeds its Animator Controller plays them at (idles x0.4-1, sleep x0.6, window lay x2).",
     "  shy: the cursor resting on her middle (Mate Engine's 'Intime Region' reaction).",
-    "  intro: plays once when she starts or a model is loaded (Mate Engine's entry state), then idle (1 s blend).",
+    "  intro: plays once when she starts or a model is loaded, then idle. Empty since 2026-12-23: the old one (a kick on one leg) was the first thing you saw each day.",
     "  *_m (idle_m, held_m, sit_m, dance_m): Mate Engine's husbando set, used instead of the plain state with [avatar] style = \"masculine\".",
     "  big / saver: Big Screen and the screen saver (Mate Engine's BIG_SCREEN_01 and SCREEN_SAVER_01-04), 20 s each, 4 s blends.",
     "Walking (gait.js): turn_left, turn_right, start_walk, stop_walk: the takes of tools/motiongen ([clips] turn, start_walk, stop_walk pick one by label);",
@@ -35,12 +35,7 @@
     "  root motion (inPlace: false) and are placed by contacts (ledge.js: hands on the edge, then feet on the top)."
   ],
   "states": {
-    "intro": [
-      {
-        "file": "assets/animations/mate-engine/PET_INTRO/PET_INTRO.vrma",
-        "optional": true
-      }
-    ],
+    "intro": [],
     "idle": [
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_3.vrma",
