@@ -383,6 +383,7 @@ class Alice:
             if k == 'mousemove' and not self.settings['debug']['log_mouse']:
                 return
             self.log('evt', **msg)
+            self.mind.touched(msg)
         elif kind == 'sound':
             k = msg.get('kind')
             if k in sound.KINDS and k not in sound.ALARMS:

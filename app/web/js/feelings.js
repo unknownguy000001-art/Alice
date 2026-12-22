@@ -1,14 +1,20 @@
-// What she shows of how she feels (Phase 4): her reaction to your cursor resting on her. It only calls things that are there already:
+// What she shows of how she feels (Phase 4): her mood (app/alice/mind/pad.py), a light face under all others and what she likes to do;
+// and her reaction to your cursor resting on her. It only calls things that are there already:
 // act.js for looks, faces and lines, clips of animations.json, her blush. The hand holding (handhold.js) goes on after it.
 //
 // The cursor on her: at 0.1 s she notices (eyes on it, a small start), at 0.4 s she shows it: on her face or chest shy, with a blush;
 // elsewhere pleased; the fourth time within a minute she has had enough. Standing with nothing important to do she plays a clip and
 // breaks off what she does; sitting, leaning, lying: her face, her eyes, sometimes a line.
+import { on } from './bridge.js';
+
 const MAY_STOP = new Set(['rest', 'stand', 'stroll', 'gesture', 'emote', 'look', 'react']);
 
 // c: { act, anim(), body, brain(), hands, talk, settings(), blush(level, ms), mood(name, level, ms, after), cursor(), head(), hips(), H(), hovering(), busy() held, hidden, asleep, ..., log }
 export function startFeelings(c) {
   const hover = { since: 0, stage: 0, times: [], full: -1e9, said: -1e9 };
+
+  let mood = { mood: 'usual', face: null, level: 0, likes: {} }, level = 0, was = null, last = 0;
+  on('feel', (m) => { if (m.face !== mood.face) { was = mood.face; } mood = m; });
 
   function zone(p) {
     const h = c.head(), m = c.hips(), H = c.H();
@@ -46,6 +52,21 @@ export function startFeelings(c) {
     c.log('hover', { how, at, clip: plays, line });
   }
   return {
+    get mood() { return mood.mood; },
+    // how much more or less she likes a move now (brain.js, through life.js)
+    likes: (what) => mood.likes?.[what] ?? 1,
+    // her mood in her face: it comes and goes within some seconds; f: the levels that go with what she is doing (main.js, faceFor)
+    face(f, now, live) {
+      const dt = Math.min(1, (now - last) / 1000), want = was ? 0 : mood.face ? mood.level * live : 0; last = now;
+      level += (want - level) * (1 - Math.exp(-dt / 1.2));
+      if (was && level < 0.03) was = null;
+      const name = was || mood.face, v = Math.round(level * 25) / 25;
+      if (!name || v < 0.04) return f;
+      const g = { ...f };
+      if (name === 'sad' || name === 'angry') for (const k of ['happy', 'relaxed']) if (g[k]) g[k] = Math.max(0, Math.round((g[k] - v) * 25) / 25);      // (not smiling and cross at once)
+      g[name] = Math.max(g[name] || 0, v);
+      return g;
+    },
     // each frame
     tick(now) {
       if (!c.hovering()) { hover.since = hover.stage = 0; return; }

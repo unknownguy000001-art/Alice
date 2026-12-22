@@ -62,6 +62,7 @@ export function startLife(c) {
   calm(); on('settings', () => setTimeout(calm, 500));
   const life = {
     get on() { return enabled(); },
+    likes: (what) => c.likes?.(what) ?? 1,          // (her mood: feelings.js)
     last,
     did(what) { if (!SMALL.has(what)) { last.push(what); if (last.length > KEPT) last.shift(); } },
     again(what) { const k = last.lastIndexOf(what); return k < 0 ? 1 : [0.1, 0.25, 0.5][last.length - 1 - k] ?? 1; },

@@ -71,15 +71,15 @@ class Store:
         db = sqlite3.connect(self.path, timeout=5)
         db.execute('PRAGMA secure_delete=ON')
         db.executescript('''CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, said TEXT NOT NULL DEFAULT '', at REAL NOT NULL, importance INTEGER NOT NULL DEFAULT 2, chat INTEGER);
-            CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, you TEXT NOT NULL, she TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);''')
+            CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, you TEXT NOT NULL, she TEXT NOT NULL, tag TEXT NOT NULL DEFAULT '');
+            CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+            INSERT OR IGNORE INTO meta VALUES ('born', strftime('%s', 'now') || abs(random() % 100000));''')
         return db
 
     def _do(self, fn):
         with closing(self._db()) as db:
             with db:
                 got = fn(db)
-        self.mine = self._stamp()
         return got
 
     def _get(self, sql, *a):
@@ -88,21 +88,19 @@ class Store:
         with closing(self._db()) as db:
             return db.execute(sql, a).fetchall()
 
-    def _stamp(self):
-        try:
-            s = os.stat(self.path); return s.st_mtime_ns, s.st_size
-        except OSError:
-            return None
-
     def changed(self):
-        """has somebody else written to the file (you, from a terminal) since we last did?"""
-        now = self._stamp()
+        """have you changed something, or begun a new conversation, since this was last asked? (Another Store may have done it: the
+        chat box, a terminal.)"""
+        now = self._get("SELECT k, v FROM meta WHERE k IN ('born', 'edits', 'fresh') ORDER BY k")
         was, self.mine = self.mine, now
         return was != now
 
+    def _edited(self):
+        self._do(lambda db: db.execute("INSERT INTO meta VALUES ('edits', '1') ON CONFLICT(k) DO UPDATE SET v = v + 1"))
+
     # --- keep ---
-    def add_chat(self, you, she, at=None):
-        return self._do(lambda db: db.execute('INSERT INTO chats (at, you, she) VALUES (?, ?, ?)', (at or time.time(), you, she)).lastrowid)
+    def add_chat(self, you, she, at=None, tag=''):
+        return self._do(lambda db: db.execute('INSERT INTO chats (at, you, she, tag) VALUES (?, ?, ?, ?)', (at or time.time(), you, she, tag)).lastrowid)
 
     def add_fact(self, text, said='', chat=None, at=None):
         """a new fact, or a newer wording of one that is there already; its id, or None if it is not kept"""
@@ -125,9 +123,9 @@ class Store:
 
     # --- find ---
     def recent(self, n, within=3 * DAY):
-        """the last exchanges of the conversation that is going on: [(id, at, you, she)], oldest first"""
+        """the last exchanges of the conversation that is going on: [(id, at, you, she, tag)], oldest first"""
         since = max(time.time() - within, float(self.meta('fresh') or 0))
-        return self._get('SELECT id, at, you, she FROM chats WHERE at > ? ORDER BY id DESC LIMIT ?', since, n)[::-1]
+        return self._get('SELECT id, at, you, she, tag FROM chats WHERE at > ? ORDER BY id DESC LIMIT ?', since, n)[::-1]
 
     def find(self, text, skip=(), now=None):
         """(facts, chats) that fit this text: [(id, text, at)], [(id, you, at)]. skip: ids of chats that go along anyway."""
@@ -203,12 +201,11 @@ class Store:
                 with open(t, 'r+b') as f:
                     f.write(b'\0' * size); f.flush(); os.fsync(f.fileno())
                 os.remove(t)
-        self.mine = None
 
     def _shrink(self):
+        self._edited()
         with closing(self._db()) as db:
             db.execute('VACUUM')
-        self.mine = None                         # (whoever talks with her now reads it again)
 
 
 def terminal(a, store, name):

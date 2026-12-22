@@ -1,7 +1,7 @@
 """What her body tells her mind, and what the code makes sure of when the model doesn't: whether you left the choice to her, which
 moves fit how she feels now, whether you asked for something she can't do, whether her words announce a move. No model in here.
 
-Her mood engine comes in round 4.2; until then "how she feels" is what her body knows: energy, boredom, night, where she is."""
+Here "how she feels" is what her body knows: energy, boredom, night, where she is. Her mood is in pad.py."""
 import random, re
 
 # moves you can see, and how to speak of them. (rest, stand, look, wake are not a move when she may do what she likes)
@@ -87,15 +87,18 @@ def words(b):
     """her body in a sentence, for the model"""
     pose = 'asleep, you just woke her' if b['asleep'] else {'sit': 'sitting', 'sit_floor': 'sitting', 'lie': 'lying', 'lean': 'leaning on a side', 'peek': 'hiding', 'dance': 'dancing'}.get(b['pose'], 'standing')
     on = {'floor': 'at the bottom of the screen', 'window': 'on top of a window', 'bar': 'up at the bar'}.get(b['on'], 'in the air')
-    feel = {'sleepy': 'sleepy', 'bored': 'a bit bored, you want to do something', 'content': 'awake and content'}[mood(b)]
-    return f"You are {'waking up' if b['asleep'] else pose} {on}. You feel {feel}."
+    feel = {'sleepy': 'sleepy', 'bored': 'a bit bored, you want to do something', 'content': 'awake'}[mood(b)]
+    return f"You are {'waking up' if b['asleep'] else pose} {on}. You are {feel}."
 
 
-def fitting(b, lately=(), rand=random):
+def fitting(b, lately=(), rand=random, likes={}):
     """The moves she may choose from when you leave it to her: possible now, fitting how she feels, not what she is doing already,
     nor what she chose last. Best first; never empty as long as she can do anything at all."""
     now = {'sleep'} if b['asleep'] else ALREADY.get(b['pose'], set())
     fits = [a for a in FITS[mood(b)] if a in b['own'] and a not in now and not (a == 'sleep' and b['energy'] >= 0.25)]
     fresh = [a for a in fits if a not in lately] or fits
     rand.shuffle(fresh)
+    if likes and mood(b) != 'sleepy':          # her mood: what she likes now first, what she doesn't last
+        more = [a for a in likes if likes[a] > 1 and a in b['own'] and a not in now and a not in lately and a not in fresh]
+        fresh = sorted([*fresh, *more], key=lambda a: -likes.get(a, 1))
     return fresh[:6] or [a for a in SAFE if a in b['own'] and a not in now] or [a for a in b['own'] if a not in now]

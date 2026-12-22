@@ -135,6 +135,7 @@ class Life:
     def noticed(self, e):
         what, v = e.get('what'), e.get('value')
         text = None
+        self.mind.happened(e)
         if what == 'away' and v is False:
             text = 'back', f"They have just come back after {max(1, round(e.get('gone_s', 0) / 60))} minutes away."
         elif what == 'app' and v:
@@ -191,7 +192,8 @@ class Life:
         p = self.mind.option('provider')
         tired = feel.mood(body) == 'sleepy'
         choice = [w for w, wild in WISHES if w not in self.wishes and not (wild and tired)] or [WISHES[3][0]]
-        wish = random.choice(choice)
+        likes = self.mind.mood.view()['likes']                          # (her mood: of four, the one with the most of what she likes now)
+        wish = max(random.sample(choice, min(4, len(choice))), key=lambda w: sum(likes.get(a, 1) - 1 for a in feel.named(w))) if likes else random.choice(choice)
         self.wishes = [*self.wishes, wish][-5:]
         can = [a for a in body['own'] if a in MOVES]
         lively = 'You are in a lively mood today.' if self.activity() > 0.7 else 'You take it slow today.' if self.activity() < 0.3 else ''

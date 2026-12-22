@@ -720,7 +720,7 @@ function testCommand([cmd, a, b, ...more]) {
     step();
     return;
   }
-  if (cmd === 'click') { press = { x: rect.x + rect.width / 2, y: rect.y + rect.height * 0.6 }; endPress(true); return; }   // (tests: a click on her, no mouse)
+  if (cmd === 'click') { press = { x: rect.x + rect.width / 2, y: rect.y + rect.height * (a === 'head' ? 0.1 : 0.6) }; endPress(true); return; }   // (tests: a click on her, no mouse)
   if (cmd === 'reactfree') { react.last = -1e9; react.at.clear(); return; }      // (tests: no waiting for the strength's limit)
   if (cmd === 'blush') { av.blush?.set(+a || 0); lastActivity = performance.now(); return; }
   if (cmd === 'fall') { brain.abort('test'); body.fall('test'); lastActivity = performance.now(); return; }
@@ -946,7 +946,7 @@ function faceFor(walking) {
   }
   const live = Math.min(1, LIFE.liveliness);
   for (const k in f) f[k] *= live;
-  return f;
+  return feelings.face(f, performance.now(), live);
 }
 
 // What her hair and skirt lie on now (drape.js), in world metres: null, or { y, front, mid, face }.
@@ -1603,7 +1603,7 @@ setInterval(() => {
 
 chat = startChat({ act, settings: () => S, box: () => rect, world, held: () => press !== null || body.state === 'held', left: pointerLeft, talk,
   stay: (ms) => { brain.next = performance.now() + ms; sched.wake(); } });      // she has time for you: for so long nothing of her own
-brain.api.life = startLife({ act, chat, talk, brain: () => brain, settings: () => S, focus: () => focusing || S.awareness.strength === 'focus', log: (k, d) => send('evt', { kind: k, ...d }) });      // her own plans
+brain.api.life = startLife({ act, chat, talk, likes: feelings.likes, brain: () => brain, settings: () => S, focus: () => focusing || S.awareness.strength === 'focus', log: (k, d) => send('evt', { kind: k, ...d }) });      // her own plans
 hud.hidden = !S.debug.hud;
 send('ready', { w: innerWidth, h: innerHeight, dpr: devicePixelRatio });
 sched.wake();

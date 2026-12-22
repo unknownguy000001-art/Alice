@@ -14,14 +14,14 @@ test has its own config and state folders, made-up keys and a pretend Cloudflare
    Then what the code makes sure of whatever the model says: a free choice is always a real move, no announced move without one.
 4. The HTTPS part against the pretend Cloudflare: the request, errors, slow and broken answers; the keys and the address are in no
    message and no log."""
-import argparse, http.client, http.server, json, multiprocessing, os, re, socket, subprocess, sys, tempfile, threading, time
+import argparse, http.client, http.server, json, multiprocessing, os, random, re, socket, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OWN = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'alice', 'personality.md')      # (only with --own)
 TMP = tempfile.mkdtemp(prefix='alice-mindtest-')
 os.environ['XDG_CONFIG_HOME'], os.environ['XDG_STATE_HOME'] = os.path.join(TMP, 'config'), os.path.join(TMP, 'state')
 sys.path[:0] = [os.path.join(ROOT, 'app'), os.path.join(ROOT, 'tools')]
-from alice.mind import apps, character, feel, mind, providers, store, tools  # noqa: E402
+from alice.mind import apps, character, feel, mind, pad, providers, store, tools  # noqa: E402
 from alice.mind.budget import CAP, Budget, Spent  # noqa: E402
 from alice.mind.talk import MOST, Talk  # noqa: E402
 
@@ -310,6 +310,36 @@ def alice(sp):
     check('nonsense from the page is not used', feel.usable({'can': 5}, sp['actions']) is None and feel.usable(None, sp['actions']) is None and 'rm' not in feel.usable({**raw, 'can': ['rm', 'sit']}, sp['actions'])['can'])
 
 
+def feeling():
+    print('3d. Her mood')
+    t = [1e6]
+    new = lambda: pad.Mood(clock=lambda: t[0])
+    def after(*what):
+        m = new(); [m.feel(w) for w in what]; return m
+    check('her usual self to begin with, and nothing about it that sounds like a number', new().kind() == 'usual' and not re.search(r'\d', new().words()), new().words())
+    kinds = {k: after(*w).kind() for k, w in {'pats': ['pat'] * 4, 'poked': ['poke', 'poke', 'poked_again', 'poked_again'], 'thrown': ['thrown', 'thrown'], 'night': ['night'], 'music, back, good news': ['music', 'back', 'good_news', 'kind']}.items()}
+    check('what happens changes it', kinds == {'pats': 'glad', 'poked': 'annoyed', 'thrown': 'hurt', 'night': 'drowsy', 'music, back, good news': 'thrilled'}, kinds)
+    m = new(); m.heard("you're stupid"); m.heard('shut up')
+    check('mean words hurt, and she knows why', m.kind() == 'hurt' and 'something mean' in m.words(), m.words())
+    check('... "you are not stupid" does not', new().heard("you're not stupid") is None)
+    m.heard('i am so sorry'); m.heard('i really like you')
+    check('sorry and something kind mend it', m.kind() not in ('hurt', 'annoyed', 'down'), m.kind())
+    m = after('thrown', 'thrown'); kinds = []
+    for minutes in (0, 20, 40, 90, 180):
+        t[0] = 1e6 + minutes * 60; kinds.append(m.kind())
+    t[0] = 1e6
+    check('it fades slowly', kinds[0] == kinds[1] == 'hurt' and kinds[2] == 'down' and kinds[-2:] == ['usual'] * 2, kinds)
+    m = after(*['pat'] * 100)
+    check('a hundred pats: still within bounds', all(-1 <= x <= 1 for x in m.now()), [round(x, 2) for x in m.now()])
+    n = new(); n.load(after('thrown', 'thrown').dump())
+    check('kept over a restart', n.kind() == 'hurt'); n.load('nonsense'); check('... and a broken note is her usual self', n.kind() == 'usual')
+    words = [f'{k}: {v[0]}' for k, v in pad.KINDS.items()]
+    check('moves and faces are ones she has', all(a in feel.REAL for v in pad.KINDS.values() for a in (*v[3], *v[4])) and all(v[1] in (None, *SP['moods']) for v in pad.KINDS.values()), len(words))
+    b = {'own': ['dance', 'sit', 'lean', 'sitfloor', 'peek', 'emote', 'lie', 'fly'], 'energy': 0.8, 'boredom': 0.2, 'night': False, 'asleep': False, 'pose': 'stand'}
+    first = [feel.fitting(b, (), random, after('thrown', 'thrown').view()['likes'])[0] for _ in range(40)]
+    check('hurt, with the choice hers: no dancing', not {'dance', 'emote', 'fly'} & set(first), sorted(set(first)))
+
+
 def remembering(sp):
     print('3c. Her memory')
     path = os.path.join(TMP, 'data', 'memory-test.db')
@@ -323,7 +353,7 @@ def remembering(sp):
     check('nothing with a password in it is kept', MARK not in json.dumps(st.chats()) and len(st.chats()) == 3, len(st.chats()))
     check('a fact is not said out loud', not any('note' in x[1] for x in r.said), r.said[0])
     r = talk(words('ok'))
-    check('after a restart: the conversation goes on', len(r.talk.turns) == 3 and r.talk.turns[0][0]['content'] == 'i study physics at university')
+    check('after a restart: the conversation goes on', len(r.talk.turns) == 3 and r.talk.turns[0][0]['content'] == 'i study physics at university' and r.talk.turns[0][1]['content'].startswith('[none, happy]'), r.talk.turns[0][1]['content'][:30])
     r.talk.say("what's my name?")
     sent = r.talk.provider.bodies[0][0][-1]['content']
     check('... and she is told what she remembers, and that it is all', 'My name is Quentin' in sent and 'You remember nothing else' in sent, sent[:200])
@@ -623,7 +653,7 @@ if __name__ == '__main__':
     WHO = character.current({})
     print('personality:', 'your own' if a.own else 'the example', '' if (WHO.path != character.DEFAULT) == a.own else 'WRONG FILE')
     SP = spec()
-    budget(); the_tag(SP); talking(SP); alice(SP); remembering(SP); https(SP)
+    budget(); the_tag(SP); talking(SP); alice(SP); remembering(SP); feeling(); https(SP)
     if a.live:
         live(a)
     print(f'{sum(results)} of {len(results)} passed')

@@ -247,7 +247,7 @@ export class Brain {
     if (B.fly) opts.push(['fly', bo * e * 0.6 * act]);
     const active = this.activePlatform();
     if (active && active.id !== body.platform) opts.push(['visit', this.attention * 1.2 * act]);
-    if (this.api.life?.on) for (const o of opts) o[1] *= this.api.life.again(o[0]);      // (not what she has just done)
+    if (this.api.life?.on) for (const o of opts) o[1] *= this.api.life.again(o[0]) * this.api.life.likes(o[0]);      // (not what she has just done)
     let r = Math.random() * opts.reduce((s, o) => s + o[1], 0);
     for (const [name, s] of opts) { r -= s; if (r <= 0) return name; }
     return 'rest';

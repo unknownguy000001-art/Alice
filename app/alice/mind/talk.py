@@ -53,6 +53,7 @@ class Talk:
         self.act, self.window, self.tell, self.log, self.sleep, self.rand = act, window, tell, log, sleep, rand
         rules = RULES.format(moves=tools.moves(spec), faces=', '.join(spec['moods']))
         self.system = {'role': 'system', 'content': rules + tools.as_tags(personality.strip())}
+        self.likes = {}                            # moves her mood likes more or less (pad.py)
         self.name = name                           # (a small model may write it before its words)
         self.store = store                         # her memory (store.py) or None
         self.turns = []                            # finished exchanges, each a list of messages: yours first
@@ -65,8 +66,8 @@ class Talk:
         """the conversation goes on where it stopped, also after a restart; also when you have changed her memory"""
         if self.store:
             self.turns = []
-            for i, _at, you, she in self.store.recent(4):
-                t = Turn([{'role': 'user', 'content': you or FIRST}, {'role': 'assistant', 'content': f'[none, neutral] {she}'}]); t.id = i
+            for i, _at, you, she, tag in self.store.recent(4):
+                t = Turn([{'role': 'user', 'content': you or FIRST}, {'role': 'assistant', 'content': f"{tag or '[none, neutral]'} {she}"}]); t.id = i
                 self.turns.append(t)
             self.store.changed()
 
@@ -75,7 +76,8 @@ class Talk:
         if not self.store or not self.report['she'] or memory.SECRET.search(you):
             return
         before = self.turns[-1][-1]['content'] if self.turns else ''
-        turn.id = self.store.add_chat(you, self.report['she'][-1])
+        tag = re.match(r'\[[^\]]*\]', turn[-1]['content'])
+        turn.id = self.store.add_chat(you, self.report['she'][-1], tag=tag[0] if tag else '')
         facts = [n for n in notes[:2] if memory.from_you(n, you, before)] or [x for x in (memory.plain_fact(you),) if x]
         self.report['kept'] = len([1 for f in facts if self.store.add_fact(f, you, turn.id)])
         self.log(event='kept', facts=self.report['kept'], dropped=len(notes) - len(facts) if notes else 0)
@@ -87,7 +89,7 @@ class Talk:
         self.body, self.stunt = body, feel.stunt(you)
         asked = feel.named(you)
         self.free = not self.stunt and feel.left_to_her(you)
-        self.choice = feel.fitting(body, self.lately, self.rand) if self.free else []
+        self.choice = feel.fitting(body, self.lately, self.rand, self.likes) if self.free else []
         if self.free:                              # (moves you spoke of: first, or not at all if you said not to)
             self.choice = [a for a in self.choice if a not in asked] if feel.NOT.search(you) else list(dict.fromkeys([*(a for a in asked if a in body['own']), *self.choice]))
         self.can = self.choice if self.free else [a for a in asked if a in body['can']] if self.stunt else body['can']
@@ -244,7 +246,7 @@ class Talk:
         whether it is possible; if not, the next one. The move, or None if her body can do nothing now (hidden, paused)."""
         own = self.body['own']
         said = [a for a in feel.named(words) if a in own]
-        for move in list(dict.fromkeys([*said, *(self.choice or feel.fitting(self.body, self.lately, self.rand)), *(a for a in feel.SAFE if a in own), *own])):
+        for move in list(dict.fromkeys([*said, *(self.choice or feel.fitting(self.body, self.lately, self.rand, self.likes)), *(a for a in feel.SAFE if a in own), *own])):
             no = self.order(move, {}, by='her body')
             if not no:
                 return move

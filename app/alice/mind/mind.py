@@ -9,7 +9,7 @@ import json, os, queue, re, threading, time
 from gi.repository import GLib
 
 from .. import settings as cfg
-from . import apps, character, feel, providers, tools
+from . import apps, character, feel, pad, providers, tools
 from .budget import Budget
 from .life import Life
 from .store import Store
@@ -32,7 +32,9 @@ class Mind:
         self.budget = Budget(os.path.join(cfg.STATE_DIR, 'mind-requests.json'))
         self.talked = -1e9                       # when you last wrote, or she answered
         self.stores = {}                         # her memory, of the personality she has now
+        self.mood, self.mood_of, self.shown_mood, self.pokes = pad.Mood(), None, None, []        # how she feels (pad.py)
         self.life = Life(self)                   # her own plans
+        GLib.timeout_add_seconds(60, self.fades)
 
     # --- main loop ---
     def option(self, k):
@@ -65,6 +67,7 @@ class Mind:
         what = m.get('what')
         if what == 'spec':
             self.spec = tools.usable(m)
+            self.feels()
         elif what == 'rect':                    # open, moved, or (no rect) closed
             r = m.get('rect')
             was, self.open, self.rect = self.open, bool(r), r
@@ -91,6 +94,65 @@ class Mind:
         elif what == 'memory':                   # the list in the chat box: look, change, delete
             self.memory(m)
 
+    # --- her mood ---
+    def felt(self, what, much=1.0):
+        """something happened to her (pad.EVENTS)"""
+        self.feels(send=False)
+        if self.option('provider') in providers.NAMES:
+            self.mood.feel(what, much); self.feels(keep=True)
+
+    def feels(self, send=True, keep=False):
+        """her mood now: to her page (a face, the moves she likes), and into her memory's file, from a thread of its own"""
+        who = self.who()
+        if self.mood_of != who.key:              # (the start, or another personality: hers goes on where it was)
+            self.mood_of = who.key
+            self.mood.load(self.store(who).meta('mood'))
+        if send and self.option('provider') in providers.NAMES:
+            v = self.mood.view()
+            if v['mood'] != self.shown_mood:
+                self.host.log('mind', event='mood', now=v['mood'])
+            self.shown_mood = v['mood']
+            self.host.send('feel', **v)
+        if keep:
+            st, text = Store(self.store(who).path), self.mood.dump()
+
+            def write():
+                try:
+                    st.meta('mood', text)
+                except Exception as e:  # noqa: BLE001 (a full disk, a locked file: the mood is lost at the next start, nothing else)
+                    self.later(lambda n=type(e).__name__: self.host.log('error', where='mind', msg=n, at='her mood'))
+            threading.Thread(target=write, name='mind-mood', daemon=True).start()
+
+    def fades(self):
+        if self.spec and self.mood.kind() != self.shown_mood:
+            self.feels()
+        return True
+
+    def touched(self, m):
+        """what the page reports (host.py): your hand and your cursor on her"""
+        k, now = m.get('kind'), time.monotonic()
+        if k == 'poke' and not m.get('head') and not m.get('asleep'):
+            self.pokes = [t for t in self.pokes if now - t < 20] + [now]
+            self.felt('poked_again' if len(self.pokes) >= 3 else 'poke')
+        elif k == 'headpat' or k == 'poke' and m.get('head'):
+            self.felt('pat')
+        elif k == 'hover' and m.get('how') in ('shy', 'pleased', 'enough'):
+            self.felt('hover_' + m['how'])
+        elif k == 'dragend':
+            self.felt('thrown' if abs(m.get('vx') or 0) + abs(m.get('vy') or 0) > 900 else 'dragged')
+
+    def happened(self, e):
+        """what she noticed (senses.py)"""
+        what, v = e.get('what'), e.get('value')
+        if what == 'away' and v is False and e.get('gone_s', 0) >= 180:
+            if e['gone_s'] > 4 * 3600:
+                self.felt('gone_long')
+            self.felt('back')
+        elif what == 'media' and v == 'playing':
+            self.felt('music')
+        elif what == 'time' and v in ('night', 'morning'):
+            self.felt(v)
+
     def memory(self, m):
         st, i = self.store(), m.get('id')
         if m.get('do') == 'edit' and isinstance(i, int) and isinstance(m.get('text'), str):
@@ -98,7 +160,7 @@ class Mind:
         elif m.get('do') == 'delete' and isinstance(i, int):
             st.delete(i)
         elif m.get('do') == 'clear':
-            st.clear()
+            st.clear(); self.mood_of = None; self.feels()
         self.host.send('chat', memory={'name': self.who().name, 'facts': [{'id': f[0], 'text': f[1]} for f in st.facts()], 'chats': len(st.chats())})
 
     def warm(self):
@@ -111,8 +173,10 @@ class Mind:
             self.tell('note', 'Her mind is off. Switch it on in Settings > Behaviour > Her mind.'); return
         if not self.spec:
             self.tell('note', 'She is still waking up. Try again in a moment.'); return
+        self.feels(send=False)
+        self.mood.heard(text); self.feels(keep=True)
         self.inbox.put({'text': text, 'provider': p, 'spec': self.spec, 'situation': self.situation(), 'body': body, 'round': self.round, 'at': time.monotonic(),
-                        'who': self.who(), 'private': self.in_private()})
+                        'likes': self.mood.view()['likes'], 'who': self.who(), 'private': self.in_private()})
         self.busy, self.talked = True, time.monotonic()
         self.refresh()
         if not self.thread:
@@ -129,7 +193,7 @@ class Mind:
         app = None if app == 'a private app' else re.sub(r'[^\w .+-]', '', app or '')[:40]
         cls = (self.host.senses.app or {}).get('cls') if app else None
         back = away.get('on') is False and away.get('since') and time.time() - away['since'] < 600
-        return situation_text(now.get('time') and time.strftime('%H:%M'), (now.get('time') or {}).get('part'), app, back, apps.kind(cls) or apps.kind(app))
+        return self.mood.words() + ' ' + situation_text(now.get('time') and time.strftime('%H:%M'), (now.get('time') or {}).get('part'), app, back, apps.kind(cls) or apps.kind(app))
 
     def window(self, name):
         """the class of an open window she may name, or None"""
@@ -204,9 +268,12 @@ class Mind:
             self.talk = Talk(providers.make(m['provider'], cfg.CONFIG_DIR, time.sleep), self.budget, m['spec'], text, self.act, self.window,
                              tell=self.said, log=lambda **kw: self.later(lambda: self.host.log('mind', **kw)), name=who.name, store=Store(self.store(who).path))
             self.key = key
-        self.now, self.first = m, None
+        self.now, self.first, self.talk.likes = m, None, m['likes']
         self.talk.say(m['text'], m['situation'], m['body'], newer=lambda: not self.inbox.empty(), private=m['private'])
         self.write_down(m)
+        face = next((o.get('name') for o in self.talk.report['orders'] if o.get('what') == 'set_mood' and 'refused' not in o), None)
+        if face:
+            self.later(self.felt, face)
 
     def said(self, who, text):
         if self.first is None and who == 'she':
