@@ -1260,7 +1260,7 @@ function frame(now) {
   const slid = walking && !body.walkDir && !!anim.shotName?.startsWith('land'), side = followYaw(dt, now, walking), yawTo = yawFor(body.state, walking && !slid) || side;
   if (body.ledSpeed) softTurn = true; else if (gait.mode || body.state !== 'ground' || Math.abs(yawTo - anim.yaw) < 0.01) softTurn = false;
   if (follow.turning && Math.abs(yawTo - anim.yaw) < 0.01 && Math.abs(anim.yawV) < 0.02) follow.turning = false;
-  anim.update(dt, { swing: 0, yaw: yawTo, yawSet: gait.yaw, yawRate: sleepy ? 1.8 : softTurn ? 2.4 : follow.turning ? follow.rate : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose, tired: now < tired.until && !brain.asleep ? tired.level : 0,
+  anim.update(dt, { swing: 0, yaw: yawTo, yawSet: gait.yaw, yawRate: sleepy ? 1.8 : softTurn ? 2.4 : follow.turning && !walking && ['ground', 'held'].includes(body.state) ? follow.rate : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose, tired: now < tired.until && !brain.asleep ? tired.level : 0,
     sway: sw, swayHips: body.state === 'air' || body.state === 'fly', look: lookTarget(now), groove: grooveStep(dt, walking) });
 
   // place the model; world position follows the screen so spring bones feel the motion

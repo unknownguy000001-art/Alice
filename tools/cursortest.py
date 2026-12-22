@@ -9,7 +9,7 @@ Unseen, no mouse, no keyboard, no windows.
 
 An invisible copy of her (ALICE_GHOST) with a copy of your own settings, your size and your weights for that model (never your files or
 your Alice). The scenes: app/web/js/handbench.js. Numbers: spike/results/solid/<tag>-<model>.json."""
-import argparse, json, os, re, subprocess, sys, time, tomllib
+import argparse, json, os, re, signal, subprocess, sys, time, tomllib
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,6 +110,10 @@ def main():
     ap.add_argument('--tag', default='now'); ap.add_argument('--film', action='store_true'); ap.add_argument('--cost', action='store_true'); ap.add_argument('--seconds', type=int, default=45)
     ap.add_argument('--set', nargs='*', default=[], metavar='KEY=VALUE', help='another setting for this run: clothes_weight=0')
     a = ap.parse_args(); ok = []
+
+    def cut_off(*_):                                                                 # (stopped or timed out: her copies must not stay behind and block the next test)
+        subprocess.run(['systemctl', '--user', 'stop', f'alice-sp-{os.getpid()}-*']); print('  stopped before the end: nothing measured', flush=True); os._exit(124)
+    signal.signal(signal.SIGTERM, cut_off)
 
     def check(name, good, detail=''):
         ok.append(good); print(f"  {'PASS' if good else 'FAIL'}  {name}" + (f'   ({detail})' if detail else ''), flush=True)

@@ -61,7 +61,7 @@ def main():
                 if order and order['gap'] > 0.08:
                     order = (one(next(m for m in a.model or [p for p, _t, _a in cfg.models()] if re.sub(r'\W+', '-', os.path.basename(m)[:-4]) == n), ['stay'], 'arms-again')[1].get('res') or {}).get('order') or order
             if order:
-                o = [order['eyes'], order['head'], order['body']]; check(f'{n}: your hand goes off to one side: first her eyes, then her head, then her body', None not in o and o[0] < o[1] < o[2], f"after {o[0]}, {o[1]}, {o[2]} s; {order['then']}")
+                o = [order['eyes'], order['head'], order['body']]; check(f'{n}: your hand goes off to one side: first her eyes, then her head, then her body', None not in o and o[0] < o[1] < o[2], f"after {o[0]}, {o[1]}, {o[2]} s; faced that way {order.get('faced')} rad at the start and the end; {order['then']}")
             bad = [f"{p} {x['front']} ({x.get('frontAt')})" for p, x in r.items() if x['front'] > FRONT]; check(f'{n}: long hair stays behind her', not bad, ', '.join(bad))
             bad = [f"{p} {x['spin']}" for p, x in r.items() if x['spin'] > SPIN]; check(f'{n}: her body never snaps round after the cursor', not bad, ', '.join(bad))
             bad = [f"{p}: hem {x['hem']}, hair {x['hair']}" for p, x in r.items() if x['hem'] > (HEM_LAND if p == 'drag' else HEM) or x['hair'] > (HAIR_LAND if p == 'drag' else HAIR)]; check(f'{n}: skirt and long hair stay down', not bad, ', '.join(bad))

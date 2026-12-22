@@ -17,7 +17,7 @@ export class Follow {
   step(dt, at, head, H, may) {
     if (at && this.p && dt > 0) this.speed += (Math.hypot(at[0] - this.p[0], at[1] - this.p[1]) / dt / H - this.speed) * Math.min(1, dt / 0.12);
     this.p = at && [at[0], at[1]];
-    if (!may) { this.to = this.yaw = 0; this.t = this.idle = 0; this.turning = false; return 0; }
+    if (!may) { if (this.to || Math.abs(this.yaw) > 0.03) this.turning = true; this.to = this.yaw = 0; this.t = this.idle = 0; return 0; }       // (picked up, or something to do: she turns back just as softly)
     if (!at || !head) { this.t = 0; if (this.to && (this.idle += dt) > BACK) this.go(0); }
     else {
       this.idle = 0; const a = Math.atan2(at[0] - head[0], H * 0.9), off = a - this.to, side = Math.sign(off);
