@@ -51,7 +51,7 @@ def make_user_file():
 def _lines():
     with open(os.path.join(cfg.ROOT, 'app', 'defaults', 'messages.json')) as f:
         m = json.load(f)
-    return {k for lang in ('en', 'ja') for k in m.get(lang, {})} & set(m.get('en', {})) & set(m.get('ja', {}))
+    return set(m.get('lines', {}))
 
 
 def check(name, r, clips, lines):
@@ -102,7 +102,7 @@ def check(name, r, clips, lines):
         out['look'] = r['look']
     if r.get('line'):
         if r['line'] not in lines:
-            return f'[{name}]: there is no line "{r["line"]}" (English and Japanese) in messages.json'
+            return f'[{name}]: there is no line "{r["line"]}" in messages.json'
         out['line'] = r['line']
     return out
 

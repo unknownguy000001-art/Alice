@@ -7,7 +7,7 @@ a slight change of pitch, the volume of the kind and [sound] volume. It never wa
 
 The player is this file run as its own process (`python3 -m alice.sound NAME`), so that nothing about audio can ever
 hold up her main loop (GStreamer inside her process deadlocked in a trial). It reads JSON lines on stdin:
-    {"play": PATH, "gain": 0.6, "rate": 1.03, "tag": T}     one sound (rate: higher or lower; tag: "stop" stops it)
+    {"play": PATH, "gain": 0.6, "rate": 1.03, "tag": T}     one sound (rate: higher or lower; tag: "stop" stops it; once: not kept in memory)
     {"ring": ID, "play": PATH, "gain": .., "every": 1.6, "times": 40, "after": 1.2}   again and again until stopped (alarms)
     {"stop": ID}  {"keep": SECONDS}  {"open": true}  {"close": true}  {"quit": true}
 and mixes what plays into `paplay` (PipeWire's PulseAudio side) in 10 ms pieces, LEAD ahead of the moment they are heard,
@@ -110,9 +110,9 @@ def player(name):
             state['proc'] = None
             say(stream='closed')
 
-    def voice(path, gain, rate, tag=None):
+    def voice(path, gain, rate, tag=None, once=False):
         try:
-            x = load(path)
+            x = load(path, {}) if once else load(path)
         except (OSError, EOFError, wave.Error) as e:
             say(error=f'{os.path.basename(path)}: {e}'); return
         if abs(rate - 1) > 1e-3:
@@ -137,7 +137,7 @@ def player(name):
             rings[m['ring']] = {'path': m['play'], 'gain': m.get('gain', 1), 'every': max(0.3, float(m.get('every', 1.6))),
                                 'times': int(m.get('times', 40)), 'next': time.monotonic() + max(0.0, float(m.get('after', 0)))}
         elif 'play' in m:
-            voice(m['play'], m.get('gain', 1), m.get('rate', 1), m.get('tag'))
+            voice(m['play'], m.get('gain', 1), m.get('rate', 1), m.get('tag'), m.get('once'))
 
     buf = b''
     while True:
@@ -634,6 +634,9 @@ class Sound:
         why = self.why_not(kind)
         if why:
             return why
+        voice = self.h.parts and self.h.parts.get('voice')
+        if voice and voice.on():
+            return 'she speaks'                              # (her voice replaces the pops and chimes: parts/voice.py)
         a = self.action(kind)
         if a['mode'] == 'off':
             return 'off'

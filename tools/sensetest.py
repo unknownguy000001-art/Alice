@@ -404,7 +404,7 @@ class Test(hosttest.Host):
 
     def live(self):
         with open(os.path.join(ROOT, 'app', 'defaults', 'messages.json')) as f:
-            lines = json.load(f)['en']
+            lines = {k: [x['en'] for x in v] for k, v in json.load(f)['lines'].items()}
         self.fake(charger=False, percent=60)
         self.start(ALICE_SYS=SYS, ALICE_SOUND_SHORT=4, ALICE_EAR_FILE=EAR)
         if not wait_for(lambda: events('clips'), 40):

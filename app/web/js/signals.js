@@ -17,13 +17,13 @@ function nearTop() {
 }
 function reactLine(state) {
   if (G.S.interact?.random_messages === false || G.talk.talking) return;
-  G.talk.say(G.talk.pick(state, G.S.interact?.message_language || 'en'));
+  G.talk.say(G.talk.pick(state));
 }
-// act.js: say a line of messages.json, or a text
-export function sayIt({ text, line }) {
-  const t = text || G.talk.pick(line, G.S.interact?.message_language || 'en');
+// act.js: say a line of messages.json, or a text (with ja and how: aloud)
+export function sayIt({ text, line, ja, how }) {
+  const t = text ? { en: text, ja, how } : G.talk.pick(line);
   if (t) { G.talk.say(t, performance.now(), { firm: true, own: !!text }); G.sched.wake(); }
-  return !!t || G.talk.mind();       // (with her mind on most ready-made lines are left out: talk.js)
+  return !!t;
 }
 export const RING_GUARD_MS = 1500;                   // a click this soon after it starts is still a poke (it was on its way already)
 const CALL_LINE = { alarm: 'alarm_ring', timer: 'timer_done', focus_done: 'focus_done', focus_break: 'focus_break', focus_back: 'focus_back' };
@@ -58,10 +58,10 @@ export function startSignals() {
   });
   on('desktop', (m) => {
     G.brain.onEvent({ kind: 'desktop', ...m });
-    if (m.what === 'bar' && barLine && G.talk.text === barLine) G.talk.clear();        // (it says the opposite of what is there now)
+    if (m.what === 'bar' && barLine && (G.talk.next?.text ?? G.talk.text) === barLine) G.talk.clear();        // (it says the opposite of what is there now)
     if (m.what === 'bar' && !m.moved && nearTop()) {
       mood('surprised', 0.75, 1400, 0);
-      reactLine(m.visible ? 'bar_shown' : 'bar_hidden'); barLine = G.talk.text;
+      reactLine(m.visible ? 'bar_shown' : 'bar_hidden'); barLine = G.talk.next?.text ?? G.talk.text;
     }
     send('evt', { kind: 'desktop-seen', what: m.what, near: nearTop(), state: G.body.state });
     G.sched.wake();
@@ -114,7 +114,7 @@ export function startSignals() {
     else if (m.name === 'shown') { G.hidden = false; G.lastActivity = performance.now(); }
     else if (m.name === 'reset') { G.brain.abort('reset'); G.body.place(G.world.w * G.S.avatar.start_x, G.world.top + G.H + 10); G.lastActivity = performance.now(); }
     if (m.name === 'picture') G.pictureWanted = true;
-    if (m.name === 'picture-saved') G.talk.say(G.S.interact.message_language === 'ja' ? 'はい、チーズ！（写真を保存したよ）' : 'Say cheese~ (saved to Pictures/Alice)');
+    if (m.name === 'picture-saved') G.talk.say(G.talk.pick('picture'));
     if (m.name === 'hint') G.talk.say(m.text);
     if (m.name === 'do' && G.anim.shotName === 'intro') G.anim.endShot(0.4);       // asked to do something: intro ends
     if (m.name === 'do' && m.what?.startsWith('test:ui ')) send('evt', { kind: 'ui', ...G.panel.probe(m.what.slice(8)), panel: G.panel.rect() });

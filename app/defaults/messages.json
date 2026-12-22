@@ -1,349 +1,163 @@
 {
   "_comment": [
-    "Speech-bubble lines she says now and then in a state ([interact] random_messages, message_language).",
-    "Our own lines (Mate Engine's idea, not its text). States: held (you are dragging her), window_sit (sitting on a",
-    "window's top edge), sit (sitting on the floor or the screen's edge), dance. Add or change lines freely;",
-    "a character pack can bring its own file later (Phase 7).",
-    "One-off reactions: bar_hidden / bar_shown (the bar hid or came back while she was up at the top); hand_offer (Do >",
-    "Hold my hand), hand_hold (she has your hand), hand_wave / hand_pout (you let go); battery_low /",
-    "battery_very_low, break_offer, welcome_back, hot, late, dizzy (what she noticed: app/defaults/reactions.toml);",
-    "hover / hover_enough (your cursor rests on her; the fourth time within a minute)."
+    "Her ready-made lines: { en: the subtitle, ja: what she speaks, how: how she says it, in English, for the voice (docs/voice.md) }.",
+    "She plays them at once: the voice makes them ahead of time, and a changed line is made again by itself. Add or change lines freely.",
+    "Who she is: bossy and teasing most of the time, needy, sweet, coolly shy. Never an assistant.",
+    "States: held (you are dragging her), window_sit (sitting on a window's top edge), sit (on the floor or the screen's edge), dance.",
+    "One-off: bar_hidden / bar_shown (the bar hid or came back while she was up at the top); hand_offer (Do > Hold my hand), hand_hold,",
+    "hand_wave / hand_pout (you let go); hover / hover_enough (your cursor rests on her; the fourth time within a minute); picture (you took",
+    "one of her); the others: what she noticed (app/defaults/reactions.toml), alarms, timers, focus sessions."
   ],
-  "en": {
+  "lines": {
     "hover": [
-      "Hm?",
-      "Yes?",
-      "What is it?",
-      "W-what?",
-      "I can see you there.",
-      "Did you want something?"
+      {"en": "Hm? What is it?", "ja": "ん？なあに？", "how": "curious, playful"},
+      {"en": "You're staring. You can admit it.", "ja": "見とれてるでしょ。認めちゃえば？", "how": "teasing, smug"},
+      {"en": "W-what? You're close...", "ja": "な、なに？ち、近いんだけど。", "how": "flustered, shy"},
+      {"en": "If you want something, ask nicely.", "ja": "用があるなら、ちゃんとお願いして？", "how": "teasing, bossy"},
+      {"en": "I can feel you looking, you know.", "ja": "視線、感じてるからね。", "how": "low, teasing"}
     ],
     "hover_enough": [
-      "Okay, okay, I noticed!",
-      "Again? Really?",
-      "That's enough poking around."
+      {"en": "Okay, okay! I noticed you!", "ja": "はいはい、もうわかったってば。", "how": "amused, exasperated"},
+      {"en": "Again? You really can't leave me alone.", "ja": "また？ほんと、わたしのこと好きだよね。", "how": "smug, teasing"},
+      {"en": "Hands off. ...For ten seconds.", "ja": "おさわり禁止。……十秒だけね。", "how": "stern, playful"}
     ],
     "held": [
-      "Whoa, whoa! Not so high!",
-      "Where are we going?",
-      "I can walk, you know...",
-      "Careful, careful!",
-      "Wheee~",
-      "Put me somewhere nice, okay?",
-      "My hair's going everywhere!",
-      "Are you taking me on a trip?"
+      {"en": "Hey! Who said you could pick me up?", "ja": "ちょっと！持ち上げていいって言った？", "how": "startled, scolding"},
+      {"en": "Where are you taking me? It had better be nice.", "ja": "どこ連れてくの？いいとこじゃなきゃ怒るよ。", "how": "teasing, bossy"},
+      {"en": "I can walk by myself, you know.", "ja": "自分で歩けるんだけど。", "how": "pouting"},
+      {"en": "Gently! I'm precious cargo.", "ja": "そーっと！大事に運んでよね。", "how": "playful, bossy"},
+      {"en": "...Fine. Carry me a little longer.", "ja": "……まあ、もうちょっとだけ、運ばせてあげる。", "how": "shy, quiet"},
+      {"en": "My hair! You're fixing that later.", "ja": "もう、髪ぐちゃぐちゃ！あとで直してよね。", "how": "exasperated, playful"}
     ],
     "window_sit": [
-      "Good view from up here.",
-      "I'll just sit here and keep you company.",
-      "Is this window important? I'm staying anyway.",
-      "Don't close this one, okay?",
-      "Mind if I watch?",
-      "Comfy spot!"
+      {"en": "This seat's mine now.", "ja": "ここ、今日からわたしの席ね。", "how": "smug, teasing"},
+      {"en": "Don't you dare close this window.", "ja": "このウィンドウ、閉じたら許さないから。", "how": "bossy, playful"},
+      {"en": "Go on, work. I'm watching you.", "ja": "ほら、手が止まってる。見てるからね。", "how": "teasing, bossy"},
+      {"en": "Nice view. You're in it, so...", "ja": "いい眺め。……あなたも見えるし。", "how": "shy, quiet"},
+      {"en": "Am I in the way? Good.", "ja": "邪魔？ふふ、わざとだよ。", "how": "smug, amused"}
     ],
     "sit": [
-      "Taking a little break.",
-      "Mm... nice and quiet.",
-      "What are you working on?",
-      "I'll be right here.",
-      "Don't forget to drink some water.",
-      "Ahh, my feet needed this."
+      {"en": "I'm resting. You should too.", "ja": "休憩中。あなたも、ちょっと休んだら？", "how": "calm, warm"},
+      {"en": "Still busy? I'm right here, you know.", "ja": "まだ忙しいの？わたし、ここにいるんだけど。", "how": "pouting, needy"},
+      {"en": "Drink some water. That's an order.", "ja": "お水飲んで。これは命令です。", "how": "bossy, playful"},
+      {"en": "Mm... it's nice, being quiet with you.", "ja": "んー……こうやって静かなのも、好き。", "how": "soft, content"},
+      {"en": "My head is free for patting. Just saying.", "ja": "頭、空いてるよ？なでるなら今だけど。", "how": "needy, teasing"}
     ],
     "dance": [
-      "I love this song!",
-      "Dance with me!",
-      "One, two, one, two~",
-      "Turn it up!",
-      "How are my moves?"
+      {"en": "Good song. You have taste after all.", "ja": "いい曲。意外とセンスあるじゃん。", "how": "cheerful, teasing"},
+      {"en": "Dance with me! No excuses.", "ja": "一緒に踊ろ！言い訳はなし！", "how": "cheerful, energetic"},
+      {"en": "Eyes on me, okay?", "ja": "ちゃんと、わたしを見ててよ？", "how": "playful, confident"},
+      {"en": "Turn it up!", "ja": "もっと音、上げて！", "how": "excited, cheerful"}
     ],
     "bar_hidden": [
-      "Whoa, where did the bar go?",
-      "Hey! I was holding on to that!",
-      "The bar just vanished..."
+      {"en": "Hey! I was holding on to that!", "ja": "ちょっと！今つかんでたんだけど！", "how": "startled, scolding"},
+      {"en": "My shelf is gone. Give it back.", "ja": "わたしの棚が消えた。返してよ。", "how": "pouting"}
     ],
     "bar_shown": [
-      "Oh, the bar's back.",
-      "Hi again, bar!",
-      "Something to hold on to again."
+      {"en": "There it is. Don't hide my things.", "ja": "あ、戻ってきた。勝手に隠さないでよね。", "how": "relieved, bossy"},
+      {"en": "Welcome back, shelf.", "ja": "おかえり、わたしの棚。", "how": "amused, playful"}
     ],
     "hand_offer": [
-      "Give me your hand?",
-      "Here, take my hand!",
-      "Hold hands with me?"
+      {"en": "Give me your hand. Now.", "ja": "手、貸して。ほら、はやく。", "how": "bossy, playful"},
+      {"en": "...Do you want to hold hands?", "ja": "……ねえ、手、つなぐ？", "how": "shy, quiet"},
+      {"en": "My hand's getting cold here.", "ja": "わたしの手、冷えちゃうんだけど。", "how": "needy, teasing"}
     ],
     "hand_hold": [
-      "Got you~",
-      "Your hand's warm.",
-      "Don't let go, okay?",
-      "Where shall we go?",
-      "Hehe..."
+      {"en": "Got you. You're mine now.", "ja": "つかまえた。もう逃がさないよ。", "how": "teasing, low"},
+      {"en": "Warm...", "ja": "……あったかい。", "how": "soft, shy"},
+      {"en": "Don't you dare let go.", "ja": "離したら、怒るからね。", "how": "bossy, tender"},
+      {"en": "So? Where are you taking me?", "ja": "で？どこ連れてってくれるの？", "how": "playful, confident"}
     ],
     "hand_wave": [
-      "See you!",
-      "Bye-bye, hand!",
-      "Come back soon~"
+      {"en": "See you. Come back soon.", "ja": "またね。早く戻ってきてよ。", "how": "warm, playful"},
+      {"en": "Fine, I'll lend it to you again later.", "ja": "しょうがない、またあとで貸してあげる。", "how": "teasing, warm"}
     ],
     "hand_pout": [
-      "Hmph.",
-      "Hey! I wasn't done!",
-      "So rude..."
+      {"en": "Hey! I wasn't done!", "ja": "ちょっと！まだ終わってないんだけど！", "how": "pouting, annoyed"},
+      {"en": "Hmph. So cold.", "ja": "ふーん。冷たいんだ。", "how": "cold, sulking"},
+      {"en": "You let go first. I'll remember that.", "ja": "先に離したの、そっちだからね。覚えとくから。", "how": "sulking, teasing"}
     ],
     "battery_low": [
-      "The battery's getting low... and I'm a little sleepy too.",
-      "Low on power... could you plug us in?",
-      "Mmh... we're running out of energy."
+      {"en": "The battery's low. Go get the charger.", "ja": "電池、減ってるよ。充電器持ってきて。", "how": "bossy, calm"},
+      {"en": "I'm getting sleepy... plug us in?", "ja": "なんか眠くなってきた……充電、して？", "how": "sleepy, needy"}
     ],
     "battery_very_low": [
-      "The battery is almost empty! Plug it in, please!",
-      "Charger, quick! We're about to go dark!",
-      "Almost no power left. Save your work, okay?"
+      {"en": "Charger! Now! Or I'll go dark!", "ja": "充電器！いますぐ！わたし、消えちゃうよ！", "how": "urgent, alarmed"},
+      {"en": "Almost empty. Save your work, quickly.", "ja": "もうほとんど残ってない。早く保存して。", "how": "serious, tense"}
     ],
     "break_offer": [
-      "You've been at it for a while. Stretch with me?",
-      "Time for a little break? Your eyes will thank you.",
-      "Mmh~ let's stretch! Just for a minute."
+      {"en": "Stop. Stand up. Stretch with me.", "ja": "はい、ストップ。立って。一緒に伸びするよ。", "how": "bossy, warm"},
+      {"en": "You've been staring at that forever. Look at me instead.", "ja": "ずーっと画面ばっかり。ちょっとはこっち見てよ。", "how": "needy, pouting"},
+      {"en": "Your eyes are tired. I can tell.", "ja": "目、疲れてるでしょ。わかるんだからね。", "how": "gentle, caring"}
     ],
     "welcome_back": [
-      "Welcome back!",
-      "There you are! I missed you.",
-      "Oh, you're back~"
+      {"en": "You're back. ...I wasn't waiting or anything.", "ja": "おかえり。……べつに、待ってないけど。", "how": "cool, shy"},
+      {"en": "You're late! I was bored to death.", "ja": "遅い！退屈で死ぬかと思った。", "how": "pouting, playful"},
+      {"en": "Welcome back. Come here.", "ja": "おかえり。ほら、こっち来て。", "how": "soft, warm"}
     ],
     "hot": [
-      "Phew, it's getting hot in here...",
-      "The laptop's really warm. Is it working hard?",
-      "So hot... maybe give it a rest?"
+      {"en": "It's hot in here. What are you making this thing do?", "ja": "あっつい……。この子に何させてるの？", "how": "weary, teasing"},
+      {"en": "The laptop's burning up. Give it a break.", "ja": "パソコン、すごい熱だよ。少し休ませてあげて。", "how": "worried, gentle"}
     ],
     "late": [
-      "It's getting late...",
-      "Mmh... isn't it almost bedtime?",
-      "Don't stay up too long, okay?"
+      {"en": "Do you know what time it is?", "ja": "ねえ、いま何時だと思ってるの？", "how": "scolding, warm"},
+      {"en": "It's late. Bed. Don't make me say it twice.", "ja": "もう遅いよ。寝る時間。二回も言わせないで。", "how": "bossy, gentle"},
+      {"en": "I'm sleepy... stay up with me just a little, then sleep.", "ja": "眠い……。あとちょっとだけ一緒にいて、それから寝よ？", "how": "sleepy, soft"}
     ],
     "dizzy": [
-      "Whoa, slow down! I'm getting dizzy~",
-      "So many workspaces... my head's spinning!",
-      "Wait, wait, where are we going?"
+      {"en": "Slow down! My head's spinning!", "ja": "ちょっと、速い！目が回る！", "how": "startled, dizzy"},
+      {"en": "Pick a room and stay in it!", "ja": "もう、部屋は一個に決めて！", "how": "exasperated, playful"}
     ],
     "notification_urgent": [
-      "Something important just came in!",
-      "Ooh, that one looks urgent!",
-      "Hey, you might want to look at that one."
+      {"en": "Hey. That one looks important.", "ja": "ねえ。それ、大事なやつじゃない？", "how": "serious, calm"},
+      {"en": "Look over there. Quickly.", "ja": "ほら、あれ見て。急いだほうがいいよ。", "how": "alert, bossy"}
     ],
     "muted": [
-      "Mmph?! ...I can't hear myself!",
-      "Hey! Did you just mute me?",
-      "...! (no sound comes out)"
+      {"en": "Did you just mute me?!", "ja": "ちょっと、いまミュートした？", "how": "shocked, annoyed"},
+      {"en": "...! (no sound comes out)", "ja": "……っ！", "how": "muffled, angry"}
     ],
     "unmuted": [
-      "Ah, I can hear myself again!",
-      "Yay, my voice is back~",
-      "Thank you! Much better."
+      {"en": "Finally. I have so much to say to you.", "ja": "やっとしゃべれる。言いたいこと、いっぱいあるからね。", "how": "relieved, bossy"},
+      {"en": "You missed my voice. Say it.", "ja": "わたしの声、恋しかったんでしょ。", "how": "smug, teasing"}
     ],
     "volume_down": [
-      "So quiet... can you still hear me?",
-      "Hey, don't turn me down so much~"
+      {"en": "Hey. Don't turn me down.", "ja": "ねえ。わたしの声、小さくしないでよ。", "how": "pouting, quiet"},
+      {"en": "Then come closer and listen.", "ja": "じゃあ、もっと近くで聞いて？", "how": "teasing, soft"}
     ],
     "volume_up": [
-      "Whoa, that's loud!",
-      "Eek, too loud!"
+      {"en": "Too loud! Are you trying to scare me?", "ja": "うるさっ！びっくりさせないでよ！", "how": "startled, scolding"},
+      {"en": "You want to hear me that badly?", "ja": "そんなにわたしの声、聞きたいんだ？", "how": "smug, teasing"}
     ],
     "alarm_ring": [
-      "It's time! Your alarm!",
-      "Hey! Hey! The alarm's going off!",
-      "Wake up, it's time~!"
+      {"en": "It's time! Get up!", "ja": "時間だよ！ほら、起きて！", "how": "energetic, bossy"},
+      {"en": "Hey! I'm calling you!", "ja": "ねえってば！呼んでるんだけど！", "how": "loud, scolding"}
     ],
     "timer_done": [
-      "Time's up!",
-      "Ding! Your timer's done.",
-      "That's the timer!"
+      {"en": "Time's up.", "ja": "はい、時間切れ。", "how": "playful, confident"},
+      {"en": "Your timer's done. Don't keep me waiting.", "ja": "タイマー、鳴ったよ。待たせないでね。", "how": "bossy, warm"}
     ],
     "focus_start": [
-      "Okay, focus time. I'll be quiet.",
-      "Let's do this. I'll sit right here.",
-      "Focus mode! Not a peep from me."
+      {"en": "Go. I'll be quiet. ...Impress me.", "ja": "じゃあ、始め。静かにしててあげる。……いいとこ見せてよ？", "how": "calm, teasing"},
+      {"en": "Phone down, eyes front. I'm right here.", "ja": "よそ見禁止。わたし、ここにいるから。", "how": "bossy, warm"}
     ],
     "focus_break": [
-      "Break time! Stretch with me~",
-      "You did it! Take a little break.",
-      "Mmmh, stretch! Break time!"
+      {"en": "Break. Now look at me.", "ja": "休憩。はい、こっち見て。", "how": "cheerful, bossy"},
+      {"en": "You did well. Come on, stretch.", "ja": "えらいえらい。ほら、伸びして。", "how": "warm, praising"}
     ],
     "focus_back": [
-      "Back to it! You've got this.",
-      "Break's over. Let's go!",
-      "Okay, focus again. I'm right here."
+      {"en": "Break's over. Back to it.", "ja": "休憩おしまい。ほら、続き。", "how": "bossy, playful"},
+      {"en": "One more round. You can do it.", "ja": "もう一回、がんばろ。できるでしょ？", "how": "encouraging, warm"}
     ],
     "focus_done": [
-      "All done! You worked so hard.",
-      "That was the last one. Great job!",
-      "Finished! Time for a real break."
+      {"en": "Done! I'm proud of you. Just a little.", "ja": "おしまい！ちょっとだけ、見直した。", "how": "proud, teasing"},
+      {"en": "You finished everything. Come here, I'll pat your head.", "ja": "全部終わったね。おいで、頭なでてあげる。", "how": "tender, warm"}
     ],
     "alarm_missed": [
-      "An alarm went off while I was away... sorry!",
-      "You missed one while I was gone. I couldn't call you!"
-    ]
-  },
-  "ja": {
-    "hover": [
-      "ん？",
-      "なあに？",
-      "どうしたの？",
-      "な、なに？"
+      {"en": "One went off while I was away. ...Sorry.", "ja": "いない間に、一個鳴ってたみたい。……ごめんね。", "how": "apologetic, soft"},
+      {"en": "You missed one. I couldn't call you.", "ja": "アラーム、一個逃してるよ。呼べなかったの。", "how": "worried, quiet"}
     ],
-    "hover_enough": [
-      "もう、わかったってば！",
-      "またなの？"
-    ],
-    "held": [
-      "わわっ、高いよ〜！",
-      "どこに連れてくの？",
-      "自分で歩けるのに…",
-      "そーっとね、そーっと！",
-      "わーい！",
-      "いいところに置いてね？",
-      "髪がぐちゃぐちゃ〜！"
-    ],
-    "window_sit": [
-      "ここ、眺めがいいね。",
-      "ここで見ててあげる。",
-      "このウィンドウ、閉じないでね？",
-      "見ててもいい？",
-      "特等席だよ！"
-    ],
-    "sit": [
-      "ちょっと休憩〜。",
-      "静かでいいね。",
-      "何してるの？",
-      "ここにいるからね。",
-      "お水飲んでね。"
-    ],
-    "dance": [
-      "この曲好き！",
-      "一緒に踊ろ！",
-      "ワン、ツー、ワン、ツー♪",
-      "どう？うまいでしょ？"
-    ],
-    "bar_hidden": [
-      "あれ、バーが消えた？",
-      "わっ、つかんでたのに！",
-      "バー、どこ行ったの？"
-    ],
-    "bar_shown": [
-      "あ、バーが戻ってきた。",
-      "おかえり、バー！",
-      "またつかまれるね。"
-    ],
-    "hand_offer": [
-      "手、つなご？",
-      "はい、手！",
-      "手をつないでくれる？"
-    ],
-    "hand_hold": [
-      "つかまえた〜",
-      "手、あったかいね。",
-      "離さないでね？",
-      "どこ行こっか？",
-      "えへへ…"
-    ],
-    "hand_wave": [
-      "またね！",
-      "ばいばい、またつなごうね。",
-      "すぐ戻ってきてね〜"
-    ],
-    "hand_pout": [
-      "むぅ。",
-      "まだつないでたかったのに！",
-      "ひどいなぁ…"
-    ],
-    "battery_low": [
-      "バッテリーが減ってきたよ…わたしもちょっと眠い。",
-      "電池が少ないよ…充電してくれる？",
-      "んー…エネルギーが足りない…"
-    ],
-    "battery_very_low": [
-      "バッテリーがもうほとんどないよ！充電して！",
-      "充電器、はやく！画面が消えちゃう！",
-      "もう電池がないよ。保存しておいてね？"
-    ],
-    "break_offer": [
-      "ずっとがんばってるね。一緒にのびーってしよ？",
-      "ちょっと休憩しない？目も疲れちゃうよ。",
-      "んー、のびのびしよ！1分だけ。"
-    ],
-    "welcome_back": [
-      "おかえり！",
-      "あ、戻ってきた！さみしかったよ。",
-      "おかえりなさい〜"
-    ],
-    "hot": [
-      "ふぅ、なんだか暑くなってきた…",
-      "パソコン、すごく熱いよ。がんばりすぎ？",
-      "あつい…ちょっと休ませてあげたら？"
-    ],
-    "late": [
-      "もう遅い時間だね…",
-      "んー…そろそろ寝る時間じゃない？",
-      "夜ふかししすぎないでね？"
-    ],
-    "dizzy": [
-      "わわっ、ゆっくり！目が回るよ〜",
-      "ワークスペースいっぱい…頭がくらくら！",
-      "まってまって、どこ行くの？"
-    ],
-    "notification_urgent": [
-      "なにか大事なのが来たよ！",
-      "わっ、急ぎみたい！",
-      "ねえ、あれ見たほうがいいかも。"
-    ],
-    "muted": [
-      "んむっ!? …声が出ない！",
-      "ちょっと！ミュートにしたでしょ？",
-      "…！（声が出ない）"
-    ],
-    "unmuted": [
-      "あっ、声が戻った！",
-      "やった、また聞こえる〜",
-      "ありがと！これでよし。"
-    ],
-    "volume_down": [
-      "小さすぎ…まだ聞こえる？",
-      "ねえ、そんなに下げないでよ〜"
-    ],
-    "volume_up": [
-      "わっ、大きい！",
-      "ひゃっ、うるさすぎ！"
-    ],
-    "alarm_ring": [
-      "時間だよ！アラーム鳴ってる！",
-      "ねえねえ！アラームだよ！",
-      "起きて～、時間だよ！"
-    ],
-    "timer_done": [
-      "時間だよ！",
-      "ピピッ！タイマー終わったよ。",
-      "タイマー、終わり！"
-    ],
-    "focus_start": [
-      "よし、集中タイム。静かにしてるね。",
-      "がんばろ。ここに座ってるね。",
-      "集中モード！もう黙ってるね。"
-    ],
-    "focus_break": [
-      "休憩だよ！一緒にのびのび～",
-      "がんばったね！ちょっと休もう。",
-      "んーっ、のびー！休憩！"
-    ],
-    "focus_back": [
-      "さ、続き！きっとできるよ。",
-      "休憩おわり。いこっ！",
-      "また集中ね。ここにいるよ。"
-    ],
-    "focus_done": [
-      "おわり！すっごくがんばったね。",
-      "最後のひとつ、終わったよ。えらい！",
-      "完了！ちゃんと休んでね。"
-    ],
-    "alarm_missed": [
-      "いない間にアラームが鳴っちゃった…ごめんね！",
-      "いない間にひとつ鳴ってたよ。呼べなかった…"
+    "picture": [
+      {"en": "Say cheese. ...I look good, don't I? (saved to Pictures/Alice)", "ja": "はい、チーズ。……ふふ、かわいく撮れたでしょ？", "how": "playful, confident"}
     ]
   }
 }

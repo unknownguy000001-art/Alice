@@ -1,69 +1,93 @@
-// Speech bubbles: now and then she says a line for what she is doing (dragged, sitting on a window, sitting,
-// dancing). Mate Engine's random messages, rebuilt: on entering a state and then every 5-10 s, a 60% chance of a
-// line; the text types out at 25 characters a second (her mouth moves meanwhile) and is gone after 10 s, or 1.5 s
-// after she leaves that state. Lines come from app/defaults/messages.json (plain text, English and Japanese).
+// What she says: her voice (parts/voice.js) and its subtitle. say(line) is the one way; a line is { en, ja, how } (docs/architecture.md), a
+// plain string is a subtitle without a voice. The subtitle comes with the sound, or after WAIT_MS without one, whole and at once, stays as
+// long as she speaks and you need to read it, and fades. A new line waits for the one she is saying; only the newest waits.
+// Now and then she says something about what she is doing (dragged, sitting on a window, sitting, dancing): app/defaults/messages.json.
 
-const CHANCE = 0.6, CHARS_PER_S = 25, SHOW_S = 10, LINGER_S = 1.5;
-
-// With her mind on she speaks for herself: of the ready-made lines only the useful ones are left (they would clash with her character)
-const USEFUL = /^(battery|break_offer|hot|notification|alarm|timer|focus)/;
+const WAIT_MS = 2500, FADE_MS = 280;
+const READ_S = 1.6, CHARS_PER_S = 15;              // time to read a subtitle: this, and the letters
+const REST = [150, 420];                           // seconds between two lines about what she is doing (life.js may ask for more, not for less)
+const CHANCE = { held: 0.7, dance: 0.5 };          // of a line as it begins (else 0.35), and each time after REST
 
 export class Talk {
   constructor(el, lines) {
-    this.el = el; this.lines = lines || {};
-    this.state = null; this.nextAt = 0;
-    this.text = ''; this.shown = 0; this.startT = 0; this.until = 0; this.leftAt = 0;
-    this.last = new Map();             // state -> last line, so the same line doesn't come twice in a row
-    this.gap = [5, 10];
-    this.spot = 'above'; this.at = null;       // where the bubble is (place)
-    this.firm = false;                 // this line is said to the end: no other one over it, not cut when her state changes
-    this.own = false;                  // not from messages.json: never written to the log
+    this.el = el; this.lines = lines?.lines || {};
+    this.state = null; this.nextAt = 0; this.gap = REST; this.about = new Map();      // about: state -> when she last spoke of it
+    this.text = ''; this.shown = 0; this.until = 0; this.fades = 0;       // the subtitle on the screen; fades: since when
+    this.id = 0; this.sound = 0;                   // the voice's number of this line; until when it sounds
+    this.next = null;                              // the line that waits for its sound: { line, text, id, since, firm, own }
+    this.last = new Map();                         // state -> last line, so the same line doesn't come twice in a row
+    this.spot = 'above'; this.at = null;           // where the bubble is (place)
+    this.firm = false;                             // somebody asked for this line: a passing remark never takes its place
+    this.own = false;                              // not from a file of ours: never written to the log
+    this.voice = null; this.lang = () => 'en';
   }
 
-  get talking() { return this.text && this.shown < this.text.length; }
+  // she is speaking, or about to
+  get talking() { return !!this.next || performance.now() < this.sound || (!!this.text && !this.fades && performance.now() < this.until - 1000); }
   get visible() { return !!this.text; }
 
-  // state: 'held' | 'window_sit' | 'sit' | 'dance' | null. Returns true while text is typing out.
+  // state: 'held' | 'window_sit' | 'sit' | 'dance' | null. Returns true while her mouth has to move without a voice.
   update(now, state, settings) {
     const on = settings?.random_messages !== false;
+    this.lang = () => settings?.message_language || 'en';
     if (state !== this.state) {
       this.state = state;
-      if (state && on) this.nextAt = now + 400 + Math.random() * 800;      // a line soon after she starts
-      if (!state && this.text && !this.firm) this.leftAt = now;
+      const again = state === 'held' ? 25000 : REST[0] * 1000;
+      this.nextAt = state && now - (this.about.get(state) ?? -1e9) > again ? now + 500 + Math.random() * 900 : now + this.pause();
     }
     if (state && on && now >= this.nextAt) {
-      this.nextAt = now + (this.gap[0] + Math.random() * (this.gap[1] - this.gap[0])) * 1000;
-      if (Math.random() < CHANCE && !this.talking && !this.firm) this.say(this.pick(state, settings.message_language), now);
+      this.nextAt = now + this.pause();
+      if (Math.random() < (CHANCE[state] ?? 0.35) && !this.talking) { this.about.set(state, now); this.say(this.pick(state), now); }
     }
-    if (this.text) {
-      const n = Math.min(this.text.length, Math.floor((now - this.startT) / 1000 * CHARS_PER_S));
-      if (n !== this.shown) { this.shown = n; this.el.textContent = this.text.slice(0, n) || ' '; }
-      if (now >= this.until || (this.leftAt && now - this.leftAt > LINGER_S * 1000)) this.clear();
-    }
-    return this.talking;
+    const n = this.next;
+    if (n && now - n.since > WAIT_MS && now >= this.sound) this.show(n, now);
+    if (this.text && !this.fades && now >= this.until && now >= this.sound) { this.fades = now; this.el.classList.add('fades'); }
+    if (this.fades && now - this.fades > FADE_MS) this.wipe();
+    return this.mute && !!this.text && !this.fades && now < this.mute;
   }
+  pause() { const a = Math.max(REST[0], this.gap[0]), b = Math.max(REST[1], this.gap[1]); return (a + Math.random() * (b - a)) * 1000; }
 
-  pick(state, lang) {
-    const set = this.lines[lang] || this.lines.en || {};
-    const list = set[state] || [];
-    if (!list.length || (this.mind?.() && !USEFUL.test(state))) return '';
+  pick(state) {
+    const list = this.lines[state] || [];
+    if (!list.length) return null;
     let line = list[Math.floor(Math.random() * list.length)];
     if (list.length > 1 && line === this.last.get(state)) line = list[(list.indexOf(line) + 1) % list.length];
     this.last.set(state, line);
     return line;
   }
 
-  say(text, now = performance.now(), { firm = false, own = false } = {}) {
+  say(line, now = performance.now(), { firm = false, own = false } = {}) {
+    if (!line || (this.next?.firm && !firm)) return;
+    if (typeof line === 'string') line = { en: line };
+    const text = (this.lang() === 'ja' && line.ja) || line.en || line.ja, id = this.voice?.say(line) || 0;
     if (!text) return;
-    this.firm = firm; this.own = own;
-    this.text = text; this.shown = 0; this.startT = now; this.leftAt = 0;
-    this.until = now + Math.max(SHOW_S * 1000, (text.length / CHARS_PER_S + 3) * 1000);
-    this.el.textContent = ' '; this.el.hidden = false; this.el.classList.add('speech');
+    this.next = { line, text, id, since: now, firm, own };
+    if (!id && now >= this.sound) this.show(this.next, now);
   }
 
-  clear() {
-    this.text = ''; this.shown = 0; this.leftAt = 0; this.firm = this.own = false; this.spot = 'above'; this.at = null;
-    this.el.textContent = ''; this.el.hidden = true; this.el.classList.remove('speech');
+  // from the voice: this line sounds from now on, for so many seconds (a long one comes in pieces) / it won't
+  sounds(id, seconds, last) {
+    const now = performance.now();
+    if (this.next?.id === id) this.show(this.next, now, true);
+    if (this.id !== id) return;
+    this.sound = now + seconds * 1000 + (last ? 0 : 900); this.mute = 0;
+    this.until = Math.max(this.until, this.sound + 900);
+  }
+  silent(id) { if (this.next?.id === id) this.next.since = -1e9; }       // (as soon as nothing else sounds)
+
+  show(n, now, voiced = false) {
+    if (n === this.next) this.next = null;
+    const read = (READ_S + n.text.length / CHARS_PER_S) * 1000;
+    this.text = n.text; this.shown = n.text.length; this.id = n.id; this.firm = n.firm; this.own = n.own; this.fades = 0;
+    this.until = now + read; this.sound = 0; this.mute = voiced ? 0 : now + n.text.length / CHARS_PER_S * 1000;
+    this.el.textContent = n.text; this.el.hidden = false; this.el.classList.add('speech'); this.el.classList.remove('fades');
+    this.el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+  }
+
+  clear() { this.next = null; this.sound = 0; this.voice?.stop(); this.wipe(); }
+  wipe() {
+    this.text = ''; this.shown = 0; this.fades = 0; this.firm = this.own = false; this.spot = 'above'; this.at = null;
+    this.el.textContent = ''; this.el.hidden = true; this.el.classList.remove('speech', 'fades');
   }
 
   // Where the bubble goes: above her head if it fits; else beside her or below, wherever it covers her face least (never, if there

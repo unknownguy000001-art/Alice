@@ -435,7 +435,7 @@ def list_panel():
 # --- messages ---
 def sent(js, only=None):
     """[(position, type)] of every send('type', ...) to the host"""
-    ours = js.path.endswith('/bridge.js') or re.search(r"import \{[^}]*\bsend\b[^}]*\} from '\./bridge\.js'", js.text)
+    ours = js.path.endswith('/bridge.js') or re.search(r"import \{[^}]*\bsend\b[^}]*\} from '\.\.?/bridge\.js'", js.text)
     out = []
     for m in re.finditer(r"(?:(\.c\.)|(?<![\w$.]))send\(\s*(?=')", js.bare):
         t = re.compile(r"'([\w-]+)'").match(js.text, m.end())
@@ -448,7 +448,7 @@ def heard():
     """{type: [(js, start, end)]} of every on('type', ...) for the host's messages"""
     out = {}
     for js in pages.values():
-        if re.search(r"import \{[^}]*\bon\b[^}]*\} from '\./bridge\.js'", js.text):
+        if re.search(r"import \{[^}]*\bon\b[^}]*\} from '\.\.?/bridge\.js'", js.text):
             for m in re.finditer(r"(?<![\w$.])on\(\s*'([\w-]+)'", js.text):
                 if js.bare[m.start():m.start() + 3] == 'on(':
                     out.setdefault(m[1], []).append((js, m.start(), js.close(js.bare.index('(', m.start()))))
@@ -499,6 +499,7 @@ def messages_to_host():
     known = compared(f, var) if var else set()
     if not known:
         raise CantCheck(f'messages: no on_message() in {path} that compares the type')
+    known |= set(re.findall(r"'(\w+)'", (re.search(r'^NAMES = \((.*)\)', read('app/alice/parts/__init__.py'), re.M) or [''])[0]))      # (a part hears its own name)
     for js in pages.values():
         for at, type_ in sent(js):
             if type_ not in known:
