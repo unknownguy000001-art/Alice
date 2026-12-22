@@ -10,8 +10,8 @@ The handoff file. At the end of every round: replace what is finished here (each
   dragging, climbing, sitting, hand holding.
   - Done and approved (2026-12-22): walking (step 1); hair and clothes with weight (step 1.5, `docs/animations.md`).
   - **Next: "Solid body"**: her arms, hands, hair and clothes never visibly pass through her or each other, in all animations.
-    1. Quick fixes: she follows the cursor more (eyes at once, head clearly, body after ~0.4 s; a "Follows your mouse" slider in Touch);
-       the hand on the cursor's side of her body; she reaches only when you come slowly and stay; torn clothes (first find out why).
+    1. Built, **waits for the user's mouse test**: following (`follow.js`, slider in Touch), the hand on the cursor's side, reaching only when
+       you stay. Torn cape: not the joint numbers; Lazuli's cape hangs on her upper arm by unlinked strands. Rest of it: part 2.
     2. Body shapes from her skin for every model; arms pushed out of her every frame; skirt strands linked into a ring; hair rests on her;
        hands and legs right when she sits; the cursor can catch a hem or sleeve; quality levels.
     3. Every clip on every model checked offline, small corrections per model, hopeless clips off.
@@ -33,6 +33,8 @@ Known from the polish phase:
 
 ## Last test results
 
+- 2026-12-22 (Solid body 1): cursortest (Lazuli) 9/10 and 10/10, armtest 48/49 (Zome faced the cursor already), walktest 29/29 before the last
+  hand change, paneltest --static 7/7. Owed: cursortest on Aldina and Zome, `--cost` on a quiet machine, the slider's ends.
 - 2026-12-22 (end of step 1.5), 7 models: springtest 65/65, --hang 18/18, --float 5/5 (new), --moves 25/27 (Raiden's seat, see above),
   switchtest --quick 28/28, walktest 29/29. Before the float fix: armtest 49/49, full switchtest 140/140, sensetest --rules 94/94, paneltest --static 7/7.
 - 2026-12-21 (after the sound fix): sensetest 162/162, hosttest 31/31, acttest 20/20, soundcheck 140/140, privacy marker 0 hits.

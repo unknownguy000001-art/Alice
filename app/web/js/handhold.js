@@ -66,7 +66,7 @@ export class HandHold {
   // her hand on the cursor's side of her body, as she stands now; in the middle: the nearer one
   sideFor(P) {
     const l = this.knucklePx('left'), r = this.knucklePx('right'); if (!l || !r) return 'left';
-    const own = this.aside(P); if (own !== null && Math.abs(own) > 0.03) return own > 0 ? 'left' : 'right';
+    const own = this.aside(P); if (own !== null && Math.abs(own) > 0.008) return own > 0 ? 'left' : 'right';
     return Math.hypot(P.x - l[0], P.y - l[1]) <= Math.hypot(P.x - r[0], P.y - r[1]) ? 'left' : 'right';
   }
   // how far on her left (+) or right (-) side the cursor is, in her heights; walking along she is turned to the side: then as you see it
@@ -195,7 +195,8 @@ export class HandHold {
     this.over = own !== null && own * (this.side === 'left' ? 1 : -1) < -OVER ? this.over + dt : 0;
     if (this.over < SWAP || now - this.swapped < 900) return;
     this.c.upper.drop(this.side); this.stopWalk(); this.side = this.side === 'left' ? 'right' : 'left'; this.over = 0; this.swapped = now; this.last = null;
-    if (this.state !== 'notice') this.go('reach', now);
+    // (it rushes: it may only be leaving. Her arm goes back at once, the other hand comes when it stays there: 'watch')
+    if (this.state !== 'notice') this.go(Math.hypot(this.vx, this.vy) < 300 ? 'reach' : 'watch', now);
   }
 
   // The hand's goal at a point on screen; the closer it is to her shoulder, the further toward you (a bent arm), and always in front of
