@@ -15,6 +15,7 @@ export function mood(name, value, holdMs = 0, after = 0) {
 export function setMood(name, value, ms) {
   if (name !== 'tired') droop(0, 1);
   for (const n in G.anim.moods) mood(n, 0);
+  if (!G.hands.active) G.av.blush?.set(0);             // (also a blush from a pat; the face brings its own)
   if (name === 'tired') { droop(value, ms); name = 'sleepy'; }
   G.anim.setMood(name === 'neutral' ? null : name, value, ms / 1000);
   G.lastActivity = performance.now(); G.sched.wake();
@@ -39,7 +40,7 @@ export function faceFor(walking) {
       else if (G.brain.pose !== 'stand') f = { relaxed: 0.25 };
       else if (G.brain.energy < 0.3) f = { sleepy: 0.3 };
       else if (G.brain.boredom > 0.7) f = { bored: 0.4 };
-      else f = { happy: 0.08 };
+      else f = { happy: 0.25 };
   }
   const live = Math.min(1, G.LIFE.liveliness);
   for (const k in f) f[k] *= live;

@@ -46,6 +46,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `gait.js` | walking: turn, start, walk loop (and stop) as one motion; the clips move her; what the joins need is measured from the clips |
 | `springs.js`, `hangs.js` (+ `springbench.js`, `whipbench.js`) | hair, skirt, sleeves, ribbons, ears, tails, accessories: steps the model's spring bones, with weight (`docs/animations.md`); the benches are for `tools/springtest.py` |
 | `handbench.js`, `seambench.js` | a made-up cursor that moves like a hand, and how far clothes are pulled apart: for `tools/cursortest.py` |
+| `faces.js` | the table of her 16 faces (Lazuli's shapes; the nearest standard face on other models), their blending, her eyebrows and small mouth line drawn over the model |
 | `ledge.js`, `ik.js`, `legs.js`, `upper.js` | hands on edges and pull-ups; two-bone IK; seated legs; upper-body overlay |
 | `follow.js` | how she follows the cursor with her whole body (`interact.follow_mouse`) |
 | `handhold.js`, `blush.js`, `drape.js`, `talk.js` | hand holding; cheeks; hair and skirt lying on edges; speech bubbles |
