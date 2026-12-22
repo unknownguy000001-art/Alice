@@ -20,7 +20,7 @@ export const ACTIONS = {
 // what each option may be: a number range or a list of words (anything else: free text)
 export const VALUES = { seconds: [1, 3600], minutes: [1, 600], level: [0, 1], dir: ['left', 'right'], route: ['side', 'front', 'screen'],
   how: ['clip', 'slide', 'drop'] };
-export const MOODS = ['happy', 'surprised', 'relaxed', 'angry', 'sad', 'tired'];
+export const MOODS = ['happy', 'smug', 'teasing', 'pout', 'angry', 'shy', 'love', 'surprised', 'shocked', 'worried', 'sad', 'crying', 'bored', 'sleepy', 'relaxed', 'tired'];
 
 // wrong or unknown options are refused with a reason (an AI can read it and try again)
 function check(allowed, options, free = false) {
@@ -41,7 +41,7 @@ function check(allowed, options, free = false) {
 }
 
 export class Act {
-  // c: { brain(), mood(name, level, holdMs), say({ text, line }) false: no such line, look(at, ms) false: no such place, log(kind, data) }
+  // c: { brain(), mood(name, level, holdMs): one of MOODS or neutral, say({ text, line }) false: no such line, look(at, ms) false: no such place, log(kind, data) }
   constructor(c) { this.c = c; }
 
   do(action, options = {}, by = 'you') {
@@ -75,8 +75,7 @@ export class Act {
     const c = check(['level', 'seconds'], options);
     if (c.error) return this._no('set_mood', c.error);
     if (name !== 'neutral' && !MOODS.includes(name)) return this._no('set_mood', `mood must be one of ${MOODS.join(', ')}, neutral`);
-    for (const m of MOODS) if (m !== name) this.c.mood(m, 0);
-    if (name !== 'neutral') this.c.mood(name, c.options.level ?? 0.8, (c.options.seconds ?? 4) * 1000);
+    this.c.mood(name, c.options.level ?? 0.8, (c.options.seconds ?? 4) * 1000);
     this.c.log('mood', { name, ...c.options, by });
     return { ok: true };
   }

@@ -192,18 +192,24 @@ export function placeClip(clip, vrm, how) {
   const y = (b) => { const n = vrm.humanoid.getNormalizedBoneNode(b); return n ? scene.worldToLocal(n.getWorldPosition(_pv)).y : null; };
   const restHips = vrm.humanoid.normalizedRestPose.hips?.position?.[1] || 0.9;
   a.play();
-  let low = Infinity, hipsSum = 0, n = 0;
+  const FEET = ['leftFoot', 'rightFoot', 'leftToes', 'rightToes'], lowest = (list) => Math.min(...list.map((j) => y(j) ?? Infinity));
+  let low = Infinity, hipsSum = 0, n = 0; const feet = [];
   const steps = Math.max(2, Math.min(24, Math.round(clip.duration * 4)));
   for (let i = 0; i <= steps; i++) {
     m.setTime(Math.min(clip.duration - 1e-3, clip.duration * i / steps));
     vrm.humanoid.update();                       // normalized -> raw bones
     scene.updateMatrixWorld(true);
     for (const j of PLACE_JOINTS) { const v = y(j); if (v !== null && v < low) low = v; }
-    hipsSum += y('hips'); n++;
+    hipsSum += y('hips'); n++; feet.push(lowest(FEET));
   }
   a.stop(); m.uncacheRoot(scene);
   vrm.humanoid.resetNormalizedPose();
   let dy = 0;
+  if (how === 'feet') {                          // standing: the foot she stands on is as high as in her rest pose (the middle of all moments)
+    vrm.humanoid.update(); scene.updateMatrixWorld(true);
+    dy = lowest(FEET) - feet.sort((a, b) => a - b)[feet.length >> 1];
+    if (!Number.isFinite(dy)) dy = 0;
+  }
   if (how === 'floor' && Number.isFinite(low)) dy = restHips * 0.1 - low;
   else if (how === 'seat' && n) dy = restHips * 0.6 - hipsSum / n;
   const v = hipsTrack.values;

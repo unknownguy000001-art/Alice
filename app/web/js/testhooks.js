@@ -13,6 +13,7 @@ import { headYaw } from './look.js';
 //   catch X Y   put her there and let go as if dropped: she catches an edge at her chest if there is one
 //   hover X Y   flying, hovering at (X, Y)
 //   blush L     cheeks at level L (0..1)
+//   lips S      made-up lips for S seconds, as her voice moves them
 //   reactfree   her reactions forget when the last ones were (no waiting for the strength's limit and cooldowns)
 //   fall        she loses her hold: falls from whatever she does (climbing, hanging, ...)
 //   shot STATE NAME   play a one-shot clip of that state, the one whose file name has NAME in it
@@ -71,6 +72,12 @@ export function testCommand([cmd, a, b, ...more]) {
   if (cmd === 'click') { G.press = { x: G.rect.x + G.rect.width / 2, y: G.rect.y + G.rect.height * (a === 'head' ? 0.1 : 0.6) }; endPress(true); return; }   // (tests: a click on her, no mouse)
   if (cmd === 'reactfree') { G.react.last = -1e9; G.react.at.clear(); return; }      // (tests: no waiting for the strength's limit)
   if (cmd === 'blush') { G.av.blush?.set(+a || 0); G.lastActivity = performance.now(); return; }
+  if (cmd === 'lips') {
+    const t0 = performance.now(), id = setInterval(() => {
+      const t = (performance.now() - t0) / 1000, v = ['aa', 'ih', 'ou', 'ee', 'oh'], i = Math.floor(t * 6) % 5, open = Math.sin((t * 6 % 1) * Math.PI);
+      G.anim.lips = t < (+a || 3) ? Object.fromEntries(v.map((n, j) => [n, j === i ? open : 0])) : null; if (!G.anim.lips) clearInterval(id); G.sched.wake();
+    }, 16); return;
+  }
   if (cmd === 'fall') { G.brain.abort('test'); G.body.fall('test'); G.lastActivity = performance.now(); return; }
   if (cmd === 'shot') { G.anim.once(a, { fade: 0.3, fadeOut: 0.5, match: b && new RegExp(b) }); G.lastActivity = performance.now(); return; }
   if (cmd === 'slow') { G.slow = Math.max(0.05, Math.min(1, +a || 1)); return; }
