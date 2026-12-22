@@ -99,7 +99,7 @@ export class Animator {
           if (d.place) placeClip(clip, this.vrm, d.place);
           const drift = clip.userData?.drift || [0, 0, 0], sp = d.speed ?? 1;
           out.push({ clip, weight: d.weight ?? 1, speed: sp, reverse: !!d.reverse, pingpong: !!d.pingpong, real: true,
-            file: d.file, prefer: !!d.prefer, extra: !!d.extra, calm: !!d.calm, yaw: d.yaw, label: d.label,
+            file: d.file, prefer: !!d.prefer, extra: !!d.extra, calm: !!d.calm, yaw: d.yaw, label: d.label, mood: d.mood,
             // how fast the clip itself travels when played (m/s): a climb moves her at this speed, so hands and
             // feet stay where they grip
             rate: Math.abs(drift[1]) / Math.max(0.05, clip.duration) * sp, rateX: Math.abs(drift[0]) / Math.max(0.05, clip.duration) * sp });
@@ -149,10 +149,12 @@ export class Animator {
     if (quiet?.length) return quiet[Math.floor(Math.random() * quiet.length)];
     const want = this.forced?.[state];
     if (want) { const v = list.find((x) => x.label === want); if (v) return v; }
-    let r = Math.random() * list.reduce((s, v) => s + v.weight, 0);
-    for (const v of list) { if (!v.weight) continue; r -= v.weight; if (r <= 0) return v; }
+    let r = Math.random() * list.reduce((s, v) => s + this.odds(v), 0);
+    for (const v of list) { if (!v.weight) continue; r -= this.odds(v); if (r <= 0) return v; }
     return list.find((v) => v.weight) || list[list.length - 1];
   }
+  // how likely a variant is now: some belong to a mood (this.mood, a face name)
+  odds(v) { return v.weight * (v.mood ? (v.mood.includes(this.mood) ? 6 : 0.25) : 1); }
 
   duration(state) { const v = this.variants.get(state)?.[0]; return v ? v.clip.duration / (v.speed || 1) : 0; }
   // the variant this state would play now (a forced one if set), without picking at random
@@ -268,8 +270,8 @@ export class Animator {
     const cur = this.loop?.v;
     const others = list.filter((v) => v !== cur);
     if (!others.length) return;
-    let r = Math.random() * others.reduce((sum, v) => sum + v.weight, 0), v = others[others.length - 1];
-    for (const o of others) { r -= o.weight; if (r <= 0) { v = o; break; } }
+    let r = Math.random() * others.reduce((sum, v) => sum + this.odds(v), 0), v = others[others.length - 1];
+    for (const o of others) { r -= this.odds(o); if (r <= 0) { v = o; break; } }
     const fade = this.loopName === 'dance' ? (this.danceFade ?? 2) : this.loopName === 'big' || this.loopName === 'saver' ? 4 :
       (this.idleFade ?? 1);                                        // Mate Engine: dances 2 s, big screen 4 s, idles 1 s
     for (const l of this.layers) if (!l.once) { l.target = 0; l.fade = fade; }

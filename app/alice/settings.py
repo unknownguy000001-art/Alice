@@ -70,6 +70,8 @@ CHANGED = [
     ('life', 'cursor_fps', 60, 72),             # 60 always ran at 72 (every 2nd refresh): now says so
     ('life', 'plugged_life_fps', 45, 48),       # likewise 45 ran at 48
     ('life', 'plugged_life_fps_min', 15, 16),
+    ('life', 'idle_switch_time', 10.0, 28.0),       # 2026-12-23: long, calm ways of standing
+    ('life', 'idle_transition_time', 1.0, 1.6),
     ('physics', 'throw_scale', 0.8, 1.0),       # a throw leaves at the cursor's real speed
     ('behavior', 'climb_speed', 45, 0),         # 2026-12-20: 0 = the clip's own pace (no slipping on the wall)
     ('awareness', 'private_titles', ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)'], ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)', '\\bbanque\\b', 'navigation privée']),     # 2026-12-20: French

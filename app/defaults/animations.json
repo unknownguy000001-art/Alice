@@ -7,7 +7,9 @@
     "  (climbing clips: physics moves her).",
     "A missing file is skipped (logged); a state with no usable file falls back to a code-generated pose.",
     "Loops: idle, walk, fall, held, float, fly, hang, sit, sit_floor, sleep_sit, sleep_lie, climb, jump.",
-    "Loops with several variants (idle, sit, sit_floor) change variant every 10-25 s with a slow blend.",
+    "Loops with several variants (idle, sit, sit_floor) change variant every 20-40 s with a slow blend.",
+    "  mood: the moods this idle belongs to: six times as likely in one of them, rare otherwise.",
+    "  Standing idles are the calm base of her day: nothing that twirls, kicks, runs or waves belongs there (those are emotes, with a reason).",
     "One-shots (play once, then back to the loop): land, land_hard, poke, poke_annoyed, gesture, emote, greet,",
     "sit_gesture, sit_down, stand_up, floor_sit_down, floor_stand_up, crouch, pull_up.",
     "Sources and licences: assets/animations/CREDITS.md.",
@@ -41,147 +43,112 @@
     ],
     "idle": [
       {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE.vrma",
-        "prefer": true,
-        "optional": true,
-        "speed": 0.4,
-        "label": "Idle 1 (Mate Engine)"
-      },
-      {
-        "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_01.vrma",
-        "prefer": true,
-        "optional": true,
-        "label": "Idle U1 (Mate Engine)"
-      },
-      {
-        "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_02.vrma",
-        "prefer": true,
-        "optional": true,
-        "label": "Idle U2 (Mate Engine)"
-      },
-      {
-        "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_03.vrma",
-        "prefer": true,
-        "optional": true,
-        "label": "Idle U3 (Mate Engine)"
-      },
-      {
-        "file": "assets/animations/mate-engine/UPDATE_2/PET_IDLE_UPDATE2_04.vrma",
-        "prefer": true,
-        "optional": true,
-        "weight": 0.5
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_2.vrma",
-        "prefer": true,
-        "optional": true,
-        "label": "Idle 2 (Mate Engine)"
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_14.vrma",
-        "prefer": true,
-        "optional": true,
-        "speed": 0.4
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_4.vrma",
-        "prefer": true,
-        "optional": true
-      },
-      {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_3.vrma",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "weight": 3,
+        "calm": true,
+        "label": "Quiet"
       },
       {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_5.vrma",
+        "file": "assets/animations/mixamo/weight_shift.fbx",
         "prefer": true,
         "optional": true,
-        "weight": 0.5
+        "weight": 2.5,
+        "calm": true,
+        "label": "Weight shift"
       },
       {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_15.vrma",
+        "file": "assets/animations/mixamo/breathing_idle.fbx",
         "prefer": true,
         "optional": true,
-        "weight": 0.5,
-        "speed": 0.4
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_13.vrma",
-        "prefer": true,
-        "optional": true,
-        "speed": 0.4
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_9.vrma",
-        "prefer": true,
-        "optional": true,
-        "speed": 0.75
+        "weight": 2.5,
+        "calm": true,
+        "label": "Breathing"
       },
       {
         "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_12.vrma",
         "prefer": true,
         "optional": true,
-        "speed": 0.4
+        "weight": 1.5,
+        "speed": 0.4,
+        "label": "Rests on one leg"
       },
       {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_6.vrma",
+        "file": "assets/animations/cc0/ai77/idle/clasped_arm_in_standing_and_slightly_outspoken_face_side_to.vrma",
         "prefer": true,
         "optional": true,
-        "weight": 0.5
+        "weight": 1.5,
+        "pingpong": true,
+        "speed": 0.8,
+        "label": "Holds her arm"
       },
       {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_10.vrma",
+        "file": "assets/animations/cc0/ai77/idle/standing_shyly_hands_clasped_behind_the_back_gently_swayin.vrma",
         "prefer": true,
         "optional": true,
-        "speed": 0.85
+        "weight": 1.5,
+        "mood": [
+          "shy",
+          "love",
+          "teasing"
+        ],
+        "label": "Hands behind her back"
       },
       {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_11.vrma",
+        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_NON_1.vrma",
         "prefer": true,
         "optional": true,
-        "speed": 0.4
+        "weight": 1,
+        "mood": [
+          "worried",
+          "surprised"
+        ],
+        "label": "Thinks"
       },
       {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_7.vrma",
-        "prefer": true,
-        "optional": true
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/PET_IDLE_8.vrma",
-        "prefer": true,
-        "optional": true
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_16.vrma",
-        "prefer": true,
-        "optional": true
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_17.vrma",
-        "prefer": true,
-        "optional": true
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_19.vrma",
-        "prefer": true,
-        "optional": true
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_20.vrma",
-        "prefer": true,
-        "optional": true
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_21.vrma",
+        "file": "assets/animations/mixamo/bored.fbx",
         "prefer": true,
         "optional": true,
-        "weight": 0.5
+        "weight": 1.2,
+        "mood": [
+          "bored",
+          "sad"
+        ],
+        "label": "Bored"
       },
       {
-        "file": "assets/animations/mate-engine/PET_IDLE/ME_02/PET_IDLE_22.vrma",
+        "file": "assets/animations/mixamo/happy_idle.fbx",
         "prefer": true,
-        "optional": true
+        "optional": true,
+        "weight": 0.8,
+        "speed": 0.7,
+        "mood": [
+          "happy",
+          "love"
+        ],
+        "label": "Happy"
+      },
+      {
+        "file": "assets/animations/cc0/ai77/idle/standing_look_around_from_side_to_side_as_if_searching_the2.vrma",
+        "prefer": true,
+        "optional": true,
+        "weight": 0.8,
+        "pingpong": true,
+        "speed": 0.8,
+        "label": "Looks around"
+      },
+      {
+        "file": "assets/animations/cc0/quaternius/edited/stand_arms_folded.vrma",
+        "prefer": true,
+        "optional": true,
+        "weight": 0.8,
+        "mood": [
+          "pout",
+          "angry",
+          "smug"
+        ],
+        "label": "Arms folded"
       },
       {
         "file": "assets/animations/booth/natural_standing_idle.vrma",
@@ -190,62 +157,24 @@
         "calm": true
       },
       {
-        "file": "assets/animations/cc0/sachi/idle05.vrma",
-        "label": "Idle 05 (Sachi, CC0)"
-      },
-      {
-        "file": "assets/animations/cc0/sachi/idle04.vrma"
-      },
-      {
-        "file": "assets/animations/cc0/sachi/02idle.vrma"
-      },
-      {
-        "file": "assets/animations/cc0/ai77/idle/standing_shyly_hands_clasped_behind_the_back_gently_swayin.vrma",
-        "label": "Shy, hands behind her back (CC0)"
-      },
-      {
-        "file": "assets/animations/cc0/sachi/stand01.vrma",
-        "weight": 0.5
-      },
-      {
-        "file": "assets/animations/mixamo/weight_shift.fbx",
-        "weight": 0.5,
-        "label": "Weight shift (Mixamo)"
-      },
-      {
         "file": "assets/animations/cc0/quaternius/edited/stand_relaxed.vrma",
         "label": "Relaxed (Quaternius)",
         "optional": true,
-        "weight": 0.3,
-        "extra": true,
-        "calm": true
-      },
-      {
-        "file": "assets/animations/cc0/quaternius/edited/stand_chatting.vrma",
-        "label": "Chatting, hands moving (Quaternius)",
-        "optional": true,
-        "weight": 0.3,
-        "extra": true
-      },
-      {
-        "file": "assets/animations/cc0/quaternius/edited/stand_arms_folded.vrma",
-        "label": "Arms folded (Quaternius)",
-        "optional": true,
-        "weight": 0.3,
+        "weight": 0,
         "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/stand_on_the_phone.vrma",
         "label": "On the phone (Quaternius)",
         "optional": true,
-        "weight": 0.1,
+        "weight": 0,
         "extra": true
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/lean_forward.vrma",
         "label": "Leaning toward you (Quaternius)",
         "optional": true,
-        "weight": 0.2,
+        "weight": 0,
         "extra": true
       }
     ],
@@ -295,24 +224,84 @@
       }
     ],
     "turn_left": [
-        { "file": "assets/animations/generated/turn_left_1.vrma", "label": "Take 1", "optional": true, "inPlace": false },
-        { "file": "assets/animations/generated/turn_left_2.vrma", "label": "Take 2", "optional": true, "inPlace": false },
-        { "file": "assets/animations/generated/turn_left_3.vrma", "label": "Take 3", "optional": true, "inPlace": false }
+      {
+        "file": "assets/animations/generated/turn_left_1.vrma",
+        "label": "Take 1",
+        "optional": true,
+        "inPlace": false
+      },
+      {
+        "file": "assets/animations/generated/turn_left_2.vrma",
+        "label": "Take 2",
+        "optional": true,
+        "inPlace": false
+      },
+      {
+        "file": "assets/animations/generated/turn_left_3.vrma",
+        "label": "Take 3",
+        "optional": true,
+        "inPlace": false
+      }
     ],
     "turn_right": [
-        { "file": "assets/animations/generated/turn_right_1.vrma", "label": "Take 1", "optional": true, "inPlace": false },
-        { "file": "assets/animations/generated/turn_right_2.vrma", "label": "Take 2", "optional": true, "inPlace": false },
-        { "file": "assets/animations/generated/turn_right_3.vrma", "label": "Take 3", "optional": true, "inPlace": false }
+      {
+        "file": "assets/animations/generated/turn_right_1.vrma",
+        "label": "Take 1",
+        "optional": true,
+        "inPlace": false
+      },
+      {
+        "file": "assets/animations/generated/turn_right_2.vrma",
+        "label": "Take 2",
+        "optional": true,
+        "inPlace": false
+      },
+      {
+        "file": "assets/animations/generated/turn_right_3.vrma",
+        "label": "Take 3",
+        "optional": true,
+        "inPlace": false
+      }
     ],
     "start_walk": [
-        { "file": "assets/animations/generated/start_1.vrma", "label": "Take 1", "optional": true, "inPlace": false },
-        { "file": "assets/animations/generated/start_2.vrma", "label": "Take 2", "optional": true, "inPlace": false },
-        { "file": "assets/animations/generated/start_3.vrma", "label": "Take 3", "optional": true, "inPlace": false }
+      {
+        "file": "assets/animations/generated/start_1.vrma",
+        "label": "Take 1",
+        "optional": true,
+        "inPlace": false
+      },
+      {
+        "file": "assets/animations/generated/start_2.vrma",
+        "label": "Take 2",
+        "optional": true,
+        "inPlace": false
+      },
+      {
+        "file": "assets/animations/generated/start_3.vrma",
+        "label": "Take 3",
+        "optional": true,
+        "inPlace": false
+      }
     ],
     "stop_walk": [
-        { "file": "assets/animations/generated/stop_1.vrma", "label": "Take 1", "optional": true, "inPlace": false },
-        { "file": "assets/animations/generated/stop_2.vrma", "label": "Take 2", "optional": true, "inPlace": false },
-        { "file": "assets/animations/generated/stop_3.vrma", "label": "Take 3", "optional": true, "inPlace": false }
+      {
+        "file": "assets/animations/generated/stop_1.vrma",
+        "label": "Take 1",
+        "optional": true,
+        "inPlace": false
+      },
+      {
+        "file": "assets/animations/generated/stop_2.vrma",
+        "label": "Take 2",
+        "optional": true,
+        "inPlace": false
+      },
+      {
+        "file": "assets/animations/generated/stop_3.vrma",
+        "label": "Take 3",
+        "optional": true,
+        "inPlace": false
+      }
     ],
     "fall": [
       {

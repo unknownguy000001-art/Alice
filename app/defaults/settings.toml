@@ -89,8 +89,8 @@ plugged_smooth_px = 1.5  # ... and the smoothness aim (smooth_px on battery / sa
 battery_liveliness = 0.7 # on battery / saver: liveliness multiplied by this ...
 battery_fps_scale = 0.5  # ... and cursor_fps, cursor_hz_active multiplied by this
 glances = true        # when the cursor is still she looks around now and then (and at you)
-idle_switch_time = 10.0     # seconds between idle clips (Mate Engine: 10; divided by liveliness)
-idle_transition_time = 1.0  # seconds to blend from one idle into the next (Mate Engine: 1)
+idle_switch_time = 28.0     # seconds she keeps one way of standing (divided by liveliness)
+idle_transition_time = 1.6  # seconds to blend from one into the next
 hair_motion = 0.35    # how much of her movement across the screen her hair and skirt feel (0..1; Mate Engine:
                       # 0.35); falling and flying use at least 0.7, so hair streams
 hair_weight = 1.0     # how heavy her hair, ears and tail are: 0 = the model's own numbers, 1 = normal, 2 = heavy ...
