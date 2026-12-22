@@ -46,7 +46,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 
 - Repo defaults (`app/defaults/`): `settings.toml` (167 options in 17 sections on 2026-12-22), `animations.json` (clip per state; its
   `_comment` explains every field), `messages.json` (her lines, English + Japanese), `reactions.toml` (16 reactions),
-  `sounds.json` (default pack), `springs.json` (what a hanging part is, by its name).
+  `sounds.json` (default pack), `springs.json` (what a hanging part is, by its name; `springs/`: per model).
 - User files: `~/.config/alice/` holds `settings.toml` (the source of truth), `reactions.toml`, `alarms.toml`,
   `sound_choices.toml`, `model_choices.toml` (hair and clothes weight, breeze per model), `state.json`, `sounds/<pack>/` (private packs; `_cache/` converted files). Log:
   `~/.local/state/alice/alice.jsonl` (previous run `.1`), stdout/stderr in `alice.out`. Caches: `~/.cache/alice/`.

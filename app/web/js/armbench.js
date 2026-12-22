@@ -29,7 +29,9 @@ export class ArmBench {
     this.c = c; this.label = label; this.i = -1; this.t = 0; this.out = {}; this.shots = {}; this.gone = false;
     this.phases = phases?.length ? PHASES.filter(([n]) => phases.includes(n)) : PHASES;
     this.shell = c.av.shell;
-    this.r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); this.r.setSize(W * 2, HH * 2, false); this.r.outputColorSpace = THREE.SRGBColorSpace;
+    this.show = label === 'show';                               // (to be watched: nothing measured, no pictures; the cursor is a dot)
+    if (!this.show) { this.r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); this.r.setSize(W * 2, HH * 2, false); this.r.outputColorSpace = THREE.SRGBColorSpace; }
+    if (this.show) { this.dot = document.createElement('div'); Object.assign(this.dot.style, { position: 'fixed', width: '14px', height: '14px', margin: '-7px 0 0 -7px', borderRadius: '50%', background: '#fff', border: '2px solid #e0457b', boxSizing: 'border-box', pointerEvents: 'none', zIndex: 99, left: '-50px' }); document.body.append(this.dot); const to = c.cursor; c.cursor = (x, y) => { this.dot.style.left = x + 'px'; this.dot.style.top = y + 'px'; to(x, y); }; }
     this.scene = new THREE.Scene(); this.scene.add(new THREE.AmbientLight(0xffffff, 1.2)); const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(1, 2, 3); this.scene.add(sun);
     this.next();
   }
@@ -66,6 +68,7 @@ export class ArmBench {
   step(dt) {
     if (this.gone) return;
     const { av, ppm } = this.c, o = this.o; this.t += dt;
+    if (this.show) { if (this.t >= this.phases[this.i][1]) this.next(); else this.drive(this.t); return; }
     const root = av.vrm.humanoid.getRawBoneNode('hips').getWorldPosition(_q).clone(), L = limbs(av);
     // how fast her hands go against her hips, and how much that changes from one frame to the next (m/s)
     const now = L.filter((l) => l[1] === 'hand').map((l) => l[2].clone().sub(root));
@@ -93,6 +96,7 @@ export class ArmBench {
   }
 
   finish() {
+    if (this.show) { this.gone = true; this.dot.remove(); this.c.done(null, null); return; }
     this.gone = true; const cm = (m) => +(m * 100 / this.c.av.height * 1.5).toFixed(1), res = {};              // (cm on a 1.5 m model)
     // the three that take hands, as one: the same behaviour, and long enough to say how often
     const T = ['hands', 'all', 'lead'].map((n) => this.out[n]).filter(Boolean);

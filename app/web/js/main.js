@@ -1090,7 +1090,7 @@ async function armTest(label, phases) {
     cursor: (x, y) => { last = [x, y]; cursor = { x, y, t: performance.now() }; mouse('mousemove', x, y); }, press: (x, y) => { last = [x, y]; mouse('mousedown', x, y); if (press) press.t -= 1000; }, release: () => mouse('mouseup', ...last), clip: () => anim.shotName || `${anim.loopName} ${hands.active ? hands.state : ''}`,
     only: (look, hold, pats) => { LIFE.look_at_cursor = look; S = { ...was.S, interact: { ...was.S.interact, hand_holding: hold, head_pat: pats, shy_hover: pats, window_sit_drag: false, edge_hide_drag: false, random_messages: false } }; },
     settle: () => { if (hands.active) hands.letGo(null); cursor = null; mouseAt = null; hovering = false; hoverReactAt = 0; brain.holdUntil = performance.now() + 60000; if (body.state !== 'ground') { body.place(x0, floor); body.state = 'ground'; body.platform = 'floor'; } },
-    done: (res, img) => { S = was.S; LIFE.look_at_cursor = was.look; armBench = null; cursor = null; send('evt', { kind: 'arms', model: av.info?.name, res }); send('picture', { data: img }); } }, label, phases);
+    done: (res, img) => { S = was.S; LIFE.look_at_cursor = was.look; armBench = null; cursor = null; if (hands.active) hands.letGo(null); send('evt', { kind: 'arms', model: av.info?.name, res }); if (img) send('picture', { data: img }); } }, label, phases);
 }
 function stripStep(dt, cx, cy) {
   const s = strip, w = Math.round(H * 1.1), hh = Math.round(H * 1.25), cols = 10, k = canvas.width / CW;
