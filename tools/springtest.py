@@ -71,12 +71,14 @@ def film(model, how, half):
 
 
 @contextlib.contextmanager
-def her(model, d, idle='', **more):
+def her(model, d, idle='', base='', **more):
+    # base: a copy of somebody's real settings instead of the defaults; only what a test must not do is switched off in it
     log, st, unit = os.path.join(d, 'alice.jsonl'), os.path.join(d, 'settings.toml'), f'alice-sp-{os.getpid()}-{re.sub(chr(92) + "W+", "", os.path.basename(d))[-14:]}'
     if os.path.exists(log):
         os.remove(log)
-    txt = open(cfg.DEFAULTS).read()
-    for k, v in {'wander': 'false', 'hotkey': '""', 'intro': 'false', 'model': f'"{model}"', 'random_messages': 'false', 'hand_holding': 'false', 'night_start': '0', 'night_end': '0', 'height': '158',
+    txt = open(base or cfg.DEFAULTS).read()
+    calm = {'wander': 'false', 'hotkey': '""', 'model': f'"{model}"', 'random_messages': 'false', 'volume': '0'}
+    for k, v in {**calm, **more}.items() if base else {'wander': 'false', 'hotkey': '""', 'intro': 'false', 'model': f'"{model}"', 'random_messages': 'false', 'hand_holding': 'false', 'night_start': '0', 'night_end': '0', 'height': '158',
                  'sleep_after_idle': '0', 'look_at_cursor': 'false', 'glances': 'false', 'walk': '"Walk (Mate Engine)"', **more}.items():
         txt = re.sub(rf'(?m)^{k} = [^#\n]*', f'{k} = {v} ', txt)
     txt = re.sub(r'(?m)^idle = ""', f'idle = "{idle}"', txt)          # (which idle she stands in; else one by chance)

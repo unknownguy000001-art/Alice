@@ -3,7 +3,7 @@
 // point, seen from her hips (degrees), and where its tip is from her hips (cm on a 1.5 m model: x to her side, y up, z the way she faces).
 import * as THREE from 'three';
 
-export const ASKEW = { skirt: 35, hair: 45 };           // more than this while she stands still is wrong (./alice check)
+export const ASKEW = { skirt: 25, hair: 35 };           // more than this while she stands still is wrong (./alice check)
 const _t = new THREE.Vector3(), _b = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
 
 export function strands(av, kinds = ['skirt', 'hair'], from = 0.12) {

@@ -30,6 +30,9 @@ Rule: clips first, code second (`docs/conventions.md`). Clip files are never com
   model: `app/defaults/springs/<model>.json` (`tools/hairjoints.py --write` finds hair by its place on the head). Gravity that would bend
   the rest shape is taken off, except for long hair (`FREE`): that hangs, and lies on her. Her legs and trunk are capsules from her mesh.
   Weights and breeze are kept per model (`model_choices.toml`).
+- **Switching models** (`setModel` in `main.js`): clothes are measured from the shape she was made in, before anybody poses, places or turns
+  her, and from there to the new model on the screen nothing may wait (`await`), or a frame sees a half-made model and the skirt sticks out.
+  Then `settle()` lets everything hang still before the first picture. `./alice check` compares with that shape (`hangs.js`).
 - **Long skirts and hair don't whip** (`springs.js`, `WHIP`): the longer a strand (skirts from 36 cm, hair from 40 cm, on a 1.5 m model),
   the more it goes along with her turn and the drop of her hips, the less far it swings, and hair behind her stays behind her. Short
   skirts are untouched. Only while she stands, walks, falls or is held; off when she sits, lies, hangs, climbs or flies.

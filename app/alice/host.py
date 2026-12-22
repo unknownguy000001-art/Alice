@@ -289,7 +289,7 @@ class Alice:
                 'music': {'playing': self.music_on, 'tier': self.tier, 'ear': bool(self.ear), 'on': self.ear_idx, 'heard': self.heard},
                 'sound': {'player': bool(self.sound.proc), 'stream': self.sound.pid, 'kinds': len(self.sound.files), 'silent': self.sound.silent,
                           'pack': self.sound.pack, 'mine': sorted(self.sound.choices), 'converting': len(self.sound.converting)},
-                'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
+                'cloth': self.last_stats.get('cloth'), 'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
 
     # --- monitor ---
     def pick_monitor(self):

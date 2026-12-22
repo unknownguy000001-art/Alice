@@ -5,6 +5,7 @@ import json, os, re, subprocess, sys, time
 from gi.repository import Gio, GLib
 from alice import memory
 
+ASKEW = 3                        # looks in a row (one a second, while she stands still) at a skirt or hair that hangs wrong
 LOADING = 25                     # s: the most that starting may take
 ASK = 0.5                        # s: the answer comes from her main loop, so a slow one means that it is stuck
 
@@ -68,6 +69,7 @@ def check(unit):
             if time.monotonic() > end or not running():
                 return [(False, 'she answers', e.message if running() else 'she is not running (./alice start)')], {}
         time.sleep(0.2)
+    hangs, cloth = s.get('cloth') or {}, {'skirt': 'her skirt', 'hair': 'her long hair'}
     age, real, mem = s['world_age'], desktop_windows(), memory.read(s['pid'])
     missed = real - set(s['windows']) if s['shown'] and not s['paused'] else set()
     shown = tray_shown(bus, s['pid'])
@@ -79,6 +81,8 @@ def check(unit):
         (age is not None and (age < 3 or not s['shown'] or s['paused']) and not missed, 'she sees the desktop',
          'never read' if age is None else f"read {age} s ago: {len(s['windows'])} windows ({len(real)} on the screen), {s['platforms']} edges, bar {'shown' if s['bar'] else 'hidden'}"),
         (True, 'memory', f"{mem['pss']} MB and {mem['gpu']} MB of GPU buffers" + (f"; all in all {mem['total']} MB, at most {mem['peak']} MB since she started" if 'total' in mem else '')),
+        (hangs.get('bad', 0) < ASKEW, 'hair and clothes', 'looked at only while she stands still' if not hangs else ', '.join(f'{cloth[k]} {hangs[k]}° from where it should hang' for k in cloth if hangs.get(k) is not None)
+         + (': stuck (switch the model, or ./alice restart)' if hangs.get('bad', 0) >= ASKEW else '')),
         (s['stalls'] == 0, 'main loop', f"{s['stalls']} stalls, at most {s['late'] * 1000:.0f} ms late"),
         (s['page'] or not s['crashes'], 'crashes', f"{s['crashes']}" + ('' if not s['crashes'] else ', recovered' if s['page'] else ', she stays off' if s['off'] else ', not back yet')),
         (s['errors'] == 0, 'errors', f"{s['errors']}" + (f", last: {s['last_error']}" if s['errors'] else '')),

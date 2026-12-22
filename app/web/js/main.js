@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { boot, send, on } from './bridge.js';
 import { loadAvatar, disposeAvatar } from './avatar.js';
+import { askew, ASKEW } from './hangs.js';
 import { Animator } from './motion.js';
 import { Body } from './physics.js';
 import { Scheduler } from './scheduler.js';
@@ -735,7 +736,10 @@ function testCommand([cmd, a, b, ...more]) {
       .catch((e) => send('error', { where: 'springbench', msg: String(e?.stack || e) }));
     else if (a === 'hang') import('./hangbench.js').then((m) => { const { img, ...r } = m.hang(av, b || ''); send('evt', { kind: 'hang', ...r }); send('picture', { data: img }); prevRoot.copy(av.root.position); hairOf = null; })
       .catch((e) => send('error', { where: 'hangbench', msg: String(e?.stack || e) }));
-    else if (a === 'hangs') import('./hangs.js').then(async (m) => send('evt', { kind: 'hangs', url: boot.model, measured: m.measured(av), rows: await m.hangs(av) })).catch((e) => send('error', { where: 'hangs', msg: String(e?.stack || e) }));
+    else if (a === 'hangs') import('./hangs.js').then(async (m) => {        // (her clip held at its first pose: hair falls in front of an arm or behind it, as she happens to stand)
+      const act = anim.loop?.action; if (act) { act.time = 0; act.paused = true; } const hold = setInterval(() => { lastActivity = performance.now(); sched.wake(); }, 100);
+      await new Promise((r) => setTimeout(r, 2500)); const rows = await m.hangs(av); clearInterval(hold); if (act) act.paused = false; send('evt', { kind: 'hangs', url: boot.model, measured: m.measured(av), rows });
+    }).catch((e) => send('error', { where: 'hangs', msg: String(e?.stack || e) }));
     else if (a === 'before' || a === 'after') { av.springs.setBefore(a === 'before'); upper.guarded = a === 'after'; }
     else av.springs.setToday(a === 'today');
     lastActivity = performance.now(); return;
@@ -1551,6 +1555,19 @@ function portrait(now) {
   send('portrait', { path, data: c.toDataURL('image/png') });
 }
 
+// Do her skirt and her long hair hang where they should (./alice check)? Looked at once a second, only while she has stood still for STILL
+// seconds: not while she walks, sits, is held, flies, turns, gestures or has your hand. bad: how many looks in a row were wrong.
+const STILL = 4, cloth = { of: null, since: 0, at: [0, 0], skirt: null, hair: null, bad: 0 };
+function clothCheck(now = performance.now()) {
+  if (cloth.of !== av) Object.assign(cloth, { of: av, since: now, skirt: null, hair: null, bad: 0 });
+  const quiet = stats.frames && body.state === 'ground' && brain.pose === 'stand' && !brain.asleep && !body.walkDir && !gait.mode && !press && !hands.active && !upper.active && !anim.shot && !anim.fading && !big.on && !armBench
+    && Math.abs(anim.yaw) < 0.3 && Math.hypot(body.x - cloth.at[0], body.y - cloth.at[1]) < 2;
+  cloth.at = [body.x, body.y];
+  if (!quiet) cloth.since = now;
+  else if (now - cloth.since > STILL * 1000) { Object.assign(cloth, askew(av)); cloth.bad = cloth.skirt > ASKEW.skirt || cloth.hair > ASKEW.hair ? cloth.bad + 1 : 0; }
+  return cloth.skirt === null && cloth.hair === null ? null : { skirt: cloth.skirt, hair: cloth.hair, bad: cloth.bad };
+}
+
 // --- stats, once a second (no rendering of its own) ---
 setInterval(() => {
   // a bubble times out (or a new line starts) even while she draws no frames
@@ -1569,7 +1586,7 @@ setInterval(() => {
     bubble: talk?.visible ? (talk.own ? '(private)' : talk.text) : null, tired: +anim.extra.tired.toFixed(2), groove: +anim.extra.groove.toFixed(2), music: musicOn ? musicTier : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangOwn: stats.hangOwn ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, hangSide: body.hangSide, pull: body.pull?.kind ?? null,
     climbMode: body.wall?.mode ?? null, climbDir: body.state === 'climb' ? body.climbDir : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
-  st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.boneJump = stats.boneJump ?? 0; st.boneJumpAt = stats.boneJumpAt; st.drape = stats.drape ?? null; st.whip = av.springs?.whips ? +(av.springs.capped ?? 1).toFixed(2) : null; st.sitLegs = +sitLegs.w.toFixed(2);
+  st.cloth = clothCheck(); st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.boneJump = stats.boneJump ?? 0; st.boneJumpAt = stats.boneJumpAt; st.drape = stats.drape ?? null; st.whip = av.springs?.whips ? +(av.springs.capped ?? 1).toFixed(2) : null; st.sitLegs = +sitLegs.w.toFixed(2);
   st.at = [Math.round(body.x), Math.round(body.y)]; st.height = S.avatar.height; st.buffers = buf.made; st.hold = stats.hold?.map((x) => +x.toFixed(2)) ?? null; stats.hold = undefined;
   stats.swayMax = 0; stats.hangGap = stats.hangOwn = stats.hangHands = undefined; stats.hipJump = stats.boneJump = 0; stats.boneJumpAt = undefined;
   if (stats.frames || S.debug.hud) send('stats', st);
