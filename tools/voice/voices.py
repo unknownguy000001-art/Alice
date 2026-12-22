@@ -10,7 +10,7 @@ import json, os, re, sys, time
 
 import numpy as np
 
-from voice import HERE, RATE, W, Engine, clip_of, save
+from voice import HERE, INT8, RATE, W, Engine, clip_of, save
 
 CHOSEN = 'ruby'
 # name: (what it is, for the page; the description; the take that was chosen)
@@ -81,7 +81,7 @@ def take(eng, name, seed):
 
 
 def design(names):
-    eng = Engine('int8/int8-weight-only'); j = Judge(); os.makedirs(os.path.join(HERE, 'voices'), exist_ok=True); os.makedirs(os.path.join(HERE, 'work'), exist_ok=True)
+    eng = Engine(INT8); j = Judge(); os.makedirs(os.path.join(HERE, 'voices'), exist_ok=True); os.makedirs(os.path.join(HERE, 'work'), exist_ok=True)
     for name in names or VOICES:
         rows = []
         for s in range(TRIES):
@@ -95,7 +95,7 @@ def design(names):
 def clips():
     todo = [n for n in VOICES if not os.path.exists(clip_of(n))]
     if todo:
-        eng = Engine('int8/int8-weight-only'); os.makedirs(os.path.join(HERE, 'voices'), exist_ok=True)
+        eng = Engine(INT8); os.makedirs(os.path.join(HERE, 'voices'), exist_ok=True)
         for n in todo:
             save(clip_of(n), take(eng, n, VOICES[n][2]))
 

@@ -68,8 +68,8 @@ class Part:
         self.lines = {}                           # (ja, how) -> its file, for the voice she has now
         self.making = None                        # the ready-made line in the works
         self.line = None                          # the line she says now or next: {id, at, own...}
-        self.free_at = 0.0                        # when the sound that plays now ends
-        self.timers = set()
+        self.ends = self.free_at = 0.0            # when the sound that plays now ends; and with the pieces that wait for it
+        self.timers = {}                          # those pieces: timer -> its file, if it is to be removed
         self.took = self.said = None
         self.tmp = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', f'alice-voice-{os.getpid()}')
         self.settings()
@@ -105,9 +105,7 @@ class Part:
             self.host.send('voice', what='silent', id=id_, why=why); return
         self.used = time.monotonic()
         self.line = {'id': id_, 'at': self.used}
-        for t in self.timers:                     # (what still waits for the last sound to end gives way to this one)
-            GLib.source_remove(t)
-        self.timers.clear()
+        self.drop()                               # (what still waits for the last sound to end gives way to this one)
         path = self.lines.get((ja, how))
         if path and os.path.exists(path):
             try:
@@ -124,28 +122,37 @@ class Part:
         wait = self.free_at + GAP_S - time.monotonic()
         if wait > 0:
             def later():
-                self.timers.discard(src); self.play(id_, n, last, path, seconds, lips, own)
+                self.timers.pop(src); self.play(id_, n, last, path, seconds, lips, own)
                 return False
-            src = GLib.timeout_add(int(wait * 1000), later); self.timers.add(src)
+            src = GLib.timeout_add(int(wait * 1000), later)
+            self.timers[src] = path if own else None
             self.free_at += GAP_S + seconds       # (the next piece waits for this one)
         else:
             self.play(id_, n, last, path, seconds, lips, own)
 
     def play(self, id_, n, last, path, seconds, lips, own):
         if not self.line or self.line['id'] != id_:
-            return
+            return self.remove(path) if own else None
         now, sound = time.monotonic(), self.host.sound
         if n == 0:
             self.took = round(now - self.line['at'], 2)
             if self.took > TOO_LATE_S:
+                self.remove(path) if own else None
                 self.host.send('voice', what='silent', id=id_, why='late'); return
         after = STREAM_S if sound.pid else STREAM_NEW_S
         sound.send({'play': path, 'gain': 0.0 if sound.silent else round(1.3 * float(self.host.settings['voice']['volume']), 3), 'tag': 'her', 'once': own})
-        self.used = now; self.free_at = now + after + seconds
+        self.used = now; self.ends = now + after + seconds; self.free_at = max(self.free_at, self.ends)
         self.host.send('voice', what='start', id=id_, n=n, last=last, seconds=seconds, lips=lips, after=after)
         self.host.log('evt', kind='voice', took=self.took, n=n, seconds=seconds, ready_made=not own)      # (never the words)
         if own:
-            GLib.timeout_add_seconds(int(seconds) + 3, lambda: (self.remove(path), False)[1])
+            GLib.timeout_add_seconds(2, lambda: (self.remove(path), False)[1])
+
+    def drop(self):
+        for t, path in self.timers.items():
+            GLib.source_remove(t)
+            if path:
+                self.remove(path)
+        self.timers.clear(); self.free_at = self.ends
 
     @staticmethod
     def remove(path):
@@ -156,10 +163,7 @@ class Part:
 
     def hush(self):
         """silent at once"""
-        self.line = None; self.free_at = 0.0
-        for t in self.timers:
-            GLib.source_remove(t)
-        self.timers.clear()
+        self.line = None; self.ends = 0.0; self.drop()
         self.host.sound.stop('her')
         if self.up:
             self.send({'stop': True})

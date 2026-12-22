@@ -49,10 +49,11 @@ export function start(G) {
     return mouth;
   }
   return {
-    // G.anim.lips is for motion.js; until it puts them on the face, that happens here (the same values: both is fine)
+    // motion.js puts G.anim.lips on her face; one that doesn't know it yet (it has no `lips` of its own): it happens here
     after(dt, now) {
-      const l = G.anim.lips = lips(dt, now), em = G.av?.vrm?.expressionManager;
-      if (em && (l || owned)) for (const s of SHAPES) em.setValue(s, (l?.[s] ?? 0) * 0.8);
+      const a = G.anim; if (!('lips' in a)) a.lipsHere = true;
+      const l = a.lips = lips(dt, now), em = G.av?.vrm?.expressionManager;
+      if (a.lipsHere && em && (l || owned)) for (const s of SHAPES) em.setValue(s, (l?.[s] ?? 0) * 0.8);
       owned = !!l;
     },
     busy: () => !!piece || !!mouth,

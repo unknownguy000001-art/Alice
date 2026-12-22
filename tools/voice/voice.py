@@ -10,7 +10,7 @@ JSON lines out:
 It never plays anything itself, and never writes a line into a log. It ends when its input ends.
 
 By hand:  .venv/bin/python voice.py try "ねえ、こっち見て。" "teasing, smug" out.wav [voice]      with the times and the memory it took"""
-import json, os, queue, re, sys, threading, time, wave
+import glob, json, os, queue, re, sys, threading, time, wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'src', 'Irodori-TTS'))
@@ -18,6 +18,7 @@ os.environ.setdefault('HF_HOME', os.path.join(HERE, 'weights', 'hf'))
 os.environ.setdefault('HF_HUB_OFFLINE', '1')           # everything is on the disk (setup.sh): never a request while she lives
 os.environ.setdefault('TOKENIZERS_PARALLELISM', 'false')
 W = lambda *p: os.path.join(HERE, 'weights', *p)  # noqa: E731
+INT8 = os.path.join('int8', 'int8-weight-only')
 RATE = 48000                                           # what her player plays (app/alice/sound.py)
 LONG = 45                                              # more characters than this: sentence by sentence
 
@@ -57,7 +58,10 @@ def save(path, x):
 
 
 class Engine:
-    def __init__(self, model='mf', codec='codec-fast', precision='bf16'):
+    def __init__(self, model=None, codec='codec-fast', precision='bf16'):
+        # MF needs 4 steps for a line, INT8 (small to download, and the one that can design a voice) 24
+        model = model or ('mf' if glob.glob(W('mf', '.done-*')) else INT8)
+        self.model = model
         import torch
         from irodori_tts.inference_runtime import InferenceRuntime, RuntimeKey
         self.torch = torch
@@ -83,6 +87,8 @@ class Engine:
         from irodori_tts.inference_runtime import SamplingRequest
         if voice:
             more['ref_latent'] = self.known(voice)
+        if not self.rt.is_meanflow:
+            more.setdefault('t_schedule_mode', 'nonuniform')          # (24 steps in place of 40)
         r = self.rt.synthesize(SamplingRequest(text=spoken(ja, how), **more))
         x = r.audio.detach().float().cpu()
         if r.sample_rate != RATE:
@@ -172,7 +178,7 @@ if __name__ == '__main__':
     if sys.argv[1:2] == ['try']:
         from lips import lips
         ja, how, path = sys.argv[2:5]; t = time.monotonic()
-        eng = Engine(); print(f'loaded in {time.monotonic() - t:.1f} s')
+        eng = Engine(); print(f'{eng.model} loaded in {time.monotonic() - t:.1f} s')
         for _ in range(3):
             t = time.monotonic(); x = eng.make(ja, how, sys.argv[5] if len(sys.argv) > 5 else None)
             print(f'{time.monotonic() - t:.2f} s for {len(x) / RATE:.1f} s of sound, {eng.vram()} MB')

@@ -77,6 +77,10 @@ if [ ! -d assets/sounds/kenney-interface ]; then
   python3 tools/import_sounds.py || echo "  not there yet: she works without sounds (download it, then python3 tools/import_sounds.py)"
 fi
 
+echo "== her voice (Irodori-TTS, MIT; needs uv, an NVIDIA card and about 2 GB of downloads: docs/voice.md)"
+if [[ -x tools/voice/.venv/bin/python && -e tools/voice/weights/.complete ]]; then echo "  installed"
+else echo "  not installed: she has subtitles only. To give her a voice: tools/voice/setup.sh"; fi
+
 echo "== animation clips (Mixamo + Booth, downloaded by you: see assets/animations/CREDITS.md)"
 # clips in your Downloads folder that belong here (Mixamo .fbx, Quaternius .zip): copied / converted once
 python3 tools/import_clips.py || true
