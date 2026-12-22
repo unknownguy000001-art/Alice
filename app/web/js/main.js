@@ -676,6 +676,7 @@ on('command', (m) => {
 //   strip S N   a picture of her every S seconds, N of them on one sheet (saved like a picture of her; ALICE_PICTURES: where)
 //   film S FPS  pictures of her for S seconds (film.js); from then on the desktop is only what 'world JSON' says (a made-up one)
 //   jump DX     a jump on the spot, DX px to the side
+//   her WHAT    she does that by herself (as if she had chosen it)
 //   mouse X Y   a made-up cursor at (X, Y) (with film: yours is not used)
 //   drag DX S   picked up by the chest without a mouse, swung DX px to each side for S seconds, let go
 //   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
@@ -730,6 +731,7 @@ function testCommand([cmd, a, b, ...more]) {
   if (cmd === 'strip') { strip = { every: +a || 0.1, n: +b || 20, i: 0, t: 0, c: null }; return; }
   if (cmd === 'world') { window.aliceReceive({ type: 'world', made: true, world: JSON.parse(a) }); return; }
   if (cmd === 'film') { import('./film.js').then((m) => { film = m.film({ secs: +a, fps: +b, canvas, send, where: () => ({ text: talk.text.slice(0, talk.shown), head: headAt, task: brain.taskName, loop: anim.shotName || anim.loopName, clip: brain.clip, bubble: talk.at, mouse: cursor && [cursor.x, cursor.y], blush: av.blush?.level }) }); sched.wake(); }); return; }
+  if (cmd === 'her') { brain.start(a, performance.now(), false, {}, 'her'); lastActivity = performance.now(); return; }
   if (cmd === 'mouse') { cursor = { x: +a, y: +b, t: performance.now() }; canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: +a, clientY: +b, bubbles: true })); sched.wake(); return; }
   if (cmd === 'dead') { anim.deadBlend = a !== '0'; return; }
   if (cmd === 'drape') { av.drape.enabled = a !== '0'; return; }

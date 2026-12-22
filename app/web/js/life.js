@@ -36,6 +36,15 @@ export function startLife(c) {
     if (br.task && !br.asleep && QUIET.has(br.taskName) && !['you', 'mind'].includes(br.taskBy) && br.wait?.at > now + 1500) br.wait.at = now + 600;
     if (!br.task) br.next = Math.min(br.next, now + 400);
   }
+  // something happened: what she does for herself ends softly now, not when its clip is over. Not a climb, a jump or a flight: there she only looks
+  const ENDS = new Set(['gesture', 'emote', 'stroll', 'greet', 'react', 'dance', 'rest', 'stand', 'lean', 'peek']);
+  function letGo() {
+    const br = c.brain(), body = br.api.body, now = performance.now();
+    if (br.asleep || ['you', 'mind'].includes(br.taskBy) && br.task || br.api.hands?.active) return;
+    if (br.task && ENDS.has(br.taskName) && body.state === 'ground') { br.api.anim.endShot(0.35); br.abort('something happened'); }
+    else if (br.task && QUIET.has(br.taskName) && br.wait?.at) br.wait.at = now;             // (seated: she gets up)
+    if (!br.task) br.next = now + 60;
+  }
   // in a long quiet moment she looks round now and then: at you, at your window, to a side
   let glancing = 0;
   function glances(s) {
@@ -93,8 +102,8 @@ export function startLife(c) {
       if (away || c.brain().asleep || c.brain().focus) return;
       const a = m.answer, seconds = { visit: 12 }[a];
       if (a && last[last.length - 1] !== a && c.brain().requested?.what !== a && !(a === 'dance' && c.brain().music) && chat.allowed(a) && !chat.cannot(a)) {
-        plan = { mood: a === 'gesture' ? 'relaxed' : 'happy', say: '', steps: [{ do: a, options: seconds ? { seconds } : {} }] }; i = 0; next = null; c.log('life', { answer: a }); hurry(); if (m.ask) ask(a);
-      } else if (m.ask) ask('look');
+        plan = { mood: a === 'gesture' ? 'relaxed' : 'happy', say: '', steps: [{ do: a, options: seconds ? { seconds } : {} }] }; i = 0; next = null; c.log('life', { answer: a }); letGo(); if (m.ask) ask(a);
+      } else { if (a === 'dance' && c.brain().music) letGo(); if (m.ask) ask('look'); }        // (the music itself makes her dance)
       return;
     }
     waiting = -1e9;
@@ -109,10 +118,10 @@ export function startLife(c) {
       away = !!e.value;
       if (away) { plan = next = null; return; }
       if (e.gone_s >= 60 && !br.asleep && !br.focus && ['ground'].includes(body.state) && !br.api.hands?.active) {      // you are back: she gets up and waves
-        if (br.requested?.what !== 'greet') act.do('greet', {}, 'life');
+        letGo(); if (br.requested?.what !== 'greet') act.do('greet', {}, 'life');
         act.set_mood('happy', { level: 0.8, seconds: 6 }, 'life'); act.do('look', { at: 'you', seconds: 5 }, 'life');
       } else hurry();
-    } else if (e.what === 'app' && e.value && !m.quiet && now - lookedAt > 40000 && !br.asleep && br.surface('active')) {     // another app: a glance at its window
+    } else if (e.what === 'app' && e.value && !m.quiet && now - lookedAt > 15000 && !br.asleep && br.surface('active')) {     // another app: a glance at its window
       lookedAt = now; act.do('look', { at: 'active', seconds: 2.5 }, 'life');
     }
   });

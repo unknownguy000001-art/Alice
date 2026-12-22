@@ -41,7 +41,7 @@ def moves(spec):
 # --- what the model wrote: "[move, face] words", perhaps a last line "[note: ...]" ---
 _MOVES = {'wave': 'greet', 'waves': 'greet', 'hide': 'peek', 'walk': 'stroll', 'stretch': 'gesture', 'think': 'gesture', 'look around': 'gesture', 'sit down': 'sit', 'lie down': 'lie', 'lay': 'lie', 'go to': 'go_to', 'climb down': 'climbdown',
           'sit on floor': 'sitfloor', 'sit floor': 'sitfloor', 'hold hand': 'holdhand', 'hold hands': 'holdhand', 'nap': 'sleep', 'hop': 'jump', 'poke': 'react', 'come': 'visit'}
-_FACES = {'surprised': 'shy embarrassed flustered shocked confused startled blushing nervous', 'happy': 'excited amused playful smug proud smile smiling cheerful warm teasing curious', 'relaxed': 'calm content gentle soft thoughtful serious',
+_FACES = {'surprised': 'shy embarrassed flustered shocked confused startled blushing nervous', 'happy': 'excited amused playful smug proud smile smiling cheerful warm teasing curious confident', 'relaxed': 'calm content gentle soft thoughtful serious',
           'angry': 'annoyed irritated pouting grumpy defensive indignant', 'sad': 'worried concerned hurt lonely quiet', 'tired': 'sleepy bored exhausted'}
 _FACE = {w: f for f, ws in _FACES.items() for w in ws.split()}
 _NOTE = re.compile(r'[\[(]\s*note\s*:\s*([^\])\n]{3,200})[\])]?', re.I)

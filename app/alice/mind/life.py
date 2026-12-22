@@ -32,7 +32,7 @@ WISHES = (('be up high and enjoy the view: climb or fly up, then settle there', 
 ANSWERS = {'back': 'greet', 'app': 'visit', 'music': 'dance', 'late': 'gesture', 'morning': 'gesture'}       # what her body does at once when that happened, without the model
 SEATS = {'sit', 'sitfloor', 'dangle', 'lie', 'visit'}            # not one right after the other
 
-RULES = """You are Alice, the character below, a small 3D figure on the user's desktop. Nobody has spoken to you. Decide what you feel like doing for the next minutes and call `plan`.
+RULES = """You are the character below, a small 3D figure on the user's desktop. Nobody has spoken to you. Decide what you feel like doing for the next minutes and call `plan`.
 
 - 4 to 6 steps, in an order that makes sense from where you are: what you want, how you get there, what you do there. One small wish or idea ties them together.
 - Alive is not busy: at least two quiet steps (sit, lie, lean, dangle, stand, visit) of 15 to 60 seconds, and big moves (climb, jump, fly, hang, dance) one or two at most.
@@ -150,7 +150,7 @@ class Life:
         self.event = text
         if self.timer:
             GLib.source_remove(self.timer)
-        wait, kind = 1.5 if what != 'app' else 3, text[0]        # (you may only be passing through that app)
+        wait, kind = 0.15 if what != 'app' else 0.7, text[0]        # (you may only be passing through that app)
 
         def ask():
             self.timer = 0
@@ -207,7 +207,7 @@ class Life:
             who = providers.make(name, cfg.CONFIG_DIR, time.sleep)
             who.ready()
             t_ = tool(spec)
-            messages = [{'role': 'system', 'content': RULES + personality()}, {'role': 'user', 'content': f'<now>{note}</now>\nWhat do you do next?'}]
+            messages = [{'role': 'system', 'content': RULES + tools.as_tags(personality())}, {'role': 'user', 'content': f'<now>{note}</now>\nWhat do you do next?'}]
             size = providers.tokens(messages, t_)
             most = who.cost(size, providers.MAX_OUT)
             who.total_s = PATIENCE

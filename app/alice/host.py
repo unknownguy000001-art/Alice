@@ -1221,6 +1221,9 @@ class Alice:
             _t, kind, value = what.split(' ', 2)
             if kind == 'app':
                 self.senses.app = {'cls': value, 'title': '', 'since': time.time()}
+            if kind == 'away':                       # 'test:notice away 1' gone, 'test:notice away 0' back after 10 minutes
+                self.senses.gone = {'on': value == '1', 'since': time.time()}
+                self.senses.note(kind, value == '1', 0.5, **({} if value == '1' else {'gone_s': 600})); return
             self.senses.note(kind, value, 0.3); return
         if not self.visible:
             self.toggle_visible()
