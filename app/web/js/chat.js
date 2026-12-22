@@ -12,7 +12,7 @@ const CSS = `
   --line: hsl(calc(var(--h) - 30) calc(28% * var(--s)) 85%); --ink: hsl(calc(var(--h) - 50) calc(26% * var(--s)) 17%); --dim: hsl(calc(var(--h) - 50) calc(12% * var(--s)) 40%); }
 #chat[hidden] { display: none; }
 #chat header { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 14px; cursor: grab; border-bottom: 1px solid var(--line); }
-#chat header span { flex: 1; min-width: 0; color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#chat header span { flex: 1; min-width: 0; color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; line-height: 1.3; }
 #chat button { font: inherit; font-size: 11.5px; color: var(--dim); background: none; border: 0; padding: 3px 7px; border-radius: 7px; cursor: pointer; }
 #chat button:hover { color: var(--ink); background: var(--bg2); }
 #chat .log { max-height: 260px; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; }
@@ -72,9 +72,10 @@ export function startChat(c) {
     send('mind', { what: 'say', text });
   }
   function view(v) {
-    info.textContent = v.provider === 'claude' ? `${v.model}, ${v.requests} of ${v.cap} today, $${v.usd.toFixed(2)}`
-      : v.provider === 'fake' ? `Pretend mind (free), ${v.requests} of ${v.cap} today` : 'Her mind is off';
-    info.title = v.provider === 'claude' ? 'Requests today, and what they cost by the token counts' : '';
+    const calls = `${v.cap - v.requests} of ${v.cap} requests`;
+    info.textContent = v.provider === 'cloudflare' ? `Left today, about: ${v.left.toLocaleString('en')} of ${v.free.toLocaleString('en')} neurons, ${calls}`
+      : v.provider === 'fake' ? `Pretend mind (free). Left today: ${calls}` : 'Her mind is off';
+    info.title = v.provider === 'cloudflare' ? "Neurons: Cloudflare's measure for its free amount. This is an estimate, counted here from her answers; the exact number is on Cloudflare's dashboard." : '';
     if (v.busy) log.append(wait); else wait.remove();
     log.scrollTop = log.scrollHeight;
   }

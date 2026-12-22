@@ -18,11 +18,13 @@ start() {
   local envs=()
   for v in WAYLAND_DISPLAY XDG_RUNTIME_DIR HYPRLAND_INSTANCE_SIGNATURE DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP \
            XDG_SESSION_TYPE XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_DIRS PATH HOME LANG \
-           ALICE_LOG ALICE_SECONDS ALICE_SETTINGS ALICE_UNIT ALICE_PTRACE; do
+           ALICE_LOG ALICE_SECONDS ALICE_SETTINGS ALICE_UNIT ALICE_PTRACE ALICE_GHOST ALICE_MIND_RECORD; do
     [[ -n "${!v:-}" ]] && envs+=("--setenv=$v=${!v}")
   done
+  local out="$state/alice.out"
+  if [[ -n "${ALICE_LOG:-}" ]]; then out="${ALICE_LOG%.jsonl}.out"; fi          # another log: her output beside it
   systemd-run --user --collect --quiet --unit="$unit" --working-directory="$root" \
-    -p StandardOutput="append:$state/alice.out" -p StandardError="append:$state/alice.out" \
+    -p StandardOutput="append:$out" -p StandardError="append:$out" \
     "${envs[@]}" python3 "$root/app/run.py"
   echo "Alice started (unit $unit). Log: ./alice log"
 }

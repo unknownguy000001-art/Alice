@@ -1,47 +1,43 @@
-"""Who answers. Both take the body of a Messages API request and give back its answer as a dict, or raise Problem.
+"""Who answers. Each provider takes a conversation in the common OpenAI shape and gives back an Answer, or raises Problem; what
+is special about a service stays in its class. To add one: a class with `name`, FREE, ready(), cost() and ask(), and a line in make().
 
-Claude: plain HTTPS from the standard library (no package to install). Facts read from Anthropic's docs on 2026-12-22:
-  models and prices   https://platform.claude.com/docs/en/about-claude/pricing
-  thinking off        https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off
-  errors, retries     https://platform.claude.com/docs/en/api/errors
-Fake: a pretend mind on this computer, for tests and for trying the chat box: no network, no cost. It answers in the same
-shape and refuses a request the real API would refuse (orphaned tool results, history that was changed)."""
-import hashlib, http.client, json, os, re, ssl, stat
+Cloudflare: Workers AI over plain HTTPS from the standard library (no package to install). Read in Cloudflare's docs on 2026-12-22:
+  address, shape      https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/
+  model, thinking off https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/ (and its sync-input.json)
+  neurons, free limit https://developers.cloudflare.com/workers-ai/platform/pricing/
+  error codes         https://developers.cloudflare.com/workers-ai/platform/errors/
+Fake: a pretend mind on this computer, for tests and for trying the chat box: no network. It refuses a conversation that a real
+service could refuse (a tool result without its call and so on)."""
+import http.client, json, os, re, socket, ssl, stat, threading
+from collections import namedtuple
 
-HOST, PATH, VERSION = 'api.anthropic.com', '/v1/messages', '2026-10-21'
-KEY_NAME = 'ALICE_ANTHROPIC_API_KEY'
-TIMEOUT_S = 60
-MOST_BYTES = 4_000_000
+HOST = 'api.cloudflare.com'
+ACCOUNT, TOKEN = 'ALICE_CF_ACCOUNT_ID', 'ALICE_CF_API_TOKEN'
+CONNECT_S, TOTAL_S = 8, 30       # to reach the server; for the whole answer, however slowly it drips in
+MOST_BYTES = 1_000_000
+MAX_OUT = 300                    # tokens of one answer (her bubble holds one to three sentences)
 
-# usd per million tokens: input, cache write 5 min, cache write 1 h, cache read, output. body: what this model needs in a
-# request so that it answers fast (Sonnet 5.6 can't answer without thinking first; low effort is its fastest)
-MODELS = {
-    'claude-sonnet-5-5': {'usd': (2.00, 2.50, 4.00, 0.10, 10.00), 'body': {'thinking': {'type': 'between_tools'}, 'output_config': {'effort': 'low'}}},
-    'claude-sonnet-5-6': {'usd': (2.00, 2.50, 4.00, 0.10, 10.00), 'body': {'output_config': {'effort': 'low'}}},
-    'claude-haiku-5-5': {'usd': (0.10, 0.125, 0.20, 0.01, 0.50), 'body': {'thinking': {'type': 'disabled'}, 'output_config': {'effort': 'low'}}},   # (up to 100k tokens)
-}
+# words: what she says. call: (name, arguments as they came) or None. stop: 'done', 'cut' (too long) or 'refused'.
+# used: (tokens in, tokens out) or None if the answer doesn't say
+Answer = namedtuple('Answer', 'words call stop used')
 
 
-def usd(model, usage):
-    """what an answer cost, from its token counts"""
-    p, u = MODELS[model]['usd'], usage or {}
-    n = lambda d, k: d.get(k) or 0
-    wrote = u.get('cache_creation') or {}
-    hour = n(wrote, 'ephemeral_1h_input_tokens')
-    return (n(u, 'input_tokens') * p[0] + max(0, n(u, 'cache_creation_input_tokens') - hour) * p[1] + hour * p[2]
-            + n(u, 'cache_read_input_tokens') * p[3] + n(u, 'output_tokens') * p[4]) / 1e6
+def tokens(*things):
+    """About how many tokens this is; rather too many than too few (3 bytes each; English text has 4 to 5)."""
+    return sum(len(x if isinstance(x, bytes) else json.dumps(x, ensure_ascii=False).encode()) for x in things) // 3 + 1
 
 
 class Problem(Exception):
-    """No answer. str(): a sentence for the chat box. what: a word for the log (never a text from outside).
-    again: seconds to wait before one more try, None: don't."""
-    def __init__(self, text, what, again=None):
+    """No answer. str(): a sentence for the chat box, never a text from outside. what: a word for the log.
+    again: seconds to wait before one more try, None: don't. out: the free amount of the day is used up.
+    unknown: it may have been answered all the same, so it counts in full."""
+    def __init__(self, text, what, again=None, out=False, unknown=False):
         super().__init__(text)
-        self.what, self.again = what, again
+        self.what, self.again, self.out, self.unknown = what, again, out, unknown
 
 
-def read_key(path):
-    """The key from secrets.env. It is read for each request and kept nowhere; no message contains anything from the file."""
+def read_keys(path):
+    """(account id, token) from secrets.env. Read for each request and kept nowhere; no message holds anything from the file."""
     where = path.replace(os.path.expanduser('~'), '~', 1)
     try:
         with open(path) as f:
@@ -49,81 +45,144 @@ def read_key(path):
                 raise Problem(f'Other users can read {where}, so it is not used. Run: chmod 600 {where}', 'key-open')
             lines = f.read(10_000).splitlines()
     except FileNotFoundError:
-        raise Problem(f'No API key yet. It goes into {where} (see docs/setup.md).', 'no-key') from None
+        raise Problem(f'No Cloudflare keys yet. They go into {where} (see docs/setup.md).', 'no-key') from None
     except (OSError, UnicodeDecodeError):
         raise Problem(f'{where} can not be read.', 'key-unreadable') from None
+    got = {}
     for line in lines:
         name, eq, value = line.strip().removeprefix('export ').partition('=')
-        value = value.strip().strip('"\'')
-        if eq and name.strip() == KEY_NAME and value:
-            if not re.fullmatch(r'[\x21-\x7e]+', value):
-                raise Problem(f'The key in {where} has a character that can not be in a key.', 'key-odd')
-            return value
-    raise Problem(f'{where} has no line {KEY_NAME}=…', 'no-key')
+        if eq and (value := value.strip().strip('"\'').strip()):
+            got[name.strip()] = value
+    for name in (ACCOUNT, TOKEN):
+        if name not in got:
+            raise Problem(f'{where} has no line {name}=…', 'no-key')
+    if not re.fullmatch(r'[0-9a-fA-F]{32}', got[ACCOUNT]):          # (it goes into the web address)
+        raise Problem(f'{ACCOUNT} in {where} does not look like an account id (32 characters, 0-9 and a-f).', 'key-odd')
+    if not re.fullmatch(r'[\x21-\x7e]+', got[TOKEN]):
+        raise Problem(f'{TOKEN} in {where} has a character that can not be in a token.', 'key-odd')
+    return got[ACCOUNT], got[TOKEN]
 
 
-class Claude:
-    name = 'claude'
+def clean(words):
+    """her words without the model's own marks, should the server have left some in"""
+    if not isinstance(words, str):
+        return ''
+    words = re.sub(r'<\|channel>.*?(<channel\|>|$)', '', words, flags=re.S)
+    return re.split(r'<\|', words)[0].strip()
 
-    def __init__(self, key_path, connect=None):
+
+class Cloudflare:
+    name = 'cloudflare'
+    MODEL = '@cf/google/gemma-4-26b-a4b-it'
+    FREE = 10_000                                # neurons a day; the Free plan answers with an error after that, it never charges
+    IN, OUT = 9091 / 1e6, 27273 / 1e6            # neurons per token
+
+    def __init__(self, key_path, connect=None, total_s=TOTAL_S):
         """connect: tests only (a server on this computer)"""
-        self.key_path = key_path
-        self.connect = connect or (lambda: http.client.HTTPSConnection(HOST, timeout=TIMEOUT_S, context=ssl.create_default_context()))
+        self.key_path, self.total_s = key_path, total_s
+        self.connect = connect or (lambda: http.client.HTTPSConnection(HOST, timeout=CONNECT_S, context=ssl.create_default_context()))
 
     def ready(self):
-        """raises Problem if there is no usable key (before a request is counted)"""
-        read_key(self.key_path)
+        """raises Problem if there are no usable keys (before a request is counted)"""
+        read_keys(self.key_path)
 
-    def ask(self, body):
-        data = json.dumps(body).encode()
-        head = {'content-type': 'application/json', 'anthropic-version': VERSION, 'user-agent': 'alice-companion', 'x-api-key': read_key(self.key_path)}
-        c = self.connect()
-        try:                                       # (http.client follows no redirects: the key goes to HOST and nowhere else)
-            c.request('POST', PATH, data, head)
-            r = c.getresponse()
-            raw = r.read(MOST_BYTES)
-            status, wait, retry = r.status, r.getheader('retry-after'), r.getheader('x-should-retry')
-        except TimeoutError:                       # (it may have been answered and paid: not sent twice)
-            raise Problem('No answer within a minute.', 'timeout') from None
-        except ssl.SSLError:
-            raise Problem('No safe connection to Anthropic.', 'tls') from None
-        except (OSError, http.client.HTTPException) as e:
-            raise Problem('Anthropic can not be reached. Is the network up?', type(e).__name__, 1.0) from None
+    def cost(self, tokens_in, tokens_out):
+        return tokens_in * self.IN + tokens_out * self.OUT
+
+    def body(self, messages, tool, may_act):
+        return {'model': self.MODEL, 'messages': messages, 'tools': [tool], 'tool_choice': 'auto' if may_act else 'none', 'parallel_tool_calls': False,
+                'max_completion_tokens': MAX_OUT, 'chat_template_kwargs': {'enable_thinking': False}, 'stream': False}
+
+    def ask(self, messages, tool, may_act=True):
+        account, token = read_keys(self.key_path)
+        data = json.dumps(self.body(messages, tool, may_act), ensure_ascii=False).encode()
+        late, sent, c = threading.Event(), False, self.connect()
+        try:                                       # (http.client follows no redirects: the token goes to HOST and nowhere else)
+            c.connect()
+            sock = c.sock
+
+            def cut():                             # (a timeout on the socket would start again with every byte that drips in)
+                late.set()
+                try:
+                    socket.socket.shutdown(sock, socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            sock.settimeout(self.total_s)
+            timer = threading.Timer(self.total_s, cut); timer.daemon = True; timer.start()
+            try:
+                sent = True
+                c.request('POST', f'/client/v4/accounts/{account}/ai/v1/chat/completions', data,
+                          {'content-type': 'application/json', 'user-agent': 'desktop-companion/1.0', 'authorization': f'Bearer {token}'})
+                r = c.getresponse()
+                status, raw = r.status, r.read(MOST_BYTES)
+                if r.length and not late.is_set():     # (less came than was announced)
+                    raise http.client.IncompleteRead(b'')
+            finally:
+                timer.cancel()
+            if late.is_set():
+                raise TimeoutError
+        except ssl.SSLError as e:
+            raise (self.slow() if late.is_set() else Problem('No safe connection to Cloudflare.', 'tls', unknown=sent)) from None
+        except (OSError, http.client.HTTPException, ValueError) as e:       # (their texts can hold the address: only the kind is used)
+            if late.is_set() or (sent and isinstance(e, TimeoutError)):
+                raise self.slow() from None
+            raise Problem('Cloudflare can not be reached. Is the network up?' if not sent else 'The connection to Cloudflare broke off.', type(e).__name__, unknown=sent) from None
         finally:
             c.close()
         try:
-            answer = json.loads(raw)
-            if not isinstance(answer, dict):
-                raise ValueError
+            got = json.loads(raw)
+            got = got if isinstance(got, dict) else {}
         except ValueError:
-            answer = {}
-        if status == 200 and isinstance(answer.get('content'), list):
-            return answer
-        raise self.failed(status, answer, wait, retry)
+            got = {}
+        if status != 200:
+            raise self.failed(status, got)
+        return self.read(got)
 
     @staticmethod
-    def failed(status, answer, wait, retry):
-        """an error answer as a Problem. Its message may repeat parts of the request, so it is neither logged nor shown."""
-        e = answer.get('error') if isinstance(answer.get('error'), dict) else {}
-        details = e.get('details') if isinstance(e.get('details'), dict) else {}
-        limit = details.get('error_code') == 'enforced_spend_limit_reached'
-        text = {400: 'Anthropic refused the request (400).', 401: 'Anthropic does not accept the API key (401).', 402: 'There is a billing problem with the API account (402).',
-                403: 'The API key is not allowed to do this (403).', 404: 'Anthropic does not know this model (404).',
-                429: 'The spending limit of the API account is reached.' if limit else 'Too many requests at once (429). Try again in a moment.',
-                529: 'Anthropic is overloaded (529). Try again in a moment.'}.get(status, f'Anthropic answered with an error ({status}).')
-        again = None
-        if (status in (408, 409, 429) or status >= 500) and not limit and retry != 'false':
-            try:
-                again = float(wait) if wait else 1.0
-            except ValueError:
-                again = 1.0
-            again = again if 0 <= again <= 8 else None        # (longer than that: tell the user instead)
-        return Problem(text, f'http-{status}', again)
+    def slow():
+        return Problem("That took too long, so I stopped waiting. Try again in a moment.", 'timeout', unknown=True)
+
+    @staticmethod
+    def read(got):
+        """the answer of the service as an Answer; Problem if it is not one"""
+        try:
+            choice = got['choices'][0]
+            m = choice['message']
+            words, calls = clean(m.get('content')), m.get('tool_calls') or []
+            call = (calls[0]['function']['name'], calls[0]['function']['arguments']) if calls else None
+        except (KeyError, IndexError, TypeError, AttributeError):
+            raise Problem('Cloudflare sent an answer that makes no sense. Try again.', 'broken-answer', unknown=True) from None
+        u = got.get('usage') if isinstance(got.get('usage'), dict) else {}
+        used = (u.get('prompt_tokens'), u.get('completion_tokens'))
+        stop = {'length': 'cut', 'content_filter': 'refused'}.get(choice.get('finish_reason') if isinstance(choice.get('finish_reason'), str) else '', 'done')
+        return Answer(words, call, stop, used if all(type(x) is int and x >= 0 for x in used) else None)
+
+    @staticmethod
+    def failed(status, got):
+        """an error answer as a Problem. Its text may repeat parts of the request, so only its numbers are looked at."""
+        said = [*(got['errors'] if isinstance(got.get('errors'), list) else []), got.get('error'), got]
+        codes = {int(x['code']) for x in said if isinstance(x, dict) and re.fullmatch(r'\d{1,6}', str(x.get('code')))}
+        what = f'http-{status}' + ''.join(f'-{c}' for c in sorted(codes))
+        if codes & {3036, 4006}:                 # (3036 in the docs; people report 4006 for the same thing)
+            return Problem("Cloudflare's free amount for today is used up.", what, out=True)
+        if 3040 in codes:
+            return Problem('Cloudflare is full right now. Try again in a moment.', what, again=1.5)
+        if 5035 in codes:
+            return Problem('Cloudflare wants a paid plan for this model now, so she stays quiet. Nothing was charged.', what)
+        if codes & {5007, 5028, 3042} or status == 410:
+            return Problem('Cloudflare does not have this model any more.', what)
+        if status in (401, 403) or codes & {6003, 6111, 7003, 9109, 10000}:
+            return Problem(f'Cloudflare does not accept the keys ({status}). Check the two lines in secrets.env.', what)
+        if status == 429:
+            return Problem('Too many requests at once (429). Try again in a moment.', what)
+        if status >= 500 or status == 408:
+            return Problem(f'Cloudflare has a problem right now ({status}). Try again in a moment.', what, again=1.0)
+        return Problem(f'Cloudflare answered with an error ({status}).', what)
 
 
 class Fake:
     """Rules instead of a model. The word it finds in your message decides; 'think' takes 3 s, 'crash' fails."""
-    name = 'fake'
+    name, FREE = 'fake', None
     RULES = [            # (words, the tool's input)
         (('wave', 'hello', 'hi ', 'hallo'), {'say': 'Hi hi! *waves*', 'action': 'greet', 'mood': 'happy'}),
         (('dance',), {'say': 'Watch this!', 'action': 'dance'}), (('jump',), {'say': 'Hop!', 'action': 'jump'}),
@@ -141,49 +200,66 @@ class Fake:
     def ready(self):
         pass
 
-    @staticmethod
-    def sign(body, before):
-        """as a real thinking block: only good after exactly what it was made after"""
-        return hashlib.sha256(json.dumps([body['system'], body['tools'], before], sort_keys=True).encode()).hexdigest()
+    def cost(self, tokens_in, tokens_out):
+        return 0.0
 
-    def check(self, body):
-        """what the real API would refuse"""
+    @staticmethod
+    def check(messages):
+        """what a real service could refuse"""
         def no(why):
             raise Problem(f'(pretend mind) the request is wrong: {why}', 'http-400')
-        ms, open_ids = body['messages'], []
-        if not ms or ms[0]['role'] != 'user' or ms[-1]['role'] != 'user':
-            no('the conversation must start and end with the user')
-        for i, m in enumerate(ms):
-            blocks = [{'type': 'text', 'text': m['content']}] if isinstance(m['content'], str) else m['content']
-            if not blocks or any(b['type'] == 'text' and not b['text'].strip() for b in blocks):
-                no('an empty text')
-            if i and ms[i - 1]['role'] == m['role']:
+        if [m['role'] for m in messages[:2]] != ['system', 'user'] or messages[-1]['role'] not in ('user', 'tool'):
+            no('it must begin with system and user, and end with the user or a result')
+        called = None
+        for before, m in zip([None, *messages], messages):
+            if m['role'] == 'tool':
+                if m['tool_call_id'] != called:
+                    no('a tool result without its call')
+                called = None
+                continue
+            if called:
+                no('a call without its result')
+            if m['role'] == before_role(before) and m['role'] != 'system':
                 no('two messages in a row from one side')
-            if m['role'] == 'user':
-                got = [b['tool_use_id'] for b in blocks if b['type'] == 'tool_result']
-                if sorted(got) != sorted(open_ids) or [b['type'] for b in blocks[:len(got)]] != ['tool_result'] * len(got):
-                    no('tool results do not match the calls')
-            else:
-                open_ids = [b['id'] for b in blocks if b['type'] == 'tool_use']
-                if any(b['type'] == 'thinking' and b['signature'] != self.sign(body, ms[:i]) for b in blocks):
-                    no('a thinking block is bound to a different conversation')
+            if m['role'] == 'assistant' and m.get('tool_calls'):
+                called = m['tool_calls'][0]['id']
+                json.loads(m['tool_calls'][0]['function']['arguments'])
+            elif not m['content'].strip():
+                no('an empty text')
 
-    def ask(self, body):
-        self.check(body)
+    def ask(self, messages, tool, may_act=True):
+        self.check(messages)
         self.n += 1
-        last = body['messages'][-1]['content']
-        results = [b for b in last if b['type'] == 'tool_result']
-        word = f"{last[-1]['text'].lower()} " if last[-1]['type'] == 'text' else ''
+        last = messages[-1]
+        word = last['content'].split('</situation>')[-1].lower() + ' ' if last['role'] == 'user' else ''
         self.sleep(3 if 'think' in word else 0.4)
         if 'crash' in word:
             raise Problem('(pretend mind) no answer.', 'http-500')
-        content, stop = [{'type': 'thinking', 'thinking': '', 'signature': self.sign(body, body['messages'])}], 'end_turn'
         rule = next((given for words, given in self.RULES if any(w in word for w in words)), None)
-        if not word and results:
-            content.append({'type': 'text', 'text': "Hm, that doesn't work here." if any(b.get('is_error') for b in results) else 'Done!'})
-        elif rule:
-            content.append({'type': 'tool_use', 'id': f'toolu_fake{self.n}', 'name': 'act', 'input': dict(rule)}); stop = 'tool_use'
-        else:
-            content.append({'type': 'text', 'text': "I'm only the pretend mind, so I don't understand much. Try: wave, dance, sit, jump, fly, climb, sleep, walk left."})
-        size = len(json.dumps(body)) // 3
-        return {'type': 'message', 'role': 'assistant', 'content': content, 'stop_reason': stop, 'usage': {'input_tokens': size, 'output_tokens': 40}}
+        used = (tokens(messages, tool), 40)
+        if not word:
+            return Answer("Hm, that doesn't work here." if last['content'].startswith('You could not') else 'Done!', None, 'done', used)
+        if rule and may_act:
+            return Answer('', ('act', json.dumps(rule)), 'done', used)
+        return Answer("I'm only the pretend mind, so I don't understand much. Try: wave, dance, sit, jump, fly, climb, sleep, walk left.", None, 'done', used)
+
+
+def before_role(m):
+    return m and m['role']
+
+
+NAMES = ('fake', 'cloudflare')
+FREE = {'fake': Fake.FREE, 'cloudflare': Cloudflare.FREE}
+
+
+def make(name, config_dir, sleep):
+    if name == 'fake':
+        return Fake(sleep)
+    if port := test_port():                      # tests: a pretend Cloudflare on this computer, with made-up keys of its own
+        return Cloudflare(os.path.join(config_dir, 'secrets.test.env'), lambda: http.client.HTTPConnection('127.0.0.1', port, timeout=CONNECT_S), total_s=6)
+    return Cloudflare(os.path.join(config_dir, 'secrets.env'))
+
+
+def test_port():
+    p = os.environ.get('ALICE_MIND_TEST_PORT', '')
+    return int(p) if re.fullmatch(r'\d{1,5}', p) else None

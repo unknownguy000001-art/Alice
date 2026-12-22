@@ -245,9 +245,8 @@ message_language = "en"   # "en" or "ja"
 [mind]
 # Talking to her (Tray > Talk to her). Her character: app/defaults/personality.md, your own version of it goes to
 # ~/.config/alice/personality.md. At most 200 requests a day, fixed in the code.
-provider = "off"      # who answers: "off", "fake" (a pretend mind on this computer: free, for trying it out) or "claude"
-                      # (Anthropic's API: costs money, needs your key; what is sent: docs/decisions.md)
-model = "claude-sonnet-5-5"   # for "claude": "claude-sonnet-5-5", "claude-sonnet-5-6" or "claude-haiku-5-5"
+provider = "off"      # who answers: "off", "fake" (a pretend mind on this computer, for trying it out) or "cloudflare"
+                      # (Workers AI, free plan: needs your keys; what is sent: docs/decisions.md)
 
 [panel]
 # The settings panel itself (Tray > Settings, or right-click her).

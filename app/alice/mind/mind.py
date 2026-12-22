@@ -1,8 +1,10 @@
 """The host's side of her mind: it opens the chat box, keeps the thread that talks to the model, and passes orders to her
 body. Everything slow happens in the thread; the main loop only gets short calls (GLib.idle_add).
 
-Never logged: what you write, what she answers, the key, an error's text from outside."""
-import os, queue, re, threading, time
+Never logged: what you write, what she answers, the keys, an error's text from outside. The test version of round 4.1 also
+writes a list of its own (ALICE_MIND_RECORD, a file outside the repo; tools/mindalice sets it): what you typed, what she
+did, how long it took."""
+import json, os, queue, re, threading, time
 
 from gi.repository import GLib
 
@@ -13,7 +15,6 @@ from .talk import Talk
 
 DEFAULT_PERSONALITY = os.path.join(cfg.ROOT, 'app', 'defaults', 'personality.md')
 BODY_S = 3                                      # she answers an order at once; a page that doesn't is gone
-NAMES = {'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-sonnet-5-6': 'Claude Sonnet 5.6', 'claude-haiku-5-5': 'Claude Haiku 5.5'}
 
 
 def personality_path():
@@ -30,8 +31,9 @@ def personality():
 class Mind:
     def __init__(self, host):
         self.host, self.open, self.rect, self.spec = host, False, None, None
-        self.inbox, self.thread, self.talk, self.key = queue.Queue(), None, None, None
-        self.orders, self.n, self.busy, self.last_situation = {}, 0, False, ''
+        self.inbox, self.thread, self.talk, self.key = queue.Queue(), None, None, None      # (talk and key belong to the thread)
+        self.orders, self.n, self.busy = {}, 0, False
+        self.round = 0                           # 'New' starts another one: what still comes from the one before is dropped
         self.budget = Budget(os.path.join(cfg.STATE_DIR, 'mind-requests.json'))
 
     # --- main loop ---
@@ -40,12 +42,12 @@ class Mind:
 
     def view(self):
         """what the chat box shows about her mind"""
-        p, m = self.option('provider'), self.option('model')
-        return {'provider': p, 'model': NAMES.get(m, 'unknown model'), 'busy': self.busy, **self.budget.view(p)}
+        p = self.option('provider')
+        return {'provider': p, 'busy': self.busy, **self.budget.view(p, providers.FREE.get(p))}
 
     def show(self, on=True, text=None):
-        """'chat' (menu, D-Bus). text: as if typed, with the pretend mind only (tests), so no program can spend your money."""
-        if text is not None and self.option('provider') != 'fake':
+        """'chat' (menu, D-Bus). text: as if typed, with a pretend mind or server only (tests), so no program can talk in your name."""
+        if text is not None and self.option('provider') != 'fake' and not providers.test_port():
             text = None
         self.host.send('chat', show=on, view=self.view(), typed=text)
 
@@ -68,18 +70,16 @@ class Mind:
         elif what == 'say' and isinstance(m.get('text'), str) and m['text'].strip():
             self.hear(m['text'])
         elif what == 'new':                      # start over: she forgets this conversation
-            self.key = None
+            self.round += 1
             self.inbox.put(None)
 
     def hear(self, text):
-        p, model = self.option('provider'), self.option('model')
-        if p not in ('fake', 'claude'):
+        p = self.option('provider')
+        if p not in providers.NAMES:
             self.tell('note', 'Her mind is off. Switch it on in Settings > Behaviour > Her mind.'); return
-        if model not in providers.MODELS:
-            self.tell('note', 'The model in the settings is not one she knows.'); return
         if not self.spec:
             self.tell('note', 'She is still waking up. Try again in a moment.'); return
-        self.inbox.put({'text': text, 'provider': p, 'model': model, 'spec': self.spec, 'situation': self.situation()})
+        self.inbox.put({'text': text, 'provider': p, 'spec': self.spec, 'situation': self.situation(), 'round': self.round, 'at': time.monotonic()})
         self.busy = True
         self.refresh()
         if not self.thread:
@@ -147,7 +147,7 @@ class Mind:
     def work(self):
         while (m := self.inbox.get()) != 'stop':
             if m is None:
-                self.talk, self.key = None, None
+                self.talk = None
                 continue
             try:
                 self.answer(m)
@@ -164,15 +164,32 @@ class Mind:
 
     def answer(self, m):
         who = personality()
-        key = (m['provider'], m['model'], who, repr(m['spec']))
-        if not self.talk or key != self.key:     # another model or character: the words go along, her thinking can't
+        key = (m['provider'], who, repr(m['spec']))
+        if not self.talk or key != self.key:     # another mind or character: the conversation goes on with it
             old = self.talk
-            provider = providers.Fake(time.sleep) if m['provider'] == 'fake' else providers.Claude(os.path.join(cfg.CONFIG_DIR, 'secrets.env'))
-            self.talk = Talk(provider, m['model'], self.budget, m['spec'], who, self.act, self.window,
-                             tell=lambda w, t: self.later(self.tell, w, t), log=lambda **kw: self.later(lambda: self.host.log('mind', **kw)))
-            if old and old.provider.name == provider.name:
-                self.talk.turns = old.turns; self.talk.flat()
-            self.key, self.last_situation = key, ''
-        said = m['situation'] if m['situation'] != self.last_situation else ''
-        self.last_situation = m['situation']
-        self.talk.say(m['text'], said, newer=lambda: not self.inbox.empty())
+            self.talk = Talk(providers.make(m['provider'], cfg.CONFIG_DIR, time.sleep), self.budget, m['spec'], who, self.act, self.window,
+                             tell=self.said, log=lambda **kw: self.later(lambda: self.host.log('mind', **kw)))
+            if old and old.provider.name == m['provider']:
+                self.talk.turns = old.turns
+            self.key = key
+        self.now, self.first = m, None
+        self.talk.say(m['text'], m['situation'], newer=lambda: not self.inbox.empty())
+        self.write_down(m)
+
+    def said(self, who, text):
+        if self.first is None and who == 'she':
+            self.first = time.monotonic()
+        self.later(lambda m=self.now: m['round'] == self.round and self.tell(who, text))
+
+    def write_down(self, m):
+        """the test version's list: one line per message of yours"""
+        path = os.environ.get('ALICE_MIND_RECORD')
+        if not path:
+            return
+        since = lambda t: None if t is None else round(t - m['at'], 2)
+        row = {'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'you': m['text'], **self.talk.report, 'first_word_s': since(self.first), 'total_s': since(time.monotonic())}
+        try:
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), 'a', encoding='utf-8') as f:
+                f.write(json.dumps(row, ensure_ascii=False) + '\n')
+        except OSError as e:
+            self.later(lambda n=type(e).__name__: self.host.log('error', where='mind', msg=n, at='the list of the test version'))

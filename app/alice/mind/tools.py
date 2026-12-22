@@ -6,7 +6,7 @@ Names from the model are never trusted: a place is a fixed word or one of your o
 act.js checks everything again and says why it refuses."""
 
 SKIP = {'say'}                                # her words are the tool's own `say`
-CODE_PICKS = {'clip', 'text', 'line', 'surface'}    # not offered: clips are picked by code; go_to's surface comes from `to`
+CODE_PICKS = {'clip', 'text', 'line', 'surface'}    # not offered: clips are picked by code; go_to's surface comes from `to`; text and line belong to `say`
 WHAT = {
     'rest': 'do nothing for a moment', 'stand': 'stand idle', 'stroll': 'walk a little way', 'gesture': 'look around, stretch',
     'emote': 'do something cute', 'greet': 'wave', 'react': 'react as if poked', 'dance': 'one dance', 'sit': 'sit down where you are',
@@ -18,10 +18,11 @@ WHAT = {
 }
 ABOUT = {
     'to': 'a place: floor, bar (the top bar), active (the window the user is using), or the name of an app whose window is open; for go_to also left, right',
-    'at': 'where to look: you (the user), cursor, left, right, up, down, or a place as in `to`',
+    'at': 'where to look: you (the user), cursor, left, right, up, down, a corner (top_right, bottom_left, ...), or a place as in `to`',
     'how': 'how to get down', 'seconds': 'how long', 'minutes': 'how long to sleep',
 }
-PLACES, SIDES, LOOKS = ('floor', 'bar', 'active'), ('left', 'right'), ('you', 'cursor', 'left', 'right', 'up', 'down')
+PLACES, SIDES, LOOKS = ('floor', 'bar', 'active'), ('left', 'right'), ('you', 'cursor', 'left', 'right', 'up', 'down',
+    *(f'{y}_{x}' for y in ('top', 'center', 'bottom') for x in ('left', 'center', 'right')))
 SAY_MOST = 600
 
 
@@ -36,7 +37,7 @@ def usable(spec):
 
 
 def tool(spec):
-    """The tool definition. The same spec gives the same bytes (the prompt cache and her thinking depend on it)."""
+    """The tool definition, in the common OpenAI shape."""
     acts = {k: [o for o in v if o not in CODE_PICKS] + (['to'] if k == 'go_to' else []) for k, v in spec['actions'].items() if k not in SKIP}
     lines = [f"- {k}: {WHAT.get(k, k)}" + (f" [{', '.join(v)}]" if v else '') for k, v in acts.items()]
     props = {'say': {'type': 'string', 'description': 'What you say while you do it, in the user\'s language.'},
@@ -46,10 +47,10 @@ def tool(spec):
         want = spec['values'].get(o)
         p = {'type': 'string', 'enum': list(want)} if want and isinstance(want[0], str) else {'type': 'number'} if want else {'type': 'string'}
         props[o] = {**p, **({'description': ABOUT[o]} if o in ABOUT else {})}
-    return {'name': 'act', 'description':
+    return {'type': 'function', 'function': {'name': 'act', 'description':
             'Move your body on the user\'s screen, change your face, or both. Put your words for this moment into `say`, not into a text beside the call. '
             'One action at a time: a new one replaces the one before. The result says whether you could start; the options an action takes are in brackets.\n'
-            + '\n'.join(lines), 'input_schema': {'type': 'object', 'properties': props, 'additionalProperties': False}}
+            + '\n'.join(lines), 'parameters': {'type': 'object', 'properties': props, 'additionalProperties': False}}}
 
 
 def orders(spec, given, window):
