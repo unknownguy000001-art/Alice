@@ -23,8 +23,9 @@ Answer = namedtuple('Answer', 'words call stop used')
 
 
 def tokens(*things):
-    """About how many tokens this is; rather too many than too few (3 bytes each; English text has 4 to 5)."""
-    return sum(len(x if isinstance(x, bytes) else json.dumps(x, ensure_ascii=False).encode()) for x in things) // 3 + 1
+    """About how many tokens this is; rather too many than too few: 3.5 bytes each. (Counted by the real model on 2026-12-22, nine
+    requests of 1,570 to 1,850 tokens: 3.7 to 4.0 bytes each.)"""
+    return sum(len(x if isinstance(x, bytes) else json.dumps(x, ensure_ascii=False).encode()) for x in things) * 2 // 7 + 1
 
 
 class Problem(Exception):
@@ -89,13 +90,14 @@ class Cloudflare:
     def cost(self, tokens_in, tokens_out):
         return tokens_in * self.IN + tokens_out * self.OUT
 
-    def body(self, messages, tool, may_act):
-        return {'model': self.MODEL, 'messages': messages, 'tools': [tool], 'tool_choice': 'auto' if may_act else 'none', 'parallel_tool_calls': False,
+    def body(self, messages, tool, how):
+        """how: 'may' use the tool, 'must', or only 'talk'"""
+        return {'model': self.MODEL, 'messages': messages, 'tools': [tool], 'tool_choice': {'may': 'auto', 'must': 'required', 'talk': 'none'}[how], 'parallel_tool_calls': False,
                 'max_completion_tokens': MAX_OUT, 'chat_template_kwargs': {'enable_thinking': False}, 'stream': False}
 
-    def ask(self, messages, tool, may_act=True):
+    def ask(self, messages, tool, how='may'):
         account, token = read_keys(self.key_path)
-        data = json.dumps(self.body(messages, tool, may_act), ensure_ascii=False).encode()
+        data = json.dumps(self.body(messages, tool, how), ensure_ascii=False).encode()
         late, sent, c = threading.Event(), False, self.connect()
         try:                                       # (http.client follows no redirects: the token goes to HOST and nowhere else)
             c.connect()
@@ -227,7 +229,7 @@ class Fake:
             elif not m['content'].strip():
                 no('an empty text')
 
-    def ask(self, messages, tool, may_act=True):
+    def ask(self, messages, tool, how='may'):
         self.check(messages)
         self.n += 1
         last = messages[-1]
@@ -239,7 +241,7 @@ class Fake:
         used = (tokens(messages, tool), 40)
         if not word:
             return Answer("Hm, that doesn't work here." if last['content'].startswith('You could not') else 'Done!', None, 'done', used)
-        if rule and may_act:
+        if rule and how != 'talk':
             return Answer('', ('act', json.dumps(rule)), 'done', used)
         return Answer("I'm only the pretend mind, so I don't understand much. Try: wave, dance, sit, jump, fly, climb, sleep, walk left.", None, 'done', used)
 

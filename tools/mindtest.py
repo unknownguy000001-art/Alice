@@ -5,19 +5,23 @@ test has its own config and state folders, made-up keys and a pretend Cloudflare
     python3 tools/mindtest.py            the parts, in a few seconds
     python3 tools/mindtest.py --live     also a copy of her that nobody sees (start it with heavy.sh when others are at work):
                                          first with the pretend mind, then with the pretend Cloudflare and everything that can go wrong
+    python3 tools/mindtest.py --own      with your own ~/.config/alice/personality.md in place of the example; none of its text is printed or
+                                         written anywhere (checked). Both must pass
 
 1. The 200 a day and the free neurons: counted before sending, over a restart, with several copies at once, a damaged file, a clock turned back.
 2. The tool: compared with act.js, and what the model may not do with it.
 3. A conversation with the pretend mind, which refuses what a real service could refuse; the size of a request.
+   Then what the code makes sure of whatever the model says: a free choice is always a real move, no announced move without one.
 4. The HTTPS part against the pretend Cloudflare: the request, errors, slow and broken answers; the keys and the address are in no
    message and no log."""
 import argparse, http.client, http.server, json, multiprocessing, os, re, socket, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OWN = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'alice', 'personality.md')      # (only with --own)
 TMP = tempfile.mkdtemp(prefix='alice-mindtest-')
 os.environ['XDG_CONFIG_HOME'], os.environ['XDG_STATE_HOME'] = os.path.join(TMP, 'config'), os.path.join(TMP, 'state')
 sys.path[:0] = [os.path.join(ROOT, 'app'), os.path.join(ROOT, 'tools')]
-from alice.mind import mind, providers, tools  # noqa: E402
+from alice.mind import apps, feel, mind, providers, tools  # noqa: E402
 from alice.mind.budget import CAP, Budget, Spent  # noqa: E402
 from alice.mind.talk import MOST, ROUNDS, Talk  # noqa: E402
 
@@ -105,6 +109,7 @@ def the_tool(sp):
     check('every action of act.js, nothing more (`say` is the tool\'s own field)', sorted([*acts, 'say']) == sorted(sp['actions']) and 'say' in props, len(acts))
     check('every mood of act.js, and neutral', props['mood']['enum'] == [*sp['moods'], 'neutral'], len(sp['moods']))
     left_out = {'clip', 'text', 'line', 'surface'}
+    check('the action comes first, her words last', list(props)[0] == 'action' and list(props)[-1] == 'say')
     check('every option but clip (picked by code), text and line (`say`), surface (as `to`)', set(props) - {'say', 'mood', 'action'} == {o for v in sp['actions'].values() for o in v} - left_out)
     check('fixed words and brackets as in act.js', all(props[o]['enum'] == sp['values'][o] for o in ('dir', 'route', 'how')) and
           all(f"- {k}: " in t['description'] and all(o in left_out or re.search(rf'- {k}: .*\[.*\b{o}\b.*\]', t['description']) for o in v) for k, v in sp['actions'].items() if k != 'say'))
@@ -115,9 +120,18 @@ def the_tool(sp):
     check('go_to: the place under its own name', o(action='go_to', to='BAR')[1] == [('go_to', {'surface': 'bar'})])
     check('look into a corner', o(action='look', at='top_right')[1] == [('look', {'at': 'top_right'})])
     app = ['shell', 'open_file', 'timer', 'alarm', 'settings', 'hide', 'show', 'picture', 'bigscreen', 'preview_sound', 'pause', 'chat', 'focus']
-    bad = [o(action='rm -rf'), o(action='say', text='x'), o(action='climb', to=MARK), o(action='dance', clip='x'), o(action='dance', command='ls'), o(mood='evil'),
-           o(action='sit', seconds={'a': 1}), o(to='bar'), tools.orders(sp, 'sit', window), o(say=['x']), *(o(action=a) for a in app)]
+    bad = [o(action='rm -rf'), o(action='say', text='x'), o(action='climb', to=MARK), tools.orders(sp, 'sit', window), o(say=['x']), *(o(action=a) for a in app)]
     check('what it may not do is refused (also the app\'s own commands: timer, settings, hide, ...)', all(b[2] and not b[1] for b in bad), [b[2] for b in bad if not b[2]])
+    check('an option that a move does not take is left out, never passed on', o(action='dance', command='ls', clip='x')[1:] == ([('dance', {})], None) and o(action='sit', seconds={'a': 1})[1] == [('sit', {})]
+          and o(action='visit', to='active', seconds=10)[1] == [('visit', {'seconds': 10})])
+    check('a face she does not have, a place to look that is none: her words and the rest stay', o(say='Hm', mood='curious') == ('Hm', [], None) and o(say='Hm', action='look', at='the user') == ('Hm', [('look', {'at': 'you'})], None))
+    check('visit somewhere else is a go_to', o(action='visit', to='bar')[1] == [('go_to', {'surface': 'bar'})])
+    few = tools.tool(sp, ['dance', 'sit'], must=True)['function']['parameters']
+    check('only the moves that are possible now are offered', few['properties']['action']['enum'] == ['dance', 'sit'] and 'action' in few['required'] and 'to' not in few['properties'])
+    check('... and others are refused', tools.orders(sp, {'action': 'jump'}, window, ['dance'])[2] == 'jump is not possible right now; possible: dance')
+    check('no moves: words and a face', set(tools.tool(sp, [])['function']['parameters']['properties']) == {'mood', 'say'})
+    check('a call written as words is understood', tools.from_text('act(action="dance", mood="happy", say="He said \\"hi\\"~")') == {'action': 'dance', 'mood': 'happy', 'say': 'He said "hi"~'} and tools.from_text('I act (a bit)') is None)
+    check('stage directions are not said', tools.spoken_part('*giggles* Hi there *waves*') == 'Hi there')
     check('... without repeating a place it made up', MARK not in bad[2][2])
 
 
@@ -143,9 +157,9 @@ class Script:
     def cost(self, a, b):
         return providers.Cloudflare.cost(providers.Cloudflare, a, b)
 
-    def ask(self, messages, tool, may_act=True):
+    def ask(self, messages, tool, how='may'):
         providers.Fake.check(messages)
-        self.bodies.append((json.loads(json.dumps(messages)), may_act, providers.tokens(messages, tool)))
+        self.bodies.append((json.loads(json.dumps(messages)), how, providers.tokens(messages, tool), tool))
         a = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         if isinstance(a, Exception):
             raise a
@@ -165,7 +179,7 @@ def talking(sp):
     fake = providers.Fake()
     r = Run(sp, fake)
     r.talk.say('please wave', 'It is 10:00 (morning).')
-    check('she answers and moves, with one request', r.said == [('she', 'Hi hi! *waves*')] and [d[0] for d in r.did] == ['set_mood', 'greet'] and fake.n == 1, (r.said, r.did))
+    check('she answers and moves, with one request', r.said == [('she', 'Hi hi!')] and [d[0] for d in r.did] == ['set_mood', 'greet'] and fake.n == 1, (r.said, r.did))
     r.talk.say('dance!'); r.talk.say('what is this')
     check('the results go along with your next message', fake.n == 3 and r.said[-1][0] == 'she')
     r.talk.say('go nowhere please')
@@ -175,7 +189,7 @@ def talking(sp):
     check('her body refuses: the reason reaches the model', 'nothing to climb' in s.bodies[1][0][-1]['content'] and no.said == [('she', 'oh well')])
     s = Script(calls(action='climb', to='nowhere', say='x' * 900)); r = Run(sp, s, name='c.json')
     r.talk.say('x')
-    check(f'a model that never stops trying: {ROUNDS} requests, in the last one it can only talk', len(s.bodies) == ROUNDS and [b[1] for b in s.bodies] == [True] * (ROUNDS - 1) + [False] and not r.did, len(s.bodies))
+    check(f'a model that never stops trying: {ROUNDS} requests, in the last one it can only talk', len(s.bodies) == ROUNDS and [b[1] for b in s.bodies] == ['may'] * (ROUNDS - 1) + ['talk'] and not r.did, len(s.bodies))
     for what, a in (('an action that does not exist', calls(action='explode')), ('a tool that does not exist', calls('shell', '{"command": "ls"}')), ('broken JSON', calls(given='{"action": "da')),
                     ('no object', calls(given='[1]')), ('nothing in it', calls(given='null'))):
         s = Script(a, words('hm')); r = Run(sp, s, name='c2.json')
@@ -209,25 +223,99 @@ def talking(sp):
 
     # the size of a request, with her real character
     s = Script(words('Mm, that sounds nice. ' * 6)); r = Run(sp, s, name='k1.json', who=who)
-    fixed = MOST - r.talk.room()
+    fixed, parts = MOST - r.talk.room(), [providers.tokens(x) for x in (__import__('alice.mind.talk', fromlist=['x']).RULES, who, r.talk.tool)]
     now = "It is 21:34 (evening). The user is in the app Firefox."
     r.talk.say('Hello, how are you?', now); first = s.bodies[-1][2]
     for i in range(60):
         r.budget = r.talk.budget = Budget(os.path.join(TMP, f'long{i // 50}.json'))
         r.talk.say(f'{i}: ' + 'what do you think about this? ' * (1 + i % 5), now)
     kept, usual = len(r.talk.turns), s.bodies[-1][2]
-    check('old exchanges go first, the newest stay', kept > 2 and '59: ' in s.bodies[-1][0][-1]['content'] and '0: what' not in s.bodies[-1][0][1]['content'][:7], f'{kept} kept')
+    check('old exchanges go first, at least the last 3 stay', kept >= 3 and '59: ' in s.bodies[-1][0][-1]['content'] and '0: what' not in s.bodies[-1][0][1]['content'][:7], f'{kept} kept')
     s.answers[:] = [calls(action='climb', to='nowhere', say='x' * 900)]
     for text in ('x' * 1000, '日本語' * 333, '"\n' * 500):
         r.budget = r.talk.budget = Budget(os.path.join(TMP, 'long9.json'))
         r.talk.say(text, now)
     big = max(b[2] for b in s.bodies)
-    check('no request is longer than 2,500 tokens (our count, which is rather high)', big < 2500, f'rules, character and actions {fixed}, first message {first}, a long talk {usual}, the largest {big}')
+    check('no request is longer than 2,500 tokens (our count, which is rather high)', big < 2500, f'rules {parts[0]}, character with its examples {parts[1]}, actions {parts[2]}: together {fixed}; first message {first}, a long talk {usual}, the largest {big}')
     day = CAP * providers.Cloudflare.cost(providers.Cloudflare, MOST, providers.MAX_OUT)
     check('200 of the largest requests stay under the free 10,000 neurons: the 200 come first', day < FREE, f'{day:.0f} neurons; one usual request {providers.Cloudflare.cost(providers.Cloudflare, usual, 60):.0f}')
     r = Run(sp, Script(words('ok')), name='k2.json', who='x' * 9000)
     r.talk.say('x')
     check('a personality.md that is too long: she says so, nothing is sent', 'too long' in r.said[0][1] and not r.talk.provider.bodies)
+
+
+FREE_WAYS = ('Do whatever you feel like', 'do what you want', "it's up to you", 'surprise me', 'your choice', 'anything you like, really', "I'll let you decide", 'just do your thing', 'do something fun', 'go wild',
+             'whatever, you choose', 'be yourself', 'do as you please, Alice!', 'show me something', 'mach was du willst', 'Mach einfach irgendwas', 'überrasch mich', 'worauf du Lust hast', 'fais ce que tu veux', 'comme tu veux',
+             'à toi de choisir', 'haz lo que quieras', 'sorpréndeme', 'fai quello che vuoi', 'faça o que quiser', 'doe maar iets', 'rób co chcesz', 'делай что хочешь', '好きなことをして', 'なんでもいいよ', '随便你', '마음대로 해', 'اعملي ما تشائين')
+NOT_FREE = ('hello', 'how are you', 'what do you like?', 'terminal ?', 'no', 'good night', 'wie geht es dir?', 'I had a long day', 'can you guess my favourite number', 'tell me about you')
+
+
+def alice(sp):
+    print('3b. She is Alice: what the code makes sure of')
+    can = [a for a in sp['actions'] if a not in ('say', 'jump', 'visit', 'hang', 'lie', 'wake', 'climbdown')]
+    raw = {'can': can, 'own': can, 'why': {'jump': 'there is no window in reach', 'visit': 'the window they use has no free top edge'}, 'energy': 0.8, 'boredom': 0.2, 'night': False, 'pose': 'stand', 'on': 'floor', 'asleep': False}
+    body = lambda **kw: feel.usable({**raw, **kw}, sp['actions'])
+    check('free choice: these wordings are understood', all(map(feel.left_to_her, FREE_WAYS)), [w for w in FREE_WAYS if not feel.left_to_her(w)] or f'{len(FREE_WAYS)} in 13 languages')
+    check('... and these are something else', not any(map(feel.left_to_her, NOT_FREE)), [w for w in NOT_FREE if feel.left_to_her(w)])
+    lazy = {'only words': words('Mm, let me think about that.'), 'nothing': words(''), 'a call without a move': calls(say='Hmm~', mood='happy'), 'a move she can not do now': calls(action='jump', say='Hop!'),
+            'a look': calls(action='look', say='Hm?'), 'broken': calls(given='{"act'), 'cut off': calls(action='dance', stop='cut'), 'refused': words('', 'refused'), 'no network': providers.Problem('x', 'OSError')}
+    bad, n = [], 0
+    for how, a in lazy.items():
+        r = Run(sp, Script(a), name='free.json')
+        for w in FREE_WAYS:
+            r.budget = r.talk.budget = Budget(os.path.join(TMP, f'free{n // 90}.json')); r.did.clear(); n += 1
+            r.talk.say(w, body=body(energy=(n % 10) / 10, boredom=(n % 7) / 7, night=n % 3 == 0))
+            real = [d for d in r.did if d[0] in feel.REAL]
+            if len(real) != 1 or real[0][0] not in can:
+                bad.append((how, w, r.did[:]))
+    check('free choice, a model that makes no move: she always makes one, and only possible ones', not bad, bad[:2] or f'{n} times: {len(FREE_WAYS)} wordings x {len(lazy)} kinds of bad answers')
+    picky = Run(sp, Script(words('ok')), act=lambda w, o: None if w == 'gesture' else 'gone', name='free9.json')
+    picky.talk.say('surprise me', body=body())
+    check('... also when the world changed and most moves are gone', any(x['what'] == 'gesture' and 'refused' not in x for x in picky.talk.report['orders']))
+    names = {(e, b, nt): {x for _ in range(40) for x in feel.fitting(body(energy=e, boredom=b, night=nt))} for e, b, nt in ((.1, .9, False), (.9, .9, False), (.9, .1, False), (.4, .1, True))}
+    check('tired: calm moves', names[(.1, .9, False)] <= {'sit', 'lean', 'dangle', 'sitfloor', 'sleep'} and names[(.4, .1, True)] <= {'sit', 'lean', 'dangle', 'sitfloor'}, sorted(names[(.1, .9, False)]))
+    check('bored: lively moves', names[(.9, .9, False)] <= {'climb', 'fly', 'dance', 'peek', 'emote'}, sorted(names[(.9, .9, False)]))
+    check('sitting already: something else than sitting', not {'sit', 'dangle', 'visit'} & {x for _ in range(40) for x in feel.fitting(body(pose='sit'))})
+    s = Script(calls(action='climb', say='Up!')); r = Run(sp, s, name='al1.json')
+    r.talk.say('do what you like', body=body(boredom=.9))
+    t = s.bodies[0][3]['function']['parameters']
+    check('the model chooses first, from moves that fit; it has to pick one', s.bodies[0][1] == 'must' and set(t['properties']['action']['enum']) <= set(feel.FITS['bored']) and r.did == ([('climb', {})] if 'climb' in t['properties']['action']['enum'] else r.did) and len(s.bodies) == 1, t['properties']['action']['enum'])
+    r = Run(sp, Script(words("I'd love to dance now.")), name='al2.json')
+    r.talk.say('surprise me', body=body(energy=.1))
+    check('her words speak of a move: that one is made', r.did == [('dance', {})] and r.said == [('she', "I'd love to dance now.")], r.did)
+
+    r = Run(sp, Script(words('Watch me!')), name='al3.json')
+    r.talk.say('are you awake', body=body())
+    check('"Watch me!" without a move: her body makes one', len([d for d in r.did if d[0] in feel.REAL]) == 1, r.did)
+    for w in ('do a backflip', 'can you do a cartwheel?', 'mach einen Salto', 'moonwalk please'):
+        s = Script(calls(action='emote', say='Watch this!')); r = Run(sp, s, name='al4.json')
+        r.talk.say(w, body=body())
+        check(f'"{w}", a model that pretends: no move, nothing announced, an offer instead', not r.did and len(r.said) == 1 and not feel.announces(r.said[0][1]) and 'I could' in r.said[0][1] and 'action' not in s.bodies[0][3]['function']['parameters']['properties'], r.said)
+    s = Script(calls(say="A flip? No way~ I could dance?")); r = Run(sp, s, name='al5.json')
+    r.talk.say('do a backflip', body=body())
+    check('... a model that says it nicely: its own words, one request', r.said == [('she', 'A flip? No way~ I could dance?')] and len(s.bodies) == 1 and 'no move for "backflip"' in s.bodies[0][0][-1]['content'])
+    s = Script(calls(say='No window near me~')); r = Run(sp, s, name='al6.json')
+    r.talk.say('jump!', body=body())
+    check('a move that is not possible now: she is told why, and can not pick it', "You can't jump right now: there is no window in reach." in s.bodies[0][0][-1]['content'] and 'jump' not in s.bodies[0][3]['function']['parameters']['properties']['action']['enum'])
+    s = Script(calls(action='climb', say='Watch me climb!'), calls(say='Hm, nothing to climb.')); r = Run(sp, s, act=lambda w, o: 'there is nothing to climb', name='al7.json')
+    r.talk.say('climb', body=body())
+    check('her body refuses: what she wanted to say is not said', r.said == [('she', 'Hm, nothing to climb.')], r.said)
+
+    for a, want in ((calls(action='jump', say='Is it four?'), 'Is it four?'), (calls(action='jump', say='I jump over!'), "Mm, my body won't do that right now. Later, okay?")):
+        r = Run(sp, Script(a), name='al9.json')
+        r.talk.say('can you guess', body=body())
+        check('refused three times: she still says something, and nothing about the move', r.said == [('she', want)] and not r.did, r.said)
+        r.talk.say('and now', body=body())
+    check('kitty is a terminal', mind.situation_text('19:51', 'evening', 'kitty', False, apps.kind('kitty')) == 'It is 19:51 (evening). They are in kitty (a terminal).' and apps.kind('org.kde.konsole') == 'a terminal'
+          and apps.kind('firefox') == 'a web browser' and apps.kind('org.gnome.Nautilus') == 'a file manager' and apps.kind('something') is None)
+    who = mind.personality()
+    ex = [tools.from_text(x) for x in re.findall(r'^You: (.*)$', who, re.M)]
+    check('personality.md: its examples use only moves and faces she has', (len(ex) == 6 or OWN_USED) and all(e and set(e) <= {'action', 'mood', 'say'} and e.get('action', 'dance') in sp['actions'] and e['mood'] in sp['moods'] for e in ex), [e and e.get('action') for e in ex])
+    check('... none of them announces a move without one', all('action' in e or not feel.announces(e['say']) for e in ex))
+    r = Run(sp, Script(words('Mm.')), name='al8.json')
+    r.talk.say(MARK + ' hi', body=body())
+    check("the test version's list has her words; the normal log has none", r.talk.report['she'] == ['Mm.'] and 'Mm.' not in json.dumps(r.log) and MARK not in json.dumps(r.log))
+    check('nonsense from the page is not used', feel.usable({'can': 5}, sp['actions']) is None and feel.usable(None, sp['actions']) is None and 'rm' not in feel.usable({**raw, 'can': ['rm', 'sit']}, sp['actions'])['can'])
 
 
 class PretendCloudflare:
@@ -411,6 +499,24 @@ def live(a):
         t = type_('please wave again')
         check('"wave": she waves', wait_for(lambda: [e for e in events('brain', since=t) if e.get('start') == 'greet' and e.get('by') == 'mind'], 10))
         check('... and less is left', wait_for(lambda: status()['mind']['left'] < FREE, 5), status()['mind']['left'])
+        stuck = ('no target', 'nothing to climb', 'nothing to lean on', 'nothing to hide behind', 'no active window platform', 'no such surface', 'no window to hang from', 'out of reach')
+        chosen = []
+        for text in ('Do whatever you feel like', 'überrasch mich', 'your choice', 'haz lo que quieras', 'なんでもいいよ', 'jump'):
+            wait_for(lambda: not status()['mind']['busy'], 8)
+            t = type_(text)
+            got = wait_for(lambda: [e for e in events('brain', since=t) if e.get('start') and e.get('by') == 'mind'], 40 if text != 'jump' else 1.5)      # (in a flight an order waits until she lands)
+            time.sleep(1.2)
+            chosen.append((got[0]['start'] if got else None, [v for e in events('brain', since=t) for v in e.values() if v in stuck]))
+        check('5 times the choice is hers, the model only talks: a real move starts each time, none finds nothing to do', all(w and not x for w, x in chosen[:5]), chosen[:5])
+        check('... a message that is no free choice: only words', chosen[5] == (None, []), chosen[5])
+        t = now_t() + 0.0005
+        call('Do', 'fly')
+        up = wait_for(lambda: [e for e in events('brain', since=t) if e.get('start') == 'fly'], 25)
+        time.sleep(1.2)
+        t = type_('surprise me')
+        got = wait_for(lambda: [e for e in events('brain', since=t) if e.get('start') and e.get('by') == 'mind'], 40)
+        landed = [e['t'] for e in events('brain', since=t) if e.get('done') == 'fly']
+        check('the choice is hers in the middle of a flight: the move starts when she has landed', bool(up and got and landed and landed[0] <= got[0]['t']), (got and got[0]['start'], f"{got[0]['t'] - t:.1f} s later" if got else None))
         for text, why in (('answer slowly', 'timeout'), ('let it drip', 'timeout'), ('limit', 'http-429-3036'), ('wrong key', 'http-401-10000'), ('broken', 'broken-answer')):
             wait_for(lambda: not status()['mind']['busy'], 8)
             t = type_(text)
@@ -446,22 +552,29 @@ def live(a):
         L.stop(); srv.let_go.set()
     rows = [json.loads(x) for x in open(record, encoding='utf-8')]
     waved = next((x for x in rows if x['you'] == 'please wave again'), {})
-    check("the test version's list: what you typed, what she did, how long", waved.get('orders') and waved['first_word_s'] <= waved['total_s'] and os.stat(record).st_mode & 0o777 == 0o600, waved)
-    files = [os.path.join(d, f) for top in (out, TMP) for d, _s, fs in os.walk(top) for f in fs if not f.endswith(('.png', '.env')) and os.path.join(d, f) != record]
+    check("the test version's list: what you typed, what she did, how long", waved.get('orders') and waved['she'] == ['Hi!'] and waved['first_word_s'] <= waved['total_s'] and os.stat(record).st_mode & 0o777 == 0o600, waved)
+    files = [os.path.join(d, f) for top in (out, TMP) for d, _s, fs in os.walk(top) for f in fs if not f.endswith(('.png', '.env', 'personality.md')) and os.path.join(d, f) != record]
     txt = ''.join(open(f, errors='replace').read() for f in files)
     check('what you typed is in none of her other files', MARK not in txt and 'please wave' not in txt, f'{len(files)} files, {len(txt) // 1000} kB')
     txt += said_status + open(record).read()
+    check('no line of her personality.md is in any of them', not any(x.strip() in txt for x in mind.personality().splitlines() if len(x) > 25))
     check('the token, the account id and the address are in none of her files', not any(x in txt for x in (KEY, ID, '/accounts/', 'Bearer ')))
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
     p.add_argument('--live', action='store_true')
+    p.add_argument('--own', action='store_true')
     p.add_argument('--model', default='models/samples/VRM1_Constraint_Twist_Sample.vrm')
     a = p.parse_args()
     a.sleep_pose, a.films, a.only, a.power = None, False, None, None
+    OWN_USED = a.own
+    if a.own:                                    # (a link, not a copy)
+        os.makedirs(os.path.join(TMP, 'config', 'alice'), mode=0o700, exist_ok=True)
+        os.symlink(OWN, os.path.join(TMP, 'config', 'alice', 'personality.md'))
+    print('personality:', 'your own' if a.own else 'the example', '' if (mind.personality_path() != mind.DEFAULT_PERSONALITY) == a.own else 'WRONG FILE')
     SP = spec()
-    budget(); the_tool(SP); talking(SP); https(SP)
+    budget(); the_tool(SP); talking(SP); alice(SP); https(SP)
     if a.live:
         live(a)
     print(f'{sum(results)} of {len(results)} passed')

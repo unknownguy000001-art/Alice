@@ -20,9 +20,22 @@ Code: `app/alice/mind/` (its `__init__.py` says what each file does), `app/web/j
 
 ## What is sent
 
-Her rules (`talk.py`), her character (`personality.md`, without its notes), the tool, as many of the last exchanges as fit, the
-time, the class of the app you are in (never a private one), whether you have just come back, and your message. At most ~2,450
-tokens by our count (3 bytes each, rather high); rules, character and tool are ~1,890 of them.
+Her rules (`talk.py`), her character with a few examples (your `~/.config/alice/personality.md`,
+else the neutral `app/defaults/personality.md`; without its notes), the tool, as many of the last exchanges as
+fit, the time, the class and kind of the app you are in (`apps.py`; never a private one), whether you have just come back, her own
+pose, place and tiredness, and your message. At most ~2,450 tokens by our count: 3.5 bytes each since 2026-12-22 (it was 3; the real
+count of a first message was 1,395 for 1,435 guessed). Rules, the example character and the tool are up to ~1,350 of them.
+
+## What the code makes sure of (`talk.py`, `feel.py`)
+
+- **Possible moves only:** with each message `chat.js` (`bodyNow`) says which moves her body can do now; only those are offered.
+  Each order is checked again before it starts (`cannot`), and her words are shown after her body took it.
+- **The choice is left to her** ("surprise me"): it is offered from moves that fit her energy, boredom and the time of day, and the model
+  must pick one. If it doesn't, fails or can't be reached, her body picks one. This holds for wordings that `feel.left_to_her` knows
+  (33 tested, 13 languages and more); any other wording is up to the model. Not while she is hidden, paused or held.
+- **"Watch me!" without a move:** her body makes one. **Stunts she has no clip for** (`feel._STUNT`: flips, cartwheel, ...): no move is
+  offered, an answer that announces one is not shown, and after three tries she says a fixed line. Both know only listed words.
+- She brings up topics only inside a conversation; speaking first is round 4.8.
 
 ## Limits
 
@@ -34,11 +47,12 @@ tokens by our count (3 bytes each, rather high); rules, character and tool are ~
 
 ## The one tool
 
-`act(say, mood, action, options)`, made from `ACTIONS`, `VALUES` and `MOODS` of `act.js`; mindtest fails when they differ. Not offered:
+`act(action, mood, options, say)`, made from `ACTIONS`, `VALUES` and `MOODS` of `act.js`; mindtest fails when they differ. Not offered:
 clip names, and the strength and length of a face. Nothing in it reaches outside her: no music, windows, settings, timers.
-What comes back is checked twice: `tools.py` (places are fixed words or your open windows), then `act.js`.
+What comes back is checked by `tools.py` (places are fixed words or your open windows; an option that a move doesn't take is
+dropped), then by `chat.js` and `act.js`.
 
 ## The test version (`tools/mindalice`)
 
 Own unit (`alice-mind`), own copy of the settings (`~/.config/alice-mind/`), own log and list in `~/.local/state/alice-mind/`. The list,
-`what-you-typed.jsonl`, holds what you typed, her orders and the times (`times` shows it, `forget` deletes it); only this version writes one.
+`what-you-typed.jsonl`, holds what you typed, her words, her orders and the times (`times` shows it, `forget` deletes it); only this version writes one.

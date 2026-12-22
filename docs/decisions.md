@@ -60,12 +60,17 @@ A decision is changed only by the user. When one changes, edit its line and add 
 - **Keys:** `~/.config/alice/secrets.env` (chmod 600), `ALICE_CF_ACCOUNT_ID` and `ALICE_CF_API_TOKEN`. Only the app loads them:
   never read, printed or logged by anyone else, never in the repo or settings.toml.
 - **Language:** she answers in the user's language.
-- **What she may send:** what the user types, the app class (never for private apps), idle time, time of day. Off by
+- **What she may send:** what the user types, the app class (never for private apps), idle time, time of day. New on 2026-12-22
+  (round 4.1): what kind of app that is ("a terminal"), her own pose, place and tiredness, and which moves are possible. Off by
   default: window titles, song titles, notification texts. Never in Phase 4: screenshots, the clipboard.
 - **Cap:** 200 requests a day, hard. It comes before the free amount is used up: 200 of the largest requests are ~6,100 neurons.
 - **Memory database:** in `~/.local/share/alice/`.
 - **Python only** (NumPy; `kernel.py` is the one math boundary). No Rust.
-- **Personality:** `personality.md` is drafted in round 4.1: a slowly growing bond, no unlock levels, no guilt-tripping.
+- **2026-12-22 Personality:** the user's own version is private: `~/.config/alice/personality.md`, only on their laptop, never in the repo,
+  its text never in docs, tests, logs or commit messages. The repo has a short neutral example (`app/defaults/personality.md`). For every
+  personality: no guilt-tripping, no made-up memories, honest that she is an AI when asked, no unlock levels.
+- **2026-12-22 Words match moves:** she only says she does a move if she does it; when the choice is left to her, she always makes a real move.
+- **2026-12-22 The user is on Cloudflare's Free plan** and has agreed that the chat messages go there. Real requests in tests: only with the user's yes, each time.
 
 ## Docs
 

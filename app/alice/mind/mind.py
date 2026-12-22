@@ -9,9 +9,9 @@ import json, os, queue, re, threading, time
 from gi.repository import GLib
 
 from .. import settings as cfg
-from . import providers, tools
+from . import apps, feel, providers, tools
 from .budget import Budget
-from .talk import Talk
+from .talk import NO_BODY, Talk
 
 DEFAULT_PERSONALITY = os.path.join(cfg.ROOT, 'app', 'defaults', 'personality.md')
 BODY_S = 3                                      # she answers an order at once; a page that doesn't is gone
@@ -26,6 +26,11 @@ def personality():
     """her character for the model, without the <!-- notes --> that are only for you"""
     with open(personality_path(), encoding='utf-8') as f:
         return re.sub(r'<!--.*?-->\n?', '', f.read(), flags=re.S).strip()
+
+
+def situation_text(clock, part, app, back, kind=None):
+    """what may be told about you and the moment (docs/decisions.md)"""
+    return ' '.join(x for x in (clock and f'It is {clock} ({part}).', app and f"They are in {app}{f' ({kind})' if kind else ''}.", back and 'They have just come back to the computer.') if x)
 
 
 class Mind:
@@ -68,18 +73,18 @@ class Mind:
             if o:
                 o['error'] = m.get('error'); o['done'].set()
         elif what == 'say' and isinstance(m.get('text'), str) and m['text'].strip():
-            self.hear(m['text'])
+            self.hear(m['text'], feel.usable(m.get('body'), self.spec['actions']) if self.spec else None)
         elif what == 'new':                      # start over: she forgets this conversation
             self.round += 1
             self.inbox.put(None)
 
-    def hear(self, text):
+    def hear(self, text, body=None):
         p = self.option('provider')
         if p not in providers.NAMES:
             self.tell('note', 'Her mind is off. Switch it on in Settings > Behaviour > Her mind.'); return
         if not self.spec:
             self.tell('note', 'She is still waking up. Try again in a moment.'); return
-        self.inbox.put({'text': text, 'provider': p, 'spec': self.spec, 'situation': self.situation(), 'round': self.round, 'at': time.monotonic()})
+        self.inbox.put({'text': text, 'provider': p, 'spec': self.spec, 'situation': self.situation(), 'body': body, 'round': self.round, 'at': time.monotonic()})
         self.busy = True
         self.refresh()
         if not self.thread:
@@ -87,16 +92,13 @@ class Mind:
 
     def situation(self):
         """What may be told about the moment (docs/decisions.md): the time, the app you are in (never a private one, never a
-        title), how long you were away."""
+        title), whether you have just come back."""
         now = self.host.senses.now()
-        out = [f"It is {time.strftime('%H:%M')} ({now['time']['part']})."] if now.get('time') else []
-        app = (now.get('app') or {}).get('name')
-        if app and app != 'a private app':
-            out.append(f"The user is in the app {re.sub(r'[^\w .+-]', '', app)[:40]}.")
-        away = now.get('away') or {}
-        if away.get('on') is False and away.get('since') and time.time() - away['since'] < 600:
-            out.append('The user has just come back to the computer.')
-        return ' '.join(out)
+        app, away = (now.get('app') or {}).get('name'), now.get('away') or {}
+        app = None if app == 'a private app' else re.sub(r'[^\w .+-]', '', app or '')[:40]
+        cls = (self.host.senses.app or {}).get('cls') if app else None
+        back = away.get('on') is False and away.get('since') and time.time() - away['since'] < 600
+        return situation_text(now.get('time') and time.strftime('%H:%M'), (now.get('time') or {}).get('part'), app, back, apps.kind(cls) or apps.kind(app))
 
     def window(self, name):
         """the class of an open window she may name, or None"""
@@ -117,7 +119,7 @@ class Mind:
         """her page crashed or is hidden: no box, no order of hers can be answered"""
         self.open, self.rect = False, None
         for o in list(self.orders.values()):
-            o['error'] = 'your body is not there right now'; o['done'].set()
+            o['error'] = NO_BODY[2]; o['done'].set()
         self.orders.clear()
 
     def stop(self):
@@ -135,13 +137,13 @@ class Mind:
 
         def order():
             if not self.host.page_ready or not self.host.shown or self.host.paused:
-                o['error'] = 'the user has hidden or paused you'; o['done'].set(); return
+                o['error'] = NO_BODY[0]; o['done'].set(); return
             self.orders[me] = o
             self.host.send('chat', order={'id': me, 'what': what, 'options': options})
         self.later(order)
         if not o['done'].wait(BODY_S):
             self.later(lambda: self.orders.pop(me, None))
-            return 'your body did not answer'
+            return NO_BODY[1]
         return o['error']
 
     def work(self):
@@ -173,7 +175,7 @@ class Mind:
                 self.talk.turns = old.turns
             self.key = key
         self.now, self.first = m, None
-        self.talk.say(m['text'], m['situation'], newer=lambda: not self.inbox.empty())
+        self.talk.say(m['text'], m['situation'], m['body'], newer=lambda: not self.inbox.empty())
         self.write_down(m)
 
     def said(self, who, text):

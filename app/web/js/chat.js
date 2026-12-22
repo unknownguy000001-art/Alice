@@ -63,13 +63,58 @@ export function startChat(c) {
     while (log.children.length > KEEP) log.firstChild.remove();
     log.scrollTop = log.scrollHeight;
   }
+  // --- what her body can do right now (read from brain.js, the same looks it takes before it starts a move) ---
+  // null: she can; else why not
+  function cannot(what, o = {}) {
+    const br = c.act.c.brain(), b = br.api.body, anim = br.api.anim, on = b.plat(b.platform), up = !!on && !on.floor, B = br.B;
+    const at = (name) => (name ? br.surface(name) : null), dir = { left: -1, right: 1 }[o.dir];
+    if (o.to && !at(o.to)) return o.to === 'active' ? 'the window they use has no free top edge' : 'there is no such place now';
+    switch (what) {
+      case 'gesture': case 'emote': case 'greet': case 'dance': return anim.has(what) ? null : 'no clip for it';
+      case 'react': return anim.has('poke') ? null : 'no clip for it';
+      case 'stroll': return (dir ? b.room(dir) : Math.max(b.room(-1), b.room(1))) >= b.H * 0.3 ? null : 'there is no room to walk';
+      case 'wake': return br.asleep ? null : 'you are awake';
+      case 'holdhand': return br.api.hands ? null : 'not now';
+      case 'lie': return up && b.fits(on, 'lie') && anim.has('lie') ? null : 'you can only lie on top of a window';
+      case 'lean': return anim.has('lean') && br.leanSpots().some((s) => !dir || s.dir === dir) ? null : 'there is nothing to lean on';
+      case 'peek': return anim.has('peek_left') && br.peekSpots().some((s) => !dir || s.open === -dir) ? null : 'there is nothing to hide behind here';
+      case 'jump': return br.jumpTargets().some((t) => !o.to || t.p.id === at(o.to).id) ? null : 'there is no window in reach';
+      case 'climb': return br.climbTargets(o.route).some((t) => (!o.to || t.p?.id === at(o.to).id) && (!o.route || o.route === (t.screen ? 'screen' : t.face ? 'front' : 'side'))) ? null : 'there is nothing to climb';
+      case 'climbdown': return up || ['hang', 'climb'].includes(b.state) || br.climbTargets().some((t) => t.p) ? null : 'you are down already';
+      case 'hang': {
+        const p = at(o.to);
+        if (p?.ledge) return b.platform === p.id ? 'you hang there already' : null;
+        if (up && (!p || p.id === b.platform)) return null;
+        return br.platforms().some((q) => (!p || q.id === p.id) && !q.floor && !q.underBar && b.fits(q, 'stand') && q.x2 - q.x1 > b.H * 0.5 && q.y + b.hangReach < b.world.h) ? null : 'there is no window to hang from';
+      }
+      case 'visit': return br.activePlatform() ? null : 'the window they use has no free top edge';
+      case 'go_to': {
+        if (!o.surface) return null;
+        if (o.surface === 'left' || o.surface === 'right') return b.room(o.surface === 'left' ? -1 : 1) > b.H * 0.1 ? null : 'you are there already';
+        const p = at(o.surface);
+        return !p ? (o.surface === 'active' ? 'the window they use has no free top edge' : 'there is no such place now') : p.id === b.platform ? 'you are there already' : null;
+      }
+      default: return null;
+    }
+  }
+  const HERS = { jump: 'jump', climb: 'climb', climbdown: 'climb', hang: 'hang', fly: 'fly', sleep: 'sleep' };       // moves you can switch off for her own choices ([behavior])
+  function bodyNow() {
+    const br = c.act.c.brain(), b = br.api.body, can = [], own = [], why = {};
+    for (const a of Object.keys(ACTIONS)) {
+      if (a === 'say') continue;
+      const no = cannot(a);
+      if (no) why[a] = no; else { can.push(a); if (!HERS[a] || br.B[HERS[a]]) own.push(a); }
+    }
+    return { can, own, why, energy: br.energy, boredom: br.boredom, night: br.night(), asleep: br.asleep, pose: br.pose, on: b.platform === 'bar' ? 'bar' : b.platform === 'floor' ? 'floor' : b.platform ? 'window' : 'air' };
+  }
   function say(text) {
     text = text.trim();
     if (!text) return;
     add('you', text);
     c.busy(60000);
+    const body = bodyNow();                       // (before she looks at you)
     c.act.do('look', { at: 'you', seconds: 4 }, 'mind');
-    send('mind', { what: 'say', text });
+    send('mind', { what: 'say', text, body });
   }
   function view(v) {
     const calls = `${v.cap - v.requests} of ${v.cap} requests`;
@@ -111,7 +156,8 @@ export function startChat(c) {
       if (m.said.who === 'she') c.act.do('say', { text: m.said.text }, 'mind');
     }
     if (m.order) {
-      const r = c.act.do(m.order.what, m.order.options, 'mind');
+      const { what, options } = m.order, no = ACTIONS[what] ? cannot(what, options) : null;       // (the world may have changed since you wrote)
+      const r = no ? { ok: false, error: no } : c.act.do(what, options, 'mind');
       if (r.ok && m.order.what !== 'set_mood') c.busy(60000);
       send('mind', { what: 'did', id: m.order.id, error: r.ok ? null : r.error });
     }

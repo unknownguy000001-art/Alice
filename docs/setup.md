@@ -41,7 +41,8 @@ python3 tools/springtest.py     # hair and clothes on every model: same motion a
 #   --hang: how far long hair hangs from straight down (15 s). --float: hips covered while she floats curled up (1 min). --moves: her real moves (5 min)
 python3 tools/switchtest.py     # skirt and hair after a model switch, another size, chibi, hide, crash (6-12 min; --quick)
 python3 tools/armtest.py        # hands against her body and clothes, how body, skirt and hair move with a made-up cursor (4 min)
-python3 tools/mindtest.py       # her mind with a pretend Cloudflare: no network, no cost (--live: also an unseen copy of her, 2 min)
+python3 tools/mindtest.py       # her mind with a pretend Cloudflare: no network, no cost (--live: also an unseen copy of her, 2 min;
+                                # --own: with your private personality.md)
 python3 tools/soundcheck.py     # every file of every sound pack and action resolves and decodes
 python3 tools/paneltest.py --static   # every option is on exactly one panel tab (no mouse)
 ```

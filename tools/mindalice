@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tries out her mind (round 4.1) in this folder's version of her, beside your normal Alice but never at the same time.
 #   tools/mindalice start           with Cloudflare        tools/mindalice start pretend    with the pretend mind (no network)
+#   tools/mindalice restart         after a change, with the same mind as before
 #   tools/mindalice stop            stop this version      tools/mindalice check | log      as ./alice check, ./alice log
-#   tools/mindalice times           what you typed, what she did, how long it took
+#   tools/mindalice times           what you typed, what she said and did, how long it took
 #   tools/mindalice forget          delete that list
 # Her settings here are a copy (~/.config/alice-mind/), made at the first start: your normal Alice's files stay as they are.
 # Your two keys and your own personality.md are still read from ~/.config/alice/.
@@ -26,6 +27,9 @@ case "${1:-}" in
     (cd "$root/app" && python3 -c 'import sys; from alice import settings; settings.set_values([("mind", "provider", sys.argv[1])])' "$who")
     "$root/alice" start
     echo "Her mind: $who. Right-click her icon in the bar > Talk to her…" ;;
+  restart)
+    if ! systemctl --user is-active -q "$ALICE_UNIT"; then echo "She is not running with her mind. Use: tools/mindalice start"; exit 1; fi
+    exec "$root/alice" restart ;;
   stop|check|log) exec "$root/alice" "$1" ;;
   times) [[ -s "$ALICE_MIND_RECORD" ]] || { echo "Nothing yet."; exit 0; }
     python3 - "$ALICE_MIND_RECORD" <<'P'
@@ -33,12 +37,12 @@ import json, sys
 s = lambda x: '-' if x is None else f'{x:.1f} s'
 for line in open(sys.argv[1], encoding='utf-8'):
     r = json.loads(line)
-    did = [(o['what'] if o['what'] != 'set_mood' else 'face') + ''.join(f' {v}' if k == 'name' else f' {k}={v}' for k, v in o.items() if k not in ('what', 'refused'))
+    did = [('' if 'by' not in o else 'by herself: ') + (o['what'] if o['what'] != 'set_mood' else 'face') + ''.join(f' {v}' if k == 'name' else f' {k}={v}' for k, v in o.items() if k not in ('what', 'refused', 'by'))
            + (f" (refused: {o['refused']})" if 'refused' in o else '') if 'what' in o else f"(not possible: {o['refused']})" for o in r['orders']]
-    print(f"{r['time'][11:]}  you: {r['you']}\n          she: {', '.join(did) or 'only words'}   first word {s(r['first_word_s'])}, all {s(r['total_s'])}, "
+    print(f"{r['time'][11:]}  you: {r['you']}\n          she: {' / '.join(r.get('she', [])) or '-'}\n          did: {', '.join(did) or 'only words'}   first word {s(r['first_word_s'])}, all {s(r['total_s'])}, "
           f"{r['requests']} request(s), {r['tokens_in']} + {r['tokens_out']} tokens{', problem: ' + r['problem'] if r['problem'] else ''}")
 P
     ;;
   forget) rm -f "$ALICE_MIND_RECORD"; echo "The list is deleted." ;;
-  *) sed -n '2,8p' "$0"; exit 1 ;;
+  *) sed -n '2,9p' "$0"; exit 1 ;;
 esac

@@ -9,8 +9,18 @@ One round per session; stop for the user's test after each. Round 4.1 is built a
 ## Rounds
 
 - **4.1 Chat and actions.** A chat input, a cloud LLM, and actions from `act.js` (tools made from its `ACTIONS`; a refused
-  order goes back to the model as text). No memory yet. Draft `personality.md`. Models and how to look up their
-  parameters: `docs/decisions.md`.
+  order goes back to the model as text). No memory yet. A neutral example
+  `personality.md`; the user's own is private. Models and how to look up their parameters: `docs/decisions.md`.
+- **4.1b "Her own life": planned, not built.** After the merge and the `main.js` split, before 4.2.
+  - Every few minutes, or when something happens (the user comes back, music starts), the mind chooses what she does next: a
+    short plan of 2-4 moves and a mood.
+  - It knows where she is, what she just did and the time, so she doesn't repeat herself.
+  - It can choose single animations by name, only from the ones the user allows.
+  - If the AI is slow, offline or out of its free limit, her normal behaviour continues.
+  - At most 80 requests a day, so enough stay for chat. A slider sets how active she is.
+  - Open, for the user: the 80 come out of the 200 a day (120 stay for chat); the list of allowed animations is still to come
+    from the user (today no clip names are offered); newly sent to Cloudflare, and without the user typing: where she is
+    (today only along with a chat message), her last moves, whether music is on (never the title).
 - **4.2 PAD emotion engine.** A continuous mood (pleasure, arousal, dominance) that decays back to her baseline with a
   tunable half-life. Each new memory records the mood change it caused.
 - **4.3 Memory store.** Simple retrieval (meaning + recency + importance); inspect, edit, delete; atomic writes (a failed
