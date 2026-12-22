@@ -473,7 +473,7 @@ class PanelTest(hosttest.Host):
         if self.a.static:
             ok = all(self.results)
             print(f"== {'PASS' if ok else 'FAIL'} ({sum(self.results)}/{len(self.results)}, part 1 only)")
-            return 0 if ok else 1
+            return ok
         before, cur = self.active(), json.loads(run(['hyprctl', '-j', 'cursorpos']).stdout or '{"x":640,"y":60}')
         if os.path.exists(PROBE):
             os.remove(PROBE)

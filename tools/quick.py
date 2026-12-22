@@ -356,15 +356,15 @@ def list_strengths():
 
 
 def list_rings():
-    js, (node, line) = page('main.js'), value_of(tree('timers.py'), 'SOUND', 'timers.py')
-    same(PY + 'timers.py', line, 'SOUND (what can ring)', set(dict_keys(node)), set(js.keys(js.const('CALL_LINE', '{'))), 'CALL_LINE of main.js')
+    js, (node, line) = page('signals.js'), value_of(tree('timers.py'), 'SOUND', 'timers.py')
+    same(PY + 'timers.py', line, 'SOUND (what can ring)', set(dict_keys(node)), set(js.keys(js.const('CALL_LINE', '{'))), 'CALL_LINE of signals.js')
 
 
 def list_ring_guard():
-    js, (seconds, _line) = page('main.js'), literal(tree('timers.py'), 'GUARD_S', 'timers.py')
+    js, (seconds, _line) = page('signals.js'), literal(tree('timers.py'), 'GUARD_S', 'timers.py')
     m = re.search(r'\bconst RING_GUARD_MS = (\d+);', js.bare)
     if not m:
-        raise CantCheck('no RING_GUARD_MS in main.js')
+        raise CantCheck('no RING_GUARD_MS in signals.js')
     if int(m[1]) != round(seconds * 1000):
         bad(js.path, js.line(m.start()), f'RING_GUARD_MS is {m[1]}, but GUARD_S in timers.py is {seconds} s')
 

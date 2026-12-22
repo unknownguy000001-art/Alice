@@ -26,6 +26,7 @@ import cairo  # noqa: E402
 from . import laptop, media, memory, models, noctalia, panel, reactions, senses, settings as cfg, sound, timers, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
 from .mind import Mind  # noqa: E402
+from .parts import NAMES as PARTS, Parts  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
 
@@ -138,6 +139,7 @@ class Alice:
         self.aware_shown = False; self.aware_id = 0; self.power_id = 0      # (the Awareness tab's live list is on the screen)
         self.senses = senses.Senses(self.settings, self.on_sense, lambda ms, fn: GLib.timeout_add(ms, lambda: (fn(), False)[1]), self.aware_soon, self.log.secrets)
         self.mind = Mind(self)             # the chat box and who answers in it
+        self.parts = None                  # voice, control, corner, ... (parts/), once everything else is there
         self.hotkey = None                 # the key combo we bound in Hyprland (runtime only)
         self.paused = False
         self.page_ready = False
@@ -217,7 +219,7 @@ class Alice:
         self.reactions = []
         for part in (self.load_reactions, self.own_control, self.start_tray, self.start_world, self.watch_settings, self.bind_hotkey,
                      self.start_power, self.set_cursor_poll, self.start_media, self.start_sound, self.watch_music, self.watch_idle, self.start_beat, self.start_memory,
-                     self.timers.start):
+                     self.timers.start, self.start_parts):
             try:                                 # each on its own: one that fails never takes the others with it
                 part()
             except Exception:  # noqa: BLE001
@@ -225,6 +227,11 @@ class Alice:
         secs = float(os.environ.get('ALICE_SECONDS') or 0)
         if secs > 0:
             GLib.timeout_add(int(secs * 1000), self.quit)
+
+    def start_parts(self):
+        self.parts = Parts(self)
+        if self.page_ready:
+            self.parts.tell('page')
 
     def start_tray(self):
         if self.settings['tray']['enabled']:
@@ -291,7 +298,7 @@ class Alice:
                 'music': {'playing': self.music_on, 'tier': self.tier, 'ear': bool(self.ear), 'on': self.ear_idx, 'heard': self.heard},
                 'sound': {'player': bool(self.sound.proc), 'stream': self.sound.pid, 'kinds': len(self.sound.files), 'silent': self.sound.silent,
                           'pack': self.sound.pack, 'mine': sorted(self.sound.choices), 'converting': len(self.sound.converting)},
-                'cloth': self.last_stats.get('cloth'), 'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
+                'parts': self.parts.tell('status') if self.parts else {}, 'cloth': self.last_stats.get('cloth'), 'errors': self.log.errors + sum(n - 1 for n in self.log.raised.values()), 'last_error': self.log.last_error}
 
     # --- monitor ---
     def pick_monitor(self):
@@ -351,6 +358,9 @@ class Alice:
             self.log('rect', **msg)
         elif kind == 'mind':
             self.mind.heard(msg)
+        elif kind in PARTS:
+            if self.parts and hasattr(self.parts.get(kind), 'heard'):
+                self.parts.get(kind).heard(msg)
         elif kind == 'ready':
             self.page_ready = True
             self.log('evt', kind='ready', **msg)
@@ -378,6 +388,8 @@ class Alice:
                 self.send('command', name='pause')
             if not self.shown:
                 self.send('command', name='hidden')
+            if self.parts:
+                self.parts.tell('page')
         elif kind == 'evt':
             k = msg.get('kind')
             if k == 'mousemove' and not self.settings['debug']['log_mouse']:
@@ -429,7 +441,7 @@ class Alice:
 
     def region(self):
         """Where clicks are hers: her box, and the settings panel and the chat box while they are open. Everywhere else they go through."""
-        rects = [self.rect, self.panel_rect if self.panel_open else None, self.mind.rect] if self.shown and not self.ghost else []
+        rects = [self.rect, self.panel_rect if self.panel_open else None, self.mind.rect, *(self.parts.rects() if self.parts else ())] if self.shown and not self.ghost else []
         return [cairo.RectangleInt(int(r['x']), int(r['y']), max(1, int(r['width'])), max(1, int(r['height']))) for r in rects if r]
 
     def update_region(self):
@@ -478,6 +490,8 @@ class Alice:
         self.send('sense', event={k: v for k, v in e.items() if k != 'title'}, quiet=self.senses.is_quiet())
         if self.page_ready:
             self.mind.life.noticed(e)
+        if self.parts:
+            self.parts.tell('sense', e)
 
     def aware_soon(self):
         """The live list on the Awareness tab, while it is on the screen."""
@@ -943,6 +957,8 @@ class Alice:
         self.watch_music()
         self.senses.configure(self.settings)
         self.mind.refresh()
+        if self.parts:
+            self.parts.tell('settings')
         self.watch_notifications()
         if old['sound']['muted'] != self.settings['sound']['muted']:
             self.senses.own_sound(muted=self.settings['sound']['muted'], how='switch')
@@ -1203,6 +1219,8 @@ class Alice:
             return
         if what in self.APP:
             self.APP[what](self); return
+        if self.parts and self.parts.order(what, options):
+            return
         if what in self.TIMER_DO:                      # alarms, timers, focus (timers.py): the app's own, not her body's
             t = self.timers
             why = {'timer': lambda: t.timer(options.get('minutes'), options.get('seconds')), 'alarm': lambda: t.alarm(options.get('at', '')),
@@ -1750,6 +1768,8 @@ class Alice:
 
     def quit(self):
         self.timers.stop(); self.mind.stop()
+        if self.parts:
+            self.parts.tell('stop')
         self.idle_watch.stop(); self.away_watch.stop(); self.notes.stop(); self.sound.close(); self.ear_stop(keep=True)
         if self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None

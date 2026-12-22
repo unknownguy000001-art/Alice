@@ -1,4 +1,4 @@
-# Architecture: what is built (Phases 0–3)
+# Architecture: what is built
 
 Stack (b), chosen in Phase 0 (`docs/decisions.md`): a Python host (GTK4 + gtk4-layer-shell, PyGObject) shows one
 full-screen transparent layer surface with a WebKitGTK 6 WebView. The page runs three.js + three-vrm (versions:
@@ -24,13 +24,20 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `reactions.py` | checks `app/defaults/reactions.toml` with the user's file over it |
 | `sound.py`, `listen.py`, `timers.py` | her sound (packs, per-action choices, player); her ear (beat / calm / none); alarms, timers, focus sessions |
 | `mind/` | **her mind** (Phase 4): the chat box's host side, the conversation, the tool, who answers, the daily counter (`docs/mind.md`) |
+| `parts/` | her newer abilities, a file each (`voice`, `control`, `corner`, `claude`, `days`), with a page file of the same name in `app/web/js/parts/`; `__init__.py` says what a part may do. New abilities go there, not into `host.py` or `main.js` |
 | `app/check.py` | `./alice check`: asks D-Bus `Status` and compares with the desktop |
 
 ## Page (`app/web/js/`)
 
 | File | What |
 |---|---|
-| `main.js`, `bridge.js`, `scheduler.js` | renderer, canvas placement, input (drag/throw/poke/hover), frame loop, stats; page↔host bridge; frame scheduling |
+| `main.js` | starts everything and runs the frame: the order of a frame, the frame-rate policy, the bubble |
+| `state.js` | `G`: what the parts share (settings `G.S`, `G.av`, `G.anim`, `G.body`, `G.brain`, `G.act`, `G.talk`, `G.hands`, the cursor, her head on the screen, ...). A part reads and writes `G.x`; nobody keeps a copy |
+| `stage.js`, `wear.js` | renderer, lights, canvas, her input box, Big Screen, pictures; loading a model, sizes from the clips, settings coming in |
+| `touch.js`, `look.js`, `face.js`, `pose.js` | your mouse on her (poke, pat, drag, wheel); where she looks, her sway; moods and the face that goes with what she does; which clip and turn fit, small corrections |
+| `signals.js` | what the host tells the page (`on(...)`): desktop, senses, music, alarms, focus, settings, orders |
+| `stats.js`, `testhooks.js` | numbers once a second (`./alice check`, tests); the `test:` orders |
+| `bridge.js`, `scheduler.js` | page↔host bridge; frame scheduling |
 | `physics.js` | `Body`: ground / air / held / hang / climb / fly, platforms, riding windows, aimed jumps |
 | `brain.js` | `Brain`: drives (energy, boredom, attention), activities as generators (`*do_name`) |
 | `act.js` | **the one command interface**: `do`, `go_to`, `set_mood`, `say`, `look`; `ACTIONS` (list: `docs/actions.md`) |
@@ -67,3 +74,17 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
   e.g. `"climb route=front"`, the same path as the menus), `Status()` (JSON). Commands: `docs/actions.md`.
 - Everything that makes her *do* something goes through `act.js`; reflexes (dragged, poked, patted, thrown, falling,
   catching an edge, dancing to music) do not.
+
+## What the parts agree on (change it here first)
+
+- **A line she says** is `{ en, ja, how }`: the English subtitle, the Japanese she speaks, and how (English, for the voice: "teasing, smug",
+  "[soft giggle]"). `G.talk.say(line, now, { firm, own })` is the one way on the page (a plain string is a subtitle without a voice);
+  `act.do('say', { text, ja, how })` goes there. The host's side is `host.parts.get('voice')`. The subtitle appears when the sound starts,
+  or after 2.5 s without one. `own: true`: not from a file of ours, so never in a log. Ready-made lines are files in `app/defaults/`; the
+  voice makes them ahead of time, so they play at once.
+- **Her mouth:** `G.anim.lips = { aa, ih, ou, ee, oh }` (0..1), set every frame while she speaks, `null` after; `motion.js` puts it on the face.
+- **Her face:** `act.do('set_mood', { name, seconds })` or `mood(name, level, ms)`. Names everybody may use: happy, smug, teasing, pout,
+  angry, shy, love, surprised, shocked, worried, sad, crying, bored, sleepy, relaxed, neutral. A model without the shapes for one shows the nearest.
+- **Why she moves:** an activity starts with a reason (`why`, a few words, in her log): what she wants, not a dice roll.
+- **Something happened on the screen:** the ready-made reaction (face, look, small move, a line) starts at once on the page; only then is the
+  mind asked for a clever line.

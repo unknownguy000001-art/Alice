@@ -2,7 +2,7 @@
 
 Every test's run() passes its commands through ready(). A systemd-run of app/run.py then waits while less than NEED GB of memory is
 available or MOST copies of her run already (yours counts too), and her output (three.js warns about every file it loads) goes into <her log>.out beside her log, in spike/results/."""
-import re, subprocess, threading, time
+import os, re, subprocess, threading, time
 
 NEED = 6.0                                                # GB, the "available" column of free -h
 MOST = 2
@@ -42,6 +42,10 @@ def wait_for_place(pause=1.0, say=print):
 
 
 def ready(cmd):
+    # systemd starts things with its own environment, so without this they would open on the desktop you are using, not on the one the test
+    # was started on (a hidden one: docs/setup.md)
+    if cmd and cmd[0] == 'systemd-run':
+        cmd = [cmd[0], *[f'--setenv={k}={os.environ[k]}' for k in ('WAYLAND_DISPLAY', 'HYPRLAND_INSTANCE_SIGNATURE', 'PULSE_SINK', 'ALICE_GHOST') if os.environ.get(k) and not any(str(c).startswith(f'--setenv={k}=') for c in cmd)], *cmd[1:]]
     if not (cmd and cmd[0] == 'systemd-run' and str(cmd[-1]).endswith('app/run.py')):
         return cmd
     wait_for_place(); wait_for_memory()
