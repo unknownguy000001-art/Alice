@@ -15,6 +15,7 @@ const POSES = new Set(['stand', 'sit', 'sit_floor', 'lie', 'lean']);
 const BLOCK = new Set(['sit_down', 'stand_up', 'floor_sit_down', 'floor_stand_up', 'land_hard', 'land', 'crouch', 'intro', 'fly_land']);
 // things she does standing that she drops for it (the rest are on their way somewhere)
 const DROP = new Set(['stroll', 'gesture', 'emote', 'greet', 'dance', 'music', 'rest', 'stand', 'react', 'lean', 'holdhand']);
+const STAYS = { reach: 0.7, hold: 0.35 };                      // seconds your hand stays out on one side before her body turns there and she walks
 const CATCH = 14;              // px between her knuckles and the cursor: she has it
 const _s = new THREE.Vector3(), _g = new THREE.Vector3(), _k = new THREE.Vector3();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -27,6 +28,7 @@ export class HandHold {
     this.near = 0; this.armed = true; this.coolUntil = 0;
     this.p = null; this.vx = 0; this.vy = 0; this.still = 0; this.swing = 0; this.far = 0; this.gap = null;
     this.away = null; this.walk = 0; this.glanceAt = 0; this.toYou = false;
+    this.stay = 0; this.stayDir = 0;                            // how long your hand has been out of easy reach, always on that side
     this.bad = 0; this.good = 0; this.last = null;             // seconds your hand has been out of her reach / within it; her hand's last goal
   }
 
@@ -35,7 +37,7 @@ export class HandHold {
   // the brain waits (her task keeps its place) while she is busy with your hand
   get holdsBrain() { return this.state === 'reach' || this.state === 'hold'; }
 
-  go(state, now) { this.state = state; this.bad = this.good = 0; if (state === 'notice' || state === 'offer') this.last = null; this.since = now; this.c.log('hand', { state, side: this.side }); }
+  go(state, now) { this.state = state; this.bad = this.good = this.stay = 0; if (state === 'notice' || state === 'offer') this.last = null; this.since = now; this.c.log('hand', { state, side: this.side }); }
   screen(v) { return [v.x * this.c.ppm(), this.c.world.h - v.y * this.c.ppm()]; }
   knucklePx(side) {
     const k = this.c.upper.knuckle(this.c.av(), side); if (!k) return null;
@@ -147,7 +149,7 @@ export class HandHold {
         this.still = 0; this.swing = 0; this.far = 0;
         this.go('hold', now);
       } else if (out > L * 0.15 && t > 0.8) this.follow(dt, P, shx, shy, L, 0.5);   // just out of reach: a step closer
-      else this.stopWalk();
+      else { this.stay = 0; this.stopWalk(); }
       return;
     }
 
@@ -161,7 +163,7 @@ export class HandHold {
     const speed = Math.hypot(this.vx, this.vy);
     if (!P || (speed > 750 && this.gap > 20)) { this.letGo(Math.random() < 0.5 ? 'wave' : 'pout', now); return; }
     this.far = out > L * 0.75 ? this.far + dt : 0;
-    if (this.far > 0.3) { this.letGo('wave', now); return; }
+    if (this.far > (this.walk ? 2 : 0.3 + STAYS.hold)) { this.letGo('wave', now); return; }           // (time enough to turn and come along)
     // moved sideways: she walks along, at your pace
     if (brain.pose === 'stand' || brain.pose === 'lean') this.follow(dt, P, shx, shy, L, 1);
     // kept still: she swings your hands, gently
@@ -193,13 +195,16 @@ export class HandHold {
     const b = this.c.body, brain = this.c.brain(), d = P.x - shx, dir = Math.sign(d), far = Math.abs(d);
     const n = b.walkNatural || b.walkSpeed, at = (k) => Math.sqrt(Math.max(0, (k * L) ** 2 - (P.y - shy) ** 2));
     const easy = Math.max(L * 0.3, at(0.88));                        // sideways reach with the arm nearly straight
-    if (!this.walk && far > Math.max(easy + L * 0.1, at(1.02))) this.walk = dir;
+    // only if it stays out there on that side: a cursor that circles her turns her eyes and her head, not her body
+    const gone = far > Math.max(easy + L * 0.1, at(1.02)); this.stay = gone && dir === this.stayDir ? this.stay + dt : 0; this.stayDir = dir;
+    if (!this.walk && gone && this.stay > STAYS[this.state === 'hold' ? 'hold' : 'reach']) this.walk = dir;
     if (this.walk && (far < easy * 0.85 || dir !== this.walk)) this.walk = 0;
     if (this.walk && b.room(this.walk) < 3) this.walk = 0;               // the end of the window: she stops there
     if (!this.walk) { this.stopWalk(); return; }
     if (brain.pose === 'lean') { brain.pose = 'stand'; brain.leanDir = 0; }
-    const want = clamp(Math.abs(this.vx) + (far - easy) * 4, n * 0.55, n * 2.1) * scale;
-    b.ledSpeed = b.ledSpeed ? b.ledSpeed + (want - b.ledSpeed) * Math.min(1, dt * 5) : n * 0.55;
+    const turned = clamp(Math.sin(this.c.anim().yaw * this.walk) / 0.85, 0, 1);               // (no faster than she has turned that way: no sliding sideways)
+    const want = clamp(Math.abs(this.vx) + (far - easy) * 4, n * 0.55, n * 2.1) * scale * (0.25 + 0.75 * turned);
+    b.ledSpeed = b.ledSpeed ? b.ledSpeed + (want - b.ledSpeed) * Math.min(1, dt * 5) : n * 0.15;
     b.walkTarget = null; b.walkDir = this.walk;
   }
   stopWalk() { const b = this.c.body; this.walk = 0; if (b.ledSpeed) { b.ledSpeed = 0; b.walkDir = 0; } }
@@ -230,6 +235,8 @@ export class HandHold {
   lookAt(now) {
     if (this.away) return { yaw: this.away.yaw, pitch: 0.05, w: 1 };
     if (!this.active || !this.p) return null;
+    // (your hand moves off: her eyes go with it, no glance at you now)
+    if (this.stay > 0 || Math.hypot(this.vx, this.vy) > 150) { this.toYou = false; this.glanceAt = Math.max(this.glanceAt, now + 1500); }
     if (now > this.glanceAt) { this.toYou = !this.toYou && this.state === 'hold'; this.glanceAt = now + (this.toYou ? 1500 + Math.random() * 1500 : 2500 + Math.random() * 3000); }
     return this.toYou && this.state === 'hold' ? { yaw: 0, pitch: -0.05, w: 0.9 } : { at: this.p, w: 1 };
   }

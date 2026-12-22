@@ -126,9 +126,9 @@ def hang(model, how):
     return model, e
 
 
-def hang_all(models, how, check):
+def hang_all(models, how, check, jobs=2):
     rows, none = [], []
-    with ThreadPoolExecutor(6) as pool:
+    with ThreadPoolExecutor(jobs) as pool:
         for model, e in pool.map(lambda m: hang(m, how), models):
             n = os.path.basename(model)[:-4]
             if 'rows' not in e:
@@ -163,11 +163,11 @@ def main():
     def check(name, good, detail=''):
         ok.append(good); print(f"  {'PASS' if good else 'FAIL'}  {name}" + (f'   ({detail})' if detail else ''), flush=True)
     if a.hang:
-        hang_all(a.model or [p for p, _t, _a in cfg.models()], 'before' if a.before else 'after', check)
+        hang_all(a.model or [p for p, _t, _a in cfg.models()], 'before' if a.before else 'after', check, a.jobs)
         print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})"); sys.exit(not all(ok))
     if a.moves:
         model = (a.model or ['models/mate-engine/aldina.vrm'])[0]
-        with ThreadPoolExecutor(4) as pool:
+        with ThreadPoolExecutor(min(a.jobs, 2)) as pool:
             (o0, e1), (o1, e3), (n0, e2), (n1, e4) = pool.map(lambda x: film(model, *x), (('today', 0), ('today', 1), ('new', 0), ('new', 1)))
         old, new, e1, e2 = {**o0, **o1}, {**n0, **n1}, e1 + e3, e2 + e4
         for name in ('sitfloor', 'dangle'):
@@ -204,6 +204,14 @@ def main():
             rest = {k: v for k, v in e['restless'].items() if k != 'other'}
             check('comes to rest when she leans and tilts her head, too', all(v <= 1 for v in rest.values()), ', '.join(f'{k} {v} px' for k, v in rest.items()))
             check('nothing deeper in her than before', e['deep_new'][0] <= max(1.0, e['deep_today'][0] + 0.3), f"{e['deep_today'][0]} -> {e['deep_new'][0]} px")
+            for move, w in ((m, e['whip'][m]) for m in ('turn', 'land')):
+                long, up = e['whip']['long'], {k: w[k] for k in ('skirt', 'hair') if k in w}
+                print(f'    {move}: ' + ', '.join(f"{k} ({long[k]} cm) up {x['up']} cm, calm after {x['calm']} s" for k, x in up.items()) + (f", hair in front {w['front']} cm" if 'front' in w else ''))
+                check(f'{move}: skirt and long hair do not whip up', all(x['up'] <= (10 if k == 'skirt' else 12) and x['calm'] <= 1 for k, x in up.items()), ', '.join(f"{k} {x['up']} cm" for k, x in up.items()))
+                if 'front' in w:
+                    check(f'{move}: long hair stays behind her', w['front'] <= 10, f"{w['front']} cm")
+            if 20 <= e['whip']['long']['skirt'] <= 36:
+                check('a short skirt still swings', e['whip']['turn']['skirt']['top'] >= 8, f"{e['whip']['turn']['skirt']['top']} cm")
             check('cheap', e['cost']['new']['72'] <= max(12, e['cost']['today']['72'] * 1.3), f"{e['cost']['new']['72']} ms per second at 72 fps, today {e['cost']['today']['72']}")
     print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})")
     sys.exit(not all(ok))

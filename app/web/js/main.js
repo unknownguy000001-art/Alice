@@ -725,7 +725,7 @@ function testCommand([cmd, a, b, ...more]) {
     lastActivity = performance.now(); return;
   }
   if (cmd === 'springs') {
-    if (a === 'bench') import('./springbench.js').then((m) => { send('evt', { kind: 'springs', ...m.bench(av, PPM, b) }); prevRoot.copy(av.root.position); hairOf = null; })
+    if (a === 'bench') Promise.all([import('./springbench.js'), import('./whipbench.js')]).then(([m, w]) => { const whip = w.whip(av); if (b === 'whip') { send('evt', { kind: 'springs', whip }); return; } send('evt', { kind: 'springs', ...m.bench(av, PPM, b), whip }); prevRoot.copy(av.root.position); hairOf = null; })
       .catch((e) => send('error', { where: 'springbench', msg: String(e?.stack || e) }));
     else if (a === 'hang') import('./hangbench.js').then((m) => { const { img, ...r } = m.hang(av, b || ''); send('evt', { kind: 'hang', ...r }); send('picture', { data: img }); prevRoot.copy(av.root.position); hairOf = null; })
       .catch((e) => send('error', { where: 'hangbench', msg: String(e?.stack || e) }));
@@ -857,7 +857,7 @@ function lookTarget(now) {
   const off = { yaw: 0, pitch: 0, w: 0 };
   if (!live || brain.asleep || !headAt || body.state === 'climb' || body.state === 'hang' || body.state === 'pull') return off;
   const hl = hands.lookAt(now);                // your hand in hers: at it, at you, or (hmph) away
-  if (hl) return hl.at ? { ...lookYawPitch(hl.at.x, hl.at.y), w: hl.w * live } : { yaw: hl.yaw - (hands.away ? 0 : anim.yaw), pitch: hl.pitch, w: hl.w * live };
+  if (hl) return hl.at ? { ...lookYawPitch(hl.at.x, hl.at.y), w: hl.w * live, eyes: true } : { yaw: hl.yaw - (hands.away ? 0 : anim.yaw), pitch: hl.pitch, w: hl.w * live };
   if (gaze && now > gaze.until) gaze = null;
   if (gait.leads !== null) return { yaw: 1.15 * gait.dir - anim.yaw, pitch: 0.04, w: live, leads: gait.leads };    // about to walk: where she is going
   let w = { held: 0.7, air: 0.5, fly: 0.5 }[body.state] ?? (body.walkDir ? 0.4 : brain.pose === 'stand' ? 1 : 0.9);
@@ -866,7 +866,7 @@ function lookTarget(now) {
   if (there) return { ...lookYawPitch(...there), w: Math.max(w, 0.6) * live };       // (asked to: also while a clip plays)
   const recent = cursor && (now - cursor.t < 6000 || hovering);
   if (L.look_at_cursor && recent) {
-    return { ...lookYawPitch(cursor.x, cursor.y), w: w * live };
+    return { ...lookYawPitch(cursor.x, cursor.y), w: w * live, eyes: true };
   }
   if (!L.glances || body.state !== 'ground') return off;
   // the cursor is still: look around now and then, often back at you
@@ -957,6 +957,7 @@ function springStep(dt, walking) {
   }
   _hd.subVectors(p, prevRoot);
   const felt = body.state === 'air' || body.state === 'fly' ? Math.max(0.7, LIFE.hair_motion) : LIFE.hair_motion;
+  sp.upright = brain.pose === 'stand' && !brain.asleep && (body.state === 'ground' || body.state === 'air' || (body.state === 'held' && !body.snap)) && !/^(sit|sleep|lie|floor|stand_up)/.test(anim.shotName || anim.loopName || '');       // (springs.js, WHIP)
   sp.setLevel(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : body.state === 'held' ? 3 : 0);
   // (a change of size moves her only in metres, not on the screen; a jump across the screen: they feel none of it)
   sp.update(dt, _hd, clampN(felt, 0, 1), rescaled || _hd.length() > H / PPM,
@@ -1081,15 +1082,16 @@ function checkGrip() {
 }
 
 // The tests' trace (tools/walktest.py): her walking, frame by frame, sent in parts.
+let softTurn = false;
 let slow = 1, trace = null, strip = null, armBench = null;
 // test:arms: her hands and a made-up cursor (armbench.js)
 async function armTest(label, phases) {
   const { ArmBench } = await import('./armbench.js'), mouse = (type, x, y) => canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }));
   const was = { S, look: LIFE.look_at_cursor }, x0 = body.x, floor = world.h; let last = [0, 0];
-  armBench = new ArmBench({ av, H, ppm: PPM, chest: () => [hipsAt[0], hipsAt[1] - H * 0.16], head: () => headAt, hand: (s) => hands.knucklePx(s),
+  armBench = new ArmBench({ yaw: () => [anim.yaw, body.state === 'ground' && !gait.mode && !anim.shotName?.startsWith('land'), (anim.look.ey ?? 0) + anim.yaw, anim.look.yaw + anim.yaw], av, H, ppm: PPM, chest: () => [hipsAt[0], hipsAt[1] - H * 0.16], head: () => headAt, hand: (s) => hands.knucklePx(s),
     cursor: (x, y) => { last = [x, y]; cursor = { x, y, t: performance.now() }; mouse('mousemove', x, y); }, press: (x, y) => { last = [x, y]; mouse('mousedown', x, y); if (press) press.t -= 1000; }, release: () => mouse('mouseup', ...last), clip: () => anim.shotName || `${anim.loopName} ${hands.active ? hands.state : ''}`,
     only: (look, hold, pats) => { LIFE.look_at_cursor = look; S = { ...was.S, interact: { ...was.S.interact, hand_holding: hold, head_pat: pats, shy_hover: pats, window_sit_drag: false, edge_hide_drag: false, random_messages: false } }; },
-    settle: () => { if (hands.active) hands.letGo(null); cursor = null; mouseAt = null; hovering = false; hoverReactAt = 0; brain.holdUntil = performance.now() + 60000; if (body.state !== 'ground') { body.place(x0, floor); body.state = 'ground'; body.platform = 'floor'; } },
+    settle: () => { if (hands.active) hands.letGo(null); hands.coolUntil = 0; hands.armed = true; cursor = null; mouseAt = null; hovering = false; hoverReactAt = 0; brain.holdUntil = performance.now() + 60000; if (body.state !== 'ground') { body.place(x0, floor); body.state = 'ground'; body.platform = 'floor'; } },
     done: (res, img) => { S = was.S; LIFE.look_at_cursor = was.look; armBench = null; cursor = null; if (hands.active) hands.letGo(null); send('evt', { kind: 'arms', model: av.info?.name, res }); if (img) send('picture', { data: img }); } }, label, phases);
 }
 function stripStep(dt, cx, cy) {
@@ -1223,7 +1225,10 @@ function frame(now) {
   const face = faceFor(walking), fk = JSON.stringify(face);
   if (fk !== faceKey) { faceKey = fk; anim.setFace(face); }
   cutStep(dt);
-  anim.update(dt, { swing: 0, yaw: yawFor(body.state, walking), yawSet: gait.yaw, yawRate: sleepy ? 1.8 : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose, tired: now < tired.until && !brain.asleep ? tired.level : 0,
+  // following your hand her body turns slowly, and back again (a walk of her own: gait.js); sliding on as she lands is no walk to turn for
+  const slid = walking && !body.walkDir && !!anim.shotName?.startsWith('land'), yawTo = yawFor(body.state, walking && !slid);
+  if (body.ledSpeed) softTurn = true; else if (gait.mode || body.state !== 'ground' || Math.abs(yawTo - anim.yaw) < 0.01) softTurn = false;
+  anim.update(dt, { swing: 0, yaw: yawTo, yawSet: gait.yaw, yawRate: sleepy ? 1.8 : softTurn ? 2.4 : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose, tired: now < tired.until && !brain.asleep ? tired.level : 0,
     sway: sw, swayHips: body.state === 'air' || body.state === 'fly', look: lookTarget(now), groove: grooveStep(dt, walking) });
 
   // place the model; world position follows the screen so spring bones feel the motion

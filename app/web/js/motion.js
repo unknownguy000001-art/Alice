@@ -420,7 +420,8 @@ export class Animator {
     const L = this.look, lt = ctx.look || { yaw: 0, pitch: 0, w: 0 };
     // lt.leads (seconds since she decided to go there, gait.js): her eyes are there at once, her head follows a moment later
     const leads = lt.leads ?? null, k = Math.min(1, dt * (leads === null ? 5 : leads < 0.07 ? 0 : 7)), kw = Math.min(1, dt * (leads === null ? 3 : 7));
-    const ke = leads === null ? k : Math.min(1, dt * 30), ly = clamp(lt.yaw, -1.1, 1.1), lp = clamp(lt.pitch, -0.6, 0.6);
+    // lt.eyes: something she follows with her eyes (your cursor): they are there first, her head comes after
+    const ke = leads !== null ? Math.min(1, dt * 30) : lt.eyes ? Math.min(1, dt * 18) : k, ly = clamp(lt.yaw, -1.1, 1.1), lp = clamp(lt.pitch, -0.6, 0.6);
     L.yaw += (ly - L.yaw) * k; L.pitch += (lp - L.pitch) * k; L.w += ((lt.w || 0) - L.w) * kw;
     L.ey = (L.ey ?? L.yaw) + (ly - (L.ey ?? L.yaw)) * ke; L.ep = (L.ep ?? L.pitch) + (lp - (L.ep ?? L.pitch)) * ke;
     L.ew = (L.ew ?? L.w) + ((lt.w || 0) - (L.ew ?? L.w)) * (leads === null ? kw : ke);
