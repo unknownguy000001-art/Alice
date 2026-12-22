@@ -78,18 +78,17 @@ The whole text is private (`~/.config/alice/vision.md`). What it decides for the
   (`providers.py`), but only this one is built, beside the pretend mind for tests; a local model comes in round 4.9.
 - **2026-12-22 The free amount** is 10,000 neurons a day. Requests stay under about 2,500 tokens, actions included. The chat box
   shows what is left today; when it runs out she says so in a short line and never freezes.
-- **2026-12-22 She can use every action and mood in `act.js`, nothing else:** no shell, no files, no other apps.
+- **2026-12-22 She can use every action and mood in `act.js`** and the fixed, safe tools of `parts/control` (apps, music, windows); never a shell, never files.
 - **Keys:** `~/.config/alice/secrets.env` (chmod 600), `ALICE_CF_ACCOUNT_ID` and `ALICE_CF_API_TOKEN`. Only the app loads them:
   never read, printed or logged by anyone else, never in the repo or settings.toml.
-- **Language:** she answers in the user's language.
+- **Language:** she speaks Japanese, with English subtitles, whatever language the user writes in.
 - **What she may send:** what the user types, the app class (never for private apps), idle time, time of day. New on 2026-12-22
-  (round 4.1): what kind of app that is ("a terminal"), her own pose, place and tiredness, and which moves are possible. Off by
-  default: window titles, song titles, notification texts. Never in Phase 4: screenshots, the clipboard.
-- **2026-12-22 Her own life (round 4.1b):** she plans what she does next by herself, at most 80 of the 200 requests a day, a slider for how active.
+  (round 4.1): what kind of app that is ("a terminal"), her own pose, place and tiredness, and which moves are possible. Since
+  the vision also the window title and the song, never of a private app. Never: notification texts, screenshots, the clipboard.
+- **2026-12-22 Her own life (round 4.1b):** she plans what she does next by herself, with a slider for how active.
   Newly sent, also without the user typing: her place, pose and tiredness, her last moves, the time, the app class and kind, what has just
-  happened (back after n minutes, another app, music started or stopped, evening). Never a title, never a private app. Nothing while they are away.
-- **2026-12-22 We stop at 9,500 neurons a day,** chat included.
-- **Cap:** 200 requests a day, hard. It comes before the free amount is used up: 200 of the largest requests are ~6,100 neurons.
+  happened (back after n minutes, another app, music started or stopped, evening). Never a private app. Nothing while they are away.
+- **2026-12-22 We stop at 9,500 neurons a day,** chat included. It is the only cap.
 - **2026-12-22 Memory:** SQLite in `~/.local/share/alice/`, a file for each personality, no new packages. With each message up to 6 facts, 2 old
   messages of the user and the last exchanges go to Cloudflare, also when she speaks first; nothing else of it. Nothing from private apps.
   The user can see, change and delete everything; deleted means gone from the file. Only what is in it counts as a memory.

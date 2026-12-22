@@ -36,3 +36,5 @@ in the archived `PROGRESS.md` and phase reports (`docs/archive/`).
 - 2026-12-22 · `polish-feel` · Movement, step 1: `tools/motiongen` and 12 takes; walking by clips (`gait.js`), Moves tab rows, `tools/walktest.py`, `tools/showtest.py`.
 - 2026-12-22 · `polish-feel` · Movement, step 1.5, approved: hair and clothes with weight (`springs.js`), calm long skirts, hands stay out of her, clean model switches, skirt tucked in while she floats; sliders per model, `tools/springtest.py`, `armtest.py`, `switchtest.py`.
 - 2026-12-22 · `mind-4.1` · 4.1 to 4.1f: chat, plain-word answers with a tag, her own life, quick reactions, memory (SQLite), mood, speaking first, personality switch; `tools/mindtest.py`.
+- 2026-12-22 · `polish-feel` · Solid body part 1: she follows the cursor, takes the hand on its side; `tools/quick.py`.
+- 2026-12-23 · `main` · The vision's rules; her mind and the new body in one place; `main.js` split into ten parts with a plug-in place (`parts/`); tests stay on the desktop they were started from.
