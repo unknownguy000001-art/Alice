@@ -323,6 +323,7 @@ class Alice:
             ms = cfg.models()
             if ms:
                 self.settings['avatar']['model'] = random.choice(ms)[0]    # this run only; the file keeps yours
+                self.own_model_settings()
         if not back:
             self.model = self.model_url('file://' + os.path.join(cfg.ROOT, 'models', 'samples', 'VRM1_Constraint_Twist_Sample.vrm'))
         boot = {'settings': self.settings, 'model': self.model, **({'back': back} if back else {})}
@@ -565,7 +566,7 @@ class Alice:
     def change(self, changes):
         """Write settings (all of them or none) and apply them. A refusal is shown on the panel."""
         try:
-            done = cfg.set_values(changes)
+            done = cfg.set_values(changes, self.settings['avatar']['model'])
         except (OSError, KeyError, ValueError, TypeError) as e:
             why = e.args[0] if isinstance(e, (ValueError, TypeError)) and e.args else str(e)
             keys = [f'{s}.{k}' for s, k, _v in changes]
@@ -905,6 +906,13 @@ class Alice:
                 return f.read()
         except OSError:
             return None
+
+    def own_model_settings(self):
+        """the settings kept for each model (hair weight, ...), for the model she wears now"""
+        try:
+            cfg.for_model(self.settings)
+        except (OSError, ValueError) as e:
+            self.log('error', where='settings', msg=f'model_choices.toml: {e}')
 
     def reload_settings(self):
         old = self.settings

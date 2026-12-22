@@ -734,15 +734,20 @@ export class Panel {
       grid.replaceChildren(...this.models.map((m) => {
         const pic = m.thumb ? h('img', { src: m.thumb, alt: '', draggable: false }) : h('span', { class: 'nopic' }, icon('models'));
         return h('button', { class: `model${m.path === cur ? ' on' : ''}${m.error ? ' broken' : ''}${this.loading === m.path ? ' loading' : ''}`, disabled: !!m.error, title: m.error ? `Can’t be used: ${m.error}` : m.path, t: `model:${m.path}`,
+          onpointerenter: () => { about(m); }, onpointerleave: () => { about(); },
           onclick: () => { if (m.path === this.rel(this.get('avatar.model'))) return; this.loading = m.path; this.save('avatar.model', m.path); this.say(`${m.title} …`); } },
-        pic, h('b', {}, m.title), h('small', {}, m.error ? 'damaged file' : m.author || 'author unknown'));
+        pic, h('b', {}, m.check && h('i', { class: `dot ${m.check.level}` }), m.title), h('small', {}, m.error ? 'damaged file' : m.author || 'author unknown'));
       }));
       if (!this.models.length) grid.replaceChildren(h('p', { class: 'none' }, 'No .vrm files in the models folder yet.'));
-      const m = this.models.find((x) => x.path === cur);
+      about();
+    } };
+    // about the model under the pointer, else the one she wears
+    const about = (m = this.models?.find((x) => x.path === this.rel(this.get('avatar.model')))) => {
       info.replaceChildren(...(m && !m.error ? [h('b', {}, m.title), h('span', {}, [m.author && `by ${m.author}`, m.version && `version ${m.version.replace(/^v/i, '')}`].filter(Boolean).join(', ')),
         h('span', {}, `VRM ${m.vrm} · ${m.tris.toLocaleString('en')} triangles · ${(m.size / 1e6).toFixed(0)} MB`),
-        h('span', { class: 'lic' }, m.licence && h('i', {}, m.licence), (m.allows || []).map(([what, ok]) => h('i', { class: ok ? 'yes' : 'no' }, `${ok ? '✓' : '✕'} ${what}`)))] : []));
-    } };
+        h('span', { class: 'lic' }, m.licence && h('i', {}, m.licence), (m.allows || []).map(([what, ok]) => h('i', { class: ok ? 'yes' : 'no' }, `${ok ? '✓' : '✕'} ${what}`))),
+        m.check && h('div', { class: 'check', t: 'model-check' }, h('b', {}, 'Model check'), m.check.rows.map((r) => h('div', {}, h('i', { class: `dot ${r.level}`, title: r.level }), h('span', {}, r.what), h('span', {}, r.value), r.text && h('small', {}, r.text))))].filter(Boolean) : []));
+    };
     this.rows.push(one); one.update();
     if (!this.models) this.c.send('panel-do', { name: 'models' });
     return h('div', {}, grid, info);

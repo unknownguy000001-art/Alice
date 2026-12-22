@@ -7,7 +7,9 @@ The handoff file. At the end of every round: replace what is finished here (each
 
 - `main` has Phases 0–3. Phase 4 (Mind) is paused: planned (`docs/phase4-plan.md`), nothing built; next there: round 4.1.
 - **Polish phase, branch `polish-feel` (not pushed, not merged), round 1: movement**, in steps; stop after each for the user's look.
-  1. **Walking: built, waiting for the user's live look** (`python3 tools/showtest.py walk`, only after their "go").
+  1. Walking: done, approved by the user (2026-12-22).
+  1.5 **Hair and clothes with weight: built, waiting for the user's live look** (`python3 tools/showtest.py hair`, only after their "go").
+     Once approved: remove the "today" way from `springs.js` (`setToday`, `updateToday`) and its use in the bench and the tests.
   2. Standing: pick 6-8 calm idles that match in style, Mate Engine's idle 3 (`PET_IDLE/PET_IDLE_3.vrma`) among them; **show the list
      before changing `animations.json`**; hold each 20-40 s, the others are rare extras. Planted feet with leg IK (`ik.js`) while idles
      blend, released smoothly.
@@ -21,13 +23,14 @@ Found in step 1:
   first pose (both: step 2, feet).
 - About one walk in four uses another walk clip by chance (Casual, Upright, Jog, by their weights): they join the start clip less well.
 - Old, not from this step: a pop of ~12 px while she gets up from the floor, ~43 px once after a flight.
-- Not run since the change, because they are visible or use the mouse: acttest, hosttest, sensetest (live part), blendtest, handtest,
+- Raiden's hair bones have no readable names (`joint_?_0_1`): they keep the model's motion. `white-hair-top-hat-girl` has no springs at all.
+- Not run since step 1, because they are visible or use the mouse: acttest, hosttest, sensetest (live part), blendtest, handtest,
   climbtest, sittest, edgetest, movetest.
 
 ## Last test results
 
-- 2026-12-22 (walking): walktest 29/29, sensetest --rules 94/94, paneltest --static 5/5; climbing a screen side, hanging, sitting,
-  flying and peeking checked unseen on two models, no errors.
+- 2026-12-22 (walking, hair): walktest 29/29, springtest 37/37 on 7 models, sensetest --rules 94/94, paneltest --static 7/7; walking,
+  falling, being dragged, flying, sitting and hanging looked at in pictures (`springtest.py --moves`), no errors.
 - Fast suite, 2026-12-21 (after the sound fix): sensetest 162/162, hosttest 31/31, acttest 20/20, soundcheck 140/140,
   privacy marker 0 hits.
 - Full suite, last run 2026-12-20 (end of Phase 2), all passed: clicktest 4/4, hosttest 18/18, paneltest 60/60,

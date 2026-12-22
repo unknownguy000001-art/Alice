@@ -168,6 +168,13 @@
 #panel .lic i { font-style: normal; }
 #panel .lic .yes { color: var(--ink); }
 #panel .lic .no { color: var(--bad); }
+#panel .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: #54c08a; }
+#panel .dot.yellow { background: #e8b93e; }
+#panel .dot.red { background: #ef6a5a; }
+#panel .check { margin-top: 10px; display: flex; flex-direction: column; gap: 3px; }
+#panel .check div { display: grid; grid-template-columns: 14px 9.5em 1fr; align-items: baseline; }
+#panel .check span + span { color: var(--ink); }
+#panel .check small { grid-column: 2 / -1; margin: 0 0 3px; }
 
 #panel footer { display: flex; align-items: center; gap: 14px; min-height: 20px; padding: 8px 18px; border-top: 1px solid var(--line); }
 #panel .toast { flex: 1; min-width: 0; color: var(--dim); }

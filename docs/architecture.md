@@ -18,7 +18,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `host.py` | layer surface, WebView, page bridge, input region (her box + the panel), world refresh and polls, screencast detection, settings watcher, tray actions, D-Bus control, page-crash recovery, JSON log |
 | `hypr.py`, `world.py`, `noctalia.py` | Hyprland sockets (requests, event stream); platforms from monitors/clients/layers; Noctalia's socket (never waits) |
 | `settings.py`, `panel.py` | defaults + user TOML merge with type checks, upgrades (`CHANGED`, `RETIRED`), paths; what is on the settings panel (15 tabs) |
-| `tray.py`, `models.py`, `memory.py` | tray (SNI + dbusmenu on Gio D-Bus, Do menus); model library in its own process; memory figures |
+| `tray.py`, `models.py` (+ `modelcheck.py`), `memory.py` | tray (SNI + dbusmenu on Gio D-Bus, Do menus); model library and model check in its own process; memory figures |
 | `senses.py` | **what she notices** (Phase 3): every sense reports here; `now()`, last 200 events, in memory only; `Private` / `Secrets` |
 | `media.py`, `laptop.py`, `idle.py` | MPRIS players (async) + notification monitor; charger, battery, temperature; away time (ext-idle-notify) |
 | `reactions.py` | checks `app/defaults/reactions.toml` with the user's file over it |
@@ -36,6 +36,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `react.js` | picks reactions to senses and plays them through `act.js`, within the strength limits |
 | `motion.js`, `clips.js`, `procedural.js`, `avatar.js` | `Animator` (mixer, cross-fades, dead blending, look-at, face, moods); FBX/VRMA retarget; code-made fallback poses; VRM 0.x/1.0 load |
 | `gait.js` | walking: turn, start, walk loop (and stop) as one motion; the clips move her; what the joins need is measured from the clips |
+| `springs.js` (+ `springbench.js`) | hair, skirt, sleeves, ribbons, ears, tails, accessories: steps the model's spring bones, with weight (`docs/animations.md`); the bench is for `tools/springtest.py` |
 | `ledge.js`, `ik.js`, `legs.js`, `upper.js` | hands on edges and pull-ups; two-bone IK; seated legs; upper-body overlay |
 | `handhold.js`, `blush.js`, `drape.js`, `talk.js` | hand holding; cheeks; hair and skirt lying on edges; speech bubbles |
 | `panel.js` (+ `panel.css`), `sheet.js` | the settings panel; contact sheets for `tools/clipsheet.py` |
@@ -43,11 +44,11 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 
 ## Data
 
-- Repo defaults (`app/defaults/`): `settings.toml` (164 options in 17 sections on 2026-12-22), `animations.json` (clip per state; its
+- Repo defaults (`app/defaults/`): `settings.toml` (167 options in 17 sections on 2026-12-22), `animations.json` (clip per state; its
   `_comment` explains every field), `messages.json` (her lines, English + Japanese), `reactions.toml` (16 reactions),
-  `sounds.json` (default pack).
+  `sounds.json` (default pack), `springs.json` (what a hanging part is, by its name).
 - User files: `~/.config/alice/` holds `settings.toml` (the source of truth), `reactions.toml`, `alarms.toml`,
-  `sound_choices.toml`, `state.json`, `sounds/<pack>/` (private packs; `_cache/` converted files). Log:
+  `sound_choices.toml`, `model_choices.toml` (hair and clothes weight, breeze per model), `state.json`, `sounds/<pack>/` (private packs; `_cache/` converted files). Log:
   `~/.local/state/alice/alice.jsonl` (previous run `.1`), stdout/stderr in `alice.out`. Caches: `~/.cache/alice/`.
   Pictures of her: `~/Pictures/Alice/`. Sound library: `~/Music/alice-sounds/`.
 

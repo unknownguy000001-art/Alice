@@ -35,6 +35,7 @@ python3 tools/acttest.py        # the command interface; fails if docs/actions.m
 python3 tools/hosttest.py       # tray, windows, settings watcher, main loop never stalls, page crashes
 python3 tools/memtest.py        # memory while idle and switching models (--resize: wheel and Size slider)
 python3 tools/walktest.py       # walking: foot sliding, speed, turn + start, interruptions; unseen (about 1 min)
+python3 tools/springtest.py     # hair and clothes on every model: same motion at 16-144 fps, calm, cost; unseen (1 min). --moves: pictures of her real moves
 python3 tools/soundcheck.py     # every file of every sound pack and action resolves and decodes
 python3 tools/paneltest.py --static   # every option is on exactly one panel tab (no mouse)
 ```

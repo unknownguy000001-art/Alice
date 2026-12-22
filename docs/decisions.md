@@ -30,6 +30,10 @@ A decision is changed only by the user. When one changes, edit its line and add 
   (the knee bend at the start of the clips stays). Stopping: no clip, a short clean stop as before. All takes stay on the Moves tab.
 - **2026-12-22 The clips move her, not the other way round** (`gait.js`): her place comes from the turn, start and stop clips' own
   travel, and in the walk loop from the foot on the ground, so her feet don't slide.
+- **2026-12-22 Walking approved** by the user after the live test.
+- **2026-12-22 Our own spring steps instead of three-vrm's** (`springs.js`): its update depends on the frame rate and most models have
+  gravity 0. Only hair, skirt, sleeves, ribbons, ears, tails and accessories get weight; a part whose name doesn't tell stays as the
+  model has it. Must work for any model; weights and breeze are kept per model.
 - **2026-12-20 Noctalia's bar state is polled every 250 ms in-process:** Noctalia has no event or hook for it.
 
 ## Awareness (Phase 3)

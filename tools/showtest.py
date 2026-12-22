@@ -2,6 +2,7 @@
 """Show her moves live, for judging them by eye. The rules for it: docs/conventions.md, "Live tests".
 
     python3 tools/showtest.py walk [--only right,left,short,poke] [--no-countdown]
+    python3 tools/showtest.py hair [--only stand,walk,turn,jump]           today and new, one after the other
 
 A 10 s countdown (notifications) to switch to an empty workspace; then a copy of her with your own settings (your Alice should be
 off) does every move three times: twice at normal speed, once in slow motion. A speech bubble says what comes. No mouse, no
@@ -13,7 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import lifetest  # noqa: E402
 from lifetest import events, run, wait_for  # noqa: E402
 
-OUT = os.path.join(ROOT, 'spike', 'results', 'showtest')
+OUT = os.path.join(ROOT, 'spike', 'results', os.environ.get('SHOWTEST_OUT', 'showtest'))
 LOG, SETTINGS = os.path.join(OUT, 'alice.jsonl'), os.path.join(OUT, 'settings.toml')
 lifetest.OUT, lifetest.LOG, lifetest.SETTINGS = OUT, LOG, SETTINGS
 SLOW = 0.35
@@ -24,7 +25,15 @@ SHOWS = {'walk': {
     'left': ('To the left', 0.7, [(0, 'test:walk -{w}')], 5.5),
     'short': ('Just a little step', 0.5, [(0, 'test:walk 45')], 2.0),
     'poke': ('Poked while I turn', 0.5, [(0, 'stroll dir=right'), (0.8, 'test:click')], 2.5),
+}, 'hair': {
+    'stand': ('Standing', 0.5, [], 5),
+    'walk': ('Walk and stop', 0.35, [(0, 'test:walk 260')], 5.6),
+    'turn': ('Turn round', 0.5, [(0, 'test:walk 110'), (2.6, 'test:walk -110')], 4.4),
+    'jump': ('Jump and land', 0.5, [(0, 'test:jump 60')], 3),
 }}
+# what is compared, one after the other: (what the bubble adds, command)
+VERSIONS = {'hair': [('today', 'test:springs today'), ('new', 'test:springs new')]}
+SLOW_TOO = {'stand': False}                          # (nothing to see in slow motion)
 
 
 def note(text, ms=1500):
@@ -45,7 +54,7 @@ class Show:
         mine = os.path.expanduser('~/.config/alice/settings.toml')
         with open(mine if os.path.exists(mine) else os.path.join(ROOT, 'app', 'defaults', 'settings.toml')) as f:
             txt = f.read()
-        for k, v in {'wander': 'false', 'hotkey': '""', 'intro': 'false', 'random_messages': 'false', 'glances': 'false', 'look_at_cursor': 'false',
+        for k, v in {'wander': 'false', 'hotkey': '""', 'intro': 'false', 'random_messages': 'false', 'hand_holding': 'false', 'glances': 'false', 'look_at_cursor': 'false',
                      'night_start': '0', 'night_end': '0', 'to_music': 'false'}.items():
             txt = re.sub(rf'(?m)^{k} = [^#\n]*', f'{k} = {v} ', txt)
         txt = re.sub(r'(?m)^walk = ""', 'walk = "Walk (Mate Engine)"', txt)              # (else one of several walks, by chance)
@@ -73,19 +82,22 @@ class Show:
             if not wait_for(lambda: events('clips'), 40):
                 raise RuntimeError('she did not load')
             w, h = events('webgl')[0]['css']
-            top = int(h * 0.45)
+            top = int(h * (0.04 if a.show == 'hair' else 0.45))
             rec = None if GHOST else subprocess.Popen(['wf-recorder', '-y', '-g', f'0,{top} {w}x{h - top}', '-r', '72', '-c', 'libx264', '-p', 'preset=ultrafast', '-p', 'crf=20', '-x', 'yuv420p', '-f', path],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             time.sleep(1)
             for name in names:
                 says, x, steps, secs = shows[name]
-                for n in (1, 2, 3):
-                    k = SLOW if n == 3 else 1
+                for n, (how, first) in [(n, v) for n in (1, 2, 3) for v in VERSIONS.get(a.show, [('', '')])]:
+                    k = SLOW if n == 3 and SLOW_TOO.get(name, True) else 1
+                    if first:
+                        self.do(first)
+                    what = f'{how.upper()}. {says}' if how else says
                     self.do(f'test:place {w * x:.0f} {h - 1}'); self.do('test:hold 60')
                     time.sleep(0.6)
-                    self.do(f'say text="{says}: {n} of 3{", slow motion" if n == 3 else ""}"')
-                    print(f'  {says}: {n} of 3{" (slow motion)" if n == 3 else ""}', flush=True)
-                    time.sleep(3.2)
+                    self.do(f'say text="{what}: {n} of 3{", slow motion" if k != 1 else ""}"')
+                    print(f'  {what}: {n} of 3{" (slow motion)" if k != 1 else ""}', flush=True)
+                    time.sleep(2.2 if how else 3.2)
                     self.do(f'test:slow {k}')
                     for wait, cmd in steps:
                         time.sleep(wait / k)
@@ -94,6 +106,9 @@ class Show:
                         self.do(cmd.format(w=int(w * 0.36)))
                     time.sleep(secs / k)
                     self.do('test:slow 1')
+            if a.show == 'hair' and not a.only and not GHOST:         # the model check, to look at (the panel takes the keyboard while it is open)
+                print('  The Models tab: 9 s', flush=True)
+                self.do('settings tab=models'); time.sleep(9); self.do('settings close')
             errs = events(typ='error')
             print(f'errors: {len(errs)}', *[str(e.get('msg'))[:200] for e in errs[:3]])
         finally:

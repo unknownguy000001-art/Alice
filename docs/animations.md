@@ -24,6 +24,11 @@ Rule: clips first, code second (`docs/conventions.md`). Clip files are never com
   slow at first. A stop take fits one moment of her stride only; elsewhere it is blended in and her feet slide for ~0.2 s.
 - Per-model measurements are taken from the clips when a model loads: walk speed (planted foot, no sliding), standing and
   sitting hip heights, hang reach, the floor gap of lying clips.
+- **Hair and clothes** (`springs.js`): the model's spring bones in fixed steps of 1/72 s, so they move the same at 16 and at 144 fps.
+  `app/defaults/springs.json` says by name what a part is; those get weight (`TUNE`: real accelerations, the same on every model),
+  gravity all the time, softer tips, a breeze while she stands. What no name explains keeps the model's own numbers. Gravity that would
+  bend the rest shape is taken off, so standing she looks as she was modelled. Her legs and trunk are capsules measured from her mesh.
+  Weights and breeze are kept per model (`model_choices.toml`).
 - Code only places her: `ledge.js` (knuckles on edges, contact-anchored pull-ups and climb-downs), `legs.js` (seated legs
   on edges: knees together, small kicks, crossed ankles), `upper.js` (upper-body overlay), `drape.js` (hair and skirt
   lie on edges), `handhold.js`.

@@ -1,12 +1,12 @@
-"""Everything the Models tab shows about each .vrm in models/: title, author, versions, triangles, licence, and the
-thumbnail that the file carries itself (VRM metadata), made small.
+"""Everything the Models tab shows about each .vrm in models/: title, author, versions, triangles, licence, the model
+check (modelcheck.py), and the thumbnail that the file carries itself (VRM metadata), made small.
 
 Runs as its own process (python3 -m alice.models, JSON on stdout): files are up to 60 MB and pictures are decoded, and
 her main loop must not wait for that. Thumbnails are kept in ~/.cache/alice/thumbs, by file, size and date; a model
 without one gets a portrait that the page takes once she wears it (host.py save_portrait), kept in the same place."""
 import base64, hashlib, json, os, sys
 
-from . import settings as cfg
+from . import modelcheck, settings as cfg
 
 CACHE = os.path.join(os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache'), 'alice', 'thumbs')
 SIZE = 192                      # px (shown at 88 logical px, WebKit draws at 2x)
@@ -96,6 +96,7 @@ def describe(path):
         acc = j.get('accessors', [])
         out['tris'] = sum(acc[p['indices']]['count'] // 3 for m in j.get('meshes', []) for p in m['primitives'] if 'indices' in p)
         out['allows'], out['licence'] = _licence(meta, v1)
+        out['check'] = modelcheck.check(j, out['tris'])
         pic = thumb(full, j, at, image) if image is not None else None
         if not pic and os.path.isfile(portrait_path(full)):
             pic = portrait_path(full)

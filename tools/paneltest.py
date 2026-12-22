@@ -106,7 +106,27 @@ class PanelTest(hosttest.Host):
         run(['grim', '-s', '1.5', '-g', f'{x},{y} {min(1280, int(p[2]) + 250) - x}x{min(720, int(p[3]) + 10) - y}', os.path.join(OUT, f'{name}.png')])
 
     # --- 1 ---
+    def per_model(self):
+        """hair weight and so on are kept for each model, next to the settings file, which keeps its own values"""
+        import tempfile
+        was = os.environ.get('ALICE_SETTINGS')
+        with tempfile.TemporaryDirectory() as d:
+            os.environ['ALICE_SETTINGS'] = os.path.join(d, 'settings.toml')
+            try:
+                a, b = SAMPLE, 'models/other.vrm'
+                cfg.load(); cfg.set_value('life', 'hair_weight', 1.5); cfg.set_values([('life', 'breeze', 0), ('avatar', 'height', 200)], b)
+                one = cfg.load()[0]; cfg.set_value('avatar', 'model', b); two = cfg.load()[0]; cfg.set_value('avatar', 'model', a); back, errors = cfg.load()
+                got = [(s['life']['hair_weight'], s['life']['breeze'], s['avatar']['height']) for s in (one, two, back)]
+                with open(cfg.model_choices_path(), 'w') as f:
+                    f.write('[broken')
+                hurt, errs = cfg.load()
+                self.check('hair weight, clothes weight and breeze are kept for each model', got == [(1.5, 1.0, 200), (1.0, 0.0, 200), (1.5, 1.0, 200)] and not errors, str(got))
+                self.check('... and a broken file for them is reported, not fatal', len(errs) == 1 and hurt['life']['hair_weight'] == 1.0, str(errs)[:120])
+            finally:
+                os.environ.pop('ALICE_SETTINGS') if was is None else os.environ.update(ALICE_SETTINGS=was)
+
     def static(self):
+        self.per_model()
         base = cfg.defaults()
         every = {f'{s}.{k}' for s in base for k in base[s]}
         on = panel.described()

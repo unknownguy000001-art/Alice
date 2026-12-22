@@ -35,6 +35,8 @@ moving near her 46.2% at 35 fps.
   temperature 0.02 ms (both every 15 s), a window event 0.003 ms. One event through `react.js`: 0.5–1.1 µs.
 - Sound player process: 0.0% and 28 MB while silent; 3.9% with a sound every 0.5 s.
 - Her ear (`listen.py`): 1.8–2.2% of a core plus `parec`, only while an allowed app plays.
+- Hair and clothes (`springs.js`, `springtest.py`, 2026-12-22), ms of CPU per second: at 72 fps 13–33 (three-vrm's own update: 11–56), at
+  16 fps 4–24 (2–11: it did fewer steps there). Aldina: 14 at 72 fps (24), 7.5 at 16 fps (6.5).
 - Memory log: one read a minute in a thread (~23 ms per large process).
 - **Not measured yet:** the perftest table with every sense on and off (owed, see `docs/status.md`).
 

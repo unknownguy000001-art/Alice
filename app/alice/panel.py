@@ -98,8 +98,11 @@ TABS = [
                           ('life.eye_blend', 'Eyes', '', {'min': 0, 'max': 1, 'step': 0.05}),
                           ('life.glances', 'Looks around', 'When the cursor is still: around her, and at you.', {})]),
         ('Standing around', [('life.idle_switch_time', 'Another pose every', 'Divided by liveliness.', {'min': 3, 'max': 60, 'step': 1, 'unit': 's'}),
-                             ('life.idle_transition_time', 'Blend between poses', '', {'min': 0.2, 'max': 5, 'step': 0.1, 'unit': 's'}),
-                             ('life.hair_motion', 'Hair and skirt follow', 'How much of her movement they feel.', {'min': 0, 'max': 1, 'step': 0.05})]),
+                             ('life.idle_transition_time', 'Blend between poses', '', {'min': 0.2, 'max': 5, 'step': 0.1, 'unit': 's'})]),
+        ('Hair and clothes', [('life.hair_weight', 'Hair weight', 'Hair, ears and tail. Kept for each model. 0: as the model was made.', {'min': 0, 'max': 2, 'step': 0.05, 'unit': '×', 'ends': ['light', 'heavy']}),
+                              ('life.clothes_weight', 'Clothes weight', 'Skirt, sleeves, ribbons and accessories. Kept for each model.', {'min': 0, 'max': 2, 'step': 0.05, 'unit': '×', 'ends': ['light', 'heavy']}),
+                              ('life.breeze', 'Breeze', 'A light, uneven wind while she stands. Kept for each model.', {'min': 0, 'max': 2, 'step': 0.05, 'unit': '×', 'names': {0: 'none'}}),
+                              ('life.hair_motion', 'They follow her', 'How much of her movement they feel.', {'min': 0, 'max': 1, 'step': 0.05})]),
     ]),
     ('behaviour', 'Behaviour', 'What she does by herself, and when she sleeps.', [
         ('By herself', [WANDER, ACTIVITY,

@@ -183,7 +183,53 @@ def load():
         _merge(s, user, '', errors)
     except (OSError, tomllib.TOMLDecodeError) as e:
         errors.append(f'{p}: {e} (using defaults)')
+    load.shared = {(sec, k): s[sec][k] for sec, k in PER_MODEL}
+    try:
+        for_model(s)
+    except (OSError, ValueError) as e:
+        errors.append(f'{model_choices_path()}: {e} (using the values of settings.toml)')
     return s, errors
+
+
+# --- settings kept for each model: model_choices.toml next to settings.toml, whose own values are for models without a choice ---
+PER_MODEL = [('life', 'hair_weight'), ('life', 'clothes_weight'), ('life', 'breeze')]
+
+
+def model_choices_path():
+    return os.path.join(os.path.dirname(user_path()), 'model_choices.toml')
+
+
+def model_choices():
+    """{model: {key: number}} ({} if there is none). OSError, ValueError (broken)."""
+    try:
+        with open(model_choices_path(), 'rb') as f:
+            t = tomllib.load(f)
+    except FileNotFoundError:
+        return {}
+    keys = {k for _s, k in PER_MODEL}
+    return {m: {k: float(v) for k, v in c.items() if k in keys and isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)}
+            for m, c in t.items() if isinstance(c, dict)}
+
+
+def for_model(s):
+    """Put the choices for the model in `s` (avatar.model) into `s`."""
+    mine = {}
+    try:
+        mine = model_choices().get(s['avatar']['model'], {})
+    finally:
+        for sec, k in PER_MODEL:
+            s[sec][k] = mine.get(k, load.shared[(sec, k)])
+
+
+def _choose_for_model(model, values):
+    t = model_choices()                            # (a broken file is not overwritten: ValueError)
+    t.setdefault(model, {}).update(values)
+    p = model_choices_path()
+    with open(p + '.tmp', 'w') as f:
+        f.write('# How heavy hair and clothes are and how much breeze there is, for each model (settings panel, Life tab).\n')
+        for m, c in sorted(t.items()):
+            f.write(f'\n[{_toml_value(m)}]\n' + ''.join(f'{k} = {_toml_value(v)}\n' for k, v in c.items()))
+    os.replace(p + '.tmp', p)
 
 
 def _toml_value(v):
@@ -282,14 +328,21 @@ def _put(lines, section, key, value):
     raise KeyError(f'{section}.{key}')
 
 
-def set_values(changes):
+def set_values(changes, model=None):
     """Change settings in the user's file, [(section, key, value)], keeping comments and everything else as written
     (the panel and the tray write through this; the file stays the source of truth). All or nothing: the new text is
-    read back before it replaces the file. Returns the values as written."""
+    read back before it replaces the file. Returns the values as written.
+    PER_MODEL settings go to model_choices.toml, for `model` (else the one in the file)."""
     base = defaults()
-    changes = [(s, k, coerce(s, k, v, base)) for s, k, v in changes]
+    done = changes = [(s, k, coerce(s, k, v, base)) for s, k, v in changes]
     path = user_path()
-    load()                                         # makes sure the file exists and has every key
+    now, _errors = load()                          # makes sure the file exists and has every key
+    own = {k: float(v) for s, k, v in changes if (s, k) in PER_MODEL}
+    if own:
+        _choose_for_model(model or now['avatar']['model'], own)
+        changes = [c for c in changes if c[:2] not in PER_MODEL]
+        if not changes:
+            return done
     with open(path) as f:
         lines = f.read().splitlines()
     for s, k, v in changes:
@@ -303,7 +356,7 @@ def set_values(changes):
     with open(tmp, 'w') as f:
         f.write(text)
     os.replace(tmp, path)
-    return changes
+    return done
 
 
 def set_value(section, key, value):

@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Hair and clothes test: unseen, no mouse, no keyboard, no windows.
+
+    python3 tools/springtest.py [--model models/x.vrm ...] [--jobs 2] [--trace]      every model in models/ unless you name some
+    python3 tools/springtest.py --moves [--model models/x.vrm]      her real moves instead (walk, sit, lie, hang, fly, dragged, dropped):
+                                                                    pictures of today and new, and whether hair and skirt stay on the edge
+
+An invisible copy of her (ALICE_GHOST) wears each model and makes one made-up movement (stand, turn, walk, stop, jump, land:
+app/web/js/springbench.js) at 16, 36, 72 and 144 frames per second, with the springs as they are and as they were before
+2026-12-22 ("today"). Checked: the same motion at every frame rate, calm soon after a stop, still when she is still, her rest shape
+kept, nothing deeper in her legs and trunk than before, what it costs. All lengths in px at her size there."""
+import argparse, contextlib, json, os, re, sys
+from concurrent.futures import ThreadPoolExecutor
+import subprocess, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'app')]
+from lifetest import IGPU, run  # noqa: E402
+from alice import modelcheck, settings as cfg  # noqa: E402
+
+OUT = os.path.join(ROOT, 'spike', 'results', 'springtest')
+
+
+# (name, commands with the seconds after each, seconds between two pictures)
+MOVES = [('walk', [('test:place 500 {h}', 1.2), ('strip', 0), ('test:walk 230', 4.2)], 0.2), ('fall', [('test:place 700 500', 0), ('strip', 2.6)], 0.12),
+         ('drag', [('strip', 0), ('test:drag 170 5', 6.5)], 0.32), ('fly', [('test:hover 900 400', 0), ('strip', 4.2)], 0.2),
+         ('sitfloor', [('sitfloor seconds=20', 'sit_floor'), ('strip', 2.2)], 0.1), ('dangle', [('dangle seconds=20', 'sit'), ('strip', 4.2)], 0.2),
+         ('hang', [('hang to=bar', 'hang'), ('strip', 2.2)], 0.1)]
+
+
+def film(model, how, half):
+    """her real moves, unseen; pictures in OUT/moves-<how>/<move>.png"""
+    d = os.path.join(OUT, f'moves-{how}{half}')
+    os.makedirs(d, exist_ok=True)
+    for f in os.listdir(d):
+        os.remove(os.path.join(d, f))
+    drape, errors = {}, []
+    with her(model, d, jumps='true') as (do, find, log):
+        if 'error' in find('clips', 45):
+            return {}, ['she did not load']
+        time.sleep(1); do(f'test:springs {how}'); do('test:set life.breeze 0')
+        h = json.loads(next(x for x in open(log) if '"webgl"' in x))['css'][1] - 1
+        for name, steps, every in MOVES[4 * half:4 * half + 4 - half]:
+            do('test:hold ' + ('0' if name in ('sitfloor', 'dangle', 'hang') else '60')); seen = os.path.getsize(log); have = set(os.listdir(d))
+            for cmd, secs in steps:
+                do(f'test:strip {every} 20' if cmd == 'strip' else cmd.format(h=h))
+                if isinstance(secs, str):                  # until she does it
+                    end = time.time() + 14
+                    while time.time() < end and f'"loop": "{secs}"' not in open(log).read()[seen:]:
+                        time.sleep(0.2)
+                else:
+                    time.sleep(secs)
+            end = time.time() + 5
+            while time.time() < end and not (new := [f for f in os.listdir(d) if f.endswith('.png') and f not in have]):
+                time.sleep(0.2)
+            if new:
+                os.rename(os.path.join(d, new[0]), os.path.join(d, name + '.png'))
+            with open(log) as f:
+                f.seek(seen); rows = [json.loads(x) for x in f if x.startswith('{') and x.endswith('}\n')]
+            errors += [e.get('msg') for e in rows if e.get('type') == 'error']
+            on = [e['drape'] for e in rows if e.get('type') == 'stats' and e.get('drape')]
+            drape[name] = max(on) if on else None
+    return drape, errors
+
+
+@contextlib.contextmanager
+def her(model, d, **more):
+    log, st, unit = os.path.join(d, 'alice.jsonl'), os.path.join(d, 'settings.toml'), f'alice-sp-{os.getpid()}-{re.sub(chr(92) + "W+", "", os.path.basename(d))[-14:]}'
+    if os.path.exists(log):
+        os.remove(log)
+    txt = open(cfg.DEFAULTS).read()
+    for k, v in {'wander': 'false', 'hotkey': '""', 'intro': 'false', 'model': f'"{model}"', 'random_messages': 'false', 'hand_holding': 'false', 'night_start': '0', 'night_end': '0', 'height': '158',
+                 'sleep_after_idle': '0', 'look_at_cursor': 'false', 'glances': 'false', 'walk': '"Walk (Mate Engine)"', **more}.items():
+        txt = re.sub(rf'(?m)^{k} = [^#\n]*', f'{k} = {v} ', txt)
+    with open(st, 'w') as f:
+        f.write(txt)
+    run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={unit}', *IGPU, f'--setenv=ALICE_LOG={log}', f'--setenv=ALICE_SETTINGS={st}', f'--setenv=ALICE_UNIT={unit}',
+         '--setenv=ALICE_GHOST=1', f'--setenv=ALICE_PICTURES={d}', 'python3', os.path.join(ROOT, 'app', 'run.py')])
+
+    def find(kind, secs):
+        end = time.time() + secs
+        while time.time() < end:
+            for line in open(log) if os.path.exists(log) else []:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get('kind') == kind or (kind != 'clips' and e.get('type') == 'error'):
+                    return e
+            time.sleep(0.2)
+        return {'error': f'no {kind} event in {secs} s'}
+
+    def do(what):
+        run(['gdbus', 'call', '--session', '--dest', 'dev.alice.' + re.sub(r'[^A-Za-z0-9_]', '_', unit), '--object-path', '/dev/alice/Control', '--method', 'dev.alice.Control.Do', what], timeout=5)
+    try:
+        yield do, find, log
+    finally:
+        run(['systemctl', '--user', 'stop', unit], timeout=10)
+
+
+def one(model, trace=False):
+    d = os.path.join(OUT, re.sub(r'\W+', '-', os.path.basename(model)))
+    os.makedirs(d, exist_ok=True)
+    with her(model, d) as (do, find, _log):
+        e = find('clips', 45)
+        if 'error' not in e:
+            time.sleep(1); do('test:springs bench' + (' trace' if trace else ''))
+            e = find('springs', 60)
+        return model, e
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--model', nargs='*'); ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--trace', action='store_true')
+    ap.add_argument('--moves', action='store_true')
+    a = ap.parse_args()
+    ok = []
+
+    def check(name, good, detail=''):
+        ok.append(good); print(f"  {'PASS' if good else 'FAIL'}  {name}" + (f'   ({detail})' if detail else ''), flush=True)
+    if a.moves:
+        model = (a.model or ['models/mate-engine/aldina.vrm'])[0]
+        with ThreadPoolExecutor(4) as pool:
+            (o0, e1), (o1, e3), (n0, e2), (n1, e4) = pool.map(lambda x: film(model, *x), (('today', 0), ('today', 1), ('new', 0), ('new', 1)))
+        old, new, e1, e2 = {**o0, **o1}, {**n0, **n1}, e1 + e3, e2 + e4
+        for name in ('sitfloor', 'dangle'):
+            print(f'  {name}: ' + ('nothing to lie on' if not new.get(name) else f'deepest in what she is on: {(old.get(name) or [None])[0]} -> {new[name][0]} px'))
+            check(f'{name}: hair and skirt stay on it', bool(new.get(name)) and new[name][0] <= max(3, (old.get(name) or [0])[0]))
+        check('no errors', not e1 + e2, str((e1 + e2)[:2]))
+        print(f'  pictures: {OUT}/moves-today0, moves-today1, moves-new0, moves-new1')
+        print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})"); sys.exit(not all(ok))
+    models = a.model or [p for p, _t, _a in cfg.models()]
+    with ThreadPoolExecutor(a.jobs) as pool:
+        for model, e in pool.map(lambda m: one(m, a.trace), models):
+            print(f'== {model}')
+            if e.get('type') == 'error' or 'kinds' not in e:
+                check('measured', False, str(e.get('msg') or e.get('error'))[:300]); continue
+            print('   ', e['count'] or 'no springs', '| capsules, px:', e['body'], '| pairs and largest:', e['pairs'])
+            with_name = modelcheck.springs(cfg.vrm_json(os.path.join(ROOT, model))[0])[0]
+            check('the model check counts the same', with_name == e['count'], '' if with_name == e['count'] else f'{with_name}')
+            for k, r in e['kinds'].items():
+                n, t = r['new'], r['today']
+                print(f"    {k:9} swing {t['swing']:5} -> {n['swing']:5} px | from 144 fps, mean/most: 72 {n['72']} 36 {n['36']} 16 {n['16']} (today {t['72']} {t['36']} {t['16']}) | "
+                      f"calm after stop {t['stop']} -> {n['stop']}, landing {t['land']} -> {n['land']} | still {t['still']} -> {n['still']} | shape {t['shape']} -> {n['shape']} | breeze {e['breeze'][k]}")
+            for k in e['kinds']:
+                if a.trace and k in e['tip']:
+                    print(f'    {k} new  ', e['tip'][k]['new']); print(f'    {k} today', e['tip'][k]['today'])
+            print(f"    cost, ms per second: today {e['cost'].get('today')}, new {e['cost'].get('new')}; deepest in her {e['deep_today']} -> {e['deep_new']} px")
+            if not e['kinds']:
+                continue
+            tuned = {k: r['new'] for k, r in e['kinds'].items() if k != 'other'}
+            if not tuned:
+                continue
+            check('the same at 16, 36, 72 and 144 fps', all(n['16'][0] <= 0.5 and n['36'][0] <= 0.4 and n['72'][0] <= 0.2 for n in tuned.values()), 'mean difference in px, worst kind at 16 fps: ' + str(max(n['16'][0] for n in tuned.values())))
+            check('calm soon', all(n['stop'][0] <= 1.7 and n['land'][0] <= 2 and n['stop'][1] <= 3 for n in tuned.values()), 'at most ' + str(max(n['stop'][0] for n in tuned.values())) + ' s after a stop')
+            check('no wobble while she is still', all(n['still'] <= 0.3 for n in tuned.values()), str(max(n['still'] for n in tuned.values())) + ' px')
+            check('nothing deeper in her than before', e['deep_new'][0] <= max(1.0, e['deep_today'][0] + 0.3), f"{e['deep_today'][0]} -> {e['deep_new'][0]} px")
+            check('cheap', e['cost']['new']['72'] <= max(12, e['cost']['today']['72'] * 1.3), f"{e['cost']['new']['72']} ms per second at 72 fps, today {e['cost']['today']['72']}")
+    print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})")
+    sys.exit(not all(ok))
+
+
+if __name__ == '__main__':
+    main()

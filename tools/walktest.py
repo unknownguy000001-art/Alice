@@ -77,7 +77,7 @@ class Walk(lifetest.Life):
     def main(self, part):
         try:
             self.start()
-            for k in ('life.glances', 'life.look_at_cursor'):
+            for k in ('life.glances', 'life.look_at_cursor', 'interact.hand_holding'):
                 self.control(f'test:set {k} false')            # (her eyes rest: what they do is the walk's)
             self.pick(walk=WALK)                                # (else one of several, by chance)
             if part == 'b':

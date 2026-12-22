@@ -16,6 +16,7 @@ import { UpperBody } from './upper.js';
 import { HandHold } from './handhold.js';
 import { SitLegs } from './legs.js';
 import { Panel } from './panel.js';
+import { Springs } from './springs.js';
 import { Gait, solePoints, WALK_YAW } from './gait.js';
 
 let S = boot.settings;
@@ -64,12 +65,15 @@ let rect = { x: 0, y: 0, width: 0, height: 0 };        // her input box, logical
 let animDefs = { states: {} };
 try { animDefs = await (await fetch(new URL('app/defaults/animations.json', ROOT))).json(); }
 catch (e) { send('error', { where: 'animations.json', msg: String(e) }); }
+let springRules = null;                       // what a hanging part is, by its name (springs.js)
 let talk = null;                              // speech bubbles (talk.js), made once the bubble element exists
 try { talk = new Talk(bubble, await (await fetch(new URL('app/defaults/messages.json', ROOT))).json()); }
 catch (e) { send('error', { where: 'messages.json', msg: String(e) }); talk = new Talk(bubble, {}); }
 
+springRules = await (await fetch(new URL('app/defaults/springs.json', ROOT))).json();
+
 // --- avatar + sizes ---
-let av = null, anim = null, springDrag = 0;   // springDrag: see springDamp()
+let av = null, anim = null;
 // Life settings in effect: [life] as set, scaled down on battery (power_mode auto) or in saver mode.
 let power = { ac: true, full: true }, LIFE = null;
 function lifeProfile() {
@@ -80,6 +84,7 @@ function lifeProfile() {
 }
 function applyLife() {
   LIFE = lifeProfile();
+  av?.springs.set({ hair: LIFE.hair_weight, clothes: LIFE.clothes_weight, breeze: LIFE.breeze * Math.min(1, LIFE.liveliness) });
   if (anim) {
     anim.liveliness = LIFE.liveliness; anim.idleSwitch = LIFE.idle_switch_time; anim.idleFade = LIFE.idle_transition_time;
     anim.danceSwitch = S.dance.switch ? S.dance.switch_seconds : 0; anim.danceFade = S.dance.transition_seconds;
@@ -150,7 +155,7 @@ const headScale = () => (S.avatar.chibi ? CHIBI_HEAD : 1);
 // holds her (holdPoint), so that she stays put even if the page shows the new canvas size a frame before the picture.
 const BUFFER_MS = 200, BUFFER_GAP = 3000;
 const buf = { due: 1, timer: 0, css: '', made: 0, at: -1e9 };
-let rescaled = false;                                  // her size changed since the last frame (hairFollow)
+let rescaled = false;                                  // her size changed since the last frame (springStep)
 let drawn = false;                                     // while paused, the picture after a change of size (or the first after a crash) is still drawn
 function holdPoint() {
   const hangs = body.state === 'hang' || body.state === 'pull';
@@ -208,7 +213,8 @@ async function setModel(url) {
   const returns = !!back;
   const next = await loadAvatar(url);
   if (av) { anim?.dispose(); disposeAvatar(av.vrm); }
-  av = next; springDrag = 0;
+  av = next; av.springs = new Springs(av.vrm, springRules, av.height);
+  av.info.springs = av.springs.count();
   anim = new Animator(av.vrm, (k, d) => send('evt', { kind: k, ...d }));
   anim.onInterrupt = (d) => { if (S.debug?.jumps) cutLog = { ...d, px: 0, bone: null, at: 0, t: 0 }; };
   anim.force('fly', S.avatar.fly_clip);
@@ -654,12 +660,27 @@ on('command', (m) => {
 //   walk DX     walk DX px from where she is (right: +)
 //   trace S     S seconds of her walking, frame by frame: where she is, her turn, her soles on the screen, her look ('trace' events)
 //   strip S N   a picture of her every S seconds, N of them on one sheet (saved like a picture of her; ALICE_PICTURES: where)
+//   jump DX     a jump on the spot, DX px to the side
+//   drag DX S   picked up by the chest without a mouse, swung DX px to each side for S seconds, let go
 //   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
+//   springs today|new      hair and clothes as before 2026-12-22, or as now (to compare)
+//   springs bench         springbench.js: the same movement at 16, 36, 72, 144 frames per second ('springs' event)
 //   ui NAME     where that part of the settings panel is (a 'ui' event; panel.js probe)
 //   set KEY V    change a setting as the panel does (V: JSON)
 //   hold S      her brain does nothing for S seconds (she stays where she is: a hang goes on)
 //   wheel MS N N ..   mouse wheel over her, a notch every MS ms: -8 14 = 8 notches smaller, then 14 bigger (an 'evt' sized at the end)
 //   slide LO HI S END   the Size slider dragged up and down between LO and HI px for S seconds, let go at END ('sized')
+function testDrag(dx, secs) {
+  const x0 = rect.x + rect.width / 2, y0 = rect.y + rect.height * 0.4, t0 = performance.now();
+  pickGrab(x0, y0); body.grabAt(x0, y0);
+  const step = () => {
+    const t = (performance.now() - t0) / 1000; lastActivity = performance.now();
+    if (t >= secs || body.state !== 'held') { if (body.state === 'held') body.release(); sched.wake(); return; }
+    body.dragTo(x0 + dx * Math.sin(Math.max(0, t - 1) * 2.4) * Math.min(1, t), y0 - Math.min(1, t * 1.5) * H * 1.2);
+    sched.wake(); requestAnimationFrame(step);
+  };
+  step();
+}
 function testCommand([cmd, a, b, ...more]) {
   if (cmd === 'wheel') {
     const notches = [b, ...more].map(Number).flatMap((n) => Array(Math.abs(n)).fill(Math.sign(n)));
@@ -691,12 +712,24 @@ function testCommand([cmd, a, b, ...more]) {
   if (cmd === 'strip') { strip = { every: +a || 0.1, n: +b || 20, i: 0, t: 0, c: null }; return; }
   if (cmd === 'dead') { anim.deadBlend = a !== '0'; return; }
   if (cmd === 'drape') { av.drape.enabled = a !== '0'; return; }
+  if (cmd === 'jump') {
+    brain.abort('test'); anim.once('crouch', { fade: 0.12, fadeOut: 0.12 });
+    setTimeout(() => { const p = body.plat(body.platform); if (p && body.state === 'ground') body.jumpTo(p, body.x + (+a || 0)); sched.wake(); }, 260 / slow);
+    lastActivity = performance.now(); return;
+  }
+  if (cmd === 'springs') {
+    if (a === 'bench') import('./springbench.js').then((m) => { send('evt', { kind: 'springs', ...m.bench(av, PPM, b) }); prevRoot.copy(av.root.position); hairOf = null; })
+      .catch((e) => send('error', { where: 'springbench', msg: String(e?.stack || e) }));
+    else av.springs.setToday(a === 'today');
+    lastActivity = performance.now(); return;
+  }
   if (cmd === 'hold') { brain.abort('test'); brain.holdUntil = performance.now() + (+a || 0) * 1000; return; }
   const x = +a, y = +b;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-  brain.abort('test');
+  if (cmd !== 'drag') brain.abort('test');
   body.place(x, y);
   hipTrail.length = 0; prevBone.clear();      // a teleport, not a pop
+  if (cmd === 'drag') { testDrag(x, y); return; }
   if (cmd === 'catch') { body.grabAt(x, y); body.samples = []; body.release(); }
   else if (cmd === 'hover') body.flyTo(x, y);
   lastActivity = performance.now();
@@ -901,26 +934,22 @@ function drapeOn() {
   return { y, front: mid + (Math.max(at('leftLowerLeg').z, at('rightLowerLeg').z) - mid) * 0.6, mid, face: false };
 }
 
-// Hair and skirt feel only part of her movement across the screen (Mate Engine's window moves, not the
-// model, and it adds back 0.35 of the motion as a force): before the spring update, the spring tails are
-// carried along with the rest of her movement since the last frame. Falling and flying keep more of it.
+// Hair and clothes (springs.js) feel only part of her movement across the screen (Mate Engine's window moves, not the
+// model, and it adds back 0.35 of the motion as a force); falling and flying keep more of it.
 const prevRoot = new THREE.Vector3(), _hd = new THREE.Vector3();
 let hairOf = null;                                     // the model whose hair this is
-function hairFollow() {
-  const p = av.root.position;
+function springStep(dt, walking) {
+  const p = av.root.position, sp = av.springs;
   if (hairOf !== av) {                                 // her first frame: the way here from where a model is built is no movement
-    hairOf = av;
-    av.root.updateMatrixWorld(true); av.vrm.springBoneManager?.reset();
-  } else if (av.vrm.springBoneManager) {
-    _hd.subVectors(p, prevRoot);
-    const felt = body.state === 'air' || body.state === 'fly' ? Math.max(0.7, LIFE.hair_motion) : LIFE.hair_motion;
-    // (a change of size moves her only in metres, not on the screen; a jump across the screen: they feel none of it)
-    const k = rescaled || _hd.length() > H / PPM ? 1 : 1 - Math.max(0, Math.min(1, felt));
-    if (k > 0) for (const j of av.vrm.springBoneManager.joints) {
-      if (j.center || !j._currentTail) continue;
-      j._currentTail.addScaledVector(_hd, k); j._prevTail.addScaledVector(_hd, k);
-    }
+    hairOf = av; prevRoot.copy(p);
+    av.root.updateMatrixWorld(true); sp.reset();
   }
+  _hd.subVectors(p, prevRoot);
+  const felt = body.state === 'air' || body.state === 'fly' ? Math.max(0.7, LIFE.hair_motion) : LIFE.hair_motion;
+  sp.setLevel(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : body.state === 'held' ? 3 : 0);
+  // (a change of size moves her only in metres, not on the screen; a jump across the screen: they feel none of it)
+  sp.update(dt, _hd, clampN(felt, 0, 1), rescaled || _hd.length() > H / PPM,
+    body.state === 'ground' && !walking && brain.pose === 'stand' && !brain.asleep && !big.on);
   prevRoot.copy(p); rescaled = false;
 }
 
@@ -1046,7 +1075,7 @@ function stripStep(dt, cx, cy) {
   const s = strip, w = Math.round(H * 1.1), hh = Math.round(H * 1.25), cols = 10, k = canvas.width / CW;
   s.t += dt; if (s.t < s.i * s.every) return;
   if (!s.c) { s.c = document.createElement('canvas'); s.c.width = w * cols; s.c.height = hh * Math.ceil(s.n / cols); s.g = s.c.getContext('2d'); s.g.fillStyle = '#30353c'; s.g.fillRect(0, 0, s.c.width, s.c.height); s.g.font = '11px sans-serif'; }
-  const x = (s.i % cols) * w, y = Math.floor(s.i / cols) * hh, sx = body.x - w / 2 - cx, sy = body.y - H * 1.15 - cy;
+  const x = (s.i % cols) * w, y = Math.floor(s.i / cols) * hh, off = body.state === 'held' || body.state === 'hang' || body.state === 'pull', X = off && hipsAt ? hipsAt[0] : body.x, Y = off && hipsAt ? hipsAt[1] + H * 0.5 : body.y, sx = X - w / 2 - cx, sy = Y - H * 1.15 - cy;
   s.g.save(); s.g.beginPath(); s.g.rect(x, y, w - 1, hh - 1); s.g.clip();
   s.g.drawImage(canvas, x - sx, y - sy, canvas.width / k, canvas.height / k);
   s.g.fillStyle = '#667'; s.g.fillRect(x, y + H * 1.15, w, 1);
@@ -1206,11 +1235,10 @@ function frame(now) {
   upper.update(dt, av, anim);
   ledge.handsIK();
   av.blush?.update(dt, now);
-  springDamp(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : body.state === 'held' ? 1 : 0);   // held: the dress hangs down
-  hairFollow();
   const lies = drapeOn();
   av.drape.update(dt, lies);
   av.vrm.update(Math.min(dt, 1 / 30));
+  springStep(dt, walking);
   av.root.updateMatrixWorld(true);
   if (ledge.wH > 0.99 && body.state === 'hang') checkGrip();
   if (S.debug?.jumps && lies) { const [d, n] = av.drape.inside(lies); stats.drape = [Math.round(d * PPM), n]; } else stats.drape = null;
@@ -1397,23 +1425,6 @@ function boneBox(dx, dy, wx, wy, dt) {
 }
 
 // Keep the canvas still while her box stays well inside it; re-centre it on her when she nears an edge.
-// Flying: hair and skirt get extra drag and gravity, so a long dress trails and hangs down instead of
-// staying "down from her hips" (which points up when she floats reclined). level 0: the model's own
-// spring settings; 1: flying or held (Mate Engine's drag clip tilts her ~64°: without gravity the skirt sticks
-// out along her tilted hips); 2: floating reclined.
-function springDamp(level) {
-  if (level === springDrag || !av?.vrm.springBoneManager) return;
-  springDrag = level;
-  for (const j of av.vrm.springBoneManager.joints) {
-    const st = j.settings;
-    if (j._alice === undefined) j._alice = { drag: st.dragForce, grav: st.gravityPower, stiff: st.stiffness };
-    const o = j._alice;
-    st.dragForce = level ? Math.max(o.drag, 0.45) : o.drag;
-    st.gravityPower = level ? Math.max(o.grav, level * 0.8) : o.grav;
-    st.stiffness = level === 2 ? o.stiff * 0.4 : o.stiff;
-  }
-}
-
 function placeCanvas(b, follow = false) {
   const m = H * 0.12;
   if (canvasAt && !follow) {

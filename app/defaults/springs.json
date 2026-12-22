@@ -1,0 +1,22 @@
+{
+  "_comment": [
+    "What a hanging part (a VRM spring bone) is, by the words in its name. Used by app/web/js/springs.js (how it moves) and app/alice/models.py",
+    "(the model check). Regular expressions for lower-case names with the words apart: 'J_Sec_Hair1_01' is read as 'j sec hair 01'.",
+    "never: stays as the model has it, whatever else its name says. kinds: the first one that fits, from top to bottom ('HeadRibbon' is a ribbon,",
+    "'HairTail' is hair). A bone whose name says nothing (only 'noise' words) is what the bone it hangs on is, or else what its spring",
+    "group's name says. Nothing fits: the part stays exactly as the model has it."
+  ],
+  "never": "\\b(breasts?|bust|boobs?|mune|oppai|chichi|butt|buttocks?|oshiri|belly|muscles?)\\b|胸|乳|尻(?!尾)",
+  "kinds": [
+    ["accessory", "\\b(access|accessor(y|ies)|acc|ear ?rings?|ear ?drops?|piercings?|bells?|charms?|pendants?|necklaces?|tassels?|feathers?|flowers?|straps?|belts?|head ?dress)\\b|飾り|饰品|イヤリング|ピアス|鈴|ベルト"],
+    ["ribbon", "\\b(ribbons?|himo|bow|bow ?tie|neck ?tie|tie|scarf|muffler|laces?|strings?|cords?)\\b|リボン|紐|ひも|マフラー|ネクタイ|蝴蝶结|蝶结"],
+    ["sleeve", "\\b(sleeves?|sode|cuffs?|tops upper arm)\\b|袖"],
+    ["skirt", "\\b(skirts?|dress|coat|cloak|cape|mantle|robe|hem|frills?|suso|tops upper leg)\\b|スカート|裙|裾|コート|マント"],
+    ["hair", "\\b(hair(s|back|front|side|long|short|root|tip)?|bangs?|fringe|braids?|pony ?tails?|twin ?tails?|side ?tails?|pig ?tails?|ahoge|mae ?gami|kaminoke)\\b|髪|头发|后发|辮|おさげ|アホ毛|もみあげ"],
+    ["ear", "\\b(ears?|kemomimi|nekomimi|usamimi|mimi)\\b|耳"],
+    ["tail", "\\b(tails?|shippo)\\b|尻尾|しっぽ|尾巴"]
+  ],
+  "noise": "^(joints?|bones?|jnt|sec|bip|adj|left|right|root|end|tip|nub|front|back|side|spring|springs|phys|dyn|dynamic|physics|migi|hidari|mae|ushiro|the|generated|by|vrm)$",
+  "hair_weight": ["hair", "ear", "tail"],
+  "clothes_weight": ["skirt", "sleeve", "ribbon", "accessory"]
+}

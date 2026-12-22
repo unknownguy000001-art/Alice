@@ -6,6 +6,15 @@ import { nodeName } from './clips.js';
 import { Blush } from './blush.js';
 import { Drape } from './drape.js';
 
+// The names the file gives its spring groups (three-vrm drops them): Map(bone -> name). springs.js reads them.
+async function springNames(gltf) {
+  const ext = gltf.parser.json.extensions || {}, out = new Map();
+  const node = (i) => gltf.parser.getDependency('node', i);
+  for (const s of ext.VRMC_springBone?.springs ?? []) for (const j of s.joints ?? []) out.set(await node(j.node), s.name || '');
+  for (const g of (ext.VRMC_vrm ? null : ext.VRM?.secondaryAnimation?.boneGroups) ?? []) for (const b of g.bones ?? []) (await node(b))?.traverse((n) => out.set(n, g.comment || ''));
+  return out;
+}
+
 export async function loadAvatar(url) {
   const t0 = performance.now();
   const loader = new GLTFLoader();
@@ -14,6 +23,7 @@ export async function loadAvatar(url) {
   const gltf = await loader.parseAsync(buf, '');
   const vrm = gltf.userData.vrm;
   if (!vrm) throw new Error(`not a VRM: ${url}`);
+  if (vrm.springBoneManager) vrm.springBoneManager.groupNames = await springNames(gltf);
   VRMUtils.removeUnnecessaryVertices(gltf.scene);
   VRMUtils.combineSkeletons(gltf.scene);
   if (vrm.meta?.metaVersion === '0') VRMUtils.rotateVRM0(vrm);   // VRM 0.x faces -Z

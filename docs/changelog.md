@@ -34,3 +34,4 @@ in the archived `PROGRESS.md` and phase reports (`docs/archive/`).
 - 2026-12-21 · `phase-4-mind` · Phase 4 planned (nothing built).
 - 2026-12-21 · `docs-lean-base` · Docs reorganised: `docs/index.md` + topic files; old docs archived.
 - 2026-12-22 · `polish-feel` · Movement, step 1: `tools/motiongen` and 12 takes; walking by clips (`gait.js`), Moves tab rows, `tools/walktest.py`, `tools/showtest.py`.
+- 2026-12-22 · `polish-feel` · Movement, step 1.5: hair and clothes with weight (`springs.js`), sliders per model, model check on the Models tab, `tools/springtest.py`.
