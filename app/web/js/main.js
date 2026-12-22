@@ -676,6 +676,7 @@ on('command', (m) => {
 //   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
 //   springs bench         springbench.js: the same movement at 16, 36, 72, 144 frames per second ('springs' event)
 //   springs hang          hangbench.js: how far her long strands hang from straight down once she is still ('hang' event and a picture)
+//   springs cover         hangbench.js: how much of her hips her skirt leaves bare in the pose she is in ('cover' event and a picture)
 //   arms [LABEL PHASE ..]  armbench.js: a made-up cursor round her, how deep her hands and forearms go into her ('arms' event and a picture)
 //   ui NAME     where that part of the settings panel is (a 'ui' event; panel.js probe)
 //   set KEY V    change a setting as the panel does (V: JSON)
@@ -734,6 +735,7 @@ function testCommand([cmd, a, b, ...more]) {
       .catch((e) => send('error', { where: 'springbench', msg: String(e?.stack || e) }));
     else if (a === 'hang') import('./hangbench.js').then((m) => { const { img, ...r } = m.hang(av); send('evt', { kind: 'hang', ...r }); send('picture', { data: img }); prevRoot.copy(av.root.position); hairOf = null; })
       .catch((e) => send('error', { where: 'hangbench', msg: String(e?.stack || e) }));
+    else if (a === 'cover') import('./hangbench.js').then((m) => { const { img, ...r } = m.cover(av); send('evt', { kind: 'cover', loop: anim.loopName, ...r }); send('picture', { data: img }); }).catch((e) => send('error', { where: 'hangbench', msg: String(e?.stack || e) }));
     else if (a === 'hangs') import('./hangs.js').then(async (m) => {        // (her clip held at its first pose: hair falls in front of an arm or behind it, as she happens to stand)
       const act = anim.loop?.action; if (act) { act.time = 0; act.paused = true; } const hold = setInterval(() => { lastActivity = performance.now(); sched.wake(); }, 100);
       await new Promise((r) => setTimeout(r, 2500)); const rows = await m.hangs(av); if (b) send('picture', { data: (await import('./hangbench.js')).picture(av, [], [b, ...more].join(' ')) }); clearInterval(hold); if (act) act.paused = false; send('evt', { kind: 'hangs', url: boot.model, measured: m.measured(av), rows });
@@ -963,6 +965,7 @@ function springStep(dt, walking) {
   _hd.subVectors(p, prevRoot);
   const felt = body.state === 'air' || body.state === 'fly' ? Math.max(0.7, LIFE.hair_motion) : LIFE.hair_motion;
   sp.upright = brain.pose === 'stand' && !brain.asleep && (body.state === 'ground' || body.state === 'air' || (body.state === 'held' && !body.snap)) && !/^(sit|sleep|lie|floor|stand_up)/.test(anim.shotName || anim.loopName || '');       // (springs.js, WHIP)
+  sp.afloat = body.state === 'fly';                    // (springs.js, TUCK)
   sp.setLevel(body.state === 'fly' ? (anim.loopName === 'float' ? 2 : 1) : body.state === 'held' ? 3 : 0);
   if (first) {                                         // everything hangs still already when she is seen
     const t = performance.now(); av.root.updateMatrixWorld(true); sp.settle();

@@ -42,6 +42,11 @@ const LEVEL = [[1, 1, 1, 0.5], [1, 1, 1.4, 0.5], [0.5, 2, 1.4, 0.5], [1, 1.7, 0.
 // than `most` degrees from where they hang (held: a bit more). The limit only while she is upright: seated or lying, cloth lies on things.
 const WHIP = { skirt: { from: 0.36, all: 0.7, turn: 0.8, drop: 0.8, damp: 1.5, weight: 1.5, most: 40, held: 48 },
   hair: { from: 0.4, all: 0.75, turn: 0.85, drop: 0.8, damp: 1.25, weight: 1, most: 42, held: 55, falls: 0.8 } };          // falls: see FALLS
+// Curled up in the air (her knees at her chest: the float) a skirt that only hangs leaves her hips bare. There it lies as if tucked in: from her
+// waist round her seat and along her thighs (that much of them), and what is longer hangs down from there. from, all: how far her thighs are bent
+// up, degrees; pull: m/s², against `weight` of its gravity, so it still gives and swings; close: how far off her skin (share of her height).
+// The way round her seat is longer than straight down: a short skirt gives lengthwise, up to `give` times, until it reaches `past` of her thighs.
+const TUCK = { from: 30, all: 55, pull: 70, weight: 0.4, along: 0.8, close: 0.012, give: 1.75, past: 0.4 };
 const BREEZE = 0.42;                   // m/s² at its strongest, slider at 1
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -176,7 +181,7 @@ export class Springs {
 
   build() {
     const n = this.list.length, F = (k) => new Float64Array(n * k), N = this.nodes;
-    this.cur = F(3); this.prv = F(3); this.wq = F(4); this.wp = F(3); this.ws = F(1); this.b0 = F(4); this.b1 = F(4);
+    this.cur = F(3); this.prv = F(3); this.wq = F(4); this.wp = F(3); this.ws = F(1); this.b0 = F(4); this.b1 = F(4); this.give = F(1).fill(1); this.given = false;
     this.lo = F(3); this.g = F(3); this.keep = F(1); this.air = F(1); this.with = F(1);
     const cols = new Map();
     this.cols = this.list.map((o) => {
@@ -214,6 +219,7 @@ export class Springs {
       }
       return mine;
     });
+    this.tucking();
     this.hipNode = this.shell.ok ? this.anchor(this.shell.lower.node) : -1;
     this.all = [...cols.values()];
     // where the bones point as she was made, seen from her hips; and how far behind the line from her hips to her neck a strand hangs
@@ -226,6 +232,64 @@ export class Springs {
     // everything above the nodes, from the top down: their world matrices are needed before the steps
     const above = new Set(); for (const x of N) for (let p = x; p; p = p.parent) above.add(p);
     this.above = [...above].map((x) => { let d = 0; for (let p = x; p; p = p.parent) d++; return [d, x]; }).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  }
+
+  // TUCK: where a strand of her skirt lies in her rest pose, against the middle of her hip joints (x: to her left, y: up, z: to the front)
+  tucking() {
+    const raw = (b) => vrmOf(this).humanoid.getRawBoneNode(b), at = (n) => n.getWorldPosition(new THREE.Vector3()), hip = raw('hips'), legs = ['left', 'right'].map((s) => raw(s + 'UpperLeg')), knee = raw('leftLowerLeg');
+    this.tuck = null; this.tucked = 0; this.afloat = false; if (!hip || !legs[0] || !legs[1] || !knee || !this.list.some((o) => o.kind === 'skirt')) return;
+    const H = this.height, [l, r] = legs.map(at), mid = l.clone().add(r).multiplyScalar(0.5), half = Math.abs(l.x - r.x) / 2, low = this.shell.lower;
+    // how far behind the joints her seat is at its fullest: her skin, a little below them
+    let seat = 0; if (this.shell.ok) for (const y of [0, 0.02, 0.04]) for (const a of [-0.6, -0.4, 0, 0.4, 0.6]) seat = Math.max(seat, this.shell.radius(low, mid.y - y * H, Math.PI + a, low.b) * Math.cos(a) - this.shell.mid(low, mid.y - y * H) + mid.z);
+    seat = clamp(seat || 0.07 * H, 0.05 * H, 0.1 * H);
+    // how thick her thighs are, front to back, and how wide both together: with what she wears on them (shorts)
+    let thick = this.bodyParts[0]?.r ?? 0.045 * H, side = half + thick; if (this.shell.ok) for (const y of [0.05, 0.08, 0.11]) { const Y = mid.y - y * H, off = this.shell.mid(low, Y) - mid.z;
+      for (const a of [-0.6, -0.4, 0.4, 0.6]) thick = Math.max(thick, this.shell.radius(low, Y, Math.PI + a, low.b) * Math.cos(a) - off); for (const a of [-1.57, 1.57]) side = Math.max(side, this.shell.radius(low, Y, a, low.b)); }
+    thick = Math.min(thick, 0.075 * H); side = Math.min(side, half + 0.08 * H);
+    const rest = (n) => n.getWorldQuaternion(new THREE.Quaternion()).invert(), hipQ = rest(hip);
+    this.tuck = { hip: this.anchor(hip), hipQ, mid: hip.worldToLocal(mid.clone()), legs: legs.map((n) => ({ node: this.anchor(n), q: rest(n), W: new THREE.Quaternion() })), W: new THREE.Quaternion(), M: new THREE.Vector3(), T: l.distanceTo(at(knee)), thick: thick + TUCK.close * H, bend: 0 };
+    const wide = side + TUCK.close * H, back = seat + TUCK.close * H, tops = new Map();
+    for (const o of this.list) {
+      o.lies = null; if (o.kind !== 'skirt') continue;
+      let top = o; while (top.up) top = top.up;
+      // round her it lies on an oval, a little square, where it is as she was made: front, side or back
+      if (!tops.has(top)) { const a = at(top.j.bone).sub(mid), l = Math.hypot(a.x, a.z) || 1, c = a.x / l, s = a.z / l, r = (Math.abs(c / wide) ** 3 + Math.abs(s / (s < 0 ? back : this.tuck.thick)) ** 3) ** (-1 / 3); tops.set(top, { x0: a.x, y0: a.y, z0: a.z, x: c * r, z: s * r, left: smooth(clamp(c * r / half * 0.5 + 0.5, 0, 1)), long: 0 }); }
+      o.lies = tops.get(top).y0 < 0.18 * H ? tops.get(top) : null;                       // (not a cape or a coat's collar)
+    }
+    // how long the cloth on each strand is (the bones may go on past the hem)
+    const of = new Map(this.list.filter((o) => o.lies).map((o) => [o.j.bone, o.lies]));
+    vrmOf(this).scene.traverse((m) => {
+      if (!m.isSkinnedMesh) return; const pos = m.geometry.attributes.position, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, by = m.skeleton.bones.map((b) => of.get(b));
+      for (let i = 0; i < pos.count; i++) { const L = by[si.getX(i)]; if (!L || sw.getX(i) < 0.4) continue; m.localToWorld(_v.fromBufferAttribute(pos, i)).sub(mid); L.long = Math.max(L.long, Math.hypot(_v.x - L.x0, _v.y - L.y0, _v.z - L.z0)); }
+    });
+    for (const o of this.list) if (o.preQ && o.parent >= 0) this.list[o.parent].firm = true;               // (a plain bone hangs between it and the next: it can't give)
+  }
+  // how far her thighs are bent up (n: the nodes), radians
+  bent(n) {
+    const T = this.tuck, turn = (k, q, out) => out.set(n[k * 8 + 3], n[k * 8 + 4], n[k * 8 + 5], n[k * 8 + 6]).multiply(q); turn(T.hip, T.hipQ, T.W);
+    const a = T.hip * 8, s = n[a + 7]; T.M.copy(T.mid).multiplyScalar(s).applyQuaternion(_q.set(n[a + 3], n[a + 4], n[a + 5], n[a + 6])); T.M.x += n[a]; T.M.y += n[a + 1]; T.M.z += n[a + 2];
+    let sum = 0; for (const l of T.legs) { turn(l.node, l.q, l.W); _v.set(0, -1, 0).applyQuaternion(_q.copy(T.W).invert().multiply(l.W)); l.bend = Math.max(0, Math.atan2(_v.z, -_v.y)); sum += l.bend / 2; }
+    return sum;
+  }
+  // how many times its length a strand gives then
+  gives(L) {
+    const T = this.tuck; if (L.z > 0 || !L.long) return 1;
+    const bend = T.legs[0].bend * L.left + T.legs[1].bend * (1 - L.left), down = L.y0 > 0 ? Math.hypot(L.y0, L.z0 - L.z) : L.y0;
+    return clamp((down - L.z * bend + TUCK.past * T.T) / L.long, 1, TUCK.give);
+  }
+  // where a point s down a strand lies then (world), and how much of that holds for it (0: past her thighs, it hangs)
+  lying(o, s, out) {
+    const T = this.tuck, L = o.lies; let holds = 0; out.set(0, 0, 0);
+    T.legs.forEach((l, i) => {
+      const share = i ? 1 - L.left : L.left; if (share <= 0) return;
+      const down = L.y0 > 0 ? Math.hypot(L.y0, L.z0 - L.z) : L.y0, fold = L.z > 0 ? Math.min(L.z * Math.tan(Math.min(l.bend, 2.4) / 2), 0.9 * Math.max(0, down)) : 0, arc = Math.max(0, -L.z) * l.bend, past = s - down - arc + 2 * fold;
+      if (s < down - fold) { const f = s / down; _w.set(mix(L.x0, L.x, f), L.y0 * (1 - f), mix(L.z0, L.z, f)).applyQuaternion(T.W); } else {
+        const z = Math.sign(L.z) * mix(Math.abs(L.z), Math.min(Math.abs(L.z), T.thick), clamp(past / (0.3 * T.T), 0, 1));
+        _w.set(0, -Math.max(0, past), z).applyQuaternion(past >= 0 ? l.W : _q.slerpQuaternions(T.W, l.W, arc > 0 ? clamp((s - down) / arc, 0, 1) : 1)).add(_v.set(L.x, 0, 0).applyQuaternion(T.W));
+      }
+      out.addScaledVector(_w, share); holds += share * (1 - smooth(clamp((past / T.T - TUCK.along) / 0.2 + 0.5, 0, 1)));
+    });
+    out.add(T.M); return holds;
   }
 
   // a part of her shell as something to lie on: its place is that of its bone, the measuring is done in her rest pose
@@ -294,7 +358,7 @@ export class Springs {
     this.reset(); if (!this.list.length) return;
     this.readNodes(this.n1); if (this.shell.ok) { this.shell.update(); this.armsNear = armsNear(this); }
     for (const a of [this.n0, this.nn, this.np]) a.set(this.n1);
-    this.fresh = false; this.vx = this.vy = this.vz = 0; this.sink = 0; this.capped = this.upright !== false && (this.level === 0 || this.level === 3) ? 1 : 0; this.wind = this.windTo = 0; this.lx = this.cx; this.ly = this.cy; this.lz = this.cz;
+    this.tucked = this.tuck && this.afloat ? 1 : 0; this.fresh = false; this.vx = this.vy = this.vz = 0; this.sink = 0; this.capped = this.upright !== false && (this.level === 0 || this.level === 3) ? 1 : 0; this.wind = this.windTo = 0; this.lx = this.cx; this.ly = this.cy; this.lz = this.cz;
     for (let s = Math.round(secs / STEP); s > 0; s--) { this.between(1); if (this.whips) this.along(); this.step(); }
     this.prv.set(this.cur); this.b0.set(this.b1); this.show(1);
   }
@@ -326,6 +390,7 @@ export class Springs {
     // her hips against her place (she crouches as she lands), a step
     const hy = this.hipNode * 8 + 1; this.sink = this.hipNode >= 0 && !jump ? (this.n1[hy] - this.n0[hy] - move.y) * STEP / dt : 0; if (Math.abs(this.sink) > 0.05) this.sink = 0;
     this.capped = clamp((this.capped ?? 1) + (this.upright !== false && (this.level === 0 || this.level === 3) ? dt : -dt) / 0.35, 0, 1);
+    this.tucked = this.tuck ? clamp(this.tucked + (this.afloat ? dt : -dt) / 0.35, 0, 1) : 0;
     let steps = Math.floor(this.acc / STEP + 1e-6);
     this.windTo = calm ? this.weights.breeze : 0;
     if (steps > MOST) { steps = MOST; this.acc = MOST * STEP + (this.acc % STEP); }
@@ -387,15 +452,17 @@ export class Springs {
     const HC = Math.cos(this.head ?? 0), HS = Math.sin(this.head ?? 0), caps = this.whips && this.hipNode >= 0 && this.head !== null && this.head !== undefined ? this.capped : 0;
     const L = this.list, nn = this.nn, np = this.np, cur = this.cur, prv = this.prv, wq = this.wq, wp = this.wp, ws = this.ws, lo = this.lo, G = this.g, t = this.t;
     this.b0.set(this.b1);
+    const tuck = this.tucked ? smooth(this.tucked) * smooth(clamp((this.bent(nn) * 57.3 - TUCK.from) / (TUCK.all - TUCK.from), 0, 1)) : 0;
+    if (tuck || this.given) { this.given = tuck > 0; L.forEach((o, i) => { this.give[i] = tuck && o.lies && !o.firm ? 1 + (this.gives(o.lies) - 1) * tuck : 1; }); this.moved = true; }
     // the breeze: gusts of uneven length, a little different along her and later at the tips
     const wind = this.wind, gust = wind > 0.001 ? 0.55 + 0.45 * Math.sin(t * 0.43 + 1.7 * Math.sin(t * 0.171)) : 0;
     for (let i = 0; i < L.length; i++) {
       const o = L[i], j = o.j, k = i * 3, m = i * 4;
       let px, py, pz, qx, qy, qz, qw, s;
       if (o.parent >= 0) { const p = o.parent, a = p * 4, b = p * 3; qx = wq[a]; qy = wq[a + 1]; qz = wq[a + 2]; qw = wq[a + 3]; px = wp[b]; py = wp[b + 1]; pz = wp[b + 2]; s = ws[p]; } else { const a = o.anchor * 8; px = nn[a]; py = nn[a + 1]; pz = nn[a + 2]; qx = nn[a + 3]; qy = nn[a + 4]; qz = nn[a + 5]; qw = nn[a + 6]; s = nn[a + 7]; }
-      rot(T3, qx, qy, qz, qw, o.p0.x * s, o.p0.y * s, o.p0.z * s); px += T3[0]; py += T3[1]; pz += T3[2];
+      const far = o.parent >= 0 && !o.preQ ? s * this.give[o.parent] : s; rot(T3, qx, qy, qz, qw, o.p0.x * far, o.p0.y * far, o.p0.z * far); px += T3[0]; py += T3[1]; pz += T3[2];
       mul(QI, 0, qx, qy, qz, qw, o.q0.x, o.q0.y, o.q0.z, o.q0.w);
-      const len = o.len * s;
+      const len = o.len * s * this.give[i];
       if (len < 1e-4) {                              // a bone without a length (its child sits on it): it has no direction to swing in
         wq[m] = QI[0]; wq[m + 1] = QI[1]; wq[m + 2] = QI[2]; wq[m + 3] = QI[3]; wp[k] = px; wp[k + 1] = py; wp[k + 2] = pz; ws[i] = s * o.scale;
         cur[k] = prv[k] = px; cur[k + 1] = prv[k + 1] = py; cur[k + 2] = prv[k + 2] = pz; const q = o.own0; this.b1[m] = q.x; this.b1[m + 1] = q.y; this.b1[m + 2] = q.z; this.b1[m + 3] = q.w;
@@ -403,9 +470,13 @@ export class Springs {
       }
       if (o.center >= 0) this.ride(o.center, k, nn, np);
       if (o.tuned) { const e = this.vy * this.fall[i] * this.with[i]; cur[k + 1] += e; prv[k + 1] += e; }
-      const c0 = cur[k], c1 = cur[k + 1], c2 = cur[k + 2], keep = this.keep[i];
+      const c0 = cur[k], c1 = cur[k + 1], c2 = cur[k + 2]; let keep = this.keep[i], heavy = 1, lies = 0;
       rot(T3, QI[0], QI[1], QI[2], QI[3], lo[k], lo[k + 1], lo[k + 2]);
-      let x = c0 + (c0 - prv[k]) * keep + T3[0] + G[k], y = c1 + (c1 - prv[k + 1]) * keep + T3[1] + G[k + 1], z = c2 + (c2 - prv[k + 2]) * keep + T3[2] + G[k + 2];
+      if (tuck && o.lies) {
+        const e = lies = tuck * this.lying(o, o.down * this.give[i], _s); _s.x -= px; _s.y -= py; _s.z -= pz; const a = e * TUCK.pull * this.height / 1.5 * STEP * STEP / (_s.length() || 1);
+        T3[0] = T3[0] * (1 - e) + _s.x * a; T3[1] = T3[1] * (1 - e) + _s.y * a; T3[2] = T3[2] * (1 - e) + _s.z * a; heavy = mix(1, TUCK.weight, e); keep *= mix(1, keep, 0.4 * e);
+      }
+      let x = c0 + (c0 - prv[k]) * keep + T3[0] + G[k] * heavy, y = c1 + (c1 - prv[k + 1]) * keep + T3[1] + G[k + 1] * heavy, z = c2 + (c2 - prv[k + 2]) * keep + T3[2] + G[k + 2] * heavy;
       if (o.tuned) { const e = (1 - keep) * this.with[i]; x += this.vx * e; y += this.vy * e * o.falls[1] * (1 - this.fall[i]); z += this.vz * e; }
       if (gust && this.air[i]) {
         const late = t - o.down * 0.9, u = px * 2.1 + pz * 3.3, a = this.air[i] * wind * gust;
@@ -450,7 +521,7 @@ export class Springs {
         } else {
           const A = col.A; let ax = x + px - A[0], ay = y + py - A[1], az = z + pz - A[2];
           if (col.type) { const B = col.B, bx = B[0] - A[0], by = B[1] - A[1], bz = B[2] - A[2], u = clamp((ax * bx + ay * by + az * bz) / (bx * bx + by * by + bz * bz || 1), 0, 1); ax -= bx * u; ay -= by * u; az -= bz * u; }
-          const sq = ax * ax + ay * ay + az * az, R = col.inside ? r - o.own.hit : r + o.own.hit;
+          const sq = ax * ax + ay * ay + az * az, R = col.inside ? r - o.own.hit : (lies && !col.body && !col.arm ? r * (1 - lies) : r) + o.own.hit;      // (the model's own shapes are made for standing, and wide: they would hold it off her)
           if (col.inside ? sq <= R * R : sq >= R * R) continue;
           const l = Math.sqrt(sq) || 1e-6, g = (col.inside ? -1 : 1) / l; d = col.inside ? R - l : l - R; nx = ax * g; ny = ay * g; nz = az * g;
           if (col.arm && o.kind === 'skirt' && this.hipNode >= 0) {                 // a hand presses the skirt in or along, it doesn't lift it or pull it out over itself
@@ -498,10 +569,12 @@ export class Springs {
     this.list.forEach((o, i) => {
       const m = i * 4, g = a[m] * b[m] + a[m + 1] * b[m + 1] + a[m + 2] * b[m + 2] + a[m + 3] * b[m + 3] < 0 ? -f : f, bone = o.j.bone;
       bone.quaternion.set(a[m] * e + b[m] * g, a[m + 1] * e + b[m + 1] * g, a[m + 2] * e + b[m + 2] * g, a[m + 3] * e + b[m + 3] * g).normalize();
+      if (this.moved && o.parent >= 0 && !o.preQ) bone.position.copy(o.p0).multiplyScalar(this.give[o.parent]);
       bone.updateMatrix();
       const k = i * 3;
       if (!o.j.center) { o.j._currentTail.set(this.cur[k], this.cur[k + 1], this.cur[k + 2]); o.j._prevTail.set(this.prv[k], this.prv[k + 1], this.prv[k + 2]); }      // (drape.js measures them)
     });
+    this.moved = this.given;
   }
 
   // how many of what, for the logs and the model check

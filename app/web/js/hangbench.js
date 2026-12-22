@@ -84,3 +84,34 @@ export function hang(av) {
   av.root.position.copy(keep); av.root.rotation.copy(rot); sp.set(was);
   return { rows, none, img, joints: sp.list.length };
 }
+
+// Does her skirt cover her hips in the pose she is in? (test:springs cover; springtest.py --float) Four views round her, and the same in plain
+// colours, where the pixels of her seat and hips (whatever her hips or thighs move there, up to 5 cm below her hip joints and 4 cm above) are
+// counted that nothing hides (cm² on a 1.5 m model; shorts count too).
+export function cover(av) {
+  const W = 480, HH = 480, r = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true }), scene = new THREE.Scene(), was = av.root.parent, H = av.height, h = H * 1.05, w = h * W / HH, cam = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 0.1, 20);
+  r.setSize(W, HH, false); r.outputColorSpace = THREE.SRGBColorSpace; const amb = new THREE.AmbientLight(0xffffff, 1.2), sun = new THREE.DirectionalLight(0xffffff, 2.2); scene.add(amb, sun, av.root);
+  const c = document.createElement('canvas'); c.width = W * 4; c.height = HH; const g = c.getContext('2d', { willReadFrequently: true }), at = av.vrm.humanoid.getRawBoneNode('hips').getWorldPosition(new THREE.Vector3());
+  const shoot = (then) => [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((yaw, i) => { cam.position.set(at.x + 5 * Math.sin(yaw), at.y, at.z + 5 * Math.cos(yaw)); cam.rotation.set(0, yaw, 0); cam.updateMatrixWorld(true); sun.position.set(at.x + 3 * Math.sin(yaw) + 1, at.y + 2, at.z + 3 * Math.cos(yaw)); sun.target.position.copy(at); sun.target.updateMatrixWorld(); r.render(scene, cam); g.clearRect(i * W, 0, W, HH); g.drawImage(r.domElement, i * W, 0); then?.(i); });
+  g.fillStyle = '#30353c'; const img = (() => { shoot(); g.globalCompositeOperation = 'destination-over'; g.fillRect(0, 0, c.width, HH); g.globalCompositeOperation = 'source-over'; return c.toDataURL('image/png'); })();
+  // plain: red where her seat and hips are, everything else grey
+  const raw = (b) => av.vrm.humanoid.getRawBoneNode(b), hers = new Set(['hips', 'leftUpperLeg', 'rightUpperLeg'].map(raw)), human = new Set(Object.keys(av.vrm.humanoid.humanBones).map(raw)), springs = new Set(av.springs.list.map((o) => o.j.bone)), back = [];
+  av.root.traverse((o) => {
+    if (!o.isMesh) return; const mats = [o.material].flat(); back.push([o, o.material, o.geometry]);
+    const geo = o.geometry.clone(), n = geo.attributes.position.count, col = new Float32Array(n * 3).fill(0.3), v = new THREE.Vector3(), m = new THREE.Matrix4();
+    if (o.isSkinnedMesh) {
+      const { skinIndex: si, skinWeight: sw } = geo.attributes, B = o.skeleton.bones, of = B.map((b) => { for (let x = b; x; x = x.parent) { if (springs.has(x)) return null; if (human.has(x)) return hers.has(x) ? x : null; } return null; });
+      const J = o.skeleton.boneInverses, L = B.indexOf(raw('leftUpperLeg')), y0 = L >= 0 ? m.copy(J[L]).invert().elements[13] : null, up = L >= 0 ? Math.sign(m.elements[13] - (B.includes(raw('leftLowerLeg')) ? new THREE.Matrix4().copy(J[B.indexOf(raw('leftLowerLeg'))]).invert().elements[13] : -1e9)) : 1;
+      if (y0 !== null) for (let i = 0; i < n; i++) { let b = 0; for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, b)) b = k; if (!of[si.getComponent(i, b)]) continue; v.fromBufferAttribute(geo.attributes.position, i); const d = (v.y - y0) * up / H * 150; if (d > -5 && d < 4) { col[i * 3] = 1; col[i * 3 + 1] = col[i * 3 + 2] = 0; } }
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.geometry = geo;
+    const plain = mats.map((x) => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, visible: x.visible && !x.isOutline, map: null, toneMapped: false })); o.material = Array.isArray(o.material) ? plain : plain[0];
+  });
+  const cm2 = (h / HH / H * 150) ** 2, bare = []; r.outputColorSpace = THREE.LinearSRGBColorSpace;
+  shoot((i) => { const d = g.getImageData(i * W, 0, W, HH).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 128 && d[k] > 140 && d[k + 1] < 90) n++; bare.push(Math.round(n * cm2)); });
+  for (const [o, m, geo] of back) { o.geometry.dispose(); [o.material].flat().forEach((x) => x.dispose()); o.material = m; o.geometry = geo; }
+  was?.add(av.root); r.dispose(); r.forceContextLoss();
+  // what her springs cost here: ms of a core per second at 72 fps
+  const still = new THREE.Vector3(), t0 = performance.now(); for (let i = 0; i < 216; i++) av.springs.update(1 / 72, still, 1, false, false);
+  return { img, bare, cost: +((performance.now() - t0) / 3).toFixed(1), skirt: av.springs.list.filter((o) => o.kind === 'skirt').length };
+}

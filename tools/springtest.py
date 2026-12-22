@@ -4,6 +4,7 @@
     python3 tools/springtest.py [--model models/x.vrm ...] [--jobs 2] [--trace]      every model in models/ unless you name some
     python3 tools/springtest.py --hang [--model models/x.vrm ...]     how far her long strands hang from straight down once she is still
                                                                     (standing, after a walk, a turn, a jump), which have no weight; pictures
+    python3 tools/springtest.py --float [--model models/x.vrm ...]  curled up in the air: does her skirt cover her hips? pictures (1 min)
     python3 tools/springtest.py --moves [--model models/x.vrm ...]  her real moves instead (walk, sit, lie, hang, climb, fly, dragged, dropped):
                                                                     pictures, whether hair and skirt stay on the edge,
                                                                     and that the limit on long cloth is off there; ~1.5 min a model
@@ -23,6 +24,8 @@ from alice import modelcheck, settings as cfg  # noqa: E402
 
 OUT = os.path.join(ROOT, 'spike', 'results', 'springtest')
 DEEP, COST = 3, 35                                   # a tail in her legs or trunk, px (measured 2026-12-22: at most 2.3); ms of a core per second at 72 fps (13.4, on a busy laptop 33)
+BARE = 110                                           # cm2 of her hips to be seen from any side while she floats curled up (measured 0 to 98; when her skirt only hung: 100 to 254)
+SHORTS = {'VRM1_Constraint_Twist_Sample'}            # no skirt: shorts, and a shirt with a few joints
 SEAT = {'green-hair-hat-girl': 10}                   # px in what she sits on: 3, and her big tail, which always was that deep
 
 
@@ -134,6 +137,24 @@ def hang(model):
     return model, e
 
 
+def float_(model):
+    """she floats, curled up; the four views in spike/results/float/, and how much of her hips is bare (hangbench.js, cover): standing, and there"""
+    out, n = os.path.join(ROOT, 'spike', 'results', 'float'), re.sub(r'\W+', '-', os.path.basename(model)[:-4])
+    d = os.path.join(out, n[-14:]); os.makedirs(d, exist_ok=True)
+    for f in os.listdir(d):
+        if f.endswith('.png'):
+            os.remove(os.path.join(d, f))
+    with her(model, d) as (do, find, log):
+        e = find('clips', 45)
+        if 'error' in e:
+            return model, [e]
+        time.sleep(1); do('test:hold 60'); do('test:set life.breeze 0'); do('test:springs cover'); time.sleep(1.5); do('test:hover 900 400'); time.sleep(5); do('test:springs cover'); time.sleep(1.5)
+        rows = [json.loads(x) for x in open(log) if x.startswith('{') and x.endswith('}\n')]
+    for f in sorted((f for f in os.listdir(d) if f.endswith('.png')), key=lambda f: os.path.getmtime(os.path.join(d, f)))[-1:]:
+        os.replace(os.path.join(d, f), os.path.join(out, n + '.png'))
+    return model, [e for e in rows if e.get('kind') == 'cover' or e.get('type') == 'error']
+
+
 def hang_all(models, check, jobs=2):
     rows, none = [], []
     with ThreadPoolExecutor(jobs) as pool:
@@ -164,12 +185,22 @@ def hang_all(models, check, jobs=2):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--model', nargs='*'); ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--trace', action='store_true')
-    ap.add_argument('--moves', action='store_true'); ap.add_argument('--hang', action='store_true')
+    ap.add_argument('--moves', action='store_true'); ap.add_argument('--hang', action='store_true'); ap.add_argument('--float', action='store_true')
     a = ap.parse_args(); a.jobs = min(a.jobs, 2)                      # (more copies of her at once strain the laptop)
     ok = []
 
     def check(name, good, detail=''):
         ok.append(good); print(f"  {'PASS' if good else 'FAIL'}  {name}" + (f'   ({detail})' if detail else ''), flush=True)
+    if a.float:
+        with ThreadPoolExecutor(a.jobs) as pool:
+            for model, e in pool.map(float_, a.model or [p for p, _t, _a in cfg.models()]):
+                n = os.path.basename(model)[:-4]
+                if len(e) != 2 or any('bare' not in x for x in e) or e[1]['loop'] != 'float':
+                    check(f'{n}: measured', False, str(e)[:300]); continue
+                if not e[1]['skirt'] or n in SHORTS:
+                    print(f"  {n}: no skirt that moves; bare or shorts {e[0]['bare']} -> {e[1]['bare']} cm2"); continue
+                check(f'{n}: her skirt covers her hips when she floats curled up', max(e[1]['bare']) <= BARE, f"bare, front, left, back, right: standing {e[0]['bare']}, floating {e[1]['bare']} cm2; springs {e[0]['cost']} -> {e[1]['cost']} ms per second")
+        print(f"  pictures: {os.path.join(ROOT, 'spike', 'results', 'float')}\n== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})"); sys.exit(not all(ok))
     if a.hang:
         hang_all(a.model or [p for p, _t, _a in cfg.models()], check, a.jobs)
         print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})"); sys.exit(not all(ok))
