@@ -144,7 +144,7 @@ class Part:
         elif now - getattr(self, 'told', -1e9) < TOLD_S:
             return
         if j is None:                            # the first look: what is under way already is no news
-            j = self.jobs[key] = {'state': 'idle' if key.startswith('told ') else state, 'since': now, 'mine': False}
+            j = self.jobs[key] = {'state': 'idle' if key.startswith('told ') else state, 'since': now, 'mine': key.startswith('told ')}
         was = j['state']
         if state == was:
             return
@@ -159,8 +159,10 @@ class Part:
             if self.key == key:
                 self.tell('idle')
         elif state == 'working':
-            fresh = was == 'idle'
+            fresh, known = was == 'idle', self.now == 'working'
             self.key = key
+            if known:                            # (the same one, noticed twice, or a second one beside it: she waits already)
+                return
             card = 'claude_start' if fresh and now - self.started_line > START_LINE else None
             if card:
                 self.started_line = now

@@ -20,6 +20,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `settings.py`, `panel.py` | defaults + user TOML merge with type checks, upgrades (`CHANGED`, `RETIRED`), paths; what is on the settings panel (15 tabs) |
 | `tray.py`, `models.py` (+ `modelcheck.py`), `memory.py` | tray (SNI + dbusmenu on Gio D-Bus, Do menus); model library and model check in its own process; memory figures |
 | `senses.py` | **what she notices** (Phase 3): every sense reports here; `now()`, last 200 events, in memory only; `Private` / `Secrets` |
+| `screen.py` | what is on the screen, as a kind of thing: `docs/screen.md` |
 | `media.py`, `laptop.py`, `idle.py` | MPRIS players (async) + notification monitor; charger, battery, temperature; away time (ext-idle-notify) |
 | `reactions.py` | checks `app/defaults/reactions.toml` with the user's file over it |
 | `sound.py`, `listen.py`, `timers.py` | her sound (packs, per-action choices, player); her ear (beat / calm / none); alarms, timers, focus sessions |
@@ -42,6 +43,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `brain.js` | `Brain`: drives (energy, boredom, attention), activities as generators (`*do_name`) |
 | `act.js` | **the one command interface**: `do`, `go_to`, `set_mood`, `say`, `look`; `ACTIONS` (list: `docs/actions.md`) |
 | `react.js` | picks reactions to senses and plays them through `act.js`, within the strength limits |
+| `screen.js` | what her body does about a window: points, leans in, walks up to it, sulks (`docs/screen.md`) |
 | `motion.js`, `clips.js`, `procedural.js`, `avatar.js` | `Animator` (mixer, cross-fades, dead blending, look-at, face, moods); FBX/VRMA retarget; code-made fallback poses; VRM 0.x/1.0 load |
 | `gait.js` | walking: turn, start, walk loop (and stop) as one motion; the clips move her; what the joins need is measured from the clips |
 | `springs.js`, `hangs.js` (+ `springbench.js`, `whipbench.js`) | hair, skirt, sleeves, ribbons, ears, tails, accessories: steps the model's spring bones, with weight (`docs/animations.md`); the benches are for `tools/springtest.py` |
