@@ -88,6 +88,7 @@ export function startLife(c) {
     },
   };
   on('life', (m) => {
+    if (m.soft && ((plan && i < plan.steps.length) || next)) return;      // (you two have talked: what she had planned goes on)
     if (m.ask || m.answer) {                                  // something happened: her body answers it at once, her mind plans what comes after
       if (away || c.brain().asleep || c.brain().focus) return;
       const a = m.answer, seconds = { visit: 12 }[a];

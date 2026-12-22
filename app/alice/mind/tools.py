@@ -1,6 +1,6 @@
-"""The one tool the model gets: `act`, made from act.js's ACTIONS, VALUES and MOODS (the page sends them). It can do what
-the menus can, nothing else: no shell, no files, no settings. One call moves her, sets her face and says her words, so an
-answer needs one request, not two.
+"""What the model may do: name one of act.js's ACTIONS and MOODS (the page sends them) in a tag before its words, "[climb firefox,
+happy] Up I go." It can do what the menus can, nothing else: no shell, no files, no settings. Plain words with a tag, not a JSON call
+(2026-12-22): she talks more freely that way, answers sooner, and it takes 600 tokens less.
 
 Names from the model are never trusted: a place is a fixed word or one of your open windows (never a private app's), and
 act.js checks everything again and says why it refuses."""
@@ -18,10 +18,6 @@ WHAT = {
     'climbdown': 'get down a wall', 'hang': 'hang from an edge', 'fly': 'fly around, or to a place', 'visit': 'sit on the window the user is using',
     'go_to': 'go to a place your own way (needs `to`)', 'look': 'look somewhere for a moment, over what you are doing',
 }
-ABOUT = {
-    'to': 'floor, bar (top bar), active (the window they use) or an open app; go_to also left, right',
-    'at': 'you (the user), cursor, left, right, up, down, a corner (top_right, ...) or a place as in `to`',
-}
 PLACES, SIDES, LOOKS = ('floor', 'bar', 'active'), ('left', 'right'), ('you', 'cursor', 'left', 'right', 'up', 'down',
     *(f'{y}_{x}' for y in ('top', 'center', 'bottom') for x in ('left', 'center', 'right')))
 SAY_MOST = 600
@@ -37,33 +33,99 @@ def usable(spec):
         return None
 
 
-def tool(spec, can=None, must=False):
-    """The tool definition, in the common OpenAI shape. can: only these actions (what her body can do right now; None: all of
-    them, empty: words and a face only). must: she has to pick one. The action comes first, so that her words follow it."""
-    acts = {k: [o for o in v if o not in CODE_PICKS] + (['to'] if k == 'go_to' else []) for k, v in spec['actions'].items() if k not in SKIP and (can is None or k in can)}
-    lines = [f"- {k}: {WHAT.get(k, k)}" + (f" [{', '.join(v)}]" if v else '') for k, v in acts.items()]
-    props = {'action': {'type': 'string', 'enum': list(acts), 'description': 'What your body really does now.' + ('' if must else ' Leave it out if you only talk.')}} if acts else {}
-    props['mood'] = {'type': 'string', 'enum': [*spec['moods'], 'neutral'], 'description': 'Your face.'}
-    for o in dict.fromkeys(o for v in acts.values() for o in v):
-        want = spec['values'].get(o)
-        p = {'type': 'string', 'enum': list(want)} if want and isinstance(want[0], str) else {'type': 'number'} if want else {'type': 'string'}
-        props[o] = {**p, **({'description': ABOUT[o]} if o in ABOUT else {})}
-    props['say'] = {'type': 'string', 'description': 'What you say, fitting the action you picked.' if acts else 'What you say.'}
-    return {'type': 'function', 'function': {'name': 'act', 'description':
-            ('Answer: words, a face, and one action of your body. Your actions right now, with their options in brackets:\n' + '\n'.join(lines)) if acts else 'Answer: words and a face. You make no move this time.',
-            'parameters': {'type': 'object', 'properties': props, 'required': ['action', 'say'] if must and acts else ['say'], 'additionalProperties': False}}}
+def moves(spec):
+    """her moves as text for the model, a line for her rules"""
+    return ', '.join(k + (f' ({WHAT[k]})' if k in WHAT else '') for k in spec['actions'] if k not in SKIP | {'rest', 'react', 'wake', 'climbdown'})
+
+
+# --- what the model wrote: "[move, face] words", perhaps a last line "[note: ...]" ---
+_MOVES = {'wave': 'greet', 'waves': 'greet', 'hide': 'peek', 'walk': 'stroll', 'stretch': 'gesture', 'think': 'gesture', 'look around': 'gesture', 'sit down': 'sit', 'lie down': 'lie', 'lay': 'lie', 'go to': 'go_to', 'climb down': 'climbdown',
+          'sit on floor': 'sitfloor', 'sit floor': 'sitfloor', 'hold hand': 'holdhand', 'hold hands': 'holdhand', 'nap': 'sleep', 'hop': 'jump', 'poke': 'react', 'come': 'visit'}
+_FACES = {'surprised': 'shy embarrassed flustered shocked confused startled blushing nervous', 'happy': 'excited amused playful smug proud smile smiling cheerful warm teasing curious', 'relaxed': 'calm content gentle soft thoughtful serious',
+          'angry': 'annoyed irritated pouting grumpy defensive indignant', 'sad': 'worried concerned hurt lonely quiet', 'tired': 'sleepy bored exhausted'}
+_FACE = {w: f for f, ws in _FACES.items() for w in ws.split()}
+_NOTE = re.compile(r'[\[(]\s*note\s*:\s*([^\])\n]{3,200})[\])]?', re.I)
+_TAG = re.compile(r'\s*[\[(<{]([^\])>}\n]{1,80})[\])>}]\s*')
+
+
+def tag(spec, inner):
+    """'climb firefox, happy' -> {'action': 'climb', 'to': 'firefox', 'mood': 'happy'}; None if it is no tag at all"""
+    given, known = {}, False
+    for part in re.split(r'[,|/;]', inner.lower()):
+        part = re.sub(r'^(move|face|mood|action)\s*[:=]\s*', '', part.strip().strip('"\'` '))
+        if part in ('', 'none', 'no move', '-', 'nothing'):
+            known = known or part != ''
+            continue
+        if part in spec['moods'] or part == 'neutral' or part in _FACE:
+            given.setdefault('mood', _FACE.get(part, part)); known = True; continue
+        for a, b in sorted(_MOVES.items(), key=lambda x: -len(x[0])):
+            if part == a or part.startswith(a + ' '):
+                part = b + part[len(a):]; break
+        move, _, more = part.partition(' ')
+        if move not in spec['actions'] or move in SKIP or 'action' in given:
+            continue
+        known, given['action'] = True, move
+        more = re.sub(r'^(to|on|at|the|onto|up|over)\s+(?=\S)', '', more.strip())
+        if more and move in ('stroll', 'lean', 'peek') and more in SIDES:
+            given['dir'] = more
+        elif more and move == 'look':
+            given['at'] = more
+        elif more and ('to' in spec['actions'][move] or move in ('go_to', 'visit')):
+            given['to'] = more
+    return given if known else None
+
+
+def read(spec, words):
+    """what the model wrote -> (its orders as a dict with 'say', the facts it wants to keep)"""
+    if got := from_text(words):
+        return got, []
+    notes = [n.strip() for n in _NOTE.findall(words)]
+    words = _NOTE.sub(' ', words)
+    given = {}
+    m = _TAG.match(words)
+    if m and (got := tag(spec, m[1])) is not None:
+        given, words = got, words[m.end():]
+    return {**given, 'say': words}, notes
 
 
 def from_text(words):
-    """a call that a small model wrote as words, like the examples show it: act(action="dance", say="...") -> its input, or None"""
+    """a call written as words, as in older personality files: act(action="dance", say="...") -> its input, or None"""
     m = re.fullmatch(r'\s*`*act\((.*)\)`*\s*', words, re.S)
     got = {k: json.loads(f'"{v}"') if '\n' not in v else v for k, v in re.findall(r'(\w+)\s*=\s*"((?:[^"\\]|\\["\\/bfnrt])*)"', m[1])} if m else None
     return got or None
 
 
+def as_tags(text):
+    """a personality whose examples are calls, act(action="greet", ..., say="Hi"), in the form she answers in now: [greet, happy] Hi"""
+    def one(m):
+        g = from_text(m[0])
+        return f"[{g.get('action', 'none')}, {g.get('mood', 'neutral')}] {g['say']}" if g and g.get('say') else m[0]
+    return re.sub(r'act\(.*\)', one, text)
+
+
+# stage directions: how they begin, in the languages people are likely to use here. "(not that I care)" is something she says; "(sighs)" is not
+_STAGE = re.compile(r"(?:(?:she|her|his|my|i|softly|quietly|slowly|gently|suddenly|slightly|nervously|awkwardly|still|then|a|an|the|long|short|small|little|soft|quiet|deep|awkward)\s+)*(?:(?:"
+    r"sigh|look|glanc|smil|grin|laugh|giggl|chuckl|blush|paus|nod|shrug|wav|lean|cross|roll|tilt|shak|whisper|mutter|mumbl|cough|gasp|yawn|stretch|sniff|pout|frown|wink|turn|star(?=[ei])|gaz|huff|scoff|smirk|groan|hum|blink|twirl|walk|step|sit|"
+    r"jump|hid|peek|point|adjust|avert|fold|tap|rais|lower|fidget|facepalm|snort|stutter|narrow|crouch|danc|climb|reach|pok|cling|hug|squint|swallow|exhal|inhal|breath|"
+    r"seufz|lächel|kicher|gähn|soupir|suspir|sospir|sonr[íi]|sourit|rougi)(?:en|e|s|es|ed|d|t|ing|[dgmnpt]ing|[dgmnpt]ed|end|a|o)?\b(?!\s+(?:out|like)\b)|"
+    r"(?:bites?|biting|clears|hops|hopping|flies|flying|stands|standing|silence|silent|beat|eyes?|cheeks?|voice|quiet|flustered|embarrassed|lacht|schaut|blickt|nickt|zuckt|rit|ríe)\b|ため息|笑|照|溜息|叹气|脸红)", re.I)
+_EMPH = re.compile(r'\*{1,3}(?=\S)([^*\n]{1,160}?)(?<=\S)\*{1,3}')
+_UNDER = re.compile(r'(?<!\w)_([^_\n]{1,120})_(?!\w)')
+_PAREN = re.compile(r'[(（]([^()（）\n]{1,120})[)）]')
+_SQUARE = re.compile(r'[\[【{<][^\]】}>\n]{0,160}[\]】}>]')
+
+
 def spoken_part(words):
-    """her words without *stage directions*: a move is made, not told"""
-    return re.sub(r'\s{2,}', ' ', re.sub(r'\*[^*\n]{1,80}\*', ' ', words)).strip()
+    """only what she says out loud: no tags, no *looks away*, no (sigh). One emphasised word (*really*) keeps the word."""
+    stage = lambda t: bool(_STAGE.match(t.strip()))
+    words = _SQUARE.sub(' ', words)
+    star = lambda m: ' ' if stage(m[1]) or len(m[1].split()) > 3 else m[1]
+    words = _UNDER.sub(star, _EMPH.sub(star, words))
+    words = _PAREN.sub(lambda m: ' ' if stage(m[1]) else m[0], words)
+    words = re.sub(r'(?<=\S)\*+|\*+(?=\S)', '', words)
+    words = re.sub(r'[\[【{][^\]】}]{0,40}$', '', words)               # (a tag that was cut off)
+    words = re.sub(r'\s+([,.!?…])', r'\1', re.sub(r'\s{2,}', ' ', words)).strip()
+    return words[1:-1].strip() if len(words) > 2 and words[0] in '"“' and words[-1] in '"”' and not re.search(r'["“”]', words[1:-1]) else words
 
 
 def orders(spec, given, window, can=None):

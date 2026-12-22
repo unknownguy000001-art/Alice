@@ -6,9 +6,23 @@
     "a character pack can bring its own file later (Phase 7).",
     "One-off reactions: bar_hidden / bar_shown (the bar hid or came back while she was up at the top); hand_offer (Do >",
     "Hold my hand), hand_hold (she has your hand), hand_wave / hand_pout (you let go); battery_low /",
-    "battery_very_low, break_offer, welcome_back, hot, late, dizzy (what she noticed: app/defaults/reactions.toml)."
+    "battery_very_low, break_offer, welcome_back, hot, late, dizzy (what she noticed: app/defaults/reactions.toml);",
+    "hover / hover_enough (your cursor rests on her; the fourth time within a minute)."
   ],
   "en": {
+    "hover": [
+      "Hm?",
+      "Yes?",
+      "What is it?",
+      "W-what?",
+      "I can see you there.",
+      "Did you want something?"
+    ],
+    "hover_enough": [
+      "Okay, okay, I noticed!",
+      "Again? Really?",
+      "That's enough poking around."
+    ],
     "held": [
       "Whoa, whoa! Not so high!",
       "Where are we going?",
@@ -168,6 +182,16 @@
     ]
   },
   "ja": {
+    "hover": [
+      "ん？",
+      "なあに？",
+      "どうしたの？",
+      "な、なに？"
+    ],
+    "hover_enough": [
+      "もう、わかったってば！",
+      "またなの？"
+    ],
     "held": [
       "わわっ、高いよ〜！",
       "どこに連れてくの？",

@@ -41,7 +41,7 @@ class Mind:
         self.orders, self.n, self.busy = {}, 0, False
         self.round = 0                           # 'New' starts another one: what still comes from the one before is dropped
         self.budget = Budget(os.path.join(cfg.STATE_DIR, 'mind-requests.json'))
-        self.talked = -1e9                       # when you last wrote
+        self.talked = -1e9                       # when you last wrote, or she answered
         self.life = Life(self)                   # her own plans
 
     # --- main loop ---
@@ -70,6 +70,8 @@ class Mind:
             if was != self.open:
                 self.host.log('evt', kind='chat', open=self.open)
                 self.host.keyboard()
+                if self.open:
+                    self.warm()
             self.host.update_region()
         elif what == 'did':
             o = self.orders.pop(m.get('id'), None)
@@ -77,11 +79,17 @@ class Mind:
                 o['error'] = m.get('error'); o['done'].set()
         elif what == 'say' and isinstance(m.get('text'), str) and m['text'].strip():
             self.hear(m['text'], feel.usable(m.get('body'), self.spec['actions']) if self.spec else None)
+        elif what == 'typing':                   # (the connection is open when you press Enter)
+            self.warm()
         elif what == 'life':                     # her page wants a plan (life.js)
             self.life.want(m)
         elif what == 'new':                      # start over: she forgets this conversation
             self.round += 1
             self.inbox.put(None)
+
+    def warm(self):
+        if self.option('provider') == 'cloudflare' and not providers.test_port():
+            threading.Thread(target=providers.Cloudflare.LINE.warm, name='mind-warm', daemon=True).start()
 
     def hear(self, text, body=None):
         p = self.option('provider')
@@ -166,8 +174,9 @@ class Mind:
                 at = f'{os.path.basename(tb.tb_frame.f_code.co_filename)}:{tb.tb_lineno}'
                 self.later(lambda n=type(e).__name__, at=at: self.host.log('error', where='mind', msg=n, at=at))
                 self.later(self.tell, 'note', 'Something went wrong in her mind (see ./alice log).')
-            self.busy = not self.inbox.empty()
+            self.busy, self.talked = not self.inbox.empty(), time.monotonic()
             self.later(self.refresh)
+            self.later(self.life.talked)
 
     def answer(self, m):
         who = personality()

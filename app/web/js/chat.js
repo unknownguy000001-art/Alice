@@ -25,9 +25,10 @@ const CSS = `
   resize: none; outline: none; -webkit-user-select: text; user-select: text; }
 #chat textarea:focus { border-color: var(--acc); }
 #chat textarea::placeholder { color: var(--dim); }`;
-const KEEP = 60, W = 320;
+const KEEP = 60, W = 320, AFTER_MS = 6000, THINKS_MS = 1700, TYPING_MS = 9000;       // after her answer she waits so long for your next one, then her own life goes on
+const STAYS = new Set(['sit', 'sitfloor', 'dangle', 'lie', 'lean', 'stand', 'visit', 'peek']);      // moves that last: in a talk not for minutes
 
-// c: { act, settings(), box(): her rect, world, held(): is she being dragged, left(): the pointer is not on her, busy(ms): she stays for so long }
+// c: { act, settings(), box(): her rect, world, held(): is she being dragged, left(): the pointer is not on her, talk, stay(ms): nothing of her own for so long }
 export function startChat(c) {
   const el = document.createElement('div'), make = (tag, cls = '', text = '') => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
   el.id = 'chat'; el.hidden = true;
@@ -35,7 +36,7 @@ export function startChat(c) {
   const log = make('div', 'log'), field = make('textarea'), wait = make('p', 'note', '...');
   fresh.title = 'Start over: she forgets this conversation'; field.maxLength = 1000; field.placeholder = 'Say something to her (Enter sends)';
   head.append(info, fresh, close); el.append(head, log, field);
-  let at = [0, 0], moved = null, styled = false;
+  let at = [0, 0], moved = null, styled = false, thinks = 0, typed = -1e9;
 
   const rect = () => (el.hidden ? null : { x: at[0], y: at[1], width: el.offsetWidth, height: el.offsetHeight });
   const tellRect = () => send('mind', { what: 'rect', rect: rect() });
@@ -111,9 +112,12 @@ export function startChat(c) {
     text = text.trim();
     if (!text) return;
     add('you', text);
-    c.busy(60000);
+    c.stay(15000);                                // (until her answer is there: then it is AFTER_MS)
     const body = bodyNow();                       // (before she looks at you)
     c.act.do('look', { at: 'you', seconds: 4 }, 'mind');
+    c.act.set_mood('surprised', { level: 0.3, seconds: 0.7 }, 'mind');        // she heard you: at once, whatever the network does
+    clearTimeout(thinks);
+    thinks = setTimeout(() => { if (!c.talk.talking) c.talk.say('…', performance.now(), { firm: true, own: true }); }, THINKS_MS);
     send('mind', { what: 'say', text, body });
   }
   function view(v) {
@@ -137,7 +141,10 @@ export function startChat(c) {
   head.addEventListener('pointerdown', (e) => { if (e.target.tagName !== 'BUTTON') { moved = [e.clientX - at[0], e.clientY - at[1]]; head.setPointerCapture(e.pointerId); } });
   head.addEventListener('pointermove', (e) => { if (moved) put(e.clientX - moved[0], e.clientY - moved[1]); });
   for (const type of ['pointerup', 'pointercancel']) head.addEventListener(type, () => { moved = null; });
-  field.addEventListener('input', () => c.busy(30000));
+  field.addEventListener('input', () => {
+    c.stay(TYPING_MS);
+    if (performance.now() - typed > 20000) { typed = performance.now(); send('mind', { what: 'typing' }); }
+  });
   el.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Escape') hide();
@@ -153,12 +160,13 @@ export function startChat(c) {
     if (m.typed) say(m.typed);
     if (m.said) {
       add(m.said.who === 'she' ? 'she' : 'note', m.said.text);
-      if (m.said.who === 'she') c.act.do('say', { text: m.said.text }, 'mind');
+      clearTimeout(thinks);
+      if (m.said.who === 'she') c.act.do('say', { text: m.said.text }, 'mind'); else if (c.talk.text === '…') c.talk.clear();
+      c.stay(m.said.who === 'she' ? AFTER_MS : 1500);
     }
     if (m.order) {
-      const { what, options } = m.order, no = ACTIONS[what] ? cannot(what, options) : null;       // (the world may have changed since you wrote)
+      const { what } = m.order, options = STAYS.has(what) ? { seconds: 12 + Math.round(Math.random() * 10), ...m.order.options } : m.order.options, no = ACTIONS[what] ? cannot(what, options) : null;       // (the world may have changed since you wrote)
       const r = no ? { ok: false, error: no } : c.act.do(what, options, 'mind');
-      if (r.ok && m.order.what !== 'set_mood') c.busy(60000);
       send('mind', { what: 'did', id: m.order.id, error: r.ok ? null : r.error });
     }
   });

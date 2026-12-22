@@ -37,6 +37,10 @@ class Problem(Exception):
         self.what, self.again, self.out, self.unknown = what, again, out, unknown
 
 
+class Closed(Exception):
+    """a connection kept from before turned out to be closed"""
+
+
 def read_keys(path):
     """(account id, token) from secrets.env. Read for each request and kept nowhere; no message holds anything from the file."""
     where = path.replace(os.path.expanduser('~'), '~', 1)
@@ -64,6 +68,43 @@ def read_keys(path):
     return got[ACCOUNT], got[TOKEN]
 
 
+class Line:
+    """Connections kept open between requests: a new one costs 0.2 to 0.7 s each time (measured 2026-12-22). The chat box opens one
+    before you have finished typing (warm)."""
+    KEEP_S = 50                                  # an idle one is not trusted for longer
+
+    def __init__(self, connect):
+        self.new, self.idle, self.lock = connect, [], threading.Lock()
+
+    def get(self):
+        """(an open connection or a new, unconnected one, was it open already)"""
+        with self.lock:
+            while self.idle:
+                c, t = self.idle.pop()
+                if time.monotonic() - t < self.KEEP_S and c.sock is not None:
+                    return c, True
+                c.close()
+        return self.new(), False
+
+    def put(self, c):
+        with self.lock:
+            self.idle.append((c, time.monotonic()))
+            while len(self.idle) > 2:
+                self.idle.pop(0)[0].close()
+
+    def warm(self):
+        """call it from a thread: one open connection, if there is none that will last a while"""
+        with self.lock:
+            if any(time.monotonic() - t < self.KEEP_S / 2 for _c, t in self.idle):
+                return
+        c = self.new()
+        try:
+            c.connect()
+        except (OSError, http.client.HTTPException):
+            c.close(); return
+        self.put(c)
+
+
 def clean(words):
     """her words without the model's own marks, should the server have left some in"""
     if not isinstance(words, str):
@@ -78,13 +119,15 @@ class Cloudflare:
     FREE = 9_500                                 # neurons a day: we stop below the Free plan's 10,000 (after those it answers with an error, it never charges)
     IN, OUT = 9091 / 1e6, 27273 / 1e6            # neurons per token
 
-    AGAIN = 3.0                                  # seconds without an answer: talk.py asks once more beside it (most take 1 to 3 s; now and then one never comes)
+    AGAIN, GIVE_UP = 2.0, 12.0                   # seconds without an answer: talk.py asks once more beside it (most take 0.6 to 1.6 s; now and then one never comes); then it stops waiting
     timing = {}
+
+    LINE = Line(lambda: http.client.HTTPSConnection(HOST, timeout=CONNECT_S, context=ssl.create_default_context()))
 
     def __init__(self, key_path, connect=None, total_s=TOTAL_S):
         """connect: tests only (a server on this computer)"""
         self.key_path, self.total_s = key_path, total_s
-        self.connect = connect or (lambda: http.client.HTTPSConnection(HOST, timeout=CONNECT_S, context=ssl.create_default_context()))
+        self.line = Line(connect) if connect else self.LINE
 
     def ready(self):
         """raises Problem if there are no usable keys (before a request is counted)"""
@@ -93,19 +136,40 @@ class Cloudflare:
     def cost(self, tokens_in, tokens_out):
         return tokens_in * self.IN + tokens_out * self.OUT
 
-    def body(self, messages, tool, how):
-        """how: 'may' use the tool, 'must', or only 'talk'"""
-        return {'model': self.MODEL, 'messages': messages, 'tools': [tool], 'tool_choice': {'may': 'auto', 'must': 'required', 'talk': 'none'}[how], 'parallel_tool_calls': False,
-                'max_completion_tokens': MAX_OUT, 'chat_template_kwargs': {'enable_thinking': False}, 'stream': False}
+    def body(self, messages, tool=None, how='may'):
+        """tool: a function she may ('may') or must call; None: words only"""
+        call = {'tools': [tool], 'tool_choice': {'may': 'auto', 'must': 'required'}[how], 'parallel_tool_calls': False} if tool else {}
+        return {'model': self.MODEL, 'messages': messages, **call, 'max_completion_tokens': MAX_OUT, 'chat_template_kwargs': {'enable_thinking': False}, 'stream': False}
 
-    def ask(self, messages, tool, how='may'):
+    def ask(self, messages, tool=None, how='may'):
         account, token = read_keys(self.key_path)
         data = json.dumps(self.body(messages, tool, how), ensure_ascii=False).encode()
-        late, sent, c = threading.Event(), False, self.connect()
+        head = {'content-type': 'application/json', 'user-agent': 'desktop-companion/1.0', 'authorization': f'Bearer {token}'}
+        path = f'/client/v4/accounts/{account}/ai/v1/chat/completions'
+        while True:
+            c, was_open = self.line.get()
+            try:
+                status, raw = self.send(c, path, data, head, was_open)
+                break
+            except Closed:                         # (it had been closed at the other end: nothing was answered. Once more, on another one)
+                continue
+        try:
+            got = json.loads(raw)
+            got = got if isinstance(got, dict) else {}
+        except ValueError:
+            got = {}
+        if status != 200:
+            raise self.failed(status, got)
+        return self.read(got)
+
+    def send(self, c, path, data, head, was_open):
+        """one request over this connection, which stays open if it can: (status, the bytes of the answer)"""
+        late, sent, keep = threading.Event(), False, False
         t0, timing = time.monotonic(), {}          # seconds: until connected, then until the answer began, then until all of it was here
         step = lambda k: timing.__setitem__(k, round(time.monotonic() - t0 - sum(timing.values()), 2))
         try:                                       # (http.client follows no redirects: the token goes to HOST and nowhere else)
-            c.connect()
+            if not was_open:
+                c.connect()
             step('connect')
             sock = c.sock
 
@@ -119,8 +183,7 @@ class Cloudflare:
             timer = threading.Timer(self.total_s, cut); timer.daemon = True; timer.start()
             try:
                 sent = True
-                c.request('POST', f'/client/v4/accounts/{account}/ai/v1/chat/completions', data,
-                          {'content-type': 'application/json', 'user-agent': 'desktop-companion/1.0', 'authorization': f'Bearer {token}'})
+                c.request('POST', path, data, head)
                 r = c.getresponse()
                 step('wait')
                 status, raw = r.status, r.read(MOST_BYTES)
@@ -128,26 +191,25 @@ class Cloudflare:
                 self.timing = timing
                 if r.length and not late.is_set():     # (less came than was announced)
                     raise http.client.IncompleteRead(b'')
+                keep = r.isclosed() and not r.will_close
             finally:
                 timer.cancel()
             if late.is_set():
+                keep = False
                 raise TimeoutError
+            return status, raw
         except ssl.SSLError as e:
+            if was_open and 'wait' not in timing and not late.is_set() and not isinstance(e, TimeoutError):
+                raise Closed from None
             raise (self.slow() if late.is_set() else Problem('No safe connection to Cloudflare.', 'tls', unknown=sent)) from None
         except (OSError, http.client.HTTPException, ValueError) as e:       # (their texts can hold the address: only the kind is used)
+            if was_open and 'wait' not in timing and not late.is_set() and isinstance(e, (ConnectionError, http.client.NotConnected)):
+                raise Closed from None
             if late.is_set() or (sent and isinstance(e, TimeoutError)):
                 raise self.slow() from None
             raise Problem('Cloudflare can not be reached. Is the network up?' if not sent else 'The connection to Cloudflare broke off.', type(e).__name__, unknown=sent) from None
         finally:
-            c.close()
-        try:
-            got = json.loads(raw)
-            got = got if isinstance(got, dict) else {}
-        except ValueError:
-            got = {}
-        if status != 200:
-            raise self.failed(status, got)
-        return self.read(got)
+            self.line.put(c) if keep else c.close()
 
     @staticmethod
     def slow():
@@ -197,15 +259,12 @@ class Fake:
     PLANS = [{'mood': 'happy', 'steps': [{'do': 'stroll'}, {'do': 'lean', 'seconds': 25}, {'do': 'climb'}, {'do': 'sit', 'seconds': 40}, {'do': 'gesture'}], 'say': 'Nice up here.', 'say_at': 4},
              {'mood': 'relaxed', 'steps': [{'do': 'look', 'at': 'you'}, {'do': 'dangle', 'seconds': 40}, {'do': 'fly'}, {'do': 'stand', 'seconds': 25}, {'do': 'emote'}]},
              {'mood': 'happy', 'steps': [{'do': 'visit', 'seconds': 45}, {'do': 'greet'}, {'do': 'peek', 'seconds': 12}, {'do': 'dance'}, {'do': 'sitfloor', 'seconds': 40}]}]
-    RULES = [            # (words, the tool's input)
-        (('wave', 'hello', 'hi ', 'hallo'), {'say': 'Hi hi! *waves*', 'action': 'greet', 'mood': 'happy'}),
-        (('dance',), {'say': 'Watch this!', 'action': 'dance'}), (('jump',), {'say': 'Hop!', 'action': 'jump'}),
-        (('climb',), {'say': 'Up I go.', 'action': 'climb'}), (('fly',), {'say': 'Wheee!', 'action': 'fly'}),
-        (('sleep',), {'say': 'Mmh... good night.', 'action': 'sleep', 'minutes': 1}), (('sit',), {'say': 'A little break.', 'action': 'sit', 'seconds': 20}),
-        (('walk', 'left'), {'say': 'A few steps, then.', 'action': 'stroll', 'dir': 'left'}), (('floor', 'down'), {'say': 'Coming down.', 'action': 'go_to', 'to': 'floor'}),
-        (('bar',), {'say': 'To the bar!', 'action': 'go_to', 'to': 'bar'}), (('hand',), {'say': 'Here, take it.', 'action': 'holdhand'}),
-        (('sad',), {'say': 'Oh...', 'mood': 'sad'}), (('juggle',), {'say': 'Look, I juggle!', 'action': 'climb', 'route': 'roof'}),
-        (('nowhere',), {'say': 'Off I go!', 'action': 'go_to', 'to': 'a window nobody has'}),
+    RULES = [            # (words in your message, what it answers)
+        (('wave', 'hello', 'hi ', 'hallo'), '[greet, happy] Hi hi! *waves*'), (('dance',), '[dance, happy] Watch this!'), (('jump',), '[jump, happy] Hop!'),
+        (('climb',), '[climb, happy] Up I go.'), (('fly',), '[fly, happy] Wheee!'), (('sleep',), '[sleep, tired] Mmh... good night.'), (('sit',), '[sit, relaxed] A little break.'),
+        (('walk', 'left'), '[stroll left, happy] A few steps, then.'), (('floor', 'down'), '[go_to floor, neutral] Coming down.'), (('bar',), '[go_to bar, happy] To the bar!'),
+        (('hand',), '[holdhand, happy] Here, take it.'), (('sad',), '[none, sad] Oh... (sigh)'), (('juggle',), '[climb roof, happy] Look, I juggle!'), (('nowhere',), '[go_to nowhere, happy] Off I go!'),
+        (('i like ',), '[none, happy] Me too!\n[note: They like {rest}]'), (('remember', 'know about me'), '[none, happy] {memory}'),
     ]
 
     def __init__(self, sleep=lambda s: None):
@@ -222,42 +281,32 @@ class Fake:
         """what a real service could refuse"""
         def no(why):
             raise Problem(f'(pretend mind) the request is wrong: {why}', 'http-400')
-        if [m['role'] for m in messages[:2]] != ['system', 'user'] or messages[-1]['role'] not in ('user', 'tool'):
-            no('it must begin with system and user, and end with the user or a result')
-        called = None
+        if [m['role'] for m in messages[:2]] != ['system', 'user'] or messages[-1]['role'] != 'user':
+            no('it must begin with system and user, and end with the user')
         for before, m in zip([None, *messages], messages):
-            if m['role'] == 'tool':
-                if m['tool_call_id'] != called:
-                    no('a tool result without its call')
-                called = None
-                continue
-            if called:
-                no('a call without its result')
-            if m['role'] == before_role(before) and m['role'] != 'system':
+            if m['role'] == before_role(before):
                 no('two messages in a row from one side')
-            if m['role'] == 'assistant' and m.get('tool_calls'):
-                called = m['tool_calls'][0]['id']
-                json.loads(m['tool_calls'][0]['function']['arguments'])
-            elif not m['content'].strip():
+            if not m['content'].strip():
                 no('an empty text')
 
-    def ask(self, messages, tool, how='may'):
+    def ask(self, messages, tool=None, how='may'):
         self.check(messages)
         self.n += 1
-        if tool['function']['name'] == 'plan':
+        if tool:
             self.sleep(0.4)
             return Answer('', ('plan', json.dumps(random.choice(self.PLANS))), 'done', (tokens(messages, tool), 150))
-        last = messages[-1]
-        word = last['content'].split('</situation>')[-1].lower() + ' ' if last['role'] == 'user' else ''
+        note, _, you = messages[-1]['content'].rpartition('</situation>')
+        word = you.lower().strip() + ' '
         self.sleep(3 if 'think' in word else 0.4)
         if 'crash' in word:
             raise Problem('(pretend mind) no answer.', 'http-500')
+        used = (tokens(messages), 40)
+        if 'Speak first' in note:
+            return Answer("[look, happy] I just had a thought.", None, 'done', used)
         rule = next((given for words, given in self.RULES if any(w in word for w in words)), None)
-        used = (tokens(messages, tool), 40)
-        if not word:
-            return Answer("Hm, that doesn't work here." if last['content'].startswith('You could not') else 'Done!', None, 'done', used)
-        if rule and how != 'talk':
-            return Answer('', ('act', json.dumps(rule)), 'done', used)
+        if rule:
+            memory = re.search(r'You remember[^\n]*', note)
+            return Answer(rule.replace('{rest}', word.partition('i like ')[2].strip(' .!')).replace('{memory}', memory[0] if memory else "I don't remember anything yet."), None, 'done', used)
         return Answer("I'm only the pretend mind, so I don't understand much. Try: wave, dance, sit, jump, fly, climb, sleep, walk left.", None, 'done', used)
 
 

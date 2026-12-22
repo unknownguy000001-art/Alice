@@ -16,6 +16,7 @@ A_DAY = 80                       # plans a day, inside the 200 requests (docs/de
 EVENT_GAP = 60                   # seconds from one plan to the next when something has happened
 GAPS = (540, 180)                # ... and without anything: at the calm and at the lively end of the slider
 RETRY = 300                      # after a failure
+AFTER_TALK = 10                  # seconds after her last answer to you: her own life goes on
 PATIENCE = 10                    # seconds for one answer: most take 2 to 4
 SPEAK_GAP = 240                  # seconds between two lines of hers, if nothing happened
 STEPS = (4, 6)
@@ -128,7 +129,7 @@ class Life:
         gone = h.senses.now().get('away') or {}
         return ('switched off' if self.activity() <= 0 or m.option('provider') not in providers.NAMES else 'not ready' if not m.spec or not h.page_ready
                 else 'hidden' if not h.shown or h.paused or h.big else 'you are away' if gone.get('on') else 'one is under way' if self.busy
-                else 'you two are talking' if m.busy or time.monotonic() - m.talked < 45 else None)
+                else 'you two are talking' if m.busy or time.monotonic() - m.talked < AFTER_TALK else None)
 
     # --- something happened (senses.py) ---
     def noticed(self, e):
@@ -161,6 +162,15 @@ class Life:
             return False
         self.timer = GLib.timeout_add(int(wait * 1000), ask)
 
+    def talked(self):
+        """her answer to you is out: soon she goes on with her plan; if there is none left, she gets a new one"""
+        def ask():
+            if time.monotonic() - self.mind.talked >= AFTER_TALK and not self.mind.busy and self.why_not() is None:
+                self.event = self.event or ('talk', 'You two have just been talking.')
+                self.host.send('life', ask=True, soft=True)
+            return False
+        GLib.timeout_add(int(AFTER_TALK * 1000) + 300, ask)
+
     # --- the page wants a plan: her last step is on, or it was asked to because of an event ---
     def want(self, m):
         now, why = time.monotonic(), self.why_not()
@@ -175,7 +185,7 @@ class Life:
         if why:
             if why != 'too soon':
                 self.host.log('mind', event='no plan', why=why)
-            self.host.send('life', no=why, again=30 if why != 'too soon' else max(5, round(self.at + gap - now))); return
+            self.host.send('life', no=why, again=12 if why == 'you two are talking' else 30 if why != 'too soon' else max(5, round(self.at + gap - now))); return
         last = [str(x)[:20] for x in [*(m.get('last') or []), m.get('doing')] if x and str(x) in self.mind.spec['actions']][-8:]
         event, self.event, self.at, self.busy = self.event, None, now, True
         p = self.mind.option('provider')

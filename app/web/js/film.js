@@ -7,7 +7,7 @@ export function film({ secs, fps, canvas, send, where }) {
     const t = (now - t0) / 1000;
     if (t > secs || t < n / fps) return;
     n = Math.floor(t * fps) + 1;
-    c.width = w; c.height = h; g.drawImage(canvas, 0, 0, w, h);
+    c.width = canvas.width; c.height = canvas.height; g.drawImage(canvas, 0, 0);
     send('picture', { data: c.toDataURL('image/png'), film: { t: +t.toFixed(3), x, y, w, h, ...where() } });
   };
 }
