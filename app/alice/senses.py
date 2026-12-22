@@ -5,7 +5,8 @@ the Awareness tab and later the AI read from.
              app, opened (at: its address), closed, workspace, switching (many in a minute), long (minutes in one app),
              away, charger, battery, heat, time, media (a player plays, pauses, stops), song (it plays another song),
              notification (app, urgency 0..2, count: a burst is one), muted (her own sound: true / false, how: mixer |
-             switch), volume (her stream turned far down or up: 'down' | 'up', percent)
+             switch), volume (her stream turned far down or up: 'down' | 'up', percent),
+             screen (what is on it, a kind of thing: screen.py)
     now()    the situation at this moment; None for a sense that is switched off
 
 All of it lives in memory while she runs. Nothing here is written to a log or a file. Window titles are `Private`: a
@@ -18,6 +19,8 @@ changes, away() from the compositor's idle signal, tick() every 15 s, player() a
 asks for anything by itself and never waits. Song titles are Private like window titles; of a notification only its app
 and urgency ever get here (media.py drops the text before anything else sees it)."""
 import collections, json, re, time
+
+from .screen import Screen
 
 KEEP = 200
 PRIVATE_APP = 'a private app'
@@ -132,6 +135,7 @@ class Senses:
         self.notes = collections.deque(maxlen=50)    # when notifications came (bursts once), for "how many lately"
         self.burst = None                     # the last notification event, while more may join it
         self.muted = None; self.volume = None # her own stream: muted ({on, how, since}), its volume in the mixer
+        self.screen = Screen(self)            # what kind of thing you look at
         self.configure(settings)
 
     # --- settings ---
@@ -156,11 +160,13 @@ class Senses:
             self.playing = None
         if not S['notifications']:
             self.notes.clear(); self.burst = None
-        off = {w for sense, whats in {'apps': ('app', 'opened', 'closed', 'workspace'), 'idle': ('away',), 'power': ('charger', 'battery'),
+        off = {w for sense, whats in {'apps': ('app', 'opened', 'closed', 'workspace', 'screen'), 'idle': ('away',), 'power': ('charger', 'battery'),
                                       'heat': ('heat',), 'clock': ('time',), 'media': ('media', 'song'), 'notifications': ('notification',)}.items()
                if not S[sense] for w in whats}
         self.events = collections.deque((e for e in self.events if e['what'] not in off), maxlen=KEEP)
         for e in self.events:                              # an app that is private from now on was private before, too
+            if e['what'] == 'screen' and e.get('title') and self.private('', e['title'].show()):
+                e.update(value=PRIVATE_APP, title=Private('')); e.pop('card', None)
             for k in ('value', 'before'):
                 w = e.get('_' + k)
                 if w and self.private(w[0], w[1].show()):
@@ -226,7 +232,7 @@ class Senses:
             self.secrets.add(data.partition(',')[2])
         elif name == 'activewindowv2':                     # ADDRESS, or nothing
             self.active = '0x' + data.strip().removeprefix('0x') if data.strip(' ,') else ''
-            self._soon()
+            self._soon(); self._screen()
         elif name == 'windowtitlev2':                      # ADDRESS,TITLE
             a, _, title = data.partition(',')
             self.secrets.add(title)
@@ -234,12 +240,15 @@ class Senses:
             self.known[a] = (self.known.get(a, ('', ''))[0], title)
             if a == self.active and self.app:
                 self._soon()
+            if a == self.active:
+                self._screen()
         elif name == 'openwindow':                         # ADDRESS,WORKSPACE,CLASS,TITLE
             a, _ws, cls, title = (data.split(',', 3) + [''] * 4)[:4]
             self.secrets.add(title)
             self.known['0x' + a.removeprefix('0x')] = (cls, title)
             if self.S['apps']:
                 self.note('opened', self.name(cls, title), 0.3, at='0x' + a.removeprefix('0x'), _value=(cls, Private(title)))
+                self.screen.opened()
         elif name == 'closewindow':                        # ADDRESS
             w = self.known.pop('0x' + data.strip().removeprefix('0x'), None)
             if w and self.S['apps']:
@@ -254,6 +263,10 @@ class Senses:
                 if len(self.switches) == SWITCHES and t - self.switches[0] <= SWITCH_S and t >= self.dizzy_until:
                     self.dizzy_until = t + SWITCH_S
                     self.note('switching', SWITCHES, 0.4, seconds=round(t - self.switches[0]))
+
+    def _screen(self):
+        if self.S['apps']:
+            self.screen.changed()
 
     def _soon(self):
         if not self.settling:
@@ -391,6 +404,8 @@ class Senses:
     def tick(self):
         """Every 15 s: the time of day, and how long you have been in the same app (without a break away from it)."""
         self.daytime()
+        if self.S['apps']:
+            self.screen.tick()
         a, t = self.app, self.clock()
         if not a or not self.S['apps'] or (self.gone and self.gone['on']):
             return
@@ -434,4 +449,4 @@ class Senses:
         """For the Awareness tab, which is drawn on the screen and nowhere else: the titles as they are."""
         def show(x):
             return x.show() if isinstance(x, Private) else {k: show(v) for k, v in x.items()} if isinstance(x, dict) else x
-        return {'now': show(self.now()), 'events': [show(e) for e in self.recent(14)], 'on': {s: bool(self.S[s]) for s in SENSES}}
+        return {'now': show(self.now()), 'events': [show(e) for e in self.recent(30) if e['what'] != 'screen'][-14:], 'on': {s: bool(self.S[s]) for s in SENSES}}

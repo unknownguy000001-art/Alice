@@ -135,7 +135,7 @@ class Feed:
         self.go(settle)
 
     def take(self):
-        out = [(e['what'], e['value']) for e in self.got]
+        out = [(e['what'], e['value']) for e in self.got if e['what'] != 'screen']      # (what is on the screen: screen.py, not checked here)
         self.got.clear()
         return out
 
@@ -258,12 +258,12 @@ class Test(hosttest.Host):
                    and 'Song' not in repr(f.s.recent()) + repr(f.s.view()), e)
         f = Feed()
         for i in range(5):
-            f.s.notified('Signal', 1, corner='top_right'); f.go(0.5)
-        f.go(10); f.s.notified('Signal', 2)
+            f.s.notified('Calendar', 1, corner='top_right'); f.go(0.5)
+        f.go(10); f.s.notified('Calendar', 2)
         ev = f.s.recent()
-        self.check('notifications: a burst of five is one, the next one later is another', f.take() == [('notification', 'Signal')] * 2 and ev[0]['count'] == 5
+        self.check('notifications: a burst of five is one, the next one later is another', f.take() == [('notification', 'Calendar')] * 2 and ev[0]['count'] == 5
                    and ev[0]['corner'] == 'top_right' and ev[1]['urgency'] == 2 and f.s.now()['notifications']['hour'] == 2, [(e['count'], e['urgency']) for e in ev])
-        f.S['awareness']['private_apps'] = ['signal']; f.s.configure(f.S)
+        f.S['awareness']['private_apps'] = ['calendar']; f.s.configure(f.S)
         self.check('... from a private app: not its name', all(e['value'] == senses.PRIVATE_APP for e in f.s.recent()))
         f.S['awareness']['media'] = f.S['awareness']['notifications'] = False; f.s.configure(f.S)
         f.s.notified('Signal'); f.s.player('spotify', 'Playing', 'song', senses.Private('x'))

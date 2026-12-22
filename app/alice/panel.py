@@ -42,7 +42,7 @@ ACTIVITY = ('behavior.activity', 'Activity', 'How often she gets up to something
 WANDER = ('behavior.wander', 'Does things by herself', 'Off: she stays where she is until you move her or ask for something.', {})
 CURSOR = ('life.look_at_cursor', 'Watches the cursor', 'Her eyes, head and upper body follow it.', {})
 MUSIC = ('dance.to_music', 'Dances to music', 'While a music app plays.', {})
-STRENGTH = ('awareness.strength', 'How often she reacts', 'To what she notices. Focus: once in 10 minutes at most, without speech bubbles. Cozy: once in 2 minutes. Playful: once in 30 seconds.',
+STRENGTH = ('awareness.strength', 'How often she reacts', 'To what she notices. Focus: once in 10 minutes at most, without speech bubbles. Cozy: 6 to 10 times an hour. Playful: up to 20.',
             {'choices': [('focus', 'Focus'), ('cozy', 'Cozy'), ('playful', 'Playful')]})
 TALK = ('interact.random_messages', 'Speech bubbles', 'A line now and then while she is dragged, sits or dances.', {})
 MUTE = ('sound.muted', 'Muted', 'None of her sounds (also Tray > Mute her). She notices, as when you mute her in the mixer.', {})
@@ -186,7 +186,7 @@ TABS = [
                          ('awareness.notifications', 'Notifications', 'From which app, and how urgent: never what they say. Not while Noctalia’s Do Not Disturb is on.', {}),
                          ('awareness.long_minutes', 'A long time in one app', 'Then she offers you a break.', {'min': 10, 'max': 180, 'step': 5, 'unit': 'min'})]),
         ('She shows it', [('awareness.react', 'Reacts to it', 'Off: she only notices. What she does: her reactions file.', {}), STRENGTH,
-                          ('awareness.quiet_hours', 'Quiet at night', 'In these hours she notices, but doesn’t react. A nearly empty battery still counts.', {}),
+                          ('awareness.quiet_hours', 'Quiet at night', 'In these hours she reacts only to what is on your screen, softly and rarely. A nearly empty battery still counts.', {}),
                           ('behavior.night_start', 'From', 'The same hours as her bedtime (Behaviour).', HOUR),
                           ('behavior.night_end', 'To', '', HOUR),
                           buttons('open-reactions')]),
