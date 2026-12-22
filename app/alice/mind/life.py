@@ -9,8 +9,7 @@ import json, random, threading, time
 from gi.repository import GLib
 
 from . import feel, providers, tools
-from .budget import Spent
-from .providers import Problem
+from .request import fill
 
 EVENT_GAP = 60                   # seconds from one plan to the next when something has happened
 GAPS = (540, 180)                # ... and without anything: at the calm and at the lively end of the slider
@@ -205,34 +204,12 @@ class Life:
 
     # --- the thread ---
     def work(self, name, spec, note, last, event, activity, can, speak):
-        from .mind import cfg, character
-        log = lambda **kw: self.mind.later(lambda: self.host.log('mind', **kw))
-        plan, why, t = None, None, time.monotonic()
+        from .mind import character
+        plan, why = None, None
         try:
-            who = providers.make(name, cfg.CONFIG_DIR, time.sleep)
-            who.ready()
-            t_, text = tool(spec, speak), character.text(self.mind.who())
-            messages = [{'role': 'system', 'content': RULES + tools.as_tags(text)}, {'role': 'user', 'content': f'<now>{note}</now>\nWhat do you do next?'}]
-            size = providers.tokens(messages, t_)
-            most = who.cost(size, providers.MAX_OUT)
-            who.total_s = PATIENCE
-            for again in (True, False):          # (once more after a hiccup; both are counted)
-                self.mind.budget.take(who.name, most, who.FREE, own=True)
-                try:
-                    a = who.ask(messages, t_, 'must'); break
-                except Problem as e:
-                    self.mind.budget.settle(who.name, 0 if e.unknown else who.cost(size, 0) - most, out=e.out or None)
-                    if not again or e.out or e.what.startswith(('key', 'no-key', 'http-4')):
-                        raise
-                    log(event='plan', ok=False, why=e.what, again=True, seconds=round(time.monotonic() - t, 2)); time.sleep(1)
-            self.mind.budget.settle(who.name, who.cost(*a.used) - most if a.used else 0, out=False)
-            plan = checked(spec, a.call[1], last, activity, can) if a.call and a.stop != 'cut' else None
-            why = None if plan else 'no usable plan'
-            log(event='plan', provider=who.name, ok=bool(plan), seconds=round(time.monotonic() - t, 2), **getattr(who, 'timing', {}),
-                **(dict(zip(('tokens_in', 'tokens_out'), a.used)) if a.used else {}), because=event)
-        except (Problem, Spent) as e:
-            why = getattr(e, 'what', 'used up')
-            log(event='plan', ok=False, why=why, seconds=round(time.monotonic() - t, 2))
+            got, why = fill(self.mind, name, RULES + tools.as_tags(character.text(self.mind.who())), f'<now>{note}</now>\nWhat do you do next?', tool(spec, speak), 'plan', patience=PATIENCE, because=event)
+            plan = checked(spec, got, last, activity, can)
+            why = why or (None if plan else 'no usable plan')
         except Exception as e:  # noqa: BLE001 (she goes on without a plan; only where it happened is logged)
             tb = e.__traceback__
             while tb.tb_next:

@@ -120,7 +120,7 @@ class Cloudflare:
     IN, OUT = 9091 / 1e6, 27273 / 1e6            # neurons per token
 
     AGAIN, GIVE_UP = 2.0, 12.0                   # seconds without an answer: talk.py asks once more beside it (most take 0.6 to 1.6 s; now and then one never comes); then it stops waiting
-    timing = {}
+    timing, max_out = {}, MAX_OUT
 
     LINE = Line(lambda: http.client.HTTPSConnection(HOST, timeout=CONNECT_S, context=ssl.create_default_context()))
 
@@ -139,7 +139,7 @@ class Cloudflare:
     def body(self, messages, tool=None, how='may', stream=False):
         """tool: a function she may ('may') or must call; None: words only"""
         call = {'tools': [tool], 'tool_choice': {'may': 'auto', 'must': 'required'}[how], 'parallel_tool_calls': False} if tool else {}
-        return {'model': self.MODEL, 'messages': messages, **call, 'max_completion_tokens': MAX_OUT, 'chat_template_kwargs': {'enable_thinking': False}, 'stream': stream,
+        return {'model': self.MODEL, 'messages': messages, **call, 'max_completion_tokens': self.max_out, 'chat_template_kwargs': {'enable_thinking': False}, 'stream': stream,
                 **({'stream_options': {'include_usage': True}} if stream else {})}
 
     def ask(self, messages, tool=None, how='may', on_text=None):
@@ -291,8 +291,9 @@ class Cloudflare:
 
 
 class Fake:
-    """Rules instead of a model. The word it finds in your message decides; 'think' takes 3 s, 'crash' fails."""
+    """Rules instead of a model. The word it finds in your message decides; 'think' takes 3 s, 'stall' 9 s, 'crash' fails."""
     name, FREE = 'fake', None
+    TOOLS = {'diary': {'entry': 'You said hello to me and I pretended not to care. You were in the browser for ages. I like it when you come back.', 'jokes': []}}
     PLANS = [{'mood': 'happy', 'steps': [{'do': 'stroll'}, {'do': 'lean', 'seconds': 25}, {'do': 'climb'}, {'do': 'sit', 'seconds': 40}, {'do': 'gesture'}], 'ja': 'ここ、いい眺め。', 'en': 'Nice up here.', 'how': 'pleased', 'say_at': 4},
              {'mood': 'relaxed', 'steps': [{'do': 'look', 'at': 'you'}, {'do': 'dangle', 'seconds': 40}, {'do': 'fly'}, {'do': 'stand', 'seconds': 25}, {'do': 'emote'}]},
              {'mood': 'happy', 'steps': [{'do': 'visit', 'seconds': 45}, {'do': 'greet'}, {'do': 'peek', 'seconds': 12}, {'do': 'dance'}, {'do': 'sitfloor', 'seconds': 40}]}]
@@ -332,10 +333,11 @@ class Fake:
         self.n += 1
         if tool:
             self.sleep(0.4)
-            return Answer('', ('plan', json.dumps(random.choice(self.PLANS))), 'done', (tokens(messages, tool), 150))
+            name = tool['function']['name']
+            return Answer('', (name, json.dumps(random.choice(self.PLANS) if name == 'plan' else self.TOOLS.get(name, {}))), 'done', (tokens(messages, tool), 150))
         note, _, you = messages[-1]['content'].rpartition('</situation>')
         word = you.lower().strip() + ' '
-        self.sleep(3 if 'think' in word else 0.4)
+        self.sleep(3 if 'think' in word else 9 if 'stall' in word else 0.4)
         if 'crash' in word:
             raise Problem('(pretend mind) no answer.', 'http-500')
         used = (tokens(messages), 40)
@@ -360,6 +362,15 @@ def before_role(m):
 
 NAMES = ('fake', 'cloudflare')
 FREE = {'fake': Fake.FREE, 'cloudflare': Cloudflare.FREE}
+
+
+def has_keys(config_dir):
+    """are both of your keys there? (only looked at, for [mind] provider = "auto")"""
+    try:
+        read_keys(os.path.join(config_dir, 'secrets.test.env' if test_port() else 'secrets.env'))
+        return True
+    except Problem:
+        return False
 
 
 def make(name, config_dir, sleep):

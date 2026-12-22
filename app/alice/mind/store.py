@@ -3,11 +3,16 @@ you only. No model and no network in here, only the standard library.
 
     facts   short things about you: "They like tea", with your own words they came from
     chats   what you two said, message by message
-    meta    small values: her mood (pad.py), when you started a new conversation
+    diary   one entry a day, in her words (diary.py); "you" in it is you
+    jokes   what has become a joke between you two, and how often it came up
+    given   the surprises you have had (parts/days.py), so that none comes twice
+    meta    small values: her mood (pad.py), when you started a new conversation, what happened today (diary.py)
 
 find() looks for what fits your message: by its words (rare ones count more), how recent it is and how important. Only what is in
 here counts as a memory: a fact is kept only if it shares words with what you wrote (from_you), so the model can't make one up.
 What is deleted is overwritten in the file (secure_delete), with the messages it came from.
+
+Her day ends at 5 in the morning. ALICE_DAY_SHIFT=1 pretends that it is tomorrow (tests).
 
 From a terminal: tools/mindalice memory (list, edit, delete, clear)."""
 import math, os, re, sqlite3, time
@@ -15,6 +20,28 @@ from contextlib import closing
 
 FACTS, CHATS = 6, 2              # how many go along with a message at most
 DAY = 86400
+NIGHT = 5 * 3600                 # her day ends this long after midnight
+DIARY_MOST, JOKES_MOST = 1200, 12
+
+
+def clock():
+    """now, in seconds; all that she remembers goes by this"""
+    try:
+        return time.time() + DAY * float(os.environ.get('ALICE_DAY_SHIFT') or 0)
+    except ValueError:
+        return time.time()
+
+
+def day_of(t=None):
+    """the day a moment belongs to, '2026-12-23': at 3 in the morning it is still the evening before"""
+    return time.strftime('%Y-%m-%d', time.localtime((clock() if t is None else t) - NIGHT))
+
+
+def days_ago(day, today=None):
+    d = lambda x: time.mktime(time.strptime(x, '%Y-%m-%d'))
+    return round((d(today or day_of()) - d(day)) / DAY)
+
+
 STOP = set('''a an the and or but if so to of in on at by for with from as is are was were be been am do does did have has had i im me my mine you your yours u ur we us our they them their theirs he she it its his her this that these those
  not no yes yeah ok okay just really very much many some any all what which who whom when where why how can could would should will shall may might must there here then than too also about into out up down over again more most
  get got go going gonna want like know think say said tell told thing things one now today lol hey hi hello user ich du er sie es wir ihr der die das ein eine und oder aber nicht ist sind war mit für auf den dem zu im in mein dein'''.split())
@@ -42,7 +69,7 @@ def stems(text):
 
 
 def ago(t, now=None):
-    s = max(0, (now or time.time()) - t)
+    s = max(0, (now or clock()) - t)
     return 'just now' if s < 600 else f'{round(s / 60)} minutes ago' if s < 5400 else f'{round(s / 3600)} hours ago' if s < 20 * 3600 else 'yesterday' if s < 1.6 * DAY else f'{round(s / DAY)} days ago' if s < 60 * DAY else f'{round(s / 30 / DAY)} months ago'
 
 
@@ -72,6 +99,9 @@ class Store:
         db.execute('PRAGMA secure_delete=ON')
         db.executescript('''CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, said TEXT NOT NULL DEFAULT '', at REAL NOT NULL, importance INTEGER NOT NULL DEFAULT 2, chat INTEGER);
             CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, you TEXT NOT NULL, she TEXT NOT NULL, tag TEXT NOT NULL DEFAULT '');
+            CREATE TABLE IF NOT EXISTS diary (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL UNIQUE, text TEXT NOT NULL, at REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS jokes (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 1, at REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS given (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, about TEXT NOT NULL, at REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
             INSERT OR IGNORE INTO meta VALUES ('born', strftime('%s', 'now') || abs(random() % 100000));''')
         return db
@@ -100,7 +130,7 @@ class Store:
 
     # --- keep ---
     def add_chat(self, you, she, at=None, tag=''):
-        return self._do(lambda db: db.execute('INSERT INTO chats (at, you, she, tag) VALUES (?, ?, ?, ?)', (at or time.time(), you, she, tag)).lastrowid)
+        return self._do(lambda db: db.execute('INSERT INTO chats (at, you, she, tag) VALUES (?, ?, ?, ?)', (at or clock(), you, she, tag)).lastrowid)
 
     def add_fact(self, text, said='', chat=None, at=None):
         """a new fact, or a newer wording of one that is there already; its id, or None if it is not kept"""
@@ -112,8 +142,8 @@ class Store:
         for i, old in self._get('SELECT id, text FROM facts'):
             o = stems(old)
             if len(s & o) >= 0.75 * len(s | o):
-                self._do(lambda db: db.execute('UPDATE facts SET text=?, said=?, at=?, importance=max(importance, ?), chat=? WHERE id=?', (text, said, at or time.time(), weight, chat, i))); return i
-        return self._do(lambda db: db.execute('INSERT INTO facts (text, said, at, importance, chat) VALUES (?, ?, ?, ?, ?)', (text, said, at or time.time(), weight, chat)).lastrowid)
+                self._do(lambda db: db.execute('UPDATE facts SET text=?, said=?, at=?, importance=max(importance, ?), chat=? WHERE id=?', (text, said, at or clock(), weight, chat, i))); return i
+        return self._do(lambda db: db.execute('INSERT INTO facts (text, said, at, importance, chat) VALUES (?, ?, ?, ?, ?)', (text, said, at or clock(), weight, chat)).lastrowid)
 
     def meta(self, k, v=None):
         if v is not None:
@@ -121,15 +151,84 @@ class Store:
         got = self._get('SELECT v FROM meta WHERE k=?', k)
         return got[0][0] if got else None
 
+    def metas(self, begins):
+        return [k for k, in self._get('SELECT k FROM meta WHERE k LIKE ? ORDER BY k', begins + '%')]
+
+    def drop_meta(self, *keys):
+        self._do(lambda db: db.executemany('DELETE FROM meta WHERE k=?', [(k,) for k in keys]))
+
+    # --- her days (diary.py, parts/days.py) ---
+    def diary(self, n=1000):
+        """[(id, day, text)], the newest first"""
+        return self._get("SELECT id, day, text FROM diary WHERE text != '' ORDER BY day DESC LIMIT ?", n)
+
+    def write_diary(self, day, text):
+        text = re.sub(r'[ \t]+', ' ', text).strip()[:DIARY_MOST]
+        text = ' '.join(x for x in re.split(r'(?<=[.!?])\s+', text) if not SECRET.search(x))
+        self._do(lambda db: db.execute('INSERT INTO diary (day, text, at) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET text=excluded.text, at=excluded.at', (day, text, clock())))
+
+    def edit_diary(self, i, text):
+        self._do(lambda db: db.execute('UPDATE diary SET text=? WHERE id=?', (text.strip()[:DIARY_MOST], i)))
+        self._shrink()
+
+    def delete_diary(self, i):
+        self._do(lambda db: db.execute('DELETE FROM diary WHERE id=?', (i,)))
+        self._shrink()
+
+    def jokes(self, n=JOKES_MOST):
+        """[(id, text, used)], those that live most first"""
+        return self._get('SELECT id, text, used FROM jokes ORDER BY used * 5 + id DESC LIMIT ?', n)
+
+    def add_joke(self, text):
+        text, s = re.sub(r'\s+', ' ', text).strip()[:140], stems(text)
+        if len(s) < 2 or SECRET.search(text):
+            return False
+        for i, old, _n in self.jokes(200):
+            o = stems(old)
+            if len(s & o) >= 0.5 * min(len(s), len(o)):
+                self._do(lambda db: db.execute('UPDATE jokes SET used=used+1, at=? WHERE id=?', (clock(), i))); return False
+        self._do(lambda db: db.execute('INSERT INTO jokes (text, at) VALUES (?, ?)', (text, clock())))
+        return True
+
+    def joked(self, said):
+        """one of them came up again?"""
+        s = stems(said)
+        for i, text, _n in self.jokes():
+            if len(s & stems(text)) >= 2:
+                self._do(lambda db: db.execute('UPDATE jokes SET used=used+1, at=? WHERE id=?', (clock(), i)))
+
+    def delete_joke(self, i):
+        self._do(lambda db: db.execute('DELETE FROM jokes WHERE id=?', (i,)))
+        self._shrink()
+
+    def given(self):
+        """the surprises so far: [(day, kind, name, about)], the newest first"""
+        return self._get('SELECT day, kind, name, about FROM given ORDER BY id DESC')
+
+    def give(self, kind, name, about, day=None):
+        self._do(lambda db: db.execute('INSERT INTO given (day, kind, name, about, at) VALUES (?, ?, ?, ?, ?)', (day or day_of(), kind, name, about[:200], clock())))
+
+    def past(self, long=420):
+        """yesterday and the day before, your jokes, today's surprise: as text for the model, '' if there is nothing"""
+        when = lambda n: {0: 'today', 1: 'yesterday'}.get(n, f'{n} days ago')
+        cut = lambda t: t if len(t) <= long else t[:long].rsplit(' ', 1)[0] + ' ...'
+        out = [f'You wrote about {when(days_ago(d))}: "{cut(t)}"' for _i, d, t in self.diary(2) if days_ago(d) < 15]
+        out = ['From your diary ("you" in it is them): ' + ' '.join(out)] if out else []
+        if j := self.jokes(5):
+            out.append('Running jokes between you two: ' + '; '.join(t.rstrip('.') for _i, t, _n in j) + '.')
+        g = [(k, a, days_ago(d)) for d, k, _n, a in self.given()[:2] if days_ago(d) in (0, 1)]
+        out += [f'{when(n).capitalize()} you gave them a surprise, a {k}: {a.rstrip(".")}.' for k, a, n in g]
+        return ' '.join(out)
+
     # --- find ---
     def recent(self, n, within=3 * DAY):
         """the last exchanges of the conversation that is going on: [(id, at, you, she, tag)], oldest first"""
-        since = max(time.time() - within, float(self.meta('fresh') or 0))
+        since = max(clock() - within, float(self.meta('fresh') or 0))
         return self._get('SELECT id, at, you, she, tag FROM chats WHERE at > ? ORDER BY id DESC LIMIT ?', since, n)[::-1]
 
     def find(self, text, skip=(), now=None):
         """(facts, chats) that fit this text: [(id, text, at)], [(id, you, at)]. skip: ids of chats that go along anyway."""
-        now, want = now or time.time(), stems(text)
+        now, want = now or clock(), stems(text)
         facts = [(i, t, at, w, stems(t + ' ' + said)) for i, t, said, at, w in self._get('SELECT id, text, said, at, importance FROM facts')]
         chats = [(i, y, at, 1, stems(y)) for i, at, y in self._get("SELECT id, at, you FROM chats WHERE you != '' ORDER BY id DESC LIMIT 3000") if i not in skip]
         count = {}
@@ -166,7 +265,7 @@ class Store:
         if not text or not self._get('SELECT 1 FROM facts WHERE id=?', i):
             return False
         self._forget_source(i, only_its_own=True)
-        self._do(lambda db: db.execute("UPDATE facts SET text=?, said='', chat=NULL, importance=3, at=? WHERE id=?", (text, time.time(), i)))
+        self._do(lambda db: db.execute("UPDATE facts SET text=?, said='', chat=NULL, importance=3, at=? WHERE id=?", (text, clock(), i)))
         self._shrink()
         return True
 
@@ -176,6 +275,16 @@ class Store:
         s = stems(text)
         gone = [c for c, _at, y, she in self.chats() if c == chat or (y and y == said) or (s and not only_its_own and s <= stems(y + ' ' + she))]
         self._do(lambda db: db.executemany('DELETE FROM chats WHERE id=?', [(c,) for c in gone]))
+        if s and not only_its_own:                 # (nor from her diary, a joke, or a surprise that was about it)
+            for i, _d, t in self.diary():
+                keep = [x for x in re.split(r'(?<=[.!?])\s+', t) if not s <= stems(x)]
+                if len(' '.join(keep)) < len(t):
+                    self._do(lambda db: db.execute('UPDATE diary SET text=? WHERE id=?', (' '.join(keep), i)))
+            for i, t, _n in self.jokes(1000):
+                if s <= stems(t):
+                    self._do(lambda db: db.execute('DELETE FROM jokes WHERE id=?', (i,)))
+            self._do(lambda db: db.executemany("UPDATE given SET about='(something they had you forget)' WHERE id=?", [(i,) for i, a in db.execute('SELECT id, about FROM given').fetchall() if s <= stems(a)]))
+            self._do(lambda db: db.execute("DELETE FROM meta WHERE k='days_ready'"))
         return len(gone)
 
     def delete(self, i):
