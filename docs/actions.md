@@ -14,7 +14,7 @@ set_mood(name, options)    set_mood("happy", { seconds: 5 })
 | D-Bus (scripts, tests, a Hyprland bind) | method `Do`, one line of text: `"climb route=front"`, the same `host.do` |
 | Her own choices (wandering, sleep after idle) | `act.do(choice, {}, "her")` in `brain.js` |
 | What she notices (the charger, the battery) | `act.do(..., "sense")` in `react.js`: a face, a clip, a line |
-| Later: the AI mind (Phase 4) | `host.do("climb", route="front")`, nothing else |
+| Her mind (Phase 4, `docs/mind.md`) | the model's one tool `act`, checked by `mind/tools.py`, then `act.do(..., "mind")` in `chat.js` |
 
 What does *not* go through it are her reflexes: being dragged, poked, patted or thrown, falling, catching an edge,
 dancing while music plays, and getting off a wall she was left hanging on. They react to something, nobody asks for them.
@@ -75,7 +75,7 @@ Options are always optional, except `surface`. Without them she picks for hersel
 ## The app itself
 
 The same `do` also takes these; they need no options: `show`, `hide`, `pause`, `resume`, `reset` (back to her start
-position), `picture` (a picture of her in Pictures/Alice), `bigscreen` (on or off), `settings` (opens the settings panel beside her; `settings tab=models` on that tab, `settings close`
+position), `chat` (opens the chat box, `chat close` closes it), `picture` (a picture of her in Pictures/Alice), `bigscreen` (on or off), `settings` (opens the settings panel beside her; `settings tab=models` on that tab, `settings close`
 closes it).
 
 The hotkey (`[hide] hotkey`) is D-Bus `Toggle`: hide her, or show her even over the fullscreen window that hid her.

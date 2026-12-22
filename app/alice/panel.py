@@ -64,6 +64,12 @@ def buttons(*names):
     return {'kind': 'buttons', 'names': list(names)}
 
 
+def characters():
+    """her personalities, by name ('': your personality.md, or the example)"""
+    from .mind import character
+    return [('' if n == 0 else w.key, w.name if w.key == character.slug(w.name) else f'{w.name} ({w.key})') for n, w in enumerate(character.all_of_them().values())]
+
+
 TABS = [
     ('quick', 'Quick', 'The settings you change most.', [
         ('How alive she is', [LIVE, PRESET, POWER, {'kind': 'live'}]),
@@ -109,6 +115,13 @@ TABS = [
                         ('behavior.idle_min', 'Pause between two things', 'At least.', {'min': 1, 'max': 120, 'step': 1, 'unit': 's'}),
                         ('behavior.idle_max', '… at most', '', {'min': 2, 'max': 300, 'step': 1, 'unit': 's'}),
                         ('behavior.bored_seconds', 'Bored after', 'The more bored she is, the more she gets up to.', {'min': 20, 'max': 900, 'step': 10, 'unit': 's'})]),
+        ('Her mind', [('mind.provider', 'Who answers', 'When you talk to her. Cloudflare: free, needs your two keys; what you type goes to Cloudflare. What is left today stands in the chat box.',
+                       {'choices': [('off', 'Nobody'), ('fake', 'Pretend'), ('cloudflare', 'Cloudflare')]}),
+                       ('mind.personality', 'Who she is', 'Your files in ~/.config/alice/: personality.md and personality-NAME.md. Each has its own memory and mood. Switches at once.', {'choices': characters}),
+                       ('mind.own_life', 'Her own life', 'Her mind plans what she does next, every few minutes and when something happens. At most 80 requests a day, none while you are away.',
+                        {'min': 0, 'max': 1, 'step': 0.1, 'ends': ['calm', 'lively'], 'names': {0: 'off'}}),
+                       ('mind.talk_first', 'Starts talking', 'When you come back, when it is late, or when she has a thought. So often an hour at most. Never in fullscreen, quiet hours, private apps or a focus session.',
+                        {'min': 0, 'max': 6, 'step': 1, 'unit': '× / hour', 'names': {0: 'never'}})]),
         ('What she may do', [('behavior.jump', 'Jump between windows', '', {}),
                              ('behavior.climb', 'Climb windows', '', {}),
                              ('behavior.hang', 'Hang from edges', '', {}),
@@ -279,7 +292,7 @@ TABS = [
 ]
 
 # the tab of an option that is not described above, by its section
-HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour',
+HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour', 'mind': 'behaviour',
         'dance': 'music', 'sound': 'sound', 'timers': 'timers', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
 NOT_ROWS = {'avatar.model', 'sound.actions'}      # the cards on the Models tab; the per-action sound rows (sound_choices.toml, not settings)
 TWICE = {'behavior.night_start', 'behavior.night_end'}       # her night is also her quiet hours: Behaviour and Awareness

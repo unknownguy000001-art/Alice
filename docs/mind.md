@@ -1,0 +1,85 @@
+# Her mind (Phase 4, rounds 4.1 to 4.1f)
+
+You type to her in the chat box (Tray > Talk to her…), a model answers, and she moves through `act.js`. The decisions: `docs/decisions.md`.
+Code: `app/alice/mind/` (its `__init__.py` says what each file does), `app/web/js/chat.js`. Test: `tools/mindtest.py`.
+
+## Cloudflare Workers AI (read in its docs on 2026-12-22; look again before relying on it)
+
+- Address: `https://api.cloudflare.com/client/v4/accounts/<account id>/ai/v1/chat/completions`, `Authorization: Bearer <token>`
+  ([docs](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/)).
+- Model `@cf/google/gemma-4-26b-a4b-it`: tools yes; reasoning is on unless `chat_template_kwargs: {"enable_thinking": false}`
+  ([model](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/), its `sync-input.json`).
+- 9,091 neurons per million tokens in, 27,273 out; 10,000 neurons a day free, new at 00:00 UTC (01:00 here in winter, 02:00 in summer).
+  Free plan: after that an error, never a bill. **Workers Paid plan: more than that is charged** ([pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)).
+- Limit reached: HTTP 429, code 3036 ([errors](https://developers.cloudflare.com/workers-ai/platform/errors/)); people in Cloudflare's forum see 4006. Full: 429 with 3040.
+- The free plan lost some models on 2026-07-28; this one was named as staying ([changelog](https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/)).
+  If that changes: 403 with 5035, and she says so.
+- Texts are not kept after the answer and not used for training; sizes, times and token counts may be kept
+  ([data](https://developers.cloudflare.com/workers-ai/platform/data-usage/)).
+- Open: forum posts say that answers name the model `...-external`, and that 4006 sometimes stays after 00:00 UTC. No answer from Cloudflare found.
+
+## What is sent
+
+Her rules (`talk.py`), her character (`character.py`: your `personality.md` or `personality-NAME.md` in `~/.config/alice/`, else the neutral
+example; without its notes), as many of the last exchanges as fit, and your message with a note in front: the time, the class and kind of
+the app you are in (`apps.py`; never a private one), whether you have just come back, her pose, place and tiredness, her mood in words with
+the reason, and from her memory up to 6 facts and 2 old messages of yours. At most ~2,450 tokens by our count (3.5 bytes each).
+She answers in plain words with a tag for her body in front, `[climb firefox, happy] Up I go.`, and sometimes a last line
+`[note: They like tea]`. `tools.py` reads it; tags, notes, `(sigh)` and `*looks away*` never reach the bubble. One message is one request.
+
+## What the code makes sure of (`talk.py`, `feel.py`)
+
+- **Possible moves only:** with each message `chat.js` (`bodyNow`) says which moves her body can do now; only those are offered.
+  Each order is checked again before it starts (`cannot`), and her words are shown after her body took it.
+- **The choice is left to her** ("surprise me"): it is offered from moves that fit her energy, boredom and the time of day, and the model
+  must pick one. If it doesn't, fails or can't be reached, her body picks one. This holds for wordings that `feel.left_to_her` knows
+  (33 tested, 13 languages and more); any other wording is up to the model. Not while she is hidden, paused or held.
+- **"Watch me!" without a move:** her body makes one. **Stunts she has no clip for** (`feel._STUNT`: flips, cartwheel, ...): no move is
+  offered, an answer that announces one is replaced by a fixed line. Both know only listed words.
+
+## Her own life (round 4.1b: `life.py`, `web/js/life.js`)
+
+- A plan is a mood, 4-6 moves and sometimes one line. `brain.js` asks `life.js` for the next move when she is free (`take`); no plan:
+  `choose()` as before, less often what she has just done. The next plan is asked for while the last move plays.
+- Something happens (you are back, another app, music, evening or night): a small move of hers ends softly and her body answers at once
+  without the model (`ANSWERS`; 0.1-0.9 s, measured), then a new plan. Every plan gets another wish (`WISHES`), else the small model plans the same thing each time. `checked()` drops repeats.
+- Requests: slider `[mind] own_life` (0 off, 0.5 a plan every ~6 min, 1 every ~3 min), events at most one a minute, 80 a day inside
+  the 200. About 1,500 tokens in and 100 out, ~16 neurons each: ~10 an hour and ~165 neurons in the middle, 80 plans ~1,300.
+  None while you are away, she is hidden, paused or asleep, or for 10 s after your talk.
+- **Slow answers (measured 2026-12-22):** connecting takes 0.1-0.8 s, a normal answer 1-4 s, but now and then one request gets stuck at
+  Cloudflare (1 of 10 never came in 30 s). Chat sends the same request again after 2 s, takes the first answer and gives up after 12 s; a plan gives up after 10 s
+  and tries once more. `connect`, `wait` and `read` stand in each `mind` line of the log.
+
+## Memory, mood, speaking first, personalities (2026-12-22, simple versions)
+
+- **Memory (`store.py`):** one SQLite file for each personality, `~/.local/share/alice/memory-NAME.db`, only you can read it. Facts come as a
+  note with her answer (no extra request) and are kept only if they share a word with what you wrote; plain ones ("my name is ...") also
+  without a note. Found by words (rare ones count more), age and importance. Nothing is kept while a private app is in front or if a message
+  looks like a password. See, change, delete: Memory in the chat box, or `tools/mindalice memory`. Deleting takes the messages it came from
+  with it and overwrites them in the file. "New" starts a new conversation; memories stay.
+- **Mood (`pad.py`):** pleasure, arousal, dominance; events push them, they fade by half in 40 min (arousal: 12). It shows in her words, a light
+  face under all others (`feelings.js`) and which moves she likes (`brain.js`, wishes, free choices). Kept in the memory file.
+- **Speaking first (`first.py`):** back after 5 min or more, late, or a thought. `[mind] talk_first`: at most so often an hour (0 never, default 2);
+  lines in her plans count too; without an answer from you the pauses get longer. Never in fullscreen, quiet hours, private apps, a focus
+  session, while you are away or she is hidden. With her mind on, most ready-made lines (`messages.json`) are left out (`talk.js`, `USEFUL`).
+- **Personalities (`character.py`):** `tools/mindalice personality NAME` or Settings > Behaviour > Her mind; at once, without a restart. The files
+  are never written. Her name is the last word of the file's first heading.
+
+## Limits
+
+- One file, `~/.local/state/alice/mind-requests.json`, counts every request before it is sent, retries and failed ones too.
+  200 a day; one message takes one request, two if the first is stuck.
+- "Left today" is **our estimate** from the tokens in each answer; without one, the most it can have cost. Cloudflare's own
+  number is on its dashboard; other programs on the same account are not in ours.
+- 8 s to connect, 12 s for an answer. The thread waits, never the main loop or her body.
+
+## What she can order
+
+The moves and faces of `act.js` (`ACTIONS`, `VALUES`, `MOODS`); mindtest fails when they differ. Not offered: clip names, and the strength and
+length of a face. Nothing reaches outside her: no music, windows, settings, timers. `tools.py`, `chat.js` and `act.js` each check an order.
+Only her plans (`life.py`) still use a tool call, `plan`.
+
+## The test version (`tools/mindalice`)
+
+Own unit (`alice-mind`), own copy of the settings (`~/.config/alice-mind/`), own log and list in `~/.local/state/alice-mind/`. The list,
+`what-you-typed.jsonl`, holds what you typed, her words, her orders and the times (`times` shows it, `forget` deletes it); only this version writes one.

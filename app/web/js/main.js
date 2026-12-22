@@ -18,6 +18,9 @@ import { HandHold } from './handhold.js';
 import { SitLegs } from './legs.js';
 import { Panel } from './panel.js';
 import { Follow } from './follow.js';
+import { startChat } from './chat.js';
+import { startLife } from './life.js';
+import { startFeelings } from './feelings.js';
 import { Springs } from './springs.js';
 import { Gait, solePoints, WALK_YAW } from './gait.js';
 
@@ -71,6 +74,7 @@ let springRules = null;                       // what a hanging part is, by its 
 let talk = null;                              // speech bubbles (talk.js), made once the bubble element exists
 try { talk = new Talk(bubble, await (await fetch(new URL('app/defaults/messages.json', ROOT))).json()); }
 catch (e) { send('error', { where: 'messages.json', msg: String(e) }); talk = new Talk(bubble, {}); }
+talk.mind = () => (S.mind?.provider ?? 'off') !== 'off';
 
 springRules = await (await fetch(new URL('app/defaults/springs.json', ROOT))).json();
 
@@ -305,7 +309,6 @@ const glance = { at: 0, yaw: 0, pitch: 0, w: 0 };
 const sway = { px: null, py: 0, vx: 0, vy: 0, a: 0, aV: 0 };
 let attachedTo = undefined;
 let walkV = null, flyFast = false, faceKey = '', lifeFps = 10, leanRoll = 0, clipKey = '';
-let hoverSince = 0, hoverReactAt = 0;        // cursor resting on her: a little reaction (Mate Engine's hover)
 const moods = [];                            // [{at, name, value}] expression changes scheduled ahead
 let tired = { level: 0, until: 0 };          // the mood 'tired': no expression of its own (motion.js: eyes, head)
 function mood(name, value, holdMs = 0, after = 0) {
@@ -321,6 +324,7 @@ const panel = new Panel({ send, settings: () => S, preview: () => applySettings(
   model: () => ({ name: /\p{L}/u.test(av?.info.name || '') ? av.info.name : wearing.split('/').pop().replace(/\.vrm$/i, ''), tris: av?.info.tris }),       // (a file may call itself "0")
   opened: () => { brain.stayPut = true; if (brain.task && body.state === 'ground' && ['stroll', 'visit'].includes(brain.taskName)) brain.abort('panel'); sched.wake(); },
   closed: () => { brain.stayPut = false; brain.next = Math.max(brain.next, performance.now() + 4000); portraitOf = null; } });
+let chat = null;                              // the chat box (chat.js), made at the end of this file
 let wearing = S.avatar.model;                 // the model she has on (as settings.toml names it)
 on('panel', (m) => panel.show(m));
 on('panel-state', (m) => panel.setState(m.state));
@@ -351,7 +355,6 @@ addEventListener('mousemove', (e) => {
   if (body.state === 'held') { body.dragTo(x, y); sched.wake(); }
   if (inside !== hovering) {
     hovering = inside; mood('happy', inside && !brain.asleep ? 0.45 : 0); sched.wake();
-    hoverSince = inside ? performance.now() : 0;
     // (the wave when you come back is a reaction now: [welcome_back] in reactions.toml, from the away sense)
   }
 });
@@ -495,6 +498,7 @@ addEventListener('mouseout', (e) => { if (!e.relatedTarget) pointerLeft(); });
 
 // --- host messages ---
 on('world', (m) => {
+  if (film && !m.made) return;                // (test:film: a made-up desktop)
   Object.assign(world, m.world);
   body.setWorld(world);
   if (back) comeBack();
@@ -528,7 +532,7 @@ function reactLine(state) {
 function sayIt({ text, line }) {
   const t = text || talk.pick(line, S.interact?.message_language || 'en');
   if (t) { talk.say(t, performance.now(), { firm: true, own: !!text }); sched.wake(); }
-  return !!t;
+  return !!t || talk.mind();       // (with her mind on most ready-made lines are left out: talk.js)
 }
 // act.js: look at something for a moment: the cursor, you, a side of the screen, or a place her brain knows by name
 let gaze = null;                              // { point() -> [x, y] on the screen, until }
@@ -611,7 +615,7 @@ function callYou(what, first) {
   act.do('look', { at: 'you', seconds: 3 }, 'you');
   mood(what === 'focus_back' || what === 'focus_done' ? 'happy' : 'surprised', 0.7, 2500, 0);
 }
-on('cursor', (m) => { if (!armBench) cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
+on('cursor', (m) => { if (!armBench && !film) cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
 on('settings', async (m) => { await applySettings(m.settings, m.model); panel.settings(); });
 // next: the settings; on top of them what you are changing on the panel right now (a preview: nothing is saved yet)
 async function applySettings(next, model = boot.model) {
@@ -673,7 +677,10 @@ on('command', (m) => {
 //   walk DX     walk DX px from where she is (right: +)
 //   trace S     S seconds of her walking, frame by frame: where she is, her turn, her soles on the screen, her look ('trace' events)
 //   strip S N   a picture of her every S seconds, N of them on one sheet (saved like a picture of her; ALICE_PICTURES: where)
+//   film S FPS  pictures of her for S seconds (film.js); from then on the desktop is only what 'world JSON' says (a made-up one)
 //   jump DX     a jump on the spot, DX px to the side
+//   her WHAT    she does that by herself (as if she had chosen it)
+//   mouse X Y   a made-up cursor at (X, Y) (with film: yours is not used)
 //   drag DX S   picked up by the chest without a mouse, swung DX px to each side for S seconds, let go
 //   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
 //   springs bench         springbench.js: the same movement at 16, 36, 72, 144 frames per second ('springs' event)
@@ -718,7 +725,7 @@ function testCommand([cmd, a, b, ...more]) {
     step();
     return;
   }
-  if (cmd === 'click') { press = { x: rect.x + rect.width / 2, y: rect.y + rect.height * 0.6 }; endPress(true); return; }   // (tests: a click on her, no mouse)
+  if (cmd === 'click') { press = { x: rect.x + rect.width / 2, y: rect.y + rect.height * (a === 'head' ? 0.1 : 0.6) }; endPress(true); return; }   // (tests: a click on her, no mouse)
   if (cmd === 'reactfree') { react.last = -1e9; react.at.clear(); return; }      // (tests: no waiting for the strength's limit)
   if (cmd === 'blush') { av.blush?.set(+a || 0); lastActivity = performance.now(); return; }
   if (cmd === 'fall') { brain.abort('test'); body.fall('test'); lastActivity = performance.now(); return; }
@@ -727,6 +734,10 @@ function testCommand([cmd, a, b, ...more]) {
   if (cmd === 'walk') { const to = +a || 0; brain.abort('test'); body.walkTo(body.x + to); lastActivity = performance.now(); return; }
   if (cmd === 'trace') { trace = { left: +a || 5, t: 0, rows: [] }; return; }
   if (cmd === 'strip') { strip = { every: +a || 0.1, n: +b || 20, i: 0, t: 0, c: null }; return; }
+  if (cmd === 'world') { window.aliceReceive({ type: 'world', made: true, world: JSON.parse(a) }); return; }
+  if (cmd === 'film') { import('./film.js').then((m) => { film = m.film({ secs: +a, fps: +b, canvas, send, where: () => ({ text: talk.text.slice(0, talk.shown), head: headAt, task: brain.taskName, loop: anim.shotName || anim.loopName, clip: brain.clip, bubble: talk.at, mouse: cursor && [cursor.x, cursor.y], blush: av.blush?.level }) }); sched.wake(); }); return; }
+  if (cmd === 'her') { brain.start(a, performance.now(), false, {}, 'her'); lastActivity = performance.now(); return; }
+  if (cmd === 'mouse') { cursor = { x: +a, y: +b, t: performance.now() }; canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: +a, clientY: +b, bubbles: true })); sched.wake(); return; }
   if (cmd === 'dead') { anim.deadBlend = a !== '0'; return; }
   if (cmd === 'drape') { av.drape.enabled = a !== '0'; return; }
   if (cmd === 'jump') {
@@ -952,7 +963,7 @@ function faceFor(walking) {
   }
   const live = Math.min(1, LIFE.liveliness);
   for (const k in f) f[k] *= live;
-  return f;
+  return feelings.face(f, performance.now(), live);
 }
 
 // What her hair and skirt lie on now (drape.js), in world metres: null, or { y, front, mid, face }.
@@ -1088,6 +1099,8 @@ const hands = new HandHold({ av: () => av, anim: () => anim, body, brain: () => 
   pointer, head: () => headAt, canStart: (active) => (active || (!press && !panel.hot)) && !hidden && !big.on && LIFE.liveliness > 0,
   mood, blush: (level, ms) => av.blush?.set(level, ms), log: (k, d) => send('evt', { kind: k, ...d }) });
 brain.api.hands = hands;
+const feelings = startFeelings({ act, anim: () => anim, body, brain: () => brain, hands, talk, settings: () => S, mood, blush: (level, ms) => av.blush?.set(level, ms), cursor: () => cursor, head: () => headAt, hips: () => hipsAt, H: () => H,
+  hovering: () => hovering, busy: () => !!press || body.state === 'held' || hidden || paused || big.on || brain.asleep || panel.open || anim.shotName === 'intro' || !!armBench || LIFE.liveliness <= 0, log: (k, d) => send('evt', { kind: k, ...d }) });
 
 // --- hanging: hands on the edge (ledge.js) ---
 const hang = { t0: 0 };
@@ -1111,7 +1124,7 @@ function checkGrip() {
 
 // The tests' trace (tools/walktest.py): her walking, frame by frame, sent in parts.
 let softTurn = false;
-let slow = 1, trace = null, strip = null, armBench = null;
+let slow = 1, trace = null, strip = null, armBench = null, film = null;
 // test:arms, test:hands: her hands and a made-up cursor (armbench.js, handbench.js: `real`, with your own settings)
 async function armTest(label, phases, real = false) {
   const { ArmBench } = await import('./armbench.js'), HandBench = real && (await import('./handbench.js')).HandBench, mouse = (type, x, y) => canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }));
@@ -1324,6 +1337,7 @@ function frame(now) {
   if (trace) traceStep(rawDt);
   if (strip) stripStep(rawDt, cx, cy);
   if (armBench?.how) armBench.step(dt);
+  film?.(now, cx, cy, CW, CH);
   // behind an edge (peeking): hide the part of her past it
   const ck = brain.clip ? `${brain.clip.hide < 0 ? Math.max(0, Math.round(brain.clip.x - cx)) + 'L' : Math.max(0, Math.round(cx + CW - brain.clip.x)) + 'R'}` : '';
   if (ck !== clipKey) {
@@ -1337,14 +1351,7 @@ function frame(now) {
   }
   drawn = true;
 
-  // the cursor rests on her a moment while she stands around: a small shy/happy reaction (cooldown 25 s)
-  if (hovering && hoverSince && !press && !hands.active && !upper.active && now - hoverSince > 900 && now > hoverReactAt && body.state === 'ground' &&
-      brain.pose === 'stand' && !brain.asleep && !anim.shot && !body.walkDir && anim.has('hover') && LIFE.liveliness > 0) {
-    const mid = S.interact.shy_hover && cursor && hipsAt && Math.hypot(cursor.x - hipsAt[0], cursor.y - hipsAt[1]) < H * 0.12;
-    if (mid && anim.has('shy')) { anim.once('shy', { fade: 0.25, fadeOut: 0.5 }); mood('happy', 0.5, 1800, 0); mood('surprised', 0.4, 900, 0); }
-    else anim.once('hover', { fade: 0.35, fadeOut: 0.6 });
-    hoverReactAt = now + 25000; hoverSince = 0;
-  }
+  feelings.tick(now);                             // the cursor rests on her (feelings.js)
 
   // A release we never saw (shouldn't happen with Wayland's implicit grab): don't stay "pressed" forever.
   if (press && now - lastMouse > (body.state === 'held' ? 8000 : 2000)) endPress(false);
@@ -1515,7 +1522,7 @@ function updateRect(b, dy, cx, cy) {
 // "z z z" while she sleeps (changes only on the slow rest frames)
 let bubbleText = '';
 function updateBubble(b) {
-  if (talk?.visible) { bubbleText = ''; talk.place(headAt, b, world.w, world.top ?? 0, panel.rect()); return; }
+  if (talk?.visible) { bubbleText = ''; talk.place(headAt, b, world.w, world.top ?? 0, [panel.rect(), chat?.rect()].filter(Boolean), world.h); return; }
   const want = brain.asleep && anim.eyes > 0.9 ? ['z', 'z z', 'z z Z'][Math.floor(performance.now() / 1500) % 3] : '';
   if (want !== bubbleText) { bubbleText = want; bubble.textContent = want; bubble.hidden = !want; }
   if (want) bubble.style.transform = `translate(${Math.round(b.x2 - H * 0.05)}px, ${Math.round(b.y1 - H * 0.02)}px)`;
@@ -1616,6 +1623,9 @@ setInterval(() => {
   sched.lateMs = []; stats.frames = 0; stats.intervals = []; stats.js = []; stats.modes = {};
 }, 1000);
 
+chat = startChat({ act, settings: () => S, box: () => rect, world, held: () => press !== null || body.state === 'held', left: pointerLeft, talk,
+  stay: (ms) => { brain.next = performance.now() + ms; sched.wake(); } });      // she has time for you: for so long nothing of her own
+brain.api.life = startLife({ act, chat, talk, likes: feelings.likes, brain: () => brain, settings: () => S, focus: () => focusing || S.awareness.strength === 'focus', log: (k, d) => send('evt', { kind: k, ...d }) });      // her own plans
 hud.hidden = !S.debug.hud;
 send('ready', { w: innerWidth, h: innerHeight, dpr: devicePixelRatio });
 sched.wake();

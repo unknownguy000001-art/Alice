@@ -15,6 +15,7 @@ One line per file: what it holds and when to read it. Each fact lives in one fil
 | `docs/conventions.md` | never waiting, privacy, one command/sense path, settings, clips first, licences, tests, git | writing code, adding assets, committing |
 | `docs/decisions.md` | dated decisions and why (stack, 72 fps, iGPU, paplay, Phase 4 choices) | before changing anything those touch |
 | `docs/roadmap.md` | Phases 0–7: done, next, later (specs for voice, hands, packs, vision) | planning, or starting Phase 5–7 work |
+| `docs/mind.md` | her mind as built: chat box, Cloudflare's facts (model, limits, errors, privacy), what is sent, memory, mood, speaking first, the counter, trying it out | anything in `app/alice/mind/` or `chat.js` |
 | `docs/phase4-plan.md` | Phase 4 (Mind) rounds 4.1–4.10, rules for every round, research pointers | any Phase 4 round |
 | `docs/hyprland.md` | verified Hyprland 0.57.2 and Noctalia facts: hit-testing, Lua syntax, IPC, bar | anything touching Hyprland, Noctalia, the overlay |
 | `docs/performance.md` | latest measured CPU/GPU/memory numbers (dated), frame and poll policy | changing frame rates, polls, anything costly |

@@ -18,7 +18,7 @@ export const ACTIONS = {
   say: ['text', 'line'], look: ['at', 'seconds'],
 };
 // what each option may be: a number range or a list of words (anything else: free text)
-const VALUES = { seconds: [1, 3600], minutes: [1, 600], level: [0, 1], dir: ['left', 'right'], route: ['side', 'front', 'screen'],
+export const VALUES = { seconds: [1, 3600], minutes: [1, 600], level: [0, 1], dir: ['left', 'right'], route: ['side', 'front', 'screen'],
   how: ['clip', 'slide', 'drop'] };
 export const MOODS = ['happy', 'surprised', 'relaxed', 'angry', 'sad', 'tired'];
 

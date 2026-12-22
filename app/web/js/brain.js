@@ -176,7 +176,8 @@ export class Brain {
       this.idleSince = now; this.api.act.do('sleep', {}, 'her'); return;
     }
     if (!B.wander || this.stayPut || this.asleep || body.state !== 'ground' || now < this.next) return;
-    this.api.act.do(this.choose(now), {}, 'her');
+    const step = this.api.life?.take();           // a move of her mind's plan (life.js), else her own choice
+    if (step) this.api.act.do(step.what, step.options, 'life'); else this.api.act.do(this.choose(now), {}, 'her');
   }
 
   start(what, now, forced, options = {}, by = 'her') {
@@ -188,7 +189,8 @@ export class Brain {
       if (!seated && self.pose !== 'stand') yield* self.getUp();
       yield* fn.call(self, forced, options);
     })();
-    this.task = gen; this.taskName = what; this.wait = null; this.options = options;
+    this.task = gen; this.taskName = what; this.taskBy = by; this.wait = null; this.options = options;
+    this.api.life?.did(what);
     this.api.log('brain', { start: what, by, ...(Object.keys(options).length ? { options } : {}), forced, energy: +this.energy.toFixed(2), boredom: +this.boredom.toFixed(2) });
     this.run(now);
   }
@@ -206,7 +208,7 @@ export class Brain {
         this.task = null; this.wait = null; this.expectFall = false;
         this.api.log('brain', { done: this.taskName });
         this.taskName = this.asleep ? 'sleep' : 'rest';
-        this.next = now + rand(this.B.idle_min, this.B.idle_max) * 1000 / Math.max(0.2, this.B.activity);
+        this.next = now + (this.api.life?.pause() ?? rand(this.B.idle_min, this.B.idle_max) * 1000 / Math.max(0.2, this.B.activity));
         return;
       }
       const y = r.value;
@@ -245,6 +247,7 @@ export class Brain {
     if (B.fly) opts.push(['fly', bo * e * 0.6 * act]);
     const active = this.activePlatform();
     if (active && active.id !== body.platform) opts.push(['visit', this.attention * 1.2 * act]);
+    if (this.api.life?.on) for (const o of opts) o[1] *= this.api.life.again(o[0]) * this.api.life.likes(o[0]);      // (not what she has just done)
     let r = Math.random() * opts.reduce((s, o) => s + o[1], 0);
     for (const [name, s] of opts) { r -= s; if (r <= 0) return name; }
     return 'rest';
@@ -263,6 +266,7 @@ export class Brain {
     const hw = b.halfWidth, W = b.world.w, out = [];
     for (const p of this.platforms()) {
       if (p.id === cur.id || p.x2 - p.x1 < hw * 3 || !b.bestPose(p)) continue;
+      if (!p.floor && p.y < cur.y && p.y < b.ceilY + b.H * 1.25) continue;      // too high up: her hair would hit the top of the screen and she would drop past it
       const dir = (p.x1 + p.x2) / 2 >= b.x ? 1 : -1;
       let fromX;
       if (p.x1 >= cur.x2 - hw) fromX = cur.x2 - hw * 0.8;          // target to the right of her platform
@@ -406,10 +410,10 @@ export class Brain {
   *do_music() {
     const b = this.api.body;
     this.pose = 'dance';
-    yield { until: () => !this.music || b.state !== 'ground' || this.asleep, timeout: 30 * 60 * 1000 };
+    yield { until: () => !this.music || b.state !== 'ground' || this.asleep, timeout: this.api.life?.on ? rand(60, 120) * 1000 : 30 * 60 * 1000 };      // (with a life of her own: a dance, then something else)
     if (this.pose === 'dance') this.pose = 'stand';
     this.boredom = 0;
-    this.musicAt = performance.now() + (this.music ? 20000 : 0);    // still playing after 30 min: a break
+    this.musicAt = performance.now() + (this.music ? this.api.life?.on ? rand(90, 200) * 1000 : 20000 : 0);    // still playing after 30 min: a break
     yield 1200;
   }
 
@@ -868,6 +872,7 @@ export class Brain {
     const b = this.api.body, p = this.activePlatform();
     if (!p) { this.api.log('brain', { visit: 'no active window platform' }); return; }
     yield* this.travel(p, forced);
+    if (b.state === 'ground' && b.platform !== p.id && b.plat(p.id) && this.B.fly) { yield 700; yield* this.do_fly(true, { to: p.id }); }      // (missed it: she flies up instead)
     this.attention = 0;
     if (b.state === 'ground' && b.platform === p.id) yield* this.do_sit(forced);
   }

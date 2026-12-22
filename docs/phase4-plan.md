@@ -4,13 +4,16 @@ The user's design (2026-12-21), condensed. Branch `phase-4-mind`. Its decisions 
 daily cap, where the memory lives, Python only, her personality): `docs/decisions.md`. Ground rules that already hold
 (never waiting, one command path through `act.js`, privacy): `docs/conventions.md`.
 
-One round per session; stop for the user's test after each. Nothing is built yet.
+One round per session; stop for the user's test after each. Round 4.1 is built and waits for the user's test (`docs/mind.md`).
 
 ## Rounds
 
 - **4.1 Chat and actions.** A chat input, a cloud LLM, and actions from `act.js` (tools made from its `ACTIONS`; a refused
-  order goes back to the model as text). No memory yet. Draft `personality.md`. Models and how to look up their
-  parameters: `docs/decisions.md`.
+  order goes back to the model as text). No memory yet. A neutral example
+  `personality.md`; the user's own is private. Models and how to look up their parameters: `docs/decisions.md`.
+- **4.1b "Her own life": first version built** (2026-12-22, `docs/mind.md`), waits for the user's look. Every few minutes, or when
+  something happens, the mind plans 4-6 moves and a mood; without a plan her own brain goes on. Open: the user's list of single
+  animations she may choose by name (until then only the actions of `act.js`).
 - **4.2 PAD emotion engine.** A continuous mood (pleasure, arousal, dominance) that decays back to her baseline with a
   tunable half-life. Each new memory records the mood change it caused.
 - **4.3 Memory store.** Simple retrieval (meaning + recency + importance); inspect, edit, delete; atomic writes (a failed
@@ -18,6 +21,7 @@ One round per session; stop for the user's test after each. Nothing is built yet
   near-duplicates are merged, not stored twice. Save 20–30 test questions with expected answers as an eval set.
 - **4.4 Hebbian links + spreading activation,** combined with keyword + meaning search (not replacing them). Kept only if
   the 4.3 eval set does not get worse.
+- **4.1c-f (2026-12-22): simple versions** of memory, mood, speaking first and the personality switch are built ahead of their rounds (`docs/mind.md`).
 - **4.5 Mind cubes + nightly diary.** Cubes are topics that grow and update.
 - **4.6 Rollback.** A daily backup of the memory DB; undo the last change.
 - **4.7 Upper-body gestures,** clips first (`docs/animations.md`; missing clips go on its download list).
