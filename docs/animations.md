@@ -36,6 +36,8 @@ Rule: clips first, code second (`docs/conventions.md`). Clip files are never com
 - **Long skirts and hair don't whip** (`springs.js`, `WHIP`): the longer a strand (skirts from 36 cm, hair from 40 cm, on a 1.5 m model),
   the more it goes along with her turn and the drop of her hips, the less far it swings, and hair behind her stays behind her. Short
   skirts are untouched. Only while she stands, walks, falls or is held; off when she sits, lies, hangs, climbs or flies.
+- **Curled up in the air** (the float) a skirt lies as if tucked in (`springs.js`, `TUCK`): round her seat and along her thighs, the rest hangs
+  from there; a short one gives lengthwise. Aldina's skirt is cut open at the back, so a strip stays bare. Check: `springtest.py --float`.
 - **Your cursor moves her calmly:** eyes first, then head (`eyes` in `motion.js`); her body turns and comes along only after your hand
   has stayed out on one side (`STAYS` in `handhold.js`), slowly (`softTurn` in `main.js`). The turn before a walk of her own: `gait.js`.
 - Code only places her: `ledge.js` (knuckles on edges, contact-anchored pull-ups and climb-downs), `legs.js` (seated legs

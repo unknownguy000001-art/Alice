@@ -3,15 +3,13 @@
 ## Fresh checkout (also the second SSD)
 
 `./setup.sh`, safe to re-run. It never installs system packages: it prints the `pacman` line for what is missing
-(the package list and what each is for: `DEPENDENCIES.md`). Then it:
+(what each is for, and what you download by hand: `DEPENDENCIES.md`, `docs/animations.md`). Then it:
 - installs the npm packages and generates `index.html` for `app/web` (and the Phase 0 page in `spike/web`);
 - fetches the godot-vrm addon and the pixiv sample VRM into `models/samples/` (git-ignored);
 - adds Blender's VRM add-on if Blender is installed;
 - imports her sounds (`tools/import_sounds.py`) and clips (`tools/import_clips.py`) from `~/Downloads`, then lists the
   clips still missing (she falls back to code-made poses for those);
 - converts Mate Engine's clips and avatars if a clone exists (`$MATE_ENGINE_DIR`, default `~/Projects/mate-engine`).
-
-What each person downloads by hand: `DEPENDENCIES.md` and `docs/animations.md`.
 
 ## Run her
 
@@ -34,16 +32,17 @@ python3 tools/sensetest.py      # senses, reactions, ear, timers, privacy marker
 python3 tools/acttest.py        # the command interface; fails if docs/actions.md and act.js disagree
 python3 tools/hosttest.py       # tray, windows, settings watcher, main loop never stalls, page crashes
 python3 tools/memtest.py        # memory while idle and switching models (--resize: wheel and Size slider)
-python3 tools/walktest.py       # walking: foot sliding, speed, turn + start, interruptions; unseen (about 1 min)
-python3 tools/springtest.py     # hair and clothes on every model: same motion at 16-144 fps, calm, a quick turn, a landing, cost; unseen (1 min). --moves: her real moves with pictures (10 min)
-python3 tools/springtest.py --hang   # how far long hair hangs from straight down, joints without weight; unseen (15 s)
-python3 tools/switchtest.py     # skirt and hair after a model switch (idle, turned, walking, dragged), another size, chibi, hide, crash; unseen (6-12 min; --quick)
-python3 tools/armtest.py        # hands and forearms against her body and clothes, how her body, skirt and long hair move with a made-up cursor; unseen (4 min)
-#   At most 2 copies of her at once (--jobs, never more than 2; yours counts too), one test script at a time: 7 at once came just before a freeze (2026-12-22).
-#   `tools/copies.py`, in every test: a copy starts only with 6 GB of memory available and fewer than 2 running; her output goes to `<her log>.out` in spike/results/.
+python3 tools/walktest.py       # walking: foot sliding, speed, turn + start, interruptions (1 min)
+python3 tools/springtest.py     # hair and clothes on every model: same motion at 16-144 fps, calm, a quick turn, a landing, cost (1 min)
+#   --hang: how far long hair hangs from straight down (15 s). --float: hips covered while she floats curled up (1 min). --moves: her real moves (5 min)
+python3 tools/switchtest.py     # skirt and hair after a model switch, another size, chibi, hide, crash (6-12 min; --quick)
+python3 tools/armtest.py        # hands against her body and clothes, how body, skirt and hair move with a made-up cursor (4 min)
 python3 tools/soundcheck.py     # every file of every sound pack and action resolves and decodes
 python3 tools/paneltest.py --static   # every option is on exactly one panel tab (no mouse)
 ```
+
+Walktest to armtest run unseen; `--model` names fewer models. One test script at a time (the laptop froze once): `tools/copies.py`, in every
+test, waits until fewer than 2 copies of her run (yours counts) and 6 GB of memory is free; her output: `<her log>.out` in `spike/results/`.
 
 **Everything else runs on the real desktop**: it opens test windows and some move the real pointer or type
 (clicktest, worldtest, lifetest, movetest, staytest, perftest, handtest, paneltest, and parts of cliptest, edgetest,
