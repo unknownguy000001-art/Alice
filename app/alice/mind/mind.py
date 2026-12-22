@@ -11,6 +11,7 @@ from gi.repository import GLib
 from .. import settings as cfg
 from . import apps, feel, providers, tools
 from .budget import Budget
+from .life import Life
 from .talk import NO_BODY, Talk
 
 DEFAULT_PERSONALITY = os.path.join(cfg.ROOT, 'app', 'defaults', 'personality.md')
@@ -40,6 +41,8 @@ class Mind:
         self.orders, self.n, self.busy = {}, 0, False
         self.round = 0                           # 'New' starts another one: what still comes from the one before is dropped
         self.budget = Budget(os.path.join(cfg.STATE_DIR, 'mind-requests.json'))
+        self.talked = -1e9                       # when you last wrote
+        self.life = Life(self)                   # her own plans
 
     # --- main loop ---
     def option(self, k):
@@ -74,6 +77,8 @@ class Mind:
                 o['error'] = m.get('error'); o['done'].set()
         elif what == 'say' and isinstance(m.get('text'), str) and m['text'].strip():
             self.hear(m['text'], feel.usable(m.get('body'), self.spec['actions']) if self.spec else None)
+        elif what == 'life':                     # her page wants a plan (life.js)
+            self.life.want(m)
         elif what == 'new':                      # start over: she forgets this conversation
             self.round += 1
             self.inbox.put(None)
@@ -85,7 +90,7 @@ class Mind:
         if not self.spec:
             self.tell('note', 'She is still waking up. Try again in a moment.'); return
         self.inbox.put({'text': text, 'provider': p, 'spec': self.spec, 'situation': self.situation(), 'body': body, 'round': self.round, 'at': time.monotonic()})
-        self.busy = True
+        self.busy, self.talked = True, time.monotonic()
         self.refresh()
         if not self.thread:
             self.thread = threading.Thread(target=self.work, name='mind', daemon=True); self.thread.start()

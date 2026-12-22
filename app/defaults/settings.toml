@@ -247,6 +247,8 @@ message_language = "en"   # "en" or "ja"
 # ~/.config/alice/personality.md. At most 200 requests a day, fixed in the code.
 provider = "off"      # who answers: "off", "fake" (a pretend mind on this computer, for trying it out) or "cloudflare"
                       # (Workers AI, free plan: needs your keys; what is sent: docs/decisions.md)
+own_life = 0.5        # her own life: every few minutes her mind plans what she does next. 0 = off (she still moves by herself, without
+                      # plans), 0.1 = calm (a plan every ~9 min), 1 = lively (every ~3 min). At most 80 of the 200 requests; none while you are away
 
 [panel]
 # The settings panel itself (Tray > Settings, or right-click her).

@@ -392,6 +392,8 @@ class Alice:
             why = self.timers.dismiss('click')
             if why:
                 self.log('evt', kind='ring-not-stopped', why=why)
+        elif kind == 'picture' and msg.get('film'):
+            self.save_film(msg.get('data', ''), msg['film'])
         elif kind == 'picture':
             self.save_picture(msg.get('data', ''))
         elif kind == 'menu':
@@ -473,6 +475,8 @@ class Alice:
     def on_sense(self, e):
         """To her body, which decides whether she shows it (web/js/react.js). Without a title: she has no use for one there."""
         self.send('sense', event={k: v for k, v in e.items() if k != 'title'}, quiet=self.senses.is_quiet())
+        if self.page_ready:
+            self.mind.life.noticed(e)
 
     def aware_soon(self):
         """The live list on the Awareness tab, while it is on the screen."""
@@ -1213,6 +1217,11 @@ class Alice:
             return
         if what in self.TEST:
             self.TEST[what](self); return
+        if what.startswith('test:notice '):           # as if she had noticed it: 'test:notice app kitty', 'test:notice media playing'
+            _t, kind, value = what.split(' ', 2)
+            if kind == 'app':
+                self.senses.app = {'cls': value, 'title': '', 'since': time.time()}
+            self.senses.note(kind, value, 0.3); return
         if not self.visible:
             self.toggle_visible()
         self.send('command', name='do', what=what, options=options)
@@ -1406,6 +1415,17 @@ class Alice:
     @staticmethod
     def pictures():
         return os.environ.get('ALICE_PICTURES') or os.path.join(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or os.path.expanduser('~/Pictures'), 'Alice')
+
+    def save_film(self, data, f):
+        """tests: one picture of a film (web/js/film.js), with where she was"""
+        import base64
+        folder = os.environ.get('ALICE_PICTURES')
+        if folder and data.startswith('data:image/png;base64,'):
+            name = f"f{float(f['t']):08.3f}"
+            with open(os.path.join(folder, name + '.png'), 'wb') as out:
+                out.write(base64.b64decode(data.partition(',')[2]))
+            with open(os.path.join(folder, name + '.json'), 'w') as out:
+                json.dump(f, out)
 
     def save_picture(self, data):
         import base64

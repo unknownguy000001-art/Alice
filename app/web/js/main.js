@@ -18,6 +18,7 @@ import { HandHold } from './handhold.js';
 import { SitLegs } from './legs.js';
 import { Panel } from './panel.js';
 import { startChat } from './chat.js';
+import { startLife } from './life.js';
 import { Springs } from './springs.js';
 import { Gait, solePoints, WALK_YAW } from './gait.js';
 
@@ -495,6 +496,7 @@ addEventListener('mouseout', (e) => { if (!e.relatedTarget) pointerLeft(); });
 
 // --- host messages ---
 on('world', (m) => {
+  if (film && !m.made) return;                // (test:film: a made-up desktop)
   Object.assign(world, m.world);
   body.setWorld(world);
   if (back) comeBack();
@@ -673,6 +675,7 @@ on('command', (m) => {
 //   walk DX     walk DX px from where she is (right: +)
 //   trace S     S seconds of her walking, frame by frame: where she is, her turn, her soles on the screen, her look ('trace' events)
 //   strip S N   a picture of her every S seconds, N of them on one sheet (saved like a picture of her; ALICE_PICTURES: where)
+//   film S FPS  pictures of her for S seconds (film.js); from then on the desktop is only what 'world JSON' says (a made-up one)
 //   jump DX     a jump on the spot, DX px to the side
 //   drag DX S   picked up by the chest without a mouse, swung DX px to each side for S seconds, let go
 //   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
@@ -725,6 +728,8 @@ function testCommand([cmd, a, b, ...more]) {
   if (cmd === 'walk') { const to = +a || 0; brain.abort('test'); body.walkTo(body.x + to); lastActivity = performance.now(); return; }
   if (cmd === 'trace') { trace = { left: +a || 5, t: 0, rows: [] }; return; }
   if (cmd === 'strip') { strip = { every: +a || 0.1, n: +b || 20, i: 0, t: 0, c: null }; return; }
+  if (cmd === 'world') { window.aliceReceive({ type: 'world', made: true, world: JSON.parse(a) }); return; }
+  if (cmd === 'film') { import('./film.js').then((m) => { film = m.film({ secs: +a, fps: +b, canvas, send, where: () => ({ text: talk.text.slice(0, talk.shown), head: headAt, task: brain.taskName, loop: anim.shotName || anim.loopName, clip: brain.clip }) }); sched.wake(); }); return; }
   if (cmd === 'dead') { anim.deadBlend = a !== '0'; return; }
   if (cmd === 'drape') { av.drape.enabled = a !== '0'; return; }
   if (cmd === 'jump') {
@@ -1097,7 +1102,7 @@ function checkGrip() {
 
 // The tests' trace (tools/walktest.py): her walking, frame by frame, sent in parts.
 let softTurn = false;
-let slow = 1, trace = null, strip = null, armBench = null;
+let slow = 1, trace = null, strip = null, armBench = null, film = null;
 // test:arms: her hands and a made-up cursor (armbench.js)
 async function armTest(label, phases) {
   const { ArmBench } = await import('./armbench.js'), mouse = (type, x, y) => canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }));
@@ -1305,6 +1310,7 @@ function frame(now) {
   if (S.debug?.jumps) checkHold();
   if (trace) traceStep(rawDt);
   if (strip) stripStep(rawDt, cx, cy);
+  film?.(now, cx, cy, CW, CH);
   // behind an edge (peeking): hide the part of her past it
   const ck = brain.clip ? `${brain.clip.hide < 0 ? Math.max(0, Math.round(brain.clip.x - cx)) + 'L' : Math.max(0, Math.round(cx + CW - brain.clip.x)) + 'R'}` : '';
   if (ck !== clipKey) {
@@ -1598,6 +1604,7 @@ setInterval(() => {
 }, 1000);
 
 chat = startChat({ act, settings: () => S, box: () => rect, world, held: () => press !== null || body.state === 'held', left: pointerLeft, busy: (ms) => { brain.next = Math.max(brain.next, performance.now() + ms); sched.wake(); } });
+brain.api.life = startLife({ act, chat, talk, brain: () => brain, settings: () => S, focus: () => focusing || S.awareness.strength === 'focus', log: (k, d) => send('evt', { kind: k, ...d }) });      // her own plans
 hud.hidden = !S.debug.hud;
 send('ready', { w: innerWidth, h: innerHeight, dpr: devicePixelRatio });
 sched.wake();

@@ -63,6 +63,10 @@ A decision is changed only by the user. When one changes, edit its line and add 
 - **What she may send:** what the user types, the app class (never for private apps), idle time, time of day. New on 2026-12-22
   (round 4.1): what kind of app that is ("a terminal"), her own pose, place and tiredness, and which moves are possible. Off by
   default: window titles, song titles, notification texts. Never in Phase 4: screenshots, the clipboard.
+- **2026-12-22 Her own life (round 4.1b):** she plans what she does next by herself, at most 80 of the 200 requests a day, a slider for how active.
+  Newly sent, also without the user typing: her place, pose and tiredness, her last moves, the time, the app class and kind, what has just
+  happened (back after n minutes, another app, music started or stopped, evening). Never a title, never a private app. Nothing while they are away.
+- **2026-12-22 We stop at 9,500 neurons a day,** chat included.
 - **Cap:** 200 requests a day, hard. It comes before the free amount is used up: 200 of the largest requests are ~6,100 neurons.
 - **Memory database:** in `~/.local/share/alice/`.
 - **Python only** (NumPy; `kernel.py` is the one math boundary). No Rust.

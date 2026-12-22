@@ -67,12 +67,17 @@ class Budget:
             finally:
                 self.seen, self.day = {k: dict(v) for k, v in d['by'].items()}, d['day']
 
-    def take(self, who, neurons=0.0, free=None):
-        """Call before every request, with the most it can cost. Raises Spent if today's are used up (or can't be counted)."""
+    def take(self, who, neurons=0.0, free=None, plans=None):
+        """Call before every request, with the most it can cost. Raises Spent if today's are used up (or can't be counted).
+        plans: this one is a plan of her own (life.py), and there are at most so many of those in a day."""
         def one(by):
             x = by.setdefault(who, _new())
             if x['requests'] >= CAP or (free is not None and x['neurons'] + neurons > free):
                 raise Spent(used_up(), out=True)
+            if plans is not None:
+                if x.get('plans', 0) >= plans:
+                    raise Spent('no more plans today')
+                x['plans'] = x.get('plans', 0) + 1
             x['requests'] += 1
             x['neurons'] = round(x['neurons'] + neurons, 3)
             return x

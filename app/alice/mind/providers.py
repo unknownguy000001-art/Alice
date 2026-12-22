@@ -8,7 +8,7 @@ Cloudflare: Workers AI over plain HTTPS from the standard library (no package to
   error codes         https://developers.cloudflare.com/workers-ai/platform/errors/
 Fake: a pretend mind on this computer, for tests and for trying the chat box: no network. It refuses a conversation that a real
 service could refuse (a tool result without its call and so on)."""
-import http.client, json, os, re, socket, ssl, stat, threading
+import http.client, json, os, random, re, socket, ssl, stat, threading, time
 from collections import namedtuple
 
 HOST = 'api.cloudflare.com'
@@ -75,8 +75,11 @@ def clean(words):
 class Cloudflare:
     name = 'cloudflare'
     MODEL = '@cf/google/gemma-4-26b-a4b-it'
-    FREE = 10_000                                # neurons a day; the Free plan answers with an error after that, it never charges
+    FREE = 9_500                                 # neurons a day: we stop below the Free plan's 10,000 (after those it answers with an error, it never charges)
     IN, OUT = 9091 / 1e6, 27273 / 1e6            # neurons per token
+
+    AGAIN = 3.0                                  # seconds without an answer: talk.py asks once more beside it (most take 1 to 3 s; now and then one never comes)
+    timing = {}
 
     def __init__(self, key_path, connect=None, total_s=TOTAL_S):
         """connect: tests only (a server on this computer)"""
@@ -99,8 +102,11 @@ class Cloudflare:
         account, token = read_keys(self.key_path)
         data = json.dumps(self.body(messages, tool, how), ensure_ascii=False).encode()
         late, sent, c = threading.Event(), False, self.connect()
+        t0, timing = time.monotonic(), {}          # seconds: until connected, then until the answer began, then until all of it was here
+        step = lambda k: timing.__setitem__(k, round(time.monotonic() - t0 - sum(timing.values()), 2))
         try:                                       # (http.client follows no redirects: the token goes to HOST and nowhere else)
             c.connect()
+            step('connect')
             sock = c.sock
 
             def cut():                             # (a timeout on the socket would start again with every byte that drips in)
@@ -116,7 +122,10 @@ class Cloudflare:
                 c.request('POST', f'/client/v4/accounts/{account}/ai/v1/chat/completions', data,
                           {'content-type': 'application/json', 'user-agent': 'desktop-companion/1.0', 'authorization': f'Bearer {token}'})
                 r = c.getresponse()
+                step('wait')
                 status, raw = r.status, r.read(MOST_BYTES)
+                step('read')
+                self.timing = timing
                 if r.length and not late.is_set():     # (less came than was announced)
                     raise http.client.IncompleteRead(b'')
             finally:
@@ -185,6 +194,9 @@ class Cloudflare:
 class Fake:
     """Rules instead of a model. The word it finds in your message decides; 'think' takes 3 s, 'crash' fails."""
     name, FREE = 'fake', None
+    PLANS = [{'mood': 'happy', 'steps': [{'do': 'stroll'}, {'do': 'lean', 'seconds': 25}, {'do': 'climb'}, {'do': 'sit', 'seconds': 40}, {'do': 'gesture'}], 'say': 'Nice up here.', 'say_at': 4},
+             {'mood': 'relaxed', 'steps': [{'do': 'look', 'at': 'you'}, {'do': 'dangle', 'seconds': 40}, {'do': 'fly'}, {'do': 'stand', 'seconds': 25}, {'do': 'emote'}]},
+             {'mood': 'happy', 'steps': [{'do': 'visit', 'seconds': 45}, {'do': 'greet'}, {'do': 'peek', 'seconds': 12}, {'do': 'dance'}, {'do': 'sitfloor', 'seconds': 40}]}]
     RULES = [            # (words, the tool's input)
         (('wave', 'hello', 'hi ', 'hallo'), {'say': 'Hi hi! *waves*', 'action': 'greet', 'mood': 'happy'}),
         (('dance',), {'say': 'Watch this!', 'action': 'dance'}), (('jump',), {'say': 'Hop!', 'action': 'jump'}),
@@ -232,6 +244,9 @@ class Fake:
     def ask(self, messages, tool, how='may'):
         self.check(messages)
         self.n += 1
+        if tool['function']['name'] == 'plan':
+            self.sleep(0.4)
+            return Answer('', ('plan', json.dumps(random.choice(self.PLANS))), 'done', (tokens(messages, tool), 150))
         last = messages[-1]
         word = last['content'].split('</situation>')[-1].lower() + ' ' if last['role'] == 'user' else ''
         self.sleep(3 if 'think' in word else 0.4)

@@ -37,6 +37,19 @@ count of a first message was 1,395 for 1,435 guessed). Rules, the example charac
   offered, an answer that announces one is not shown, and after three tries she says a fixed line. Both know only listed words.
 - She brings up topics only inside a conversation; speaking first is round 4.8.
 
+## Her own life (round 4.1b: `life.py`, `web/js/life.js`)
+
+- A plan is a mood, 4-6 moves and sometimes one line. `brain.js` asks `life.js` for the next move when she is free (`take`); no plan:
+  `choose()` as before, less often what she has just done. The next plan is asked for while the last move plays.
+- Something happens (you are back, another app, music, evening or night): her body answers at once without the model (`ANSWERS`), then a new
+  plan. Every plan gets another wish (`WISHES`), else the small model plans the same thing each time. `checked()` drops repeats.
+- Requests: slider `[mind] own_life` (0 off, 0.5 a plan every ~6 min, 1 every ~3 min), events at most one a minute, 80 a day inside
+  the 200. About 1,500 tokens in and 100 out, ~16 neurons each: ~10 an hour and ~165 neurons in the middle, 80 plans ~1,300.
+  None while you are away, she is hidden, paused or asleep, or for 45 s after you wrote to her.
+- **Slow answers (measured 2026-12-22):** connecting takes 0.1-0.8 s, a normal answer 1-4 s, but now and then one request gets stuck at
+  Cloudflare (1 of 10 never came in 30 s). Chat sends the same request again after 3 s and takes the first answer; a plan gives up after 10 s
+  and tries once more. `connect`, `wait` and `read` stand in each `mind` line of the log.
+
 ## Limits
 
 - One file, `~/.local/state/alice/mind-requests.json`, counts every request before it is sent, retries and failed ones too.

@@ -9,7 +9,7 @@ What the code makes sure of, whatever the model answers (feel.py has the words f
 - you left the choice to her: if the model picks no move, her body does, one that is possible and fits how she feels;
 - words that announce a move ("Watch me!") without one: her body makes one;
 - you asked for something she can't do: there is no move to pick, and words that announce one are not said."""
-import json, random, re, time
+import json, queue, random, re, threading, time
 
 from . import feel, providers, tools
 from .budget import Spent, used_up
@@ -79,35 +79,69 @@ class Talk:
             self.turns.pop(0)
         return [self.system, *(m for t in self.turns for m in t), *turn]
 
+    def once(self, messages, how, size, again):
+        """one request: counted before it is sent, settled when it is over, also if nobody waits for it any more"""
+        who = self.provider
+        most, t = who.cost(size, providers.MAX_OUT), time.monotonic()
+        took = lambda: round(time.monotonic() - t, 2)
+        self.budget.take(who.name, most, who.FREE)
+        self.report['requests'] += 1
+        try:
+            answer = who.ask(messages, self.tool, how)
+        except Problem as e:
+            self.budget.settle(who.name, 0 if e.unknown else who.cost(size, 0) - most, out=e.out or None)
+            self.log(event='failed', why=e.what, seconds=took(), again=again and e.again is not None)
+            raise
+        self.budget.settle(who.name, who.cost(*answer.used) - most if answer.used else 0, out=False)
+        self.log(event='answered', provider=who.name, stop=answer.stop, act=bool(answer.call), seconds=took(), guessed=size,
+                 **getattr(who, 'timing', {}), **(dict(zip(('tokens_in', 'tokens_out'), answer.used)) if answer.used else {}))
+        return answer
+
+    def first(self, *a):
+        """Now and then a request gets stuck at the service while others are answered in 1 to 3 s (measured 2026-12-22). So after
+        AGAIN seconds without an answer the same one is sent once more beside it, and the first answer counts."""
+        wait = getattr(self.provider, 'AGAIN', None)
+        if not wait:
+            return self.once(*a)
+        q, left, failed = queue.Queue(), 1, None
+
+        def run():
+            try:
+                q.put(self.once(*a))
+            except Exception as e:  # noqa: BLE001 (raised again below, in the thread that waits)
+                q.put(e)
+        threading.Thread(target=run, name='mind-1', daemon=True).start()
+        for n in (1, 2):
+            try:
+                got = q.get(timeout=wait if n == 1 else None)
+            except queue.Empty:
+                self.log(event='second try')
+                threading.Thread(target=run, name='mind-2', daemon=True).start(); left += 1
+                got = q.get()
+            left -= 1
+            if not isinstance(got, Exception):
+                return got
+            failed = failed or got
+            if not left:
+                break
+        raise failed
+
     def ask(self, turn, how):
-        """one request, and one more if the first failed in a way that passes; each is counted before it is sent"""
+        """an answer; asked for once more if it failed in a way that passes"""
         who = self.provider
         who.ready()
         messages = self.fit(turn)
         size = providers.tokens(messages, self.tool)
-        most, sent = who.cost(size, providers.MAX_OUT), who.cost(size, 0)
         for last in (False, True):
-            self.budget.take(who.name, most, who.FREE)
-            self.report['requests'] += 1
-            t = time.monotonic()
-            took = lambda: round(time.monotonic() - t, 2)
             try:
-                answer = who.ask(messages, self.tool, how)
+                answer = self.first(messages, how, size, not last)
             except Problem as e:
-                again = not last and e.again is not None
-                self.budget.settle(who.name, 0 if e.unknown else sent - most, out=e.out or None)
-                self.log(event='failed', why=e.what, seconds=took(), again=again)
-                if not again:
+                if last or e.again is None:
                     raise
                 self.sleep(e.again)
                 continue
             if answer.used:
-                self.budget.settle(who.name, who.cost(*answer.used) - most, out=False)
                 self.report['tokens_in'] += answer.used[0]; self.report['tokens_out'] += answer.used[1]
-            else:
-                self.budget.settle(who.name, out=False)
-            self.log(event='answered', provider=who.name, stop=answer.stop, act=bool(answer.call), seconds=took(), guessed=size,
-                     **(dict(zip(('tokens_in', 'tokens_out'), answer.used)) if answer.used else {}))
             return answer
 
     def say(self, you, situation='', body=None, newer=lambda: False):

@@ -7,7 +7,11 @@ The handoff file. At the end of every round: replace what is finished here (each
 
 - `main` has Phases 0–3.
 - **Phase 4 (Mind), round 4.1, branch `mind-4.1`** (not merged): chat box, Cloudflare's free model, actions through `act.js`
-  (`docs/mind.md`). Her words match her moves now, and the personality is private. Next: the user tries that; then 4.1b (planned only).
+  (`docs/mind.md`). Her words match her moves, the personality is private.
+  **Round 4.1b "Her own life", first version:** she plans her next minutes herself and reacts to you (film: `spike/results/life/life-1.mp4`).
+  Next: the user looks at it and says what to change. Owed before the merge: mindtest (some checks expect the old limits: 10,000
+  neurons, no second try after 3 s), acttest, hosttest, paneltest. Known: jumps to windows near the top of the screen miss, because her
+  hair hits the edge (`physics.js`, headroom); `brain.js` avoids them for now.
 - **Polish phase, branch `polish-feel`** (not merged). Stop after each step for the user's look. Clips first, code second. Don't break
   dragging, climbing, sitting, hand holding.
   - Done and approved (2026-12-22): walking (step 1); hair and clothes with weight (step 1.5, `docs/animations.md`).

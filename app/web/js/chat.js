@@ -164,5 +164,5 @@ export function startChat(c) {
   });
   on('command', (m) => { if (m.name === 'hidden') hide(); });
   send('mind', { what: 'spec', actions: ACTIONS, values: VALUES, moods: MOODS });
-  return { rect };
+  return { rect, cannot, bodyNow, allowed: (a) => { const br = c.act.c.brain(); return !HERS[a] || !!br.B[HERS[a]]; } };
 }
