@@ -56,6 +56,7 @@ function sample(rows, t) {
 
 export function bench(av, ppm, what) {
   const sp = av.springs, was = { ...sp.weights }, keep = av.root.position.clone(), rot = av.root.rotation.clone();
+  av.vrm.humanoid.resetNormalizedPose();                          // (always the same start, not whatever idle she was in)
   const kinds = [...new Set(sp.list.map((o) => o.kind))], out = { body: sp.bodyParts.map((p) => +(p.r * ppm).toFixed(1)), pairs: sp.cols.map((c, i) => [sp.list[i].kind, c.filter((x) => x.col.body)]).filter((x) => x[1].length).reduce((a, [k, c]) => { const e = (a[k] ??= [0, 0]); e[0] += c.length; e[1] = Math.max(e[1], ...c.map((x) => +(x.r * ppm).toFixed(1))); return a; }, {}), model: av.info?.name, count: sp.count(), ppm, kinds: {}, cost: {}, tip: {} };
   const tip = (k) => sp.list.map((o, i) => [o, i]).filter(([o]) => o.kind === k && !o.more).sort((a, b) => b[0].total - a[0].total)[0]?.[1];       // the end of the longest one
   const ref = {}, rest = (() => { sp.setToday(false); pose(av, 0, new THREE.Vector3()); av.vrm.update(0); av.root.updateMatrixWorld(true); sp.reset(); return null; })();
@@ -97,6 +98,14 @@ export function bench(av, ppm, what) {
     for (let q = 0; q < 72 * 20; q++) { sp.update(1 / 72, z, 1, false, true); if (q % 6 || q < 200) continue; av.root.updateMatrixWorld(true); sp.list.forEach((o, i) => { v.copy(o.j._initialLocalChildPosition).applyMatrix4(o.j.bone.matrixWorld); lo[i] = Math.min(lo[i], v.x); hi[i] = Math.max(hi[i], v.x); }); }
     return [lo, hi]; })();
   for (const k of kinds) w[k] = +(Math.max(...sp.list.map((o, i) => (o.kind === k ? c[1][i] - c[0][i] : 0))) * ppm).toFixed(1);
+  // and in other poses than upright (idles lean and tilt their heads): does everything come to rest there too? The most a tail still moves
+  // in the last half second, 3 s after the landing (hair 85 cm long needs that)
+  const h = av.vrm.humanoid, lean = (x, y, z) => { h.getNormalizedBoneNode('neck')?.rotation.set(x, y, z); h.getNormalizedBoneNode('chest')?.rotation.set(x * 0.6, y * 0.4, z * 0.5); };
+  out.restless = {};
+  for (const q of [[0.25, 0, 0.2], [-0.22, 0.4, 0], [0.1, -0.5, -0.25]]) {
+    lean(...q); const z = run(av, 72, false, { until: T.end + 1 }).rows.slice(-36), L = z.at(-1)[1]; lean(0, 0, 0);
+    for (const k of kinds) out.restless[k] = Math.max(out.restless[k] || 0, +(Math.max(...z.map(([, r]) => Math.max(...sp.list.map((o, i) => (o.kind === k ? Math.hypot(r[i * 3] - L[i * 3], r[i * 3 + 1] - L[i * 3 + 1]) : 0))))) * ppm).toFixed(2));
+  }
   out.breeze = w; void b; void ref; void rest;
   av.root.position.copy(keep); av.root.rotation.copy(rot); sp.set(was); sp.setToday(false);
   return out;

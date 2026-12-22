@@ -2,6 +2,8 @@
 """Hair and clothes test: unseen, no mouse, no keyboard, no windows.
 
     python3 tools/springtest.py [--model models/x.vrm ...] [--jobs 2] [--trace]      every model in models/ unless you name some
+    python3 tools/springtest.py --hang [--before] [--model models/x.vrm ...]     how far her long strands hang from straight down once she is still
+                                                                    (standing, after a walk, a turn, a jump), which have no weight; pictures
     python3 tools/springtest.py --moves [--model models/x.vrm]      her real moves instead (walk, sit, lie, hang, fly, dragged, dropped):
                                                                     pictures of today and new, and whether hair and skirt stay on the edge
 
@@ -110,15 +112,59 @@ def one(model, trace=False):
         return model, e
 
 
+def hang(model, how):
+    """app/web/js/hangbench.js: its event; the picture in spike/results/hang-<how>/"""
+    out, n = os.path.join(ROOT, 'spike', 'results', f'hang-{how}'), re.sub(r'\W+', '-', os.path.basename(model)[:-4])
+    d = os.path.join(out, n[-14:]); os.makedirs(d, exist_ok=True)
+    with her(model, d) as (do, find, _log):
+        e = find('clips', 45)
+        if 'error' not in e:
+            time.sleep(1); do(f'test:springs hang {how}'); e = find('hang', 60); find('picture-saved', 5)
+    for f in os.listdir(d):
+        if f.endswith('.png'):
+            os.replace(os.path.join(d, f), os.path.join(out, n + '.png'))
+    return model, e
+
+
+def hang_all(models, how, check):
+    rows, none = [], []
+    with ThreadPoolExecutor(6) as pool:
+        for model, e in pool.map(lambda m: hang(m, how), models):
+            n = os.path.basename(model)[:-4]
+            if 'rows' not in e:
+                check(f'{n}: measured', False, str(e.get('msg') or e.get('error'))[:300]); continue
+            mine = [{**r, 'model': n, 'now': max(a for a, _ in r['still'].values())} for r in e['rows'] if r['kind'] in ('hair', 'other')]
+            rows += mine; none += [(n, a, on) for a, on in e['none']]
+            if not e['joints']:
+                print(f'  {n}: the model has no joints that swing (its hair is stiff)'); continue
+            long = [r for r in mine if r['cm'] >= 25]; short = [r for r in mine if r['cm'] < 18 and r['tuned']]
+            check(f'{n}: all hair has weight', not [r for r in mine if not r['tuned']], ', '.join(r['name'] for r in mine if not r['tuned']))
+            check(f'{n}: long strands hang (40 cm and more: within 20 degrees; from 25 cm on: no further out than they were made)', all(r['now'] <= (20 if r['cm'] >= 40 else max(26, r['made'][0] + 6)) for r in long), ', '.join(f"{r['name']} {r['now']}" for r in long if r['now'] > 20))
+            check(f'{n}: bangs and styled hair keep their shape (12 degrees)', all(abs(r['now'] - r['made'][0]) <= 12 for r in short), ', '.join(f"{r['name']} {r['made'][0]} -> {r['now']}" for r in short if abs(r['now'] - r['made'][0]) > 12))
+    print('  worst first (cm on a 1.5 m model; degrees from straight down, root to tip):')
+    for r in sorted((r for r in rows if r['cm'] >= 25 or not r['tuned']), key=lambda r: -r['now'])[:40]:
+        print(f"    {r['model'][:24]:24} {r['name'][:30]:30} {r['cm']:6} cm  made {r['made'][0]:3}  now {r['now']:3}  highest while she moves {r['top']:3}{'' if r['tuned'] else '   NO WEIGHT'}")
+    for n in dict.fromkeys(n for n, _, _ in none):
+        by = {}
+        for m, a, on in none:
+            if m == n:
+                by.setdefault(on, []).append(a)
+        print(f'  no weight, {n}: ' + '; '.join(f'on her {on}: {len(v)} ({", ".join(v[:3])}{", ..." if len(v) > 3 else ""})' for on, v in by.items()))
+    print(f"  pictures: {os.path.join(ROOT, 'spike', 'results', 'hang-' + how)}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--model', nargs='*'); ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--trace', action='store_true')
-    ap.add_argument('--moves', action='store_true')
+    ap.add_argument('--moves', action='store_true'); ap.add_argument('--hang', action='store_true'); ap.add_argument('--before', action='store_true')
     a = ap.parse_args()
     ok = []
 
     def check(name, good, detail=''):
         ok.append(good); print(f"  {'PASS' if good else 'FAIL'}  {name}" + (f'   ({detail})' if detail else ''), flush=True)
+    if a.hang:
+        hang_all(a.model or [p for p, _t, _a in cfg.models()], 'before' if a.before else 'after', check)
+        print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})"); sys.exit(not all(ok))
     if a.moves:
         model = (a.model or ['models/mate-engine/aldina.vrm'])[0]
         with ThreadPoolExecutor(4) as pool:
@@ -155,6 +201,8 @@ def main():
             check('the same at 16, 36, 72 and 144 fps', all(n['16'][0] <= 0.5 and n['36'][0] <= 0.4 and n['72'][0] <= 0.2 for n in tuned.values()), 'mean difference in px, worst kind at 16 fps: ' + str(max(n['16'][0] for n in tuned.values())))
             check('calm soon', all(n['stop'][0] <= 1.7 and n['land'][0] <= 2 and n['stop'][1] <= 3 for n in tuned.values()), 'at most ' + str(max(n['stop'][0] for n in tuned.values())) + ' s after a stop')
             check('no wobble while she is still', all(n['still'] <= 0.3 for n in tuned.values()), str(max(n['still'] for n in tuned.values())) + ' px')
+            rest = {k: v for k, v in e['restless'].items() if k != 'other'}
+            check('comes to rest when she leans and tilts her head, too', all(v <= 1 for v in rest.values()), ', '.join(f'{k} {v} px' for k, v in rest.items()))
             check('nothing deeper in her than before', e['deep_new'][0] <= max(1.0, e['deep_today'][0] + 0.3), f"{e['deep_today'][0]} -> {e['deep_new'][0]} px")
             check('cheap', e['cost']['new']['72'] <= max(12, e['cost']['today']['72'] * 1.3), f"{e['cost']['new']['72']} ms per second at 72 fps, today {e['cost']['today']['72']}")
     print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})")

@@ -67,6 +67,8 @@ export class Shell {
   }
 
   row(p, y) { return Math.max(0, Math.min(ROWS - 1, Math.floor((y - p.lo) / p.step))); }
+  // her middle at this height, front to back: without steps from row to row (a strand lying there would tremble on them)
+  mid(p, y) { const f = Math.max(0, Math.min(ROWS - 1.001, (y - p.lo) / p.step - 0.5)), k = Math.floor(f); return p.cz[k] + (p.cz[Math.min(ROWS - 1, k + 1)] - p.cz[k]) * (f - k); }
   // the largest radius in each field; an empty one takes what is round it
   fill(p, pts, r) {
     r.fill(0);
@@ -110,7 +112,7 @@ export class Shell {
       if (p === this.lower && !this.standing) continue;
       _w.copy(q).applyMatrix4(p.to);
       if (_w.y < p.lo || _w.y > p.lo + p.step * ROWS) continue;
-      const k = this.row(p, _w.y), dx = _w.x - p.x, dz = _w.z - p.cz[k], d = Math.hypot(dx, dz), ang = Math.atan2(dx, dz), R = this.radius(p, _w.y, ang);
+      const k = this.row(p, _w.y), dx = _w.x - p.x, dz = _w.z - this.mid(p, _w.y), d = Math.hypot(dx, dz), ang = Math.atan2(dx, dz), R = this.radius(p, _w.y, ang);
       if (!R) continue;
       const deep = Math.max(R * this.scale - yields, yields ? this.radius(p, _w.y, ang, p.b) * this.scale : 0) - d * this.scale + r;
       if (deep > best) { best = deep; this.part = p; this.out.set(d > 1e-5 ? dx / d : 1, 0, d > 1e-5 ? dz / d : 0).transformDirection(p.from); }
@@ -121,7 +123,7 @@ export class Shell {
   // how deep a point is in one part (rest pose)
   inside(p, q) {
     if (q.y < p.lo || q.y > p.lo + p.step * ROWS) return 0;
-    const dx = q.x - p.x, dz = q.z - p.cz[this.row(p, q.y)]; return this.radius(p, q.y, Math.atan2(dx, dz)) - Math.hypot(dx, dz);
+    const dx = q.x - p.x, dz = q.z - this.mid(p, q.y); return this.radius(p, q.y, Math.atan2(dx, dz)) - Math.hypot(dx, dz);
   }
 
   live() {

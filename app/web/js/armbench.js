@@ -38,7 +38,7 @@ export class ArmBench {
     if (this.i >= this.phases.length) { this.finish(); return; }
     const n = this.name = this.phases[this.i][0]; this.c.settle(n); this.hold = null; this.down = false;
     this.c.only(n !== 'hands' && n !== 'lead' && n !== 'idle', n !== 'look' && n !== 'idle', n === 'pat' || n === 'all');
-    this.o = this.out[n] = { frames: 0, deep: 0, in: 0, sum: 0, all: [], what: '', speed: 0, jerk: 0 };
+    this.o = this.out[n] = { frames: 0, deep: 0, in: 0, much: 0, sum: 0, all: [], what: '', speed: 0, jerk: 0 };
   }
 
   // where the cursor is, t seconds into the phase
@@ -77,7 +77,7 @@ export class ArmBench {
     this.shell.update(); this.shell.live();
     let deep = 0, what = '';
     for (const [side, limb, p, r] of L) { const d = this.shell.deep(p, r); if (d > deep) { deep = d; what = `${side} ${limb} in her ${this.shell.part.name === 'hips' ? 'skirt/hips' : 'chest'} (${this.c.clip()})`; } }
-    o.frames++; o.all.push(deep); if (deep > 0.01) o.in++;
+    o.frames++; o.all.push(deep); if (deep > 0.01) o.in++; if (deep > 0.033 * av.height) o.much++;
     if (deep > o.deep) { const more = deep > (this.shots[this.name]?.d ?? 0) + 0.006; o.deep = deep; o.what = what; o.at = +this.t.toFixed(2); if (more) { this.shoot(deep, what); this.skip = 2; } }
     void ppm;
     if (this.t >= this.phases[this.i][1]) this.next(); else this.drive(this.t);
@@ -94,7 +94,11 @@ export class ArmBench {
 
   finish() {
     this.gone = true; const cm = (m) => +(m * 100 / this.c.av.height * 1.5).toFixed(1), res = {};              // (cm on a 1.5 m model)
-    for (const [n, o] of Object.entries(this.out)) { const a = o.all.sort((x, y) => x - y); res[n] = { deep: cm(o.deep), p95: cm(a[Math.floor(a.length * 0.95)] || 0), mean: cm(a.reduce((s, x) => s + x, 0) / (a.length || 1)), in: +(o.in / (o.frames || 1)).toFixed(2), what: o.what, at: o.at, frames: o.frames, speed: +o.speed.toFixed(2), fast: o.fast, jerk: +o.jerk.toFixed(2) }; }
+    // the three that take hands, as one: the same behaviour, and long enough to say how often
+    const T = ['hands', 'all', 'lead'].map((n) => this.out[n]).filter(Boolean);
+    if (T.length > 1) { const top = T.reduce((p, q) => (q.deep > p.deep ? q : p)), quick = T.reduce((p, q) => (q.speed > p.speed ? q : p)), sum = (k) => T.reduce((s, o) => s + o[k], 0);
+      this.out.taking = { ...top, speed: quick.speed, fast: quick.fast, jerk: Math.max(...T.map((o) => o.jerk)), all: T.flatMap((o) => o.all), frames: sum('frames'), in: sum('in'), much: sum('much') }; }
+    for (const [n, o] of Object.entries(this.out)) { const a = o.all.sort((x, y) => x - y); res[n] = { deep: cm(o.deep), p95: cm(a[Math.floor(a.length * 0.95)] || 0), mean: cm(a.reduce((s, x) => s + x, 0) / (a.length || 1)), in: +(o.in / (o.frames || 1)).toFixed(2), much: +(o.much / (o.frames || 1)).toFixed(3), what: o.what, at: o.at, frames: o.frames, speed: +o.speed.toFixed(2), fast: o.fast, jerk: +o.jerk.toFixed(2) }; }
     const N = Object.keys(this.shots), c = document.createElement('canvas'); c.width = W * 8; c.height = (HH + 22) * Math.max(1, Math.ceil(N.length / 4)); const g = c.getContext('2d'); g.fillStyle = '#22262b'; g.fillRect(0, 0, c.width, c.height); g.font = '13px sans-serif';
     N.forEach((n, i) => { const x = (i % 4) * W * 2, y = Math.floor(i / 4) * (HH + 22); g.drawImage(this.shots[n].c, x, y + 22); g.fillStyle = '#fff'; g.fillText(`${this.label} ${n}: ${cm(this.shots[n].d)} cm, ${this.shots[n].what}`, x + 4, y + 15); });
     this.r.dispose(); this.r.forceContextLoss();

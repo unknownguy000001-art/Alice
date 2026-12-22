@@ -17,7 +17,7 @@ const MOST = 18;                       // steps in one frame at most (a frame of
 // spring: pull back to its shape at the root of a chain, and at its tip (m/s²). weight: gravity (m/s²). damp: damping ratio at the
 // root and at the tip (1: never swings past). air: how much of the breeze it feels.
 const TUNE = {
-  long: { spring: [10, 5], weight: 13, damp: [0.7, 0.6], air: 1 },          // hair from LONG[1] on; between the two: a mix
+  long: { spring: [10, 5], weight: 13, damp: [0.82, 0.74], air: 1 },          // hair from LONG[1] on; between the two: a mix
   short: { spring: [30, 24], weight: 3, damp: [0.62, 0.55], air: 0.5 },       // bangs, short hair
   skirt: { spring: [17, 9], weight: 9, damp: [0.6, 0.5], air: 0.6 },
   sleeve: { spring: [17, 11], weight: 9, damp: [0.6, 0.5], air: 0.5 },
@@ -27,6 +27,7 @@ const TUNE = {
   tail: { spring: [16, 8], weight: 6, damp: [0.55, 0.45], air: 0.5 },
 };
 const LONG = [0.14, 0.42];             // chain length in her heights / 1.5 m: short hair up to here, long hair from here on
+const GRIP = 0.012;                      // m/s
 const FREE = [0.18, 0.32];              // hair of this length starts to hang by its own weight, from here on all of it does
 // WITH_HER: how much of the damping is against her own way across the screen, not against the air: less trailing on a steady walk
 // Up and down: she falls faster than anything they feel (21 m/s²), and what falls with her is not left behind. [how much of it carries
@@ -183,6 +184,11 @@ export class Springs {
         }
         mine.push({ col: cols.get(c), r: cols.get(c).r });
       }
+      // long hair lies on her back, her clothes and her skirt (shell.js); no deeper in than it was made
+      if (o.kind === 'hair' && this.shell.ok && o.total > FREE[0] * this.height / 1.5) {
+        o.j.bone.updateWorldMatrix(true, false); const tail = o.j.bone.localToWorld(o.j._initialLocalChildPosition.clone());
+        for (const p of this.shell.parts) mine.push({ col: this.shellCol(p, cols), r: 0, slack: Math.max(0, this.shell.inside(p, tail) + o.own.hit) });
+      }
       // her own body: only for what can reach it
       const reach = o.tuned && (o.kind === 'skirt' || (o.total > 0.13 * this.height && o.kind !== 'sleeve' && o.kind !== 'ear'));
       if (reach) for (const p of this.bodyParts) {
@@ -193,11 +199,6 @@ export class Springs {
         const d = segDist(tail, p.node.localToWorld(p.a.clone()), p.node.localToWorld(p.b.clone()));
         const r = Math.min(p.r, d - o.own.hit - 0.002);
         if (r > 0.01) mine.push({ col, r });
-      }
-      // long hair lies on her back, her clothes and her skirt (shell.js); no deeper in than it was made
-      if (o.kind === 'hair' && this.shell.ok && o.total > FREE[0] * this.height / 1.5) {
-        o.j.bone.updateWorldMatrix(true, false); const tail = o.j.bone.localToWorld(o.j._initialLocalChildPosition.clone());
-        for (const p of this.shell.parts) mine.push({ col: this.shellCol(p, cols), r: 0, slack: Math.max(0, this.shell.inside(p, tail) + o.own.hit) });
       }
       // her forearms and hands push her skirt and the sleeves aside
       if (o.kind === 'skirt' || o.kind === 'sleeve') for (const p of this.armParts ??= armCapsules(vrmOf(this), this.height)) {
@@ -244,6 +245,7 @@ export class Springs {
         const pick = (f) => (o.kind === 'hair' ? mix(f(TUNE.short), f(TUNE.long), lng) : f(TUNE[o.kind]));
         const heavy = Math.max(1, w);
         // a chain of many short bones bends at each of them: every one a little stiffer, so that the whole bends as much
+        const hangs = o.kind === 'hair' && !this.before ? smooth(clamp((o.total / HT - FREE[0]) / (FREE[1] - FREE[0]), 0, 1)) : 0;
         const many = clamp((o.n + o.more + 1) / 4, 1, 2.5);
         let acc = mix(pick((t) => t.spring[0]), pick((t) => t.spring[1]), o.t) * HT * (o.n ? many : 1) * clamp(Math.sqrt(s.stiff / 0.7), 0.6, 1.5) / Math.sqrt(heavy);
         let g = pick((t) => t.weight) * HT * heavy;
@@ -254,7 +256,7 @@ export class Springs {
         const k = Math.min(1, w), kp = Math.exp(-2 * zeta * om * h);
         S = mix(ownS, acc * h * h, k); G = mix(ownG, Math.max(ownG, g * h * h), k); P = G * k;
         // long hair hangs, whatever shape it was made in; a curl or a flick at its end (a bone that doesn't point down) keeps its shape
-        if (o.kind === 'hair' && !this.before) P *= 1 - smooth(clamp((o.total / HT - FREE[0]) / (FREE[1] - FREE[0]), 0, 1)) * smooth(clamp((o.along - 0.1) / 0.4, 0, 1));
+        if (hangs) P *= 1 - hangs * smooth(clamp((o.along - 0.1) / 0.4, 0, 1));
         keep = Math.exp(mix(Math.log(Math.max(0.02, 1 - s.drag)), Math.log(Math.max(0.02, kp)), k)); dir = DOWN; air = pick((t) => t.air) * k * h * h * BREEZE;
       }
       this.lo[i * 3] = a.x * S - o.perp.x * P; this.lo[i * 3 + 1] = a.y * S - o.perp.y * P; this.lo[i * 3 + 2] = a.z * S - o.perp.z * P;
@@ -378,9 +380,9 @@ export class Springs {
           const a = col.node * 8, s = nn[a + 7] || 1, q = col.q; rot(T3, -nn[a + 3], -nn[a + 4], -nn[a + 5], nn[a + 6], x + px - nn[a], y + py - nn[a + 1], z + pz - nn[a + 2]);
           const f0 = col.s / s; rot(T3, q.x, q.y, q.z, q.w, T3[0] * f0, T3[1] * f0, T3[2] * f0);
           const P = col.part, Y = T3[1] + col.t.y; if (Y < P.lo || Y > P.lo + P.step * P.cz.length) continue;
-          const dx = T3[0] + col.t.x - P.x, dz = T3[2] + col.t.z - P.cz[this.shell.row(P, Y)], l = Math.hypot(dx, dz) || 1e-6;
+          const dx = T3[0] + col.t.x - P.x, dz = T3[2] + col.t.z - this.shell.mid(P, Y), l = Math.hypot(dx, dz) || 1e-6;
           d = (l - this.shell.radius(P, Y, Math.atan2(dx, dz)) + slack) / f0 - o.own.hit; if (d >= 0) continue;
-          rot(T3, -q.x, -q.y, -q.z, q.w, dx / l, 0, dz / l); rot(T3, nn[a + 3], nn[a + 4], nn[a + 5], nn[a + 6], T3[0], T3[1], T3[2]); nx = T3[0]; ny = T3[1]; nz = T3[2]; d = Math.max(d, -0.03);
+          rot(T3, -q.x, -q.y, -q.z, q.w, dx / l, 0, dz / l); rot(T3, nn[a + 3], nn[a + 4], nn[a + 5], nn[a + 6], T3[0], T3[1], T3[2]); nx = T3[0]; ny = T3[1]; nz = T3[2]; d = Math.max(d * 0.5, -0.03);      // (half of it each step: two contacts would hand it back and forth)
         } else if (col.type > 1) {
           if (col.type === 3 && !col.c.shape.on) continue;
           _v.set(x + px, y + py, z + pz); d = col.c.shape.calculateCollision(col.c.colliderMatrix, _v, o.own.hit, _w); if (d >= 0) continue;
@@ -401,8 +403,13 @@ export class Springs {
       }
       // pushed out: a push is no swing (else they would tremble on her legs)
       const push = hit && o.tuned && this.air[i] ? 0.9 : 0;
-      prv[k] = c0 + (x - fx) * push; prv[k + 1] = c1 + (y - fy) * push; prv[k + 2] = c2 + (z - fz) * push;
+      let vx = x + px - c0 - (x - fx) * push, vy = y + py - c1 - (y - fy) * push, vz = z + pz - c2 - (z - fz) * push;
+      if (hit && o.kind === 'hair' && o.tuned && !this.before) {                  // hair lying on her sticks a little: below GRIP it comes to rest (else it creeps down her side for seconds)
+        const mx = x + px - c0, my = y + py - c1, mz = z + pz - c2, q = Math.sqrt(mx * mx + my * my + mz * mz) / (GRIP * STEP);
+        if (q < 1) { x = c0 + mx * q - px; y = c1 + my * q - py; z = c2 + mz * q - pz; f = len / (Math.sqrt(x * x + y * y + z * z) || 1); x *= f; y *= f; z *= f; vx *= q; vy *= q; vz *= q; }
+      }
       cur[k] = x + px; cur[k + 1] = y + py; cur[k + 2] = z + pz;
+      prv[k] = cur[k] - vx; prv[k + 1] = cur[k + 1] - vy; prv[k + 2] = cur[k + 2] - vz;
       // the bone's turn: from its rest direction to the tail
       rot(T3, QI[0], QI[1], QI[2], QI[3], o.axis.x, o.axis.y, o.axis.z);
       const e = 1 / len, dx = x * e, dy = y * e, dz = z * e, dot = T3[0] * dx + T3[1] * dy + T3[2] * dz;
