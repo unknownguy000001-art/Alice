@@ -84,8 +84,8 @@ export function startLife(c) {
         if (no) { c.log('life', { skipped: s.do, why: no }); continue; }
         face();
         if (plan.say && n >= plan.say_at) {
-          if (c.settings().interact.random_messages !== false && !c.focus()) act.do('say', { text: plan.say }, 'life');
-          plan.say = '';
+          if (c.settings().interact.random_messages !== false && !c.focus()) act.do('say', { text: plan.say.en || plan.say.ja, ja: plan.say.ja, how: plan.say.how }, 'life');
+          plan.say = null;
         }
         c.log('life', { step: s.do, n: n + 1, of: plan.steps.length });
         glances(s);
@@ -103,7 +103,7 @@ export function startLife(c) {
       if (away || c.brain().asleep || c.brain().focus) return;
       const a = m.answer, seconds = { visit: 12 }[a];
       if (a && last[last.length - 1] !== a && c.brain().requested?.what !== a && !(a === 'dance' && c.brain().music) && chat.allowed(a) && !chat.cannot(a)) {
-        plan = { mood: a === 'gesture' ? 'relaxed' : 'happy', say: '', steps: [{ do: a, options: seconds ? { seconds } : {} }] }; i = 0; next = null; c.log('life', { answer: a }); letGo(); if (m.ask) ask(a);
+        plan = { mood: a === 'gesture' ? 'relaxed' : 'happy', say: null, steps: [{ do: a, options: seconds ? { seconds } : {} }] }; i = 0; next = null; c.log('life', { answer: a }); letGo(); if (m.ask) ask(a);
       } else { if (a === 'dance' && c.brain().music) letGo(); if (m.ask) ask('look'); }        // (the music itself makes her dance)
       return;
     }

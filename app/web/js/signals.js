@@ -20,8 +20,9 @@ function reactLine(state) {
   G.talk.say(G.talk.pick(state, G.S.interact?.message_language || 'en'));
 }
 // act.js: say a line of messages.json, or a text
-export function sayIt({ text, line }) {
-  const t = text || G.talk.pick(line, G.S.interact?.message_language || 'en');
+export function sayIt({ text, line, ja = '', how = '' }) {
+  // a line of her mind is { en, ja, how } (docs/architecture.md), and still a text for whoever only shows it
+  const t = text ? Object.assign(new String(text), { en: text, ja, how }) : G.talk.pick(line, G.S.interact?.message_language || 'en');
   if (t) { G.talk.say(t, performance.now(), { firm: true, own: !!text }); G.sched.wake(); }
   return !!t || G.talk.mind();       // (with her mind on most ready-made lines are left out: talk.js)
 }

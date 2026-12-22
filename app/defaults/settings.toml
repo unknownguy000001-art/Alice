@@ -246,7 +246,8 @@ message_language = "en"   # "en" or "ja"
 
 [mind]
 # Talking to her (Tray > Talk to her). Her character: app/defaults/personality.md, your own version of it goes to
-# ~/.config/alice/personality.md. At most 200 requests a day, fixed in the code.
+# ~/.config/alice/personality.md. Cloudflare's free amount is
+# never passed: she stops at 9,500 of its 10,000 neurons a day.
 provider = "off"      # who answers: "off", "fake" (a pretend mind on this computer, for trying it out) or "cloudflare"
                       # (Workers AI, free plan: needs your keys; what is sent: docs/decisions.md)
 personality = ""      # which one: "" = your personality.md; "name" = ~/.config/alice/personality-name.md. Each has its own memory
@@ -254,7 +255,7 @@ personality = ""      # which one: "" = your personality.md; "name" = ~/.config/
 talk_first = 2        # how often an hour she may start talking, at most (0: never, up to 6): when you come back, when it is late, or a
                       # thought. Not in fullscreen, quiet hours, private apps or a focus session. Each time is one request
 own_life = 0.5        # her own life: every few minutes her mind plans what she does next. 0 = off (she still moves by herself, without
-                      # plans), 0.1 = calm (a plan every ~9 min), 1 = lively (every ~3 min). At most 80 of the 200 requests; none while you are away
+                      # plans), 0.1 = calm (a plan every ~9 min), 1 = lively (every ~3 min). None while you are away
 
 [panel]
 # The settings panel itself (Tray > Settings, or right-click her).

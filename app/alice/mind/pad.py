@@ -20,7 +20,8 @@ EVENTS = {
     'talk': (.04, .02, 0, ''), 'kind': (.3, .1, .05, 'they said something kind to you'), 'mean': (-.42, .2, -.12, 'they said something mean to you'),
     'sorry': (.25, -.2, .05, 'they said sorry'), 'sad_news': (-.18, -.08, 0, 'they are having a hard time'), 'good_news': (.25, .25, 0, 'they told you something good'),
     # the face she chose herself in an answer: a little of it stays
-    'happy': (.08, .04, 0, ''), 'surprised': (0, .1, 0, ''), 'relaxed': (.04, -.08, 0, ''), 'angry': (-.1, .1, .08, ''), 'sad': (-.1, -.05, -.06, ''), 'tired': (0, -.1, 0, '')}
+    'happy': (.08, .04, 0, ''), 'surprised': (0, .1, 0, ''), 'relaxed': (.04, -.08, 0, ''), 'angry': (-.1, .1, .08, ''), 'sad': (-.1, -.05, -.06, ''), 'tired': (0, -.1, 0, ''),
+    'smug': (.06, .04, .08, ''), 'teasing': (.06, .06, .06, ''), 'love': (.12, .04, 0, ''), 'pout': (-.05, .06, .04, ''), 'shy': (.05, .12, -.08, ''), 'worried': (-.06, .05, -.03, ''), 'bored': (-.03, -.05, 0, ''), 'sleepy': (0, -.1, 0, '')}
 SAID = (('sorry', r"\b(i'?m|so|really) (so |really |very )?sorry\b|^\s*sorry\b|\bforgive me\b|\bapologi[sz]e\b|\bes tut mir leid\b|\bentschuldig\w*|ごめん"),
         ('mean', r"\b(shut up|stupid|useless|annoying|idiot|dumb|ugly|hate you|you suck|you'?re (boring|trash|garbage|worthless|the worst)|go away|nobody (likes|asked) you|halt (die|den) \w+|dumm\w*|nervst|うざい|きらい)\b"),
         ('kind', r"\b(thank(s| you)|love (you|talking to you)|like you|you'?re (the best|great|cute|amazing|sweet|awesome|so smart|funny|adorable|pretty|beautiful)|missed you|good (girl|job)|well done|danke\w*|hab dich lieb|du bist (süß|toll|lieb)|ありがとう|かわいい|大好き)\b|♥|❤|<3"),

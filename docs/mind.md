@@ -1,4 +1,4 @@
-# Her mind (Phase 4, rounds 4.1 to 4.1f)
+# Her mind (Phase 4, rounds 4.1 to 4.1f; Japanese + English since 2026-12-23)
 
 You type to her in the chat box (Tray > Talk to her…), a model answers, and she moves through `act.js`. The decisions: `docs/decisions.md`.
 Code: `app/alice/mind/` (its `__init__.py` says what each file does), `app/web/js/chat.js`. Test: `tools/mindtest.py`.
@@ -16,16 +16,32 @@ Code: `app/alice/mind/` (its `__init__.py` says what each file does), `app/web/j
   If that changes: 403 with 5035, and she says so.
 - Texts are not kept after the answer and not used for training; sizes, times and token counts may be kept
   ([data](https://developers.cloudflare.com/workers-ai/platform/data-usage/)).
+- Other free models, tried 2026-12-23 with her character: `@cf/zai-org/glm-4.7-flash` is a third cheaper and as fast, but its Japanese makes little sense;
+  `@cf/qwen/qwen3-30b-a3b-fp8` is gone (410, 5028), though the price list still has it. Gemma stays.
 - Open: forum posts say that answers name the model `...-external`, and that 4006 sometimes stays after 00:00 UTC. No answer from Cloudflare found.
 
 ## What is sent
 
-Her rules (`talk.py`), her character (`character.py`: your `personality.md` or `personality-NAME.md` in `~/.config/alice/`, else the neutral
-example; without its notes), as many of the last exchanges as fit, and your message with a note in front: the time, the class and kind of
-the app you are in (`apps.py`; never a private one), whether you have just come back, her pose, place and tiredness, her mood in words with
-the reason, and from her memory up to 6 facts and 2 old messages of yours. At most ~2,450 tokens by our count (3.5 bytes each).
-She answers in plain words with a tag for her body in front, `[climb firefox, happy] Up I go.`, and sometimes a last line
-`[note: They like tea]`. `tools.py` reads it; tags, notes, `(sigh)` and `*looks away*` never reach the bubble. One message is one request.
+Her rules (`talk.py`), her character (`character.py`: `personality-alice.md` in `~/.config/alice/` if it is there, else your `personality.md`, else
+the neutral example; without its notes), as many of the last exchanges as fit, and your message with a note in front: the time, the app you are in,
+its class, kind and **window title**, the **song** that plays, whether you have just come back, her pose, place and tiredness, her mood in words
+with the reason, and from her memory up to 6 facts and 2 old messages of yours. At most ~3,800 tokens by our count (3.5 bytes each).
+
+**Never told:** a private app or title (your lists, `senses.py`), and nothing of mail and messages, neither the program nor a page of them
+(`apps.py`, `yours`). A title is cut to 80 characters, without your user name, addresses, links and long numbers (`apps.plain`). Her plans hear of a title or a song once.
+
+## What she answers
+
+A tag for her body, then one or two lines; each has the Japanese she speaks, the English subtitle and how it sounds. One message is one request.
+
+    [climb firefox, smug]
+    ja: ... | en: ... | how: teasing, low voice
+
+- It is **streamed**: `tools.read` looks at the text so far, and a line is said as soon as it is whole. `talk.py` sends `{ en, ja, how }`, `chat.js` passes it to
+  `act.do('say', { text, ja, how })`. The next line waits until the one before can be read; a voice that keeps a waiting line itself sets `G.talk.queues = true` and gets each at once.
+- A missing part is no problem: no `ja`, only the subtitle; words without a name are sorted by their letters. Tags, `[note: They like tea]`, `(sigh)` and `*looks away*` never reach the bubble.
+- Faces: she may name all of `docs/architecture.md`; one that `act.js` doesn't have yet becomes the nearest (`tools.face`).
+- Typical (2026-12-23, 19 messages): 1.0-2.3 s to the first line for 13 of them, 3.5-10 s for 4, and 2 gave up after 12 s (Cloudflare was slow at times); ~2,080 tokens in and 30-80 out, **~20 neurons**.
 
 ## What the code makes sure of (`talk.py`, `feel.py`)
 
@@ -34,20 +50,20 @@ She answers in plain words with a tag for her body in front, `[climb firefox, ha
 - **The choice is left to her** ("surprise me"): it is offered from moves that fit her energy, boredom and the time of day, and the model
   must pick one. If it doesn't, fails or can't be reached, her body picks one. This holds for wordings that `feel.left_to_her` knows
   (33 tested, 13 languages and more); any other wording is up to the model. Not while she is hidden, paused or held.
+- **You are worn out or sad** (`feel.worn`, listed words): she is told to be soft; the small model teased on otherwise.
 - **"Watch me!" without a move:** her body makes one. **Stunts she has no clip for** (`feel._STUNT`: flips, cartwheel, ...): no move is
   offered, an answer that announces one is replaced by a fixed line. Both know only listed words.
 
 ## Her own life (round 4.1b: `life.py`, `web/js/life.js`)
 
-- A plan is a mood, 4-6 moves and sometimes one line. `brain.js` asks `life.js` for the next move when she is free (`take`); no plan:
+- A plan is a mood, 4-6 moves and sometimes one line `{ en, ja, how }` (when something happened, else every second time, never past the `talk_first` limit). `brain.js` asks `life.js` for the next move when she is free (`take`); no plan:
   `choose()` as before, less often what she has just done. The next plan is asked for while the last move plays.
 - Something happens (you are back, another app, music, evening or night): a small move of hers ends softly and her body answers at once
   without the model (`ANSWERS`; 0.1-0.9 s, measured), then a new plan. Every plan gets another wish (`WISHES`), else the small model plans the same thing each time. `checked()` drops repeats.
-- Requests: slider `[mind] own_life` (0 off, 0.5 a plan every ~6 min, 1 every ~3 min), events at most one a minute, 80 a day inside
-  the 200. About 1,500 tokens in and 100 out, ~16 neurons each: ~10 an hour and ~165 neurons in the middle, 80 plans ~1,300.
-  None while you are away, she is hidden, paused or asleep, or for 10 s after your talk.
+- Slider `[mind] own_life` (0 off, 0.5 a plan every ~6 min, 1 every ~3 min), events at most one a minute. ~2,460 tokens in and 100 out, **~25 neurons** each:
+  ~250 an hour in the middle. None while you are away, she is hidden, paused or asleep, or for 10 s after your talk.
 - **Slow answers (measured 2026-12-22):** connecting takes 0.1-0.8 s, a normal answer 1-4 s, but now and then one request gets stuck at
-  Cloudflare (1 of 10 never came in 30 s). Chat sends the same request again after 2 s, takes the first answer and gives up after 12 s; a plan gives up after 10 s
+  Cloudflare (1 of 10 never came in 30 s). Chat sends the same request again after 2 s, takes the first answer and gives up after 12 s; a plan gives up after 14 s
   and tries once more. `connect`, `wait` and `read` stand in each `mind` line of the log.
 
 ## Memory, mood, speaking first, personalities (2026-12-22, simple versions)
@@ -67,8 +83,10 @@ She answers in plain words with a tag for her body in front, `[climb firefox, ha
 
 ## Limits
 
-- One file, `~/.local/state/alice/mind-requests.json`, counts every request before it is sent, retries and failed ones too.
-  200 a day; one message takes one request, two if the first is stuck.
+- The only limit: 9,500 neurons in a UTC day (`budget.py`). One file, `~/.local/state/alice/mind-requests.json`, counts every request before it
+  is sent, retries and failed ones too. Her plans and first words stop at 8,000 and get that evenly over the day (600 at midnight UTC, all from 23:00);
+  the last 1,500 are only for answering you. Together ~320 plans, or ~470 messages.
+- Nothing left: her body lives on, your message gets a small move and a small sound of ours, and she says nothing about it. The chat box shows 0 left.
 - "Left today" is **our estimate** from the tokens in each answer; without one, the most it can have cost. Cloudflare's own
   number is on its dashboard; other programs on the same account are not in ours.
 - 8 s to connect, 12 s for an answer. The thread waits, never the main loop or her body.

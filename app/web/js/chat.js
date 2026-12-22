@@ -24,6 +24,7 @@ const CSS = `
 #chat .book div p:focus { border-color: var(--acc); background: var(--bg2); }
 #chat .you { align-self: flex-end; background: var(--bg2); }
 #chat .she { align-self: flex-start; border: 1px solid var(--line); }
+#chat .she .ja { display: block; color: var(--dim); font-size: 12px; }
 #chat .log p.note { align-self: center; max-width: 100%; padding: 2px 6px; color: var(--dim); font-size: 11.5px; text-align: center; }
 #chat textarea { font: inherit; color: inherit; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; margin: 10px; padding: 7px 10px; height: 34px; box-sizing: border-box;
   resize: none; outline: none; -webkit-user-select: text; user-select: text; }
@@ -63,8 +64,9 @@ export function startChat(c) {
     field.focus();
   }
   function hide() { if (!el.hidden) { el.hidden = true; field.blur(); tellRect(); } }
-  function add(who, text) {
+  function add(who, text, ja = '') {
     const p = make('p', who, text);
+    if (ja && ja !== text) p.prepend(make('span', 'ja', ja));
     if (wait.parentNode) wait.before(p); else log.append(p);
     while (log.children.length > KEEP) log.firstChild.remove();
     log.scrollTop = log.scrollHeight;
@@ -117,6 +119,7 @@ export function startChat(c) {
     text = text.trim();
     if (!text) return;
     add('you', text);
+    waiting = []; nextAt = 0; clearTimeout(timer); timer = 0;      // (what she still wanted to say to the message before)
     c.stay(15000);                                // (until her answer is there: then it is AFTER_MS)
     const body = bodyNow();                       // (before she looks at you)
     c.act.do('look', { at: 'you', seconds: 4 }, 'mind');
@@ -126,9 +129,8 @@ export function startChat(c) {
     send('mind', { what: 'say', text, body });
   }
   function view(v) {
-    const calls = `${v.cap - v.requests} of ${v.cap} requests`;
-    info.textContent = v.provider === 'cloudflare' ? `Left today (estimate): ${v.left.toLocaleString('en')} of ${v.free.toLocaleString('en')} neurons, ${calls}`
-      : v.provider === 'fake' ? `Pretend mind (free). Left today: ${calls}` : 'Her mind is off';
+    info.textContent = v.provider === 'cloudflare' ? `Left today (estimate): ${v.left.toLocaleString('en')} of ${v.free.toLocaleString('en')} neurons`
+      : v.provider === 'fake' ? 'Pretend mind (free)' : 'Her mind is off';
     info.title = v.provider === 'cloudflare' ? "Neurons: Cloudflare's measure for its free amount. This is an estimate, counted here from her answers; the exact number is on Cloudflare's dashboard." : '';
     if (v.busy) log.append(wait); else wait.remove();
     log.scrollTop = log.scrollHeight;
@@ -176,15 +178,30 @@ export function startChat(c) {
   fresh.addEventListener('click', () => { log.replaceChildren(); send('mind', { what: 'new' }); field.focus(); });
   new ResizeObserver(() => { if (!el.hidden) put(...at); }).observe(el);
 
+  // Her lines, one after the other: the next one waits until this one can be read (and heard). A voice that keeps a waiting line
+  // itself (c.talk.queues) gets each at once, so it can prepare it.
+  let waiting = [], nextAt = 0, timer = 0;
+  function speak(line) { waiting.push(line); if (!timer) utter(); }
+  function utter() {
+    timer = 0;
+    const now = performance.now();
+    if (!waiting.length) return;
+    if (!c.talk.queues && now < nextAt) { timer = setTimeout(utter, nextAt - now); return; }
+    const { text, ja = '', how = '' } = waiting.shift();
+    nextAt = now + Math.max(1400, ja.length * 150 + 500, text.length * 55 + 500);
+    c.act.do('say', { text: text || ja, ja, how }, 'mind');
+    if (waiting.length) utter();
+  }
+
   on('chat', (m) => {
     if (m.show === true) show(); else if (m.show === false) hide();
     if (m.view) view(m.view);
     if (m.typed) say(m.typed);
     if (m.memory) showMemory(m.memory);
     if (m.said) {
-      add(m.said.who === 'she' ? 'she' : 'note', m.said.text);
+      add(m.said.who === 'she' ? 'she' : 'note', m.said.text || m.said.ja, m.said.ja);
       clearTimeout(thinks);
-      if (m.said.who === 'she') c.act.do('say', { text: m.said.text }, 'mind'); else if (c.talk.text === '…') c.talk.clear();
+      if (m.said.who === 'she') speak(m.said); else if (c.talk.text === '…') c.talk.clear();
       c.stay(m.said.who === 'she' ? AFTER_MS : 1500);
     }
     if (m.first) {                                // she would like to speak first (first.py): is she free, and are you not just writing to her?

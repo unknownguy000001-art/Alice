@@ -41,7 +41,7 @@ for line in open(sys.argv[1], encoding='utf-8'):
     r = json.loads(line)
     did = [('' if 'by' not in o else 'by herself: ') + (o['what'] if o['what'] != 'set_mood' else 'face') + ''.join(f' {v}' if k == 'name' else f' {k}={v}' for k, v in o.items() if k not in ('what', 'refused', 'by'))
            + (f" (refused: {o['refused']})" if 'refused' in o else '') if 'what' in o else f"(not possible: {o['refused']})" for o in r['orders']]
-    print(f"{r['time'][11:]}  you: {r['you']}\n          she: {' / '.join(r.get('she', [])) or '-'}\n          did: {', '.join(did) or 'only words'}   first word {s(r['first_word_s'])}, all {s(r['total_s'])}, "
+    print(f"{r['time'][11:]}  you: {r['you']}\n          she: {' / '.join(x if isinstance(x, str) else f"{x['ja']} = {x['en']} ({x['how']})" for x in r.get('she', [])) or '-'}\n          did: {', '.join(did) or 'only words'}   first word {s(r['first_word_s'])}, all {s(r['total_s'])}, "
           f"{r['requests']} request(s), {r['tokens_in']} + {r['tokens_out']} tokens{', problem: ' + r['problem'] if r['problem'] else ''}")
 P
     ;;
