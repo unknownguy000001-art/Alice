@@ -17,6 +17,7 @@ import { UpperBody } from './upper.js';
 import { HandHold } from './handhold.js';
 import { SitLegs } from './legs.js';
 import { Panel } from './panel.js';
+import { Follow } from './follow.js';
 import { Springs } from './springs.js';
 import { Gait, solePoints, WALK_YAW } from './gait.js';
 
@@ -95,6 +96,7 @@ function applyLife() {
   }
 }
 LIFE = lifeProfile();
+const follow = new Follow();                             // how she follows your cursor
 let H = 0, PPM = 0, CW = 0, CH = 0;                      // her height px, px per metre, canvas size
 let canvasAt = null;                                     // [x, y] of the canvas's top-left, logical px
 // --- Big Screen (Mate Engine's): she fills the screen, framed on her head and upper body, and keeps looking at
@@ -678,6 +680,8 @@ on('command', (m) => {
 //   springs hang          hangbench.js: how far her long strands hang from straight down once she is still ('hang' event and a picture)
 //   springs cover         hangbench.js: how much of her hips her skirt leaves bare in the pose she is in ('cover' event and a picture)
 //   arms [LABEL PHASE ..]  armbench.js: a made-up cursor round her, how deep her hands and forearms go into her ('arms' event and a picture)
+//   hands [plain|measure|film SCENE ..]  handbench.js: a cursor that moves like a real hand, and what she makes of it ('hands' event)
+//   seams [now own nobody noarm nomodel nothing]  seambench.js: do her clothes tear with an arm up or across? (without: her body, her arms, the model's shapes; 'seams' event and a picture)
 //   ui NAME     where that part of the settings panel is (a 'ui' event; panel.js probe)
 //   set KEY V    change a setting as the panel does (V: JSON)
 //   hold S      her brain does nothing for S seconds (she stays where she is: a hang goes on)
@@ -743,6 +747,8 @@ function testCommand([cmd, a, b, ...more]) {
     lastActivity = performance.now(); return;
   }
   if (cmd === 'arms') { armTest(a || '', [b, ...more].filter(Boolean)).catch((e) => send('error', { where: 'armbench', msg: String(e?.stack || e) })); lastActivity = performance.now(); return; }
+  if (cmd === 'hands') { armTest(a || 'measure', [b, ...more].filter(Boolean), true).catch((e) => send('error', { where: 'handbench', msg: String(e?.stack || e) })); lastActivity = performance.now(); return; }
+  if (cmd === 'seams') { import('./seambench.js').then((m) => m.run(av, [a, b, ...more].filter(Boolean).length ? [a, b, ...more].filter(Boolean) : undefined)).then(({ res, img }) => { prevRoot.copy(av.root.position); hairOf = null; send('evt', { kind: 'seams', res }); send('picture', { data: img }); }).catch((e) => send('error', { where: 'seambench', msg: String(e?.stack || e) })); lastActivity = performance.now(); return; }
   if (cmd === 'hold') { brain.abort('test'); brain.holdUntil = performance.now() + (+a || 0) * 1000; return; }
   const x = +a, y = +b;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -866,7 +872,8 @@ function lookTarget(now) {
   const off = { yaw: 0, pitch: 0, w: 0 };
   if (!live || brain.asleep || !headAt || body.state === 'climb' || body.state === 'hang' || body.state === 'pull') return off;
   const hl = hands.lookAt(now);                // your hand in hers: at it, at you, or (hmph) away
-  if (hl) return hl.at ? { ...lookYawPitch(hl.at.x, hl.at.y), w: hl.w * live, eyes: true } : { yaw: hl.yaw - (hands.away ? 0 : anim.yaw), pitch: hl.pitch, w: hl.w * live };
+  const eager = { eyes: true, gain: follow.head, quick: follow.quick };       // (your cursor: her eyes at once, her head right after)
+  if (hl) return hl.at ? { ...lookYawPitch(hl.at.x, hl.at.y), w: hl.w * live, ...eager } : { yaw: hl.yaw - (hands.away ? 0 : anim.yaw), pitch: hl.pitch, w: hl.w * live };
   if (gaze && now > gaze.until) gaze = null;
   if (gait.leads !== null) return { yaw: 1.15 * gait.dir - anim.yaw, pitch: 0.04, w: live, leads: gait.leads };    // about to walk: where she is going
   let w = { held: 0.7, air: 0.5, fly: 0.5 }[body.state] ?? (body.walkDir ? 0.4 : brain.pose === 'stand' ? 1 : 0.9);
@@ -875,7 +882,7 @@ function lookTarget(now) {
   if (there) return { ...lookYawPitch(...there), w: Math.max(w, 0.6) * live };       // (asked to: also while a clip plays)
   const recent = cursor && (now - cursor.t < 6000 || hovering);
   if (L.look_at_cursor && recent) {
-    return { ...lookYawPitch(cursor.x, cursor.y), w: w * live, eyes: true };
+    return { ...lookYawPitch(cursor.x, cursor.y), w: w * live, ...eager };
   }
   if (!L.glances || body.state !== 'ground') return off;
   // the cursor is still: look around now and then, often back at you
@@ -887,6 +894,15 @@ function lookTarget(now) {
     glance.at = now + (2500 + Math.random() * 5000) / Math.max(0.3, L.liveliness);
   }
   return { yaw: glance.yaw, pitch: glance.pitch, w: glance.w * w * live };
+}
+
+// Which way she stands while nothing else says so: toward your cursor, once it has stayed to one side (follow.js)
+function followYaw(dt, now, walking) {
+  const L = LIFE; follow.set(S.interact.follow_mouse ?? 0.5);
+  const free = L.look_at_cursor && L.liveliness > 0 && body.state === 'ground' && brain.pose === 'stand' && !brain.asleep && !walking && !gait.mode && !body.ledSpeed && !big.on && !portraitOf && !press && !body.peek
+    && (!brain.task || ['rest', 'stand', 'stroll', 'gesture', 'emote', 'react', 'holdhand'].includes(brain.taskName)) && (!anim.shot || ['gesture', 'emote', 'hover', 'shy', 'greet'].includes(anim.shotName));
+  const at = hands.active ? hands.p : cursor && now - cursor.t < 6000 ? cursor : null;
+  return follow.step(dt, at && !gaze && !hands.away && [at.x, at.y], headAt, H, free);
 }
 
 // Sway spring: her upper body lags behind sideways acceleration (2.6 Hz, damping 0.35). Returns the
@@ -1096,16 +1112,19 @@ function checkGrip() {
 // The tests' trace (tools/walktest.py): her walking, frame by frame, sent in parts.
 let softTurn = false;
 let slow = 1, trace = null, strip = null, armBench = null;
-// test:arms: her hands and a made-up cursor (armbench.js)
-async function armTest(label, phases) {
-  const { ArmBench } = await import('./armbench.js'), mouse = (type, x, y) => canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }));
+// test:arms, test:hands: her hands and a made-up cursor (armbench.js, handbench.js: `real`, with your own settings)
+async function armTest(label, phases, real = false) {
+  const { ArmBench } = await import('./armbench.js'), HandBench = real && (await import('./handbench.js')).HandBench, mouse = (type, x, y) => canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }));
   const was = { S, look: LIFE.look_at_cursor }, x0 = body.x, floor = world.h; let last = [0, 0];
-  armBench = new ArmBench({ yaw: () => [anim.yaw, body.state === 'ground' && !gait.mode && !anim.shotName?.startsWith('land'), (anim.look.ey ?? 0) + anim.yaw, anim.look.yaw + anim.yaw], av, H, ppm: PPM, chest: () => [hipsAt[0], hipsAt[1] - H * 0.16], head: () => headAt, hand: (s) => hands.knucklePx(s),
+  const done = (e) => { S = was.S; LIFE.look_at_cursor = was.look; armBench = null; cursor = null; hoverReactAt = 0; if (hands.active) hands.letGo(null); send('evt', { model: av.info?.name, ...e }); };
+  armBench = new (real ? HandBench : ArmBench)({ yaw: () => [anim.yaw, body.state === 'ground' && !gait.mode && !anim.shotName?.startsWith('land'), (anim.look.ey ?? 0) + anim.yaw, anim.look.yaw + anim.yaw], av, H, ppm: PPM, chest: () => [hipsAt[0], hipsAt[1] - H * 0.16], head: () => headAt, hand: (s) => hands.knucklePx(s),
     cursor: (x, y) => { last = [x, y]; cursor = { x, y, t: performance.now() }; mouse('mousemove', x, y); }, press: (x, y) => { last = [x, y]; mouse('mousedown', x, y); if (press) press.t -= 1000; }, release: () => mouse('mouseup', ...last), clip: () => anim.shotName || `${anim.loopName} ${hands.active ? hands.state : ''}`,
     only: (look, hold, pats) => { LIFE.look_at_cursor = look; S = { ...was.S, interact: { ...was.S.interact, hand_holding: hold, head_pat: pats, shy_hover: pats, window_sit_drag: false, edge_hide_drag: false, random_messages: false } }; },
-    settle: () => { if (hands.active) hands.letGo(null); hands.coolUntil = 0; hands.armed = true; cursor = null; mouseAt = null; hovering = false; hoverReactAt = 0; brain.holdUntil = performance.now() + 60000; if (body.state !== 'ground') { body.place(x0, floor); body.state = 'ground'; body.platform = 'floor'; } },
-    done: (res, img) => { S = was.S; LIFE.look_at_cursor = was.look; armBench = null; cursor = null; if (hands.active) hands.letGo(null); send('evt', { kind: 'arms', model: av.info?.name, res }); send('picture', { data: img }); } }, label, phases);
+    settle: () => { if (hands.active) hands.letGo(null); hands.coolUntil = 0; hands.armed = true; cursor = null; mouseAt = null; hovering = false; hoverReactAt = real ? performance.now() + 60000 : 0; brain.holdUntil = performance.now() + 60000; if (body.state !== 'ground' || (real && Math.abs(body.x - x0) > 2)) { body.place(x0, floor); body.state = 'ground'; body.platform = 'floor'; } },
+    canvas: () => [canvas, ...canvasAt, CW / canvas.width], state: () => (hands.active ? `${hands.side} ${hands.state}` : body.walkDir ? 'walks' : '-'), look: () => [headYaw() + (av.vrm.lookAt?.yaw ?? 0) / 57.3, headYaw(), anim.yaw], picture: (data, n) => send('picture', { data, n }),
+    done: (res, img, more) => { done({ kind: real ? 'hands' : 'arms', res, ...more }); if (img) send('picture', { data: img }); } }, label, phases);
 }
+const headYaw = () => { const d = av.vrm.humanoid.getNormalizedBoneNode('head').getWorldDirection(_gv), m = av.vrm.meta?.metaVersion === '0' ? -1 : 1; return Math.atan2(d.x * m, d.z * m); };
 function stripStep(dt, cx, cy) {
   const s = strip, w = Math.round(H * 1.1), hh = Math.round(H * 1.25), cols = 10, k = canvas.width / CW;
   s.t += dt; if (s.t < s.i * s.every) return;
@@ -1238,9 +1257,10 @@ function frame(now) {
   if (fk !== faceKey) { faceKey = fk; anim.setFace(face); }
   cutStep(dt);
   // following your hand her body turns slowly, and back again (a walk of her own: gait.js); sliding on as she lands is no walk to turn for
-  const slid = walking && !body.walkDir && !!anim.shotName?.startsWith('land'), yawTo = yawFor(body.state, walking && !slid);
+  const slid = walking && !body.walkDir && !!anim.shotName?.startsWith('land'), side = followYaw(dt, now, walking), yawTo = yawFor(body.state, walking && !slid) || side;
   if (body.ledSpeed) softTurn = true; else if (gait.mode || body.state !== 'ground' || Math.abs(yawTo - anim.yaw) < 0.01) softTurn = false;
-  anim.update(dt, { swing: 0, yaw: yawTo, yawSet: gait.yaw, yawRate: sleepy ? 1.8 : softTurn ? 2.4 : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose, tired: now < tired.until && !brain.asleep ? tired.level : 0,
+  if (follow.turning && Math.abs(yawTo - anim.yaw) < 0.01 && Math.abs(anim.yawV) < 0.02) follow.turning = false;
+  anim.update(dt, { swing: 0, yaw: yawTo, yawSet: gait.yaw, yawRate: sleepy ? 1.8 : softTurn ? 2.4 : follow.turning ? follow.rate : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose, tired: now < tired.until && !brain.asleep ? tired.level : 0,
     sway: sw, swayHips: body.state === 'air' || body.state === 'fly', look: lookTarget(now), groove: grooveStep(dt, walking) });
 
   // place the model; world position follows the screen so spring bones feel the motion
@@ -1280,7 +1300,7 @@ function frame(now) {
   av.vrm.update(Math.min(dt, 1 / 30));
   springStep(dt, walking);
   av.root.updateMatrixWorld(true);
-  armBench?.step(dt);
+  if (!armBench?.how) armBench?.step(dt);
   if (ledge.wH > 0.99 && body.state === 'hang') checkGrip();
   if (S.debug?.jumps && lies) { const [d, n] = av.drape.inside(lies); stats.drape = [Math.round(d * PPM), n]; } else stats.drape = null;
 
@@ -1303,6 +1323,7 @@ function frame(now) {
   if (S.debug?.jumps) checkHold();
   if (trace) traceStep(rawDt);
   if (strip) stripStep(rawDt, cx, cy);
+  if (armBench?.how) armBench.step(dt);
   // behind an edge (peeking): hide the part of her past it
   const ck = brain.clip ? `${brain.clip.hide < 0 ? Math.max(0, Math.round(brain.clip.x - cx)) + 'L' : Math.max(0, Math.round(cx + CW - brain.clip.x)) + 'R'}` : '';
   if (ck !== clipKey) {
@@ -1362,7 +1383,7 @@ function frame(now) {
   // the cursor is moving and she follows it (or it is near her): enough frames that her head never stutters
   if (alive && LIFE.look_at_cursor && cursor && headAt && body.state !== 'climb' && body.state !== 'hang' && body.state !== 'pull') {
     const near = Math.hypot(cursor.x - headAt[0], cursor.y - headAt[1]) < H * 1.5;
-    if (hovering || now - cursor.t < 900 || (near && now - cursor.t < 2500)) {
+    if (hovering || follow.turning || now - cursor.t < 900 || (near && now - cursor.t < 2500)) {
       if (kind !== 'raf' || fps < LIFE.cursor_fps) { kind = 'raf'; fps = Math.max(fps || 0, Math.round(LIFE.cursor_fps)); wait = Infinity; }
     }
   }

@@ -37,14 +37,16 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `motion.js`, `clips.js`, `procedural.js`, `avatar.js` | `Animator` (mixer, cross-fades, dead blending, look-at, face, moods); FBX/VRMA retarget; code-made fallback poses; VRM 0.x/1.0 load |
 | `gait.js` | walking: turn, start, walk loop (and stop) as one motion; the clips move her; what the joins need is measured from the clips |
 | `springs.js`, `hangs.js` (+ `springbench.js`, `whipbench.js`) | hair, skirt, sleeves, ribbons, ears, tails, accessories: steps the model's spring bones, with weight (`docs/animations.md`); the benches are for `tools/springtest.py` |
+| `handbench.js`, `seambench.js` | a made-up cursor that moves like a hand, and how far clothes are pulled apart: for `tools/cursortest.py` |
 | `ledge.js`, `ik.js`, `legs.js`, `upper.js` | hands on edges and pull-ups; two-bone IK; seated legs; upper-body overlay |
+| `follow.js` | how she follows the cursor with her whole body (`interact.follow_mouse`) |
 | `handhold.js`, `blush.js`, `drape.js`, `talk.js` | hand holding; cheeks; hair and skirt lying on edges; speech bubbles |
 | `panel.js` (+ `panel.css`), `sheet.js` | the settings panel; contact sheets for `tools/clipsheet.py` |
 | `app/web/build-html.mjs` | writes `index.html` and `sheet.html` (import map + CSP hash; inline CSS/JS is blocked) |
 
 ## Data
 
-- Repo defaults (`app/defaults/`): `settings.toml` (167 options in 17 sections on 2026-12-22), `animations.json` (clip per state; its
+- Repo defaults (`app/defaults/`): `settings.toml` (168 options in 17 sections on 2026-12-22), `animations.json` (clip per state; its
   `_comment` explains every field), `messages.json` (her lines, English + Japanese), `reactions.toml` (16 reactions),
   `sounds.json` (default pack), `springs.json` (what a hanging part is, by its name; `springs/`: per model).
 - User files: `~/.config/alice/` holds `settings.toml` (the source of truth), `reactions.toml`, `alarms.toml`,

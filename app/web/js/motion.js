@@ -419,14 +419,15 @@ export class Animator {
     // facing); eyes do the rest. Eased, so a jumping cursor never snaps her head.
     const L = this.look, lt = ctx.look || { yaw: 0, pitch: 0, w: 0 };
     // lt.leads (seconds since she decided to go there, gait.js): her eyes are there at once, her head follows a moment later
-    const leads = lt.leads ?? null, k = Math.min(1, dt * (leads === null ? 5 : leads < 0.07 ? 0 : 7)), kw = Math.min(1, dt * (leads === null ? 3 : 7));
+    const leads = lt.leads ?? null, k = Math.min(1, dt * (leads === null ? lt.quick ?? 5 : leads < 0.07 ? 0 : 7)), kw = Math.min(1, dt * (leads === null ? 3 : 7));
     // lt.eyes: something she follows with her eyes (your cursor): they are there first, her head comes after
-    const ke = leads !== null ? Math.min(1, dt * 30) : lt.eyes ? Math.min(1, dt * 18) : k, ly = clamp(lt.yaw, -1.1, 1.1), lp = clamp(lt.pitch, -0.6, 0.6);
+    const ke = leads !== null ? Math.min(1, dt * 30) : lt.eyes ? Math.min(1, dt * 30) : k, ly = clamp(lt.yaw, -1.1, 1.1), lp = clamp(lt.pitch, -0.6, 0.6);
     L.yaw += (ly - L.yaw) * k; L.pitch += (lp - L.pitch) * k; L.w += ((lt.w || 0) - L.w) * kw;
     L.ey = (L.ey ?? L.yaw) + (ly - (L.ey ?? L.yaw)) * ke; L.ep = (L.ep ?? L.pitch) + (lp - (L.ep ?? L.pitch)) * ke;
     L.ew = (L.ew ?? L.w) + ((lt.w || 0) - (L.ew ?? L.w)) * (leads === null ? kw : ke);
-    // the body chain turns 75% of the way (head 45 deg max), the eyes the rest (Mate Engine-like limits)
-    const y = clamp(L.yaw, -0.8, 0.8) * 0.75 * L.w, p = clamp(L.pitch, -0.45, 0.45) * 0.75 * L.w;
+    // the body chain turns 75% of the way (head 45 deg max), the eyes the rest (Mate Engine-like limits); after your cursor more (follow.js: gain)
+    L.g = (L.g ?? 0.75) + ((lt.gain ?? 0.75) - (L.g ?? 0.75)) * k;
+    const y = clamp(L.yaw, -0.85, 0.85) * L.g * L.w, p = clamp(L.pitch, -0.45, 0.45) * L.g * L.w;
     // per-part blends (settings head_blend / spine_blend / eye_blend; Mate Engine's defaults 0.7 / 0.5 / 1 are 1x)
     const bh = this.lookBlend?.head ?? 1, bs = this.lookBlend?.spine ?? 1, be = this.lookBlend?.eye ?? 1;
     if (L.w > 0.01) {

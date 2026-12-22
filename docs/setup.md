@@ -37,11 +37,13 @@ python3 tools/springtest.py     # hair and clothes on every model: same motion a
 #   --hang: how far long hair hangs from straight down (15 s). --float: hips covered while she floats curled up (1 min). --moves: her real moves (5 min)
 python3 tools/switchtest.py     # skirt and hair after a model switch, another size, chibi, hide, crash (6-12 min; --quick)
 python3 tools/armtest.py        # hands against her body and clothes, how body, skirt and hair move with a made-up cursor (4 min)
+python3 tools/cursortest.py     # following your mouse, which hand she gives, torn clothes, with your own model, size and settings (1 min)
+#   --film: a film of it. --cost: CPU, one copy (1 min). --seams: clothes with an arm in six poses (10 s a model)
 python3 tools/soundcheck.py     # every file of every sound pack and action resolves and decodes
 python3 tools/paneltest.py --static   # every option is on exactly one panel tab (no mouse)
 ```
 
-Walktest to armtest run unseen; `--model` names fewer models. One test script at a time (the laptop froze once): `tools/copies.py`, in every
+Walktest to cursortest run unseen; `--model` names fewer models. One test script at a time (the laptop froze once): `tools/copies.py`, in every
 test, waits until fewer than 2 copies of her run (yours counts) and 6 GB of memory is free; her output: `<her log>.out` in `spike/results/`.
 
 **Everything else runs on the real desktop**: it opens test windows and some move the real pointer or type

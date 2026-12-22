@@ -235,6 +235,8 @@ head_pat = true       # rub the cursor over her head (circles or back and forth,
 shy_hover = true      # the cursor resting on her middle: a shy reaction
 hand_holding = true   # bring the cursor to one of her hands: she looks, reaches out and holds on; move it slowly and
                       # she walks along, keep it still and she swings your hands, pull away fast and she lets go
+follow_mouse = 0.5    # how she follows the cursor: 0 = calm, 0.5 = her eyes at once, her head after them, her body when it
+                      # stays to one side for 0.4 s, 1 = very curious (life.look_at_cursor = false: not at all)
 hand_notice_px = 60   # how close the cursor has to come to her hand before she notices it
 window_sit_drag = true    # drag her hips onto a window's top edge and hold a moment: she sits there and rides it
 edge_hide_drag = true     # drag her to a screen side: she hides behind it and peeks out

@@ -126,24 +126,28 @@ export class UpperBody {
     return out.copy(s).addScaledVector(_d, a * c).addScaledVector(_h, a * Math.sqrt(1 - c * c));
   }
 
+  // How far to her own left (+) or right (-) of her middle a point on the screen is, as her upper body stands now (metres; null: unknown)
+  aside(av, x, y) { const sh = av.shell; if (!sh?.ok) return null; sh.update(); const p = sh.upper; _g.setFromMatrixPosition(p.node.matrixWorld); _g.set(x, y, _g.z + 0.17 * av.height).applyMatrix4(p.to); return _g.x - p.x; }
+
   // Can that hand go to a point on the screen (goal, world; its z may change: toward you, in front of her) without crossing her body?
   // Her arm is long enough, it is not far over on her other side or behind her, and her forearm finds a way round her.
-  canReach(av, side, goal) {
-    const sh = av.shell, H = av.height; if (!sh?.ok) return true;
+  // had: she has it already, or is on her way: then a little more is allowed (a clear end further out than the start: no flipping)
+  canReach(av, side, goal, had = false) {
+    const sh = av.shell, H = av.height, more = had ? 1 : 0; if (!sh?.ok) return true;
     const L = this.shoulder(av, side, _S); if (!L) return false;
     sh.update();
     for (let i = 0; i < 10; i++) { const d = sh.depth(goal, (THICK.hand + AIR) * H); if (d <= 0) break; goal.z += Math.max(d, 0.004 * H); }
-    if (_S.distanceTo(goal) > L * 1.03) return false;
+    if (_S.distanceTo(goal) > L * (1.03 + 0.12 * more)) return false;
     const p = sh.upper, sx = side === 'left' ? 1 : -1; _g.copy(goal).applyMatrix4(p.to);
     const own = (_g.x - p.x) * sx, front = _g.z - p.cz[sh.row(p, _g.y)];
-    if (own < -0.05 * H || (front < -0.02 * H && own < 0.13 * H)) return false;
+    if (own < (-0.02 - 0.06 * more) * H || (front < -0.02 * H && own < 0.13 * H)) return false;
     // her forearm, with her elbow out
     const h = av.vrm.humanoid, [u, l, e] = ARM[side].map((b) => h.getNormalizedBoneNode(b)), k = u.getWorldScale(_s).x, a = l.position.length() * k, b = e.position.length() * k, hand = L - a - b;
     for (const [x, y, z] of [[0.5, -1, -0.35], [1, -0.7, -0.2], [1, -0.2, 0]]) {
       _pole.set(x * sx, y, z).applyQuaternion(av.root.quaternion);
       _W2.copy(goal).addScaledVector(_p.subVectors(_S, goal).normalize(), hand); this.elbow(_E2, _S, _W2, a, b, _pole);
       let deep = 0; for (const f of [0.35, 0.65, 0.95]) deep = Math.max(deep, sh.depth(_p.lerpVectors(_E2, _W2, f), THICK.arm * H, GIVES * H));
-      if (deep < 0.015 * H) return true;
+      if (deep < (0.012 + 0.013 * more) * H) return true;
     }
     return false;
   }

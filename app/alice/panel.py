@@ -149,7 +149,8 @@ TABS = [
                                  ('avatar.climb_down', 'Way down', '', {'choices': [('', 'Mix'), ('clip', 'Climb'), ('slide', 'Slide'), ('drop', 'Let go')], 'show': 'climbdown'})]),
     ]),
     ('touch', 'Touch', 'How she reacts to your mouse, and what she says.', [
-        ('Your hand', [('interact.head_pat', 'Head pats', 'Rub the cursor over her head, without a click.', {}),
+        ('Your hand', [('interact.follow_mouse', 'Follows your mouse', 'Eyes, head, and her whole body when the cursor stays to one side.', {'min': 0, 'max': 1, 'step': 0.05, 'ends': ['calm', 'very curious']}),
+                       ('interact.head_pat', 'Head pats', 'Rub the cursor over her head, without a click.', {}),
                        ('interact.hand_holding', 'Holds your hand', 'Bring the cursor to one of her hands, then lead her.', {}),
                        ('interact.hand_notice_px', 'Notices your hand from', '', {'min': 10, 'max': 200, 'step': 5, 'unit': 'px'}),
                        ('interact.shy_hover', 'Shy', 'When the cursor rests on her middle.', {}),

@@ -180,7 +180,7 @@ export class Gait {
     const fits = S?.root ? this.c.pace() * this.w.walkSpeed / S.ends : 1;                         // (a jog is too fast for it)
     let how;
     if (walk && side) { this.walk(walk.action.time, 0.25, true); how = 'on'; }                  // she was still walking that way
-    else if (b.peek || (S !== 'today' && (!S || dist < travel * 1.05 || fits > 1.7 || fits < 0.6)) || Math.abs(to) > 1.5) { this.walk(this.w.together, 0.3, true); how = 'ease'; }
+    else if (b.peek || (S !== 'today' && (!S || dist < travel * 1.05 || fits > 1.7 || fits < 0.6)) || Math.abs(to) > (walk ? 1.5 : 2)) { this.walk(this.w.together, 0.3, true); how = 'ease'; }
     else if (!side && turn?.clip) {
       const l = a.layers.find((x) => x.v === turn), s = l ? turned(turn, l.action.time) : 0;
       this.mode = 'turn'; this.v = turn; this.t = l && s < 0.95 ? l.action.time : 0;             // (the same turn, taken up again)
