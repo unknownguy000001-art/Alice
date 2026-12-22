@@ -189,6 +189,7 @@ class Tray:
             (1, {'label': 'Hide Alice' if a.visible else 'Show Alice'}),
             (2, {'label': 'Resume' if a.paused else 'Pause'}),
             (3, {'label': 'Reset position'}),
+            (18, {'label': 'Talk to her…'}),
             (9, {'label': 'Do', 'children-display': 'submenu'}, self.do_menu()),
             self.timer_menu(),
             self.model_menu(),
@@ -307,7 +308,7 @@ class Tray:
     def activate(self, item_id):
         fn = {1: self.a.toggle_visible, 2: self.a.toggle_pause, 3: self.a.reset, 5: self.a.open_settings,
               6: self.a.reload_settings, 8: self.a.quit, 12: self.a.open_credits,
-              13: lambda: self.a.toggle_setting('avatar', 'chibi'), 14: self.a.toggle_big, 16: self.a.open_panel,
+              13: lambda: self.a.toggle_setting('avatar', 'chibi'), 14: self.a.toggle_big, 16: self.a.open_panel, 18: lambda: self.a.do('chat'),
               61: lambda: self.a.toggle_setting('sound', 'muted'),
               17: self.a.toggle_autostart, 60: lambda: self.a.come_back(asked=True),
               15: self.a.take_picture}.get(item_id)

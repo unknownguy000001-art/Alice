@@ -109,6 +109,9 @@ TABS = [
                         ('behavior.idle_min', 'Pause between two things', 'At least.', {'min': 1, 'max': 120, 'step': 1, 'unit': 's'}),
                         ('behavior.idle_max', '… at most', '', {'min': 2, 'max': 300, 'step': 1, 'unit': 's'}),
                         ('behavior.bored_seconds', 'Bored after', 'The more bored she is, the more she gets up to.', {'min': 20, 'max': 900, 'step': 10, 'unit': 's'})]),
+        ('Her mind', [('mind.provider', 'Who answers', 'When you talk to her. Claude: what you type goes to Anthropic and costs money; it needs your key.',
+                       {'choices': [('off', 'Nobody'), ('fake', 'Pretend'), ('claude', 'Claude')]}),
+                      ('mind.model', 'Which Claude', '', {'choices': [('claude-sonnet-5-5', 'Sonnet 5.5'), ('claude-sonnet-5-6', 'Sonnet 5.6'), ('claude-haiku-5-5', 'Haiku 5.5')]})]),
         ('What she may do', [('behavior.jump', 'Jump between windows', '', {}),
                              ('behavior.climb', 'Climb windows', '', {}),
                              ('behavior.hang', 'Hang from edges', '', {}),
@@ -278,7 +281,7 @@ TABS = [
 ]
 
 # the tab of an option that is not described above, by its section
-HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour',
+HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour', 'mind': 'behaviour',
         'dance': 'music', 'sound': 'sound', 'timers': 'timers', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
 NOT_ROWS = {'avatar.model', 'sound.actions'}      # the cards on the Models tab; the per-action sound rows (sound_choices.toml, not settings)
 TWICE = {'behavior.night_start', 'behavior.night_end'}       # her night is also her quiet hours: Behaviour and Awareness

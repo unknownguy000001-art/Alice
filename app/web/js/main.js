@@ -17,6 +17,7 @@ import { UpperBody } from './upper.js';
 import { HandHold } from './handhold.js';
 import { SitLegs } from './legs.js';
 import { Panel } from './panel.js';
+import { startChat } from './chat.js';
 import { Springs } from './springs.js';
 import { Gait, solePoints, WALK_YAW } from './gait.js';
 
@@ -319,6 +320,7 @@ const panel = new Panel({ send, settings: () => S, preview: () => applySettings(
   model: () => ({ name: /\p{L}/u.test(av?.info.name || '') ? av.info.name : wearing.split('/').pop().replace(/\.vrm$/i, ''), tris: av?.info.tris }),       // (a file may call itself "0")
   opened: () => { brain.stayPut = true; if (brain.task && body.state === 'ground' && ['stroll', 'visit'].includes(brain.taskName)) brain.abort('panel'); sched.wake(); },
   closed: () => { brain.stayPut = false; brain.next = Math.max(brain.next, performance.now() + 4000); portraitOf = null; } });
+let chat = null;                              // the chat box (chat.js), made at the end of this file
 let wearing = S.avatar.model;                 // the model she has on (as settings.toml names it)
 on('panel', (m) => panel.show(m));
 on('panel-state', (m) => panel.setState(m.state));
@@ -1494,7 +1496,7 @@ function updateRect(b, dy, cx, cy) {
 // "z z z" while she sleeps (changes only on the slow rest frames)
 let bubbleText = '';
 function updateBubble(b) {
-  if (talk?.visible) { bubbleText = ''; talk.place(headAt, b, world.w, world.top ?? 0, panel.rect()); return; }
+  if (talk?.visible) { bubbleText = ''; talk.place(headAt, b, world.w, world.top ?? 0, panel.rect() || chat?.rect()); return; }
   const want = brain.asleep && anim.eyes > 0.9 ? ['z', 'z z', 'z z Z'][Math.floor(performance.now() / 1500) % 3] : '';
   if (want !== bubbleText) { bubbleText = want; bubble.textContent = want; bubble.hidden = !want; }
   if (want) bubble.style.transform = `translate(${Math.round(b.x2 - H * 0.05)}px, ${Math.round(b.y1 - H * 0.02)}px)`;
@@ -1595,6 +1597,7 @@ setInterval(() => {
   sched.lateMs = []; stats.frames = 0; stats.intervals = []; stats.js = []; stats.modes = {};
 }, 1000);
 
+chat = startChat({ act, settings: () => S, box: () => rect, world, held: () => press !== null || body.state === 'held', left: pointerLeft, busy: (ms) => { brain.next = Math.max(brain.next, performance.now() + ms); sched.wake(); } });
 hud.hidden = !S.debug.hud;
 send('ready', { w: innerWidth, h: innerHeight, dpr: devicePixelRatio });
 sched.wake();

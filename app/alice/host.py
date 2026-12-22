@@ -25,6 +25,7 @@ import cairo  # noqa: E402
 
 from . import laptop, media, memory, models, noctalia, panel, reactions, senses, settings as cfg, sound, timers, world  # noqa: E402
 from .hypr import Hypr  # noqa: E402
+from .mind import Mind  # noqa: E402
 from .tray import Tray  # noqa: E402
 from .idle import IdleWatch  # noqa: E402
 
@@ -136,6 +137,7 @@ class Alice:
         self.away_watch = IdleWatch(self.on_away, self.log)
         self.aware_shown = False; self.aware_id = 0; self.power_id = 0      # (the Awareness tab's live list is on the screen)
         self.senses = senses.Senses(self.settings, self.on_sense, lambda ms, fn: GLib.timeout_add(ms, lambda: (fn(), False)[1]), self.aware_soon, self.log.secrets)
+        self.mind = Mind(self)             # the chat box and who answers in it
         self.hotkey = None                 # the key combo we bound in Hyprland (runtime only)
         self.paused = False
         self.page_ready = False
@@ -285,7 +287,7 @@ class Alice:
                 'panel': self.panel_open, 'keyboard': LS.get_keyboard_mode(self.win).name, 'focus': self.win.is_active(), 'region': len(self.region()),
                 'bar': bool(w.get('bar')), 'on': self.standing, 'late': round(self.late, 3), 'late_at': self.late_at, 'stalls': self.stalls,
                 'senses': {'now': self.senses.now(), 'recent': self.senses.recent(20), 'count': len(self.senses.events)},
-                'timers': self.timers.view(),
+                'timers': self.timers.view(), 'mind': {'open': self.mind.open, **self.mind.view()},
                 'music': {'playing': self.music_on, 'tier': self.tier, 'ear': bool(self.ear), 'on': self.ear_idx, 'heard': self.heard},
                 'sound': {'player': bool(self.sound.proc), 'stream': self.sound.pid, 'kinds': len(self.sound.files), 'silent': self.sound.silent,
                           'pack': self.sound.pack, 'mine': sorted(self.sound.choices), 'converting': len(self.sound.converting)},
@@ -347,6 +349,8 @@ class Alice:
             self.rect = msg
             self.update_region()
             self.log('rect', **msg)
+        elif kind == 'mind':
+            self.mind.heard(msg)
         elif kind == 'ready':
             self.page_ready = True
             self.log('evt', kind='ready', **msg)
@@ -421,8 +425,8 @@ class Alice:
             self.log(kind, **msg)
 
     def region(self):
-        """Where clicks are hers: her box, and the settings panel while it is open. Everywhere else they go through."""
-        rects = [self.rect, self.panel_rect if self.panel_open else None] if self.shown and not self.ghost else []
+        """Where clicks are hers: her box, and the settings panel and the chat box while they are open. Everywhere else they go through."""
+        rects = [self.rect, self.panel_rect if self.panel_open else None, self.mind.rect] if self.shown and not self.ghost else []
         return [cairo.RectangleInt(int(r['x']), int(r['y']), max(1, int(r['width'])), max(1, int(r['height']))) for r in rects if r]
 
     def update_region(self):
@@ -446,14 +450,20 @@ class Alice:
     def panel_opened(self):
         if not self.panel_open:
             self.panel_open = True
-            LS.set_keyboard_mode(self.win, LS.KeyboardMode.ON_DEMAND)
-            self.web.grab_focus()
+            self.keyboard()
             self.log('evt', kind='panel', open=True)
+
+    def keyboard(self):
+        """The keyboard only while the panel or the chat box is open: something to type into."""
+        on = self.panel_open or self.mind.open
+        LS.set_keyboard_mode(self.win, LS.KeyboardMode.ON_DEMAND if on else LS.KeyboardMode.NONE)
+        if on:
+            self.web.grab_focus()
 
     def panel_closed(self):
         if self.panel_open:
             self.panel_open = False
-            LS.set_keyboard_mode(self.win, LS.KeyboardMode.NONE)
+            self.keyboard()
             self.log('evt', kind='panel', open=False)
         self.panel_rect = None
         self.aware_shown = False
@@ -521,7 +531,8 @@ class Alice:
         self.crashed += 1
         self.log('evt', kind='page-crashed', why=why, count=self.crashed)       # (not an error line: she comes back from it)
         self.page_ready, self.rect = False, None
-        self.panel_closed()
+        self.mind.page_gone()
+        self.panel_closed(); self.keyboard()
         now = time.monotonic()
         self.crashes = [t for t in self.crashes if now - t < self.CRASH_S] + [now]
         if len(self.crashes) < self.CRASHES:
@@ -926,6 +937,7 @@ class Alice:
         self.set_cursor_poll()
         self.watch_music()
         self.senses.configure(self.settings)
+        self.mind.refresh()
         self.watch_notifications()
         if old['sound']['muted'] != self.settings['sound']['muted']:
             self.senses.own_sound(muted=self.settings['sound']['muted'], how='switch')
@@ -1017,7 +1029,8 @@ class Alice:
     def apply_visibility(self, refresh=True):
         self.send('command', name='shown' if self.shown else 'hidden')
         if not self.shown:
-            self.panel_closed()                  # (the page closes it too)
+            self.mind.page_gone()                # (the page closes both too)
+            self.panel_closed(); self.keyboard()
         self.win.set_visible(self.shown)        # unmapped: Hyprland and the GPU do no work for her
         if self.shown and refresh:
             self.refresh_world()
@@ -1174,6 +1187,10 @@ class Alice:
             how = options.get('tab') or options.get('clip') or ''
             self.send('command', name='panel-close') if how == 'close' else self.open_panel(how)
             return
+        if what == 'chat':                       # 'chat', 'chat close' (mind/mind.py)
+            if not self.shown:
+                self.hotkey_pressed()
+            self.mind.show(options.get('clip') != 'close', options.get('text')); return
         if what == 'preview_sound':                    # one file through her stream (the Sound tab; also in Focus and quiet hours)
             why = self.sound.preview(options.get('path', ''))
             if why:
@@ -1708,7 +1725,7 @@ class Alice:
             self.set_tier('none')
 
     def quit(self):
-        self.timers.stop()
+        self.timers.stop(); self.mind.stop()
         self.idle_watch.stop(); self.away_watch.stop(); self.notes.stop(); self.sound.close(); self.ear_stop(keep=True)
         if self.music_proc:
             self.music_proc.force_exit(); self.music_proc = None
