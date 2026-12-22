@@ -82,7 +82,7 @@ export class HandHold {
   say(state, chance) {
     const S = this.c.settings().interact, { talk } = this.c;
     if (S.random_messages === false || talk.talking || Math.random() > chance) return;
-    talk.say(talk.pick(state, S.message_language || 'en'));
+    talk.say(talk.pick(state));
   }
 
   // the pointer's filtered speed (px/s); it only reports when it moves

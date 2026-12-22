@@ -8,7 +8,7 @@ from . import settings as cfg
 DEFAULTS = os.path.join(cfg.ROOT, 'app', 'defaults', 'reactions.toml')
 EVENTS = {'app', 'opened', 'closed', 'workspace', 'switching', 'long', 'away', 'charger', 'battery', 'heat', 'time', 'media', 'song', 'notification',
           'muted', 'volume'}
-MOODS = {'happy', 'surprised', 'relaxed', 'angry', 'sad', 'tired'}
+MOODS = {'happy', 'smug', 'teasing', 'pout', 'angry', 'shy', 'love', 'surprised', 'shocked', 'worried', 'sad', 'crying', 'bored', 'sleepy', 'relaxed', 'tired'}
 ACTIONS = {'gesture': 'gesture', 'emote': 'emote', 'greet': 'greet', 'react': 'poke', 'dance': 'dance'}     # clip action: its state
 LOOKS = {'window', 'notification', 'you', 'cursor', 'left', 'right', 'up', 'down'}
 NUMBERS = {'mood_seconds': (0.5, 60), 'mood_level': (0, 1), 'look_seconds': (0.5, 30), 'cooldown': (0, 86400), 'keep': (0, 86400), 'then_after': (0.5, 30)}
@@ -51,7 +51,7 @@ def make_user_file():
 def _lines():
     with open(os.path.join(cfg.ROOT, 'app', 'defaults', 'messages.json')) as f:
         m = json.load(f)
-    return {k for lang in ('en', 'ja') for k in m.get(lang, {})} & set(m.get('en', {})) & set(m.get('ja', {}))
+    return set(m.get('lines', {}))
 
 
 def check(name, r, clips, lines):
@@ -102,7 +102,7 @@ def check(name, r, clips, lines):
         out['look'] = r['look']
     if r.get('line'):
         if r['line'] not in lines:
-            return f'[{name}]: there is no line "{r["line"]}" (English and Japanese) in messages.json'
+            return f'[{name}]: there is no line "{r["line"]}" in messages.json'
         out['line'] = r['line']
     return out
 

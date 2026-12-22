@@ -22,7 +22,7 @@ import { Gait } from './gait.js';
 import { renderer, scene, cam, big, bigFrame, buf, fitCanvas, placeCanvas, updateRect, takePicture, portrait } from './stage.js';
 import { lifeProfile, setModel, walkPace, applyMetrics, applySettings } from './wear.js';
 import { sway, lookThere, grooveStep, lookTarget, followYaw, swayStep, pointer } from './look.js';
-import { moods, tired, mood, faceFor } from './face.js';
+import { moods, tired, mood, setMood, faceFor } from './face.js';
 import { startTouch, lastMouse, patStep, sparkle, sizeTarget, resizeStep, endPress, pointerLeft, drag, pinGrab, dragSwingStep, snapCheck } from './touch.js';
 import { startSignals, sayIt } from './signals.js';
 import { sitLegs, edgeSitWeight, WALKS, ACTIVE_SHOTS, loopFor, yawFor, drapeOn, springStep, pinClimb, hangSwing, flightLean } from './pose.js';
@@ -40,7 +40,6 @@ G.springRules = null;                       // what a hanging part is, by its na
 G.talk = null;                              // speech bubbles (talk.js), made once the bubble element exists
 try { G.talk = new Talk(bubble, await (await fetch(new URL('app/defaults/messages.json', ROOT))).json()); }
 catch (e) { send('error', { where: 'messages.json', msg: String(e) }); G.talk = new Talk(bubble, {}); }
-G.talk.mind = () => (G.S.mind?.provider ?? 'off') !== 'off';
 
 G.springRules = await (await fetch(new URL('app/defaults/springs.json', ROOT))).json();
 G.LIFE = lifeProfile();
@@ -51,7 +50,7 @@ G.body = new Body(G.S, G.H);
 applyMetrics();
 G.brain = new Brain(G.S, { body: G.body, anim: G.anim, log: (k, d) => send('evt', { kind: k, ...d }), ppm: () => G.PPM, settings: () => G.S });
 // every order to her comes through here (act.js): the menus and D-Bus ('do' commands), later an AI
-G.act = new Act({ brain: () => G.brain, mood: (n, v, ms) => mood(n, v, ms, 0), say: (o) => sayIt(o), look: (at, ms) => lookThere(at, ms), log: (k, d) => send('evt', { kind: k, ...d }) });
+G.act = new Act({ brain: () => G.brain, mood: setMood, say: (o) => sayIt(o), look: (at, ms) => lookThere(at, ms), log: (k, d) => send('evt', { kind: k, ...d }) });
 G.brain.api.act = G.act;
 G.body.setWorld(G.world);
 G.body.place(G.world.w * G.S.avatar.start_x, G.world.h);

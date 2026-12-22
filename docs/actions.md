@@ -60,7 +60,7 @@ Options are always optional, except `surface`. Without them she picks for hersel
 | `fly` | flies around, or straight to a place | `to` |
 | `visit` | goes to the window you are using and sits on it | `seconds` |
 | `go_to` | goes to a surface her own way (jump, climb or fly) | `surface` |
-| `say` | says it in a speech bubble, over what she is doing | `text` (the English subtitle) with `ja` (what she speaks) and `how` (for the voice), or `line`: a line of that kind from `app/defaults/messages.json` |
+| `say` | says it in a speech bubble, over what she is doing | `text` (the subtitle) with `ja` (what she speaks) and `how` (English, for the voice), or `line`: a line of that kind from `app/defaults/messages.json` |
 | `look` | looks there for a moment, over what she is doing | `at`: you, cursor, left, right, up, down, a screen corner (top_right, bottom_left, top_center, ...), or a place as below; `seconds` (3) |
 
 - `to` and `surface` name a place: `floor`, `bar`, `active` (the focused window), a window's class (`firefox`; a part of it
@@ -69,8 +69,10 @@ Options are always optional, except `surface`. Without them she picks for hersel
 
 ## Moods
 
-`happy`, `surprised`, `relaxed`, `angry`, `sad`, `tired` (her head droops, her eyes half close), and `neutral` (back to normal). Options: `level` 0 to 1 (0.8) and `seconds`
-(4). A mood is her face; what she is doing keeps its own expression underneath.
+`happy`, `smug`, `teasing` (a wink, her tongue out), `pout`, `angry`, `shy`, `love`, `surprised`, `shocked`, `worried`, `sad`, `crying`, `bored`, `sleepy`, `relaxed`,
+`tired` (sleepy, and her head droops), and `neutral` (back to normal). Options: `level` 0 to 1 (0.8; under 0.7 `happy` keeps her eyes open, `teasing` is `smug`,
+`crying` is `sad`) and `seconds` (4). One face at a time: a mood that was set wins, then the newest event (a pat, a fall), then her standing mood or what she is
+doing. An event that begins over 1.6 s after the mood was set shows first. The shapes of each face: `app/web/js/faces.js`; other models than Lazuli show the nearest of their five.
 
 ## The app itself
 
@@ -107,6 +109,8 @@ gdbus call --session --dest dev.alice.alice --object-path /dev/alice/Control --m
 ```
 gdbus call --session --dest dev.alice.alice --object-path /dev/alice/Control --method dev.alice.Control.Do "timer 25"
 ```
+
+**Claude Code** (`docs/screen.md`): `claude prompt`, `claude tool`, `claude needs`, `claude done`, `claude end`, each with `project=NAME`; `done` also `seconds=N`.
 
 ## Adding one
 

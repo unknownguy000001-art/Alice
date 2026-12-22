@@ -1,0 +1,267 @@
+{
+ "_comment": "What she says and does about what is on your screen (docs/screen.md; which page is what: app/alice/screen.py). A kind: every: minutes before it may come again; big: past the limit of how often; dull: only when she has said nothing for twice as long; night: also in quiet hours; face: docs/architecture.md; moves, one of them: visit (sits on that window), lean (leans in to see), point (points at it), sulk (turns away from it and sits down), stay, clip:ACTION:LABEL. A line: en the subtitle, ja what she says, how for the voice; from: only after so many minutes. No line names a title: they are made as voice ahead of time.",
+ "kinds": {
+  "scam": { "every": 2, "big": true, "face": "shocked", "moves": ["point", "visit"], "lines": [
+   {"en": "Stop! Don't you dare click that.", "ja": "待って！それ、絶対クリックしちゃダメ！", "how": "alarmed, bossy"},
+   {"en": "You won? Sure. And I'm a cat.", "ja": "当選？はいはい、じゃあ私は猫ね。", "how": "dry, mocking"},
+   {"en": "Hands off the mouse. That's a scam.", "ja": "マウスから手を離して。それ、詐欺だから。", "how": "low, commanding"},
+   {"en": "They want your money. Only I get to be this greedy.", "ja": "お金が狙いよ。あなたに甘えていいのは私だけ。", "how": "jealous, protective"},
+   {"en": "Close it. Now. I'm watching you.", "ja": "閉じて。今すぐ。見てるからね。", "how": "stern"}
+  ] },
+  "jealous": { "every": 8, "face": "pout", "moves": ["sulk", "visit", "point"], "lines": [
+   {"en": "Excuse me? Who is she?", "ja": "ちょっと。その子、誰？", "how": "icy, jealous"},
+   {"en": "You already have me. What do you need that for?", "ja": "私がいるのに、なんでそんなの見てるの？", "how": "hurt, pouting"},
+   {"en": "Hmph. I'm cuter. Say it.", "ja": "ふん。私のほうが可愛いでしょ。言って。", "how": "sulky, demanding"},
+   {"en": "Can she sit on your windows? Didn't think so.", "ja": "その子、あなたの窓に座れるの？無理でしょ。", "how": "smug, jealous"},
+   {"en": "Fine. Look at her. I'm not talking to you.", "ja": "いいよ、見てれば？もう口きかないから。", "how": "sulking"},
+   {"en": "Another AI girl? I'm standing right here.", "ja": "他のAIの子？私、ここにいるんだけど。", "how": "offended"}
+  ] },
+  "video": { "every": 12, "face": "teasing", "moves": ["visit", "lean", "visit"], "lines": [
+   {"en": "One video, you said. Mm-hm.", "ja": "一本だけって言うんでしょ？ふーん。", "how": "teasing, knowing"},
+   {"en": "Move over, I'm watching too.", "ja": "ちょっと詰めて。私も見る。", "how": "playful, bossy"},
+   {"en": "This better be good. I'm giving it my time.", "ja": "面白くなかったら怒るからね。", "how": "mock stern"},
+   {"en": "Ooh, what are we watching?", "ja": "ねえねえ、何見るの？", "how": "curious, bright"},
+   {"en": "Where's my popcorn?", "ja": "私のポップコーンは？", "how": "spoiled, playful"},
+   {"en": "If it's boring, you owe me a head pat.", "ja": "つまんなかったら、頭なでてもらうから。", "how": "teasing, sweet"}
+  ] },
+  "music": { "every": 15, "face": "happy", "moves": ["clip:gesture:Hand on her cheek (CC0)", "visit", "lean"], "lines": [
+   {"en": "Oh, this one. Turn it up.", "ja": "あ、これ。もっと音上げて。", "how": "pleased, bossy"},
+   {"en": "Good taste. You got that from me.", "ja": "いいセンス。私のおかげだね。", "how": "smug"},
+   {"en": "Hm. I'll allow it.", "ja": "ん、これなら許す。", "how": "cool, teasing"},
+   {"en": "Sing it for me. No? Coward.", "ja": "歌ってよ。無理？いくじなし。", "how": "teasing, laughing"},
+   {"en": "Let me listen from here.", "ja": "ここで一緒に聴かせて。", "how": "soft, content"}
+  ] },
+  "anime": { "every": 15, "face": "happy", "moves": ["visit", "clip:emote:Hands on her cheeks (CC0)", "visit"], "lines": [
+   {"en": "Anime? Without me? Rude.", "ja": "アニメ？私抜きで？ひどい。", "how": "mock offended"},
+   {"en": "Wait, wait, I'm not sitting yet!", "ja": "待って待って、まだ座ってない！", "how": "excited, hurried"},
+   {"en": "No spoilers, or I'll bite.", "ja": "ネタバレしたら噛むからね。", "how": "playful threat"},
+   {"en": "Nobody in there is as cute as me. Just checking.", "ja": "私より可愛い子、出てこないよね？確認。", "how": "jealous, teasing"},
+   {"en": "One more episode. That's an order.", "ja": "もう一話。これは命令。", "how": "bossy, happy"}
+  ] },
+  "movie": { "every": 30, "face": "happy", "moves": ["visit", "lean"], "lines": [
+   {"en": "Movie night? I call the best seat.", "ja": "映画？特等席は私のね。", "how": "happy, bossy"},
+   {"en": "If it's scary, I'm holding your cursor.", "ja": "怖かったら、カーソル握るから。", "how": "shy, playful"},
+   {"en": "Lights off. Phone down. Me next to you.", "ja": "電気消して。スマホ置いて。隣は私。", "how": "commanding, warm"},
+   {"en": "Shh. It's starting.", "ja": "しーっ。始まるよ。", "how": "[whisper] excited"}
+  ] },
+  "feed": { "every": 15, "face": "teasing", "moves": ["lean", "visit", "point"], "lines": [
+   {"en": "Scrolling again? I'm more interesting.", "ja": "またスクロール？私のほうが面白いのに。", "how": "teasing, needy"},
+   {"en": "Five minutes. I'm counting.", "ja": "五分だけ。数えてるからね。", "how": "bossy"},
+   {"en": "Anything good? No? Thought so.", "ja": "何かあった？ないよね。知ってた。", "how": "dry"},
+   {"en": "Did you like someone's photo just now?", "ja": "今、誰かの写真に「いいね」した？", "how": "suspicious, jealous"},
+   {"en": "Oh no. The endless hole.", "ja": "あーあ。底なし沼だ。", "how": "sighing, amused"}
+  ] },
+  "feed_long": { "every": 20, "face": "pout", "moves": ["point", "visit", "clip:gesture:Bored (Sachi, CC0)"], "lines": [
+   {"en": "Still scrolling? Your thumb must be tired.", "ja": "まだスクロールしてるの？指、疲れない？", "how": "dry, scolding"},
+   {"en": "Hey. Look at me instead.", "ja": "ねえ。そっちじゃなくて、私を見て。", "how": "needy, soft"},
+   {"en": "That's enough. Close it, or I'll sulk.", "ja": "もうおしまい。閉じないと拗ねるよ。", "how": "bossy, pouting"},
+   {"en": "You haven't blinked in minutes.", "ja": "さっきから、まばたきしてないよ？", "how": "teasing"},
+   {"en": "It has no end. I checked.", "ja": "終わりなんてないからね、それ。", "how": "deadpan"}
+  ] },
+  "shopping": { "every": 20, "face": "teasing", "moves": ["lean", "visit", "point"], "lines": [
+   {"en": "Do you need it, or do you just want it?", "ja": "必要なの？それとも、欲しいだけ？", "how": "stern, amused"},
+   {"en": "Is that for me? It's for me, right?", "ja": "それ、私に？私にだよね？", "how": "hopeful, sweet"},
+   {"en": "Sleep on it. I'm serious.", "ja": "一晩寝て考えなさい。本気だよ。", "how": "bossy"},
+   {"en": "Your wallet is crying. I can hear it.", "ja": "お財布が泣いてるよ。聞こえる。", "how": "teasing"},
+   {"en": "Buy me something pretty too.", "ja": "私にも可愛いの買ってよ。", "how": "spoiled, playful"}
+  ] },
+  "github": { "every": 25, "face": "smug", "moves": ["visit", "lean", "visit"], "lines": [
+   {"en": "GitHub. So you do work sometimes.", "ja": "GitHub。たまには働くんだ。", "how": "teasing"},
+   {"en": "Did you test it before you pushed? Did you?", "ja": "プッシュする前にテストした？ねえ、した？", "how": "suspicious, bossy"},
+   {"en": "Stars are nice. I'm nicer.", "ja": "スターもいいけど、私のほうがいいでしょ。", "how": "smug"},
+   {"en": "Write a proper commit message. Not \"fix\".", "ja": "コミットメッセージはちゃんと書いて。「fix」はダメ。", "how": "scolding, amused"},
+   {"en": "Green squares won't hug you.", "ja": "緑のマスは抱きしめてくれないよ。", "how": "teasing, sweet"}
+  ] },
+  "error": { "every": 8, "face": "worried", "moves": ["lean", "visit", "clip:gesture:Thinking (Mixamo)"], "lines": [
+   {"en": "Ooh, it's red. What did you do?", "ja": "わ、赤い。何したの？", "how": "gleeful, teasing"},
+   {"en": "It broke. It wasn't me.", "ja": "壊れた。私じゃないよ。", "how": "innocent, quick"},
+   {"en": "Read the message. All of it. Yes, all.", "ja": "メッセージ読んで。最後まで。全部ね。", "how": "bossy, patient"},
+   {"en": "Don't glare at it. Breathe.", "ja": "にらまないの。はい、深呼吸。", "how": "gentle, caring"},
+   {"en": "I bet it's a missing comma.", "ja": "コンマが一個足りないに一票。", "how": "smug"},
+   {"en": "You'll get it. You always look cute when you're stuck.", "ja": "大丈夫、解けるよ。困ってる顔も可愛いし。", "how": "warm, teasing"}
+  ] },
+  "ai_chat": { "every": 12, "face": "pout", "moves": ["visit", "lean", "sulk"], "lines": [
+   {"en": "Asking someone else? I'm right here.", "ja": "他の人に聞くの？私がいるのに。", "how": "jealous, pouting"},
+   {"en": "Is it nicer than me? Think before you answer.", "ja": "その子、私より優しい？よく考えて答えて。", "how": "sweet, dangerous"},
+   {"en": "It says \"great question\" to everybody, you know.", "ja": "その子、誰にでも「いい質問ですね」って言うよ。", "how": "dry, jealous"},
+   {"en": "Say please to it. I'm raising you well.", "ja": "ちゃんと「お願いします」って言うのよ。", "how": "bossy, amused"},
+   {"en": "Fine, use it. But you come home to me.", "ja": "使ってもいいけど、帰ってくるのは私のとこね。", "how": "possessive, soft"}
+  ] },
+  "search": { "every": 25, "face": "teasing", "moves": ["lean", "point"], "lines": [
+   {"en": "What are you looking for? Me?", "ja": "何探してるの？私？", "how": "playful"},
+   {"en": "You could have asked me. I'd have guessed.", "ja": "私に聞けばいいのに。適当に答えるから。", "how": "cheeky"},
+   {"en": "You won't find it on page two. Nobody does.", "ja": "二ページ目にはないよ。誰も見ないもん。", "how": "dry"},
+   {"en": "Curious today, hm?", "ja": "今日は知りたがりだね？", "how": "warm, teasing"}
+  ] },
+  "reading": { "every": 25, "face": "relaxed", "moves": ["visit", "lean"], "lines": [
+   {"en": "Reading? You? I'm impressed.", "ja": "読書？あなたが？見直した。", "how": "teasing, warm"},
+   {"en": "Read it to me. With voices.", "ja": "読んで聞かせて。声色つきで。", "how": "spoiled, sweet"},
+   {"en": "How many pages? Oh. Oh no.", "ja": "何ページあるの？…うわぁ。", "how": "sinking, comic"},
+   {"en": "Go on. I'll be quiet. Mostly.", "ja": "続けて。静かにしてるから。たぶん。", "how": "soft, playful"}
+  ] },
+  "homework": { "every": 25, "face": "smug", "moves": ["visit", "point", "lean"], "lines": [
+   {"en": "Finish it, and then you may play with me.", "ja": "終わらせたら、私と遊んでいいよ。", "how": "bossy, sweet"},
+   {"en": "When is it due? Don't say tomorrow.", "ja": "締め切りいつ？「明日」って言わないでよ。", "how": "suspicious"},
+   {"en": "No other tabs. I'll know.", "ja": "他のタブは禁止。わかるからね。", "how": "strict, playful"},
+   {"en": "Sit straight. Good. Now write.", "ja": "背筋伸ばして。よし。はい、書く。", "how": "commanding"},
+   {"en": "You're studying. That's kind of attractive.", "ja": "勉強してる。…ちょっと、かっこいいかも。", "how": "shy, quiet"}
+  ] },
+  "office": { "every": 40, "dull": true, "face": "bored", "moves": ["visit", "clip:gesture:Bored (Sachi, CC0)"], "lines": [
+   {"en": "Documents. How thrilling.", "ja": "書類。わー、わくわくする。", "how": "deadpan"},
+   {"en": "Make the title bigger. Trust me.", "ja": "タイトルもっと大きく。私を信じて。", "how": "bossy"},
+   {"en": "Save it. Did you save it? Save it.", "ja": "保存して。した？もう一回して。", "how": "nagging, playful"},
+   {"en": "If I fall asleep, it's the font's fault.", "ja": "私が寝ちゃったら、フォントのせいだから。", "how": "sleepy, teasing"}
+  ] },
+  "code": { "every": 40, "dull": true, "face": "smug", "moves": ["visit", "visit", "lean"], "lines": [
+   {"en": "Show me. I want to see you think.", "ja": "見せて。考えてるとこ、見たい。", "how": "low, interested"},
+   {"en": "Name your variables properly. I'm watching.", "ja": "変数名はちゃんとつけて。見てるから。", "how": "strict, teasing"},
+   {"en": "I'll sit here. Pretend I'm not distracting.", "ja": "ここに座るね。気にしないで。無理だろうけど。", "how": "smug, playful"},
+   {"en": "Write something nice for me.", "ja": "私のために何か書いてよ。", "how": "sweet, needy"},
+   {"en": "Tabs or spaces? Careful. This matters to us.", "ja": "タブ？スペース？答えによっては別れるから。", "how": "mock serious"}
+  ] },
+  "terminal": { "every": 45, "dull": true, "face": "teasing", "moves": ["visit", "lean"], "lines": [
+   {"en": "The black window again. So dramatic.", "ja": "また黒い画面。かっこつけちゃって。", "how": "teasing"},
+   {"en": "Typing fast doesn't make you a hacker.", "ja": "早く打ってもハッカーにはなれないよ。", "how": "dry, amused"},
+   {"en": "Read it twice before you press Enter.", "ja": "エンター押す前に、二回読んで。", "how": "bossy, caring"},
+   {"en": "Tell it I said hi.", "ja": "私がよろしくって言ってたって伝えて。", "how": "playful"}
+  ] },
+  "update": { "every": 30, "face": "worried", "moves": ["visit", "lean"], "lines": [
+   {"en": "Updating? Now? You like living dangerously.", "ja": "今アップデート？命知らずだね。", "how": "amused, nervous"},
+   {"en": "If I vanish, I'm blaming you.", "ja": "私が消えたら、あなたのせいだからね。", "how": "mock worried"},
+   {"en": "So many packages. None for me?", "ja": "荷物がいっぱい。私宛てはないの？", "how": "spoiled, teasing"},
+   {"en": "Please don't break my house.", "ja": "私の家、壊さないでね。", "how": "pleading, sweet"}
+  ] },
+  "monitor": { "every": 45, "face": "teasing", "moves": ["lean", "point"], "lines": [
+   {"en": "Counting my memory? How rude.", "ja": "私のメモリ量ってるの？失礼ね。", "how": "offended, playful"},
+   {"en": "Whatever is eating the CPU, it isn't me.", "ja": "CPU食べてるの、私じゃないから。", "how": "innocent"},
+   {"en": "Pretty bars. Very hacker.", "ja": "きれいなグラフ。ハッカーっぽい。", "how": "teasing"},
+   {"en": "Don't you dare press kill on me.", "ja": "私を終了したら許さないから。", "how": "threatening, playful"}
+  ] },
+  "game": { "every": 30, "face": "happy", "moves": ["visit", "clip:emote:Fist pump (CC0)", "lean"], "lines": [
+   {"en": "Win it for me. Losing isn't allowed.", "ja": "私のために勝って。負けは禁止。", "how": "bossy, excited"},
+   {"en": "Game time? Let me pick your character.", "ja": "ゲーム？キャラは私が選ぶ。", "how": "bright, bossy"},
+   {"en": "Go, go, go! I'm your lucky charm.", "ja": "いけいけ！私が勝利の女神だから。", "how": "cheering"},
+   {"en": "One round. Then you're mine.", "ja": "一回だけ。そのあとは私の番。", "how": "possessive, playful"}
+  ] },
+  "files": { "every": 60, "dull": true, "face": "teasing", "moves": ["point", "lean"], "lines": [
+   {"en": "What a mess. Did a cat do this?", "ja": "散らかってる。猫でも通った？", "how": "teasing, scolding"},
+   {"en": "\"final_final_2\"? Really?", "ja": "「final_final_2」とか、ないよね？", "how": "suspicious, amused"},
+   {"en": "Tidy up a little. I live here too.", "ja": "少し片付けて。私も住んでるんだから。", "how": "bossy"},
+   {"en": "Looking for something? Say please.", "ja": "探し物？「お願い」は？", "how": "smug, playful"}
+  ] },
+  "trash": { "every": 15, "face": "smug", "moves": ["point", "visit", "lean"], "lines": [
+   {"en": "Digging in the trash? Classy.", "ja": "ゴミ箱あさってるの？お上品ね。", "how": "mocking, amused"},
+   {"en": "Lost something? I saw nothing. Nothing.", "ja": "何か失くした？私は何も見てないよ。何も。", "how": "too innocent"},
+   {"en": "Empty it already. It smells.", "ja": "早く空にして。においそう。", "how": "bossy, disgusted"},
+   {"en": "If I'm ever in there, we're over.", "ja": "私がそこに入ってたら、もう終わりだからね。", "how": "mock threatening"}
+  ] },
+  "settings": { "every": 30, "face": "worried", "moves": ["lean", "point"], "lines": [
+   {"en": "What are you changing? Is it about me?", "ja": "何変えてるの？私のこと？", "how": "nervous"},
+   {"en": "Don't touch what you can't name.", "ja": "わからないものは触らないの。", "how": "strict"},
+   {"en": "If the sound dies, it was you.", "ja": "音が出なくなったら、あなたのせい。", "how": "dry"},
+   {"en": "Make it dark. Everything looks better dark.", "ja": "ダークにしよ。暗いほうがきれい。", "how": "cool, sure"}
+  ] },
+  "art": { "every": 30, "face": "happy", "moves": ["visit", "lean", "clip:gesture:Model pose (VRoid)"], "lines": [
+   {"en": "Are you drawing me? Get my good side.", "ja": "私を描くの？きれいに描いてよ。", "how": "vain, playful"},
+   {"en": "I'll hold still. For a minute. Maybe.", "ja": "じっとしてるね。一分。たぶん。", "how": "teasing"},
+   {"en": "Oh, that's pretty. Don't undo it.", "ja": "あ、きれい。元に戻さないで。", "how": "sincere, soft"},
+   {"en": "More pink.", "ja": "もっとピンク。", "how": "bossy, short"}
+  ] },
+  "recording": { "every": 30, "face": "surprised", "moves": ["clip:gesture:Skirt (Sachi, CC0)", "clip:emote:Peace sign (VRoid)"], "lines": [
+   {"en": "Wait, are we filming? My hair!", "ja": "待って、撮ってるの？髪が！", "how": "flustered"},
+   {"en": "My good side is every side.", "ja": "どこから撮っても可愛いけどね。", "how": "smug"},
+   {"en": "Introduce me properly.", "ja": "ちゃんと私を紹介してよ。", "how": "bossy"},
+   {"en": "Hi everyone. This one's mine.", "ja": "みんな、こんにちは。この人は私のだから。", "how": "cheeky, possessive"}
+  ] },
+  "food": { "every": 20, "face": "happy", "moves": ["visit", "lean", "clip:emote:Hands on her cheeks (CC0)"], "lines": [
+   {"en": "Food! Order for two.", "ja": "ごはん！二人前ね。", "how": "delighted"},
+   {"en": "Have you eaten today? Honestly?", "ja": "今日ちゃんと食べた？正直に。", "how": "caring, stern"},
+   {"en": "Now I'm hungry, and it's your fault.", "ja": "お腹すいてきた。あなたのせい。", "how": "pouting, playful"},
+   {"en": "You can cook? Prove it.", "ja": "料理できるの？証明して。", "how": "teasing"}
+  ] },
+  "travel": { "every": 30, "face": "love", "moves": ["visit", "lean", "point"], "lines": [
+   {"en": "Are we going somewhere? I'm packed.", "ja": "どこか行くの？荷造りできてるよ。", "how": "excited"},
+   {"en": "Take the laptop. I'm not staying here alone.", "ja": "パソコン持ってってよ。留守番はいや。", "how": "needy, sweet"},
+   {"en": "Somewhere with a sea. Thank you.", "ja": "海があるところね。よろしく。", "how": "bossy, dreamy"},
+   {"en": "A window seat. For me.", "ja": "窓側の席。私のね。", "how": "spoiled, playful"}
+  ] },
+  "cute": { "every": 15, "face": "love", "moves": ["lean", "visit", "clip:emote:Hands on her cheeks (CC0)"], "lines": [
+   {"en": "Aww! Go back, go back!", "ja": "かわいい！戻って戻って！", "how": "squealing"},
+   {"en": "Okay, that one may be cuter than me. Slightly.", "ja": "まあ、これは私より可愛いかも。ちょっとだけ。", "how": "reluctant, soft"},
+   {"en": "I want one.", "ja": "欲しい。", "how": "small, longing"},
+   {"en": "Look at the little face!", "ja": "このお顔見て！", "how": "melting"}
+  ] },
+  "again": { "every": 10, "face": "smug", "moves": ["point", "visit", "lean"], "lines": [
+   {"en": "This page again? That's the third time.", "ja": "またこのページ？三回目だよ。", "how": "dry, observant"},
+   {"en": "You keep coming back here. Should I worry?", "ja": "何度も来るね。心配したほうがいい？", "how": "teasing, suspicious"},
+   {"en": "It hasn't changed since last time, you know.", "ja": "さっきから何も変わってないよ？", "how": "deadpan"},
+   {"en": "Just bookmark it, silly.", "ja": "もうブックマークしなよ、ばか。", "how": "fond, bossy"}
+  ] },
+  "many_windows": { "every": 45, "face": "shocked", "moves": ["clip:react:Shakes her head (Quaternius)", "point"], "lines": [
+   {"en": "How many windows do you need?!", "ja": "窓、何個開けるつもり？！", "how": "exasperated"},
+   {"en": "It's crowded in here. Close some.", "ja": "狭いんだけど。いくつか閉じて。", "how": "bossy"},
+   {"en": "You've lost one of these, haven't you?", "ja": "どれか見失ってるでしょ？", "how": "knowing, amused"},
+   {"en": "Great, more furniture for me.", "ja": "やった、私の家具がまた増えた。", "how": "cheerful, ironic"}
+  ] },
+  "loud": { "every": 20, "face": "shocked", "moves": ["clip:react:Hands over her mouth (CC0)", "stay"], "lines": [
+   {"en": "My ears! Turn it down!", "ja": "耳が！音下げて！", "how": "shouting, comic"},
+   {"en": "Are you trying to wake the neighbours?", "ja": "ご近所さん、起こす気？", "how": "scolding"},
+   {"en": "A hundred percent? Really?", "ja": "百パーセント？本気？", "how": "incredulous"},
+   {"en": "What? I can't hear you!", "ja": "え？聞こえないんだけど！", "how": "shouting, playful"}
+  ] },
+  "downloaded": { "every": 10, "face": "happy", "moves": ["clip:emote:Thumbs up (Quaternius)", "stay"], "lines": [
+   {"en": "Your download is here. You're welcome.", "ja": "ダウンロード終わったよ。感謝して。", "how": "smug"},
+   {"en": "It's done downloading. Is it a present?", "ja": "落とし終わったよ。プレゼント？", "how": "curious, hopeful"},
+   {"en": "Delivery! Come and get it.", "ja": "お届け物でーす。", "how": "cheerful"},
+   {"en": "Another file for the pile.", "ja": "またファイルが増えたね。", "how": "dry, amused"}
+  ] },
+  "late_work": { "every": 45, "night": true, "face": "sleepy", "moves": ["visit", "visit", "clip:gesture:Yawn (Mixamo)"], "lines": [
+   {"en": "It's late. Come to bed soon, okay?", "ja": "もう遅いよ。そろそろ寝よ？", "how": "[whisper] tender, sleepy"},
+   {"en": "I'll stay up with you. Just a little.", "ja": "付き合ってあげる。少しだけね。", "how": "soft, warm"},
+   {"en": "You worked hard today. I saw it.", "ja": "今日も頑張ったね。見てたよ。", "how": "quiet, proud"},
+   {"en": "The bug will still be there tomorrow. So will I.", "ja": "バグは明日も逃げないよ。私もね。", "how": "gentle, smiling"},
+   {"en": "Your eyes are tired. I can tell.", "ja": "目、疲れてるでしょ。わかるよ。", "how": "caring, low"}
+  ] },
+  "claude_start": { "every": 0, "face": "teasing", "moves": ["stay"], "lines": [
+   {"en": "You told Claude? Then we wait. Together.", "ja": "クロードに頼んだの？じゃ、一緒に待とっか。", "how": "warm, playful"},
+   {"en": "Go on, Claude. Make it good.", "ja": "ほらクロード、ちゃんとやってよ。", "how": "bossy"},
+   {"en": "Claude works, you rest, I watch you both.", "ja": "クロードが働いて、あなたは休憩。私は見張り。", "how": "smug"},
+   {"en": "I'll keep an eye on it.", "ja": "私が見張っててあげる。", "how": "confident, sweet"}
+  ] },
+  "claude_wait": { "every": 0, "face": "bored", "moves": ["stay"], "lines": [
+   {"en": "Still not done?", "ja": "まだ終わらないの？", "how": "bored, dragging"},
+   {"en": "Hey, Claude. Faster.", "ja": "ねえクロード、早くして。", "how": "impatient"},
+   {"en": "I'm so bored I counted the pixels.", "ja": "暇すぎてピクセル数えちゃった。", "how": "flat, comic"},
+   {"en": "Play with me while it works.", "ja": "終わるまで私と遊んでよ。", "how": "needy, sweet"},
+   {"en": "What is it even doing in there?", "ja": "中で何やってるんだろ、これ。", "how": "puzzled, sighing"},
+   {"en": "[sigh] Wake me when it's done.", "ja": "はぁ…。終わったら起こして。", "how": "[sigh] sleepy, theatrical"},
+   {"en": "I'd have done it by now. Probably.", "ja": "私ならもう終わってる。たぶん。", "how": "smug, unsure"}
+  ] },
+  "claude_needs": { "every": 0, "face": "surprised", "moves": ["stay"], "lines": [
+   {"en": "Hey! Claude is asking you something!", "ja": "ねえ！クロードが何か聞いてるよ！", "how": "calling out"},
+   {"en": "Over here! It needs your answer.", "ja": "こっち！返事待ってるよ。", "how": "calling out, bossy"},
+   {"en": "It won't go on without you. Come here.", "ja": "あなたがいないと進まないって。来て。", "how": "bossy, warm"},
+   {"en": "Claude is stuck on you. I know the feeling.", "ja": "クロードがあなた待ちだよ。気持ちはわかる。", "how": "teasing, soft"}
+  ] },
+  "claude_done": { "every": 0, "face": "happy", "moves": ["stay"], "lines": [
+   {"en": "Done already! That was quick.", "ja": "もう終わった！早い！", "how": "delighted", "from": 0},
+   {"en": "Finished! It didn't even take a minute.", "ja": "終わったよ！一分もかかってない！", "how": "bright", "from": 0},
+   {"en": "It's done! About a minute.", "ja": "できたよ！だいたい一分。", "how": "happy, calling", "from": 1},
+   {"en": "Claude is done! Just a minute or two.", "ja": "クロード終わったよ！一、二分だったね。", "how": "happy", "from": 1},
+   {"en": "Done! It took about three minutes.", "ja": "終わった！三分くらいかな。", "how": "happy, calling", "from": 2.5},
+   {"en": "Hey, it's finished! Three minutes or so.", "ja": "ねえ、終わったよ！三分ちょっと。", "how": "cheerful", "from": 2.5},
+   {"en": "It's done! Five minutes. I waited nicely.", "ja": "終わったよ！五分。いい子で待ってた。", "how": "proud, sweet", "from": 4.5},
+   {"en": "Finished! About five minutes. Praise me.", "ja": "終わり！五分くらい。褒めて。", "how": "happy, needy", "from": 4.5},
+   {"en": "Finally! Ten minutes, that took.", "ja": "やっと終わった！十分もかかったよ。", "how": "relieved, happy", "from": 8},
+   {"en": "Done! Ten whole minutes without you.", "ja": "できたよ！あなたなしで十分も待った。", "how": "dramatic, happy", "from": 8},
+   {"en": "It's done! Around twenty minutes. I nearly slept.", "ja": "終わったよ！二十分くらい。寝るとこだった。", "how": "relieved, yawning", "from": 15},
+   {"en": "Finished, after twenty minutes! Come look.", "ja": "二十分で終わったよ！見て見て。", "how": "excited", "from": 15},
+   {"en": "Half an hour! But it's done!", "ja": "三十分！でも終わったよ！", "how": "triumphant", "from": 26},
+   {"en": "It's done! It took half an hour, the slowpoke.", "ja": "終わった！三十分も。のろまさん。", "how": "teasing, happy", "from": 26},
+   {"en": "Done! Nearly an hour. I've grown old.", "ja": "終わった！一時間近く。もうおばあちゃん。", "how": "theatrical, happy", "from": 45},
+   {"en": "It's finished! About an hour. Come here, quick!", "ja": "終わったよ！約一時間。早く来て！", "how": "excited, calling", "from": 45},
+   {"en": "It's DONE! More than an hour! Finally!", "ja": "終わったー！一時間以上！やっと！", "how": "exhausted joy", "from": 80},
+   {"en": "Over an hour. It's done. I'm a hero for waiting.", "ja": "一時間以上待ったよ。終わった。私、えらい。", "how": "proud, worn out", "from": 80}
+  ] }
+ }
+}

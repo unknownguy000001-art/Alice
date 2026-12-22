@@ -75,6 +75,10 @@ CHANGED = [
     ('physics', 'throw_scale', 0.8, 1.0),       # a throw leaves at the cursor's real speed
     ('behavior', 'climb_speed', 45, 0),         # 2026-12-20: 0 = the clip's own pace (no slipping on the wall)
     ('awareness', 'private_titles', ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)'], ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)', '\\bbanque\\b', 'navigation privée']),     # 2026-12-20: French
+    ('awareness', 'private_titles', ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)', '\\bbanque\\b', 'navigation privée'],
+     ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)', '\\bbanque\\b', 'navigation privée', '\\w+bank\\b|sparkasse|raiffeisen|revolut|\\bn26\\b|crédit (agricole|mutuel)|kontostand', '\\b(gmail|outlook|proton ?mail|hotmail|yahoo mail|gmx|tuta(nota)?|webmail|inbox|posteingang|boîte de réception)\\b', '\\b(whatsapp|telegram|messenger|discord|slack|google messages|direct messages?|direktnachrichten|messaging)\\b', '\\b(bitwarden|1password|proton pass|lastpass|dashlane)\\b']),     # 2026-12-23: mail, messages, more banks
+    ('awareness', 'private_apps', ['org\\.keepassxc\\.KeePassXC', 'keepassxc', '(com\\.)?bitwarden.*', '1password', 'proton-?pass', 'enpass', 'org\\.gnome\\.(seahorse|World\\.Secrets).*', 'org\\.kde\\.kwalletmanager.*', '.*pinentry.*', 'gcr-prompter', '.*polkit.*'],
+     ['org\\.keepassxc\\.KeePassXC', 'keepassxc', '(com\\.)?bitwarden.*', '1password', 'proton-?pass', 'enpass', 'org\\.gnome\\.(seahorse|World\\.Secrets).*', 'org\\.kde\\.kwalletmanager.*', '.*pinentry.*', 'gcr-prompter', '.*polkit.*', '(.*\\.)?(thunderbird|betterbird|geary|evolution|mailspring|protonmail.*|proton-mail|tutanota.*|kmail2?)', '(.*\\.)?(signal|signal-desktop|telegram.*|whatsapp.*|zapzap|element.*|discord|vesktop|webcord|legcord|slack|fluffychat|fractal|teams-for-linux|session|threema.*|wechat|viber.*)']),
 ]
 
 

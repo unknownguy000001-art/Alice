@@ -16,11 +16,13 @@ One line per file: what it holds and when to read it. Each fact lives in one fil
 | `docs/decisions.md` | dated decisions and why (stack, 72 fps, iGPU, paplay, Phase 4 choices) | before changing anything those touch |
 | `docs/roadmap.md` | Phases 0–7: done, next, later (specs for voice, hands, packs, vision) | planning, or starting Phase 5–7 work |
 | `docs/mind.md` | her mind as built: chat box, Cloudflare's facts (model, limits, errors, privacy), what is sent, memory, mood, speaking first, the counter, trying it out | anything in `app/alice/mind/` or `chat.js` |
+| `docs/voice.md` | her Japanese voice: the way of a line, when the process runs, subtitles only, lips, the six voices | anything in `tools/voice/`, `parts/voice.*`, `talk.js` |
 | `docs/phase4-plan.md` | Phase 4 (Mind) rounds 4.1–4.10, rules for every round, research pointers | any Phase 4 round |
 | `docs/hyprland.md` | verified Hyprland 0.57.2 and Noctalia facts: hit-testing, Lua syntax, IPC, bar | anything touching Hyprland, Noctalia, the overlay |
 | `docs/performance.md` | latest measured CPU/GPU/memory numbers (dated), frame and poll policy | changing frame rates, polls, anything costly |
 | `docs/animations.md` | how clips play, where they come from, the still-missing download list | any motion work, new clips |
 | `docs/actions.md` | every command she takes (`act.js`, D-Bus `Do`), moods, timers. The one allowed exception to the ~80-line rule: a reference table that `acttest.py` reads | adding or calling an action |
+| `docs/screen.md` | what she makes of the window in front (kinds, lines, how often), and how she waits for Claude Code | anything in `screen.py`, `screen.json`, `parts/claude.*` |
 | `docs/sound-sources.md` | where her sounds may come from and on what terms | adding sounds or sound packs |
 | `docs/changelog.md` | one line per finished round | finding when something landed |
 

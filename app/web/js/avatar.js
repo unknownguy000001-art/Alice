@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { nodeName } from './clips.js';
 import { Blush } from './blush.js';
+import { Face } from './faces.js';
 import { Drape } from './drape.js';
 
 // The names the file gives its spring groups (three-vrm drops them): Map(bone -> name). springs.js reads them.
@@ -52,9 +53,10 @@ export async function loadAvatar(url) {
   // The app moves and turns `root`, never vrm.scene: rotateVRM0 turned vrm.scene to face the camera.
   const root = new THREE.Group();
   root.add(vrm.scene);
-  const headTop = Math.max(0.05, box.max.y - head.y);
+  const headTop = Math.max(0.05, box.max.y - head.y), blush = new Blush(vrm, headTop);
+  vrm.face = new Face(vrm, blush);                  // (motion.js moves it)
   return {
-    vrm, root, height, headTop, rest, url, blush: new Blush(vrm, headTop), drape: new Drape(vrm),
+    vrm, root, height, headTop, rest, url, blush, drape: new Drape(vrm),
     info: { name: vrm.meta?.name ?? vrm.meta?.title, version: vrm.meta?.metaVersion, loadMs: Math.round(performance.now() - t0),
       tris: Math.round(tris), springJoints: vrm.springBoneManager?.joints?.size ?? null, heightM: +height.toFixed(3) },
   };

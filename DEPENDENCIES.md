@@ -69,6 +69,21 @@ Which file plays for which state: `app/defaults/animations.json`.
 | [`Qwen/Qwen3-Embedding-0.6B`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) (text encoder; replaces the gated 16 GB Llama 3 one) | 1.21 GB | Apache-2.0 |
 | Python 3.12, PyTorch with CUDA and ~100 packages (`tools/motiongen/requirements.txt`) | 3.4 GB | each its own (PyTorch: BSD-3-Clause; the CUDA libraries: NVIDIA's EULA) |
 
+## Optional: her voice (`tools/voice`; without it: subtitles only)
+
+`tools/voice/setup.sh` puts everything into `tools/voice/` (git-ignored; about 2 GB to download, `setup.sh judge` 6 GB more). It needs `uv`, `git` and an NVIDIA card with
+its driver. How it works: `docs/voice.md`.
+
+| What | Size | License |
+|---|---|---|
+| [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) (code, pinned) | small | MIT |
+| [`Irodori-TTS-v5-Small-MF`](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF) (speaks faster, optional: `setup.sh judge`) | 4.8 GB | MIT |
+| [`Irodori-TTS-v5-Small-Quantized`](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized), int8 (designs her voices and speaks) | 1.4 GB | MIT |
+| [`Semantic-DACVAE-Japanese-32dim-Fast-Decoder`](https://huggingface.co/Aratako/Semantic-DACVAE-Japanese-32dim-Fast-Decoder) (codec) | 0.15 GB | MIT |
+| [pyopenjtalk-plus](https://github.com/tsukumijima/pyopenjtalk-plus) (the kana, for her lips) | small | MIT |
+| Python 3.12, PyTorch 2.16 with CUDA 13 (`tools/voice/requirements.txt`; the same build as `tools/motiongen`) | 3 GB on disk | each its own |
+| [`whisper-small`](https://huggingface.co/openai/whisper-small) (only to compare voices: `setup.sh judge`) | 1 GB | Apache-2.0 |
+
 ## Not needed
 
 - `ydotool`/`wlrctl`: automated input uses `spike/tools/vpointer.py` (Wayland virtual pointer, stdlib only, no root).

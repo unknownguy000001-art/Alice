@@ -10,11 +10,14 @@ import { on } from './bridge.js';
 const MAY_STOP = new Set(['rest', 'stand', 'stroll', 'gesture', 'emote', 'look', 'react']);
 
 // c: { act, anim(), body, brain(), hands, talk, settings(), blush(level, ms), mood(name, level, ms, after), cursor(), head(), hips(), H(), hovering(), busy() held, hidden, asleep, ..., log }
+// a mood that lasts (pad.py KINDS) -> her face and how much of it
+const STANDS = { annoyed: ['pout', 0.7], hurt: ['sad', 0.7], down: ['sad', 0.4], thrilled: ['happy', 0.75], glad: ['happy', 0.5], flustered: ['shy', 0.45], restless: ['bored', 0.35], drowsy: ['sleepy', 0.5] };
+
 export function startFeelings(c) {
   const hover = { since: 0, stage: 0, times: [], full: -1e9, said: -1e9 };
 
   let mood = { mood: 'usual', face: null, level: 0, likes: {} }, level = 0, was = null, last = 0;
-  on('feel', (m) => { if (m.face !== mood.face) { was = mood.face; } mood = m; });
+  on('feel', (m) => { mood = m; });
 
   function zone(p) {
     const h = c.head(), m = c.hips(), H = c.H();
@@ -36,8 +39,8 @@ export function startFeelings(c) {
     const enough = hover.times.length >= 4, how = enough ? 'enough' : at !== 'near' && S.shy_hover ? 'shy' : 'pleased';
     const stands = body.state === 'ground' && br.pose === 'stand' && (!br.task || MAY_STOP.has(br.taskName)) && (!a.shot || ['gesture', 'emote'].includes(a.shotName)) && !c.hands.active;
     act.do('look', { at: 'you', seconds: 3 }, 'hover');
-    if (how === 'enough') { c.mood('angry', 0.6, 2200, 0); c.mood('happy', 0); hover.times = []; }
-    else if (how === 'shy') { c.blush(0.8, 3500); c.mood('happy', 0.55, 2600, 0.2); c.mood('surprised', 0.35, 900, 0); }
+    if (how === 'enough') { c.mood('happy', 0); c.mood('pout', 0.9, 2600, 0); hover.times = []; }
+    else if (how === 'shy') { c.blush(0.8, 3500); c.mood('shy', 0.9, 3200, 0); }
     else c.mood('happy', 0.85, 2600, 0.3);
     const clip = { enough: 'poke_annoyed', shy: 'shy', pleased: 'hover' }[how];
     let plays = null;
@@ -55,17 +58,16 @@ export function startFeelings(c) {
     get mood() { return mood.mood; },
     // how much more or less she likes a move now (brain.js, through life.js)
     likes: (what) => mood.likes?.[what] ?? 1,
-    // her mood in her face: it comes and goes within some seconds; f: the levels that go with what she is doing (main.js, faceFor)
+    // her standing mood in her face: it comes and goes within some seconds, and is there to be seen, under moods that are set and events;
+    // what she is doing shows only where it is stronger. f: the levels that go with what she is doing (face.js, faceFor)
     face(f, now, live) {
-      const dt = Math.min(1, (now - last) / 1000), want = was ? 0 : mood.face ? mood.level * live : 0; last = now;
-      level += (want - level) * (1 - Math.exp(-dt / 1.2));
-      if (was && level < 0.03) was = null;
-      const name = was || mood.face, v = Math.round(level * 25) / 25;
-      if (!name || v < 0.04) return f;
-      const g = { ...f };
-      if (name === 'sad' || name === 'angry') for (const k of ['happy', 'relaxed']) if (g[k]) g[k] = Math.max(0, Math.round((g[k] - v) * 25) / 25);      // (not smiling and cross at once)
-      g[name] = Math.max(g[name] || 0, v);
-      return g;
+      const dt = Math.min(1, (now - last) / 1000), [name, much] = STANDS[mood.mood] || [mood.face, mood.level]; last = now;
+      if (name !== was && level < 0.03) was = name;
+      c.anim().mood = name;                                          // (which way of standing fits: motion.js, odds)
+      const want = name && name === was ? much * live : 0;
+      level += (want - level) * (1 - Math.exp(-dt / 0.8));
+      const v = Math.round(level * 25) / 25;
+      return was && v >= 0.04 && Object.values(f).every((x) => x <= v) ? { [was]: v } : f;
     },
     // each frame
     tick(now) {

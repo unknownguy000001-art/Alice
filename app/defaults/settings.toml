@@ -151,18 +151,19 @@ media = true          # music and videos: a player plays, pauses, plays another 
 notifications = true  # a notification comes: from which app and how urgent, never its text. While Noctalia's Do Not
                       # Disturb is on she ignores them
 react = true          # she shows it (a happy face when the charger goes in); off: she only notices
-strength = "cozy"     # how often she may react: "focus" (at most once in 10 minutes, no speech bubbles), "cozy" (once in
-                      # 2 minutes), "playful" (once in 30 seconds). What she does: app/defaults/reactions.toml
+strength = "cozy"     # how often she may react: "focus" (at most once in 10 minutes, no speech bubbles, only what is big on the
+                      # screen), "cozy" (once in 2 minutes; to what you look at once in 5), "playful" (once in 30 seconds; once
+                      # in 2.5 minutes). What she does: app/defaults/reactions.toml and screen.json
 long_minutes = 50     # this long in one app without a break away: she offers you one
 quiet_hours = true    # from behavior.night_start to night_end she notices but doesn't react (a nearly empty battery
-                      # still counts)
+                      # still counts; to what you look at she reacts softly, a third as often)
 away_minutes = 5      # no key and no mouse for this long: you are away
 battery_low = 20      # %: low from here on
 hot_degrees = 90      # °C: the processor is hot from here on
 # Apps she only knows as "a private app": not their name, not their window's title. Window classes as in
-# [hide], as regular expressions, any case.
-private_apps = ["org\\.keepassxc\\.KeePassXC", "keepassxc", "(com\\.)?bitwarden.*", "1password", "proton-?pass", "enpass", "org\\.gnome\\.(seahorse|World\\.Secrets).*", "org\\.kde\\.kwalletmanager.*", ".*pinentry.*", "gcr-prompter", ".*polkit.*"]
-private_titles = ["\\bbank(ing)?\\b", "paypal", "private browsing", "incognito", "inkognito", "privater? (modus|tab|fenster)", "\\bbanque\\b", "navigation privée"]   # the same
+# [hide], as regular expressions, any case. Password managers, mail and messages.
+private_apps = ["org\\.keepassxc\\.KeePassXC", "keepassxc", "(com\\.)?bitwarden.*", "1password", "proton-?pass", "enpass", "org\\.gnome\\.(seahorse|World\\.Secrets).*", "org\\.kde\\.kwalletmanager.*", ".*pinentry.*", "gcr-prompter", ".*polkit.*", "(.*\\.)?(thunderbird|betterbird|geary|evolution|mailspring|protonmail.*|proton-mail|tutanota.*|kmail2?)", "(.*\\.)?(signal|signal-desktop|telegram.*|whatsapp.*|zapzap|element.*|discord|vesktop|webcord|legcord|slack|fluffychat|fractal|teams-for-linux|session|threema.*|wechat|viber.*)"]
+private_titles = ["\\bbank(ing)?\\b", "paypal", "private browsing", "incognito", "inkognito", "privater? (modus|tab|fenster)", "\\bbanque\\b", "navigation privée", "\\w+bank\\b|sparkasse|raiffeisen|revolut|\\bn26\\b|crédit (agricole|mutuel)|kontostand", "\\b(gmail|outlook|proton ?mail|hotmail|yahoo mail|gmx|tuta(nota)?|webmail|inbox|posteingang|boîte de réception)\\b", "\\b(whatsapp|telegram|messenger|discord|slack|google messages|direct messages?|direktnachrichten|messaging)\\b", "\\b(bitwarden|1password|proton pass|lastpass|dashlane)\\b"]   # the same
                       # for any window whose title has one of these in it: a bank's page in your browser
 
 [dance]
@@ -242,7 +243,7 @@ window_sit_drag = true    # drag her hips onto a window's top edge and hold a mo
 edge_hide_drag = true     # drag her to a screen side: she hides behind it and peeks out
 random_messages = true    # now and then a speech bubble while she is dragged, sits (on a window or the floor) or
                           # dances; the lines are in app/defaults/messages.json (edit freely)
-message_language = "en"   # "en" or "ja"
+message_language = "en"   # her subtitles: "en" or "ja" (she speaks Japanese)
 
 [mind]
 # Talking to her (Tray > Talk to her). Her character: app/defaults/personality.md, your own version of it goes to
@@ -257,6 +258,13 @@ talk_first = 2        # how often an hour she may start talking, at most (0: nev
 own_life = 0.5        # her own life: every few minutes her mind plans what she does next. 0 = off (she still moves by herself, without
                       # plans), 0.1 = calm (a plan every ~9 min), 1 = lively (every ~3 min). None while you are away
 
+[voice]
+# Her Japanese voice (docs/voice.md): needs tools/voice/setup.sh once and an NVIDIA card. Without it, or in the battery saver: subtitles only.
+# With it she makes no pops and chimes.
+on = true             # she speaks
+volume = 0.8          # how loud (0..1), under the mixer's own volume for her
+name = "ruby"         # which voice; listen to all six: ~/.local/share/alice/voices/index.html
+
 [panel]
 # The settings panel itself (Tray > Settings, or right-click her).
 theme = "dark"        # "dark" or "light"
@@ -270,10 +278,6 @@ enabled = true
 hud = false           # frame-rate readout above her
 log_mouse = false     # log every mouse move over her (tests only; noisy)
 jumps = false         # log every frame her hips jump (tests only)
-
-[voice]                       # parts/voice: she speaks Japanese, the subtitles are English
-on = true                     # false: subtitles only
-volume = 0.8                  # 0 to 1, on top of her stream in the mixer
 
 [corner]                      # parts/corner: her bed, desk, lamp and shelf
 show = "auto"                 # auto (an empty workspace, or while she uses it) | always | never
