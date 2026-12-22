@@ -34,6 +34,7 @@ python3 tools/sensetest.py      # senses, reactions, ear, timers, privacy marker
 python3 tools/acttest.py        # the command interface; fails if docs/actions.md and act.js disagree
 python3 tools/hosttest.py       # tray, windows, settings watcher, main loop never stalls, page crashes
 python3 tools/memtest.py        # memory while idle and switching models (--resize: wheel and Size slider)
+python3 tools/walktest.py       # walking: foot sliding, speed, turn + start, interruptions; unseen (about 1 min)
 python3 tools/soundcheck.py     # every file of every sound pack and action resolves and decodes
 python3 tools/paneltest.py --static   # every option is on exactly one panel tab (no mouse)
 ```
@@ -62,10 +63,13 @@ blendtest). Warn the user and wait for an OK before running them:
 | `ALICE_SYS`, `ALICE_EAR_FILE` | a pretend laptop (`/sys`) for tests; feed her ear a file (tests only) |
 | `ALICE_SOUND_LIBRARY` | another sound library folder (default `~/Music/alice-sounds/`) |
 | `MATE_ENGINE_DIR`, `ALICE_BLENDER_LOG=1` | where the Mate Engine clone is; show Blender's own output |
+| `ALICE_GHOST=1` | draws her too faint to see and lets clicks through: tests nobody has to watch |
+| `ALICE_PICTURES` | where pictures of her go (tests; default `~/Pictures/Alice`) |
 | `ALICE_PTRACE=1` | lets gdb attach to a hang: `gdb -p PID -batch -ex "thread apply all bt"` |
 
 ## Tools
 
+Showing her moves live, three times each, recorded: `tools/showtest.py` (`docs/conventions.md`, "Live tests").
 Clips: `tools/blender/README.md` (convert, edit, contact sheets), `tools/import_clips.py`, `tools/clipsheet.py`,
 `tools/mate_engine/`. Sounds: `tools/import_sounds.py`, `tools/make_sound_pack.py` (private packs; `--list`),
 `tools/soundcheck.py`. Test helpers: `tools/fakeplayer.py` (a fake media player), `tools/synth.py` (made-up music and

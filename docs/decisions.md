@@ -26,6 +26,10 @@ A decision is changed only by the user. When one changes, edit its line and add 
   ones are rare extras or menu-only. The "climb clip backwards" way down was removed. Keep `hand_notice_px` at 60.
 - **2026-12-20 The settings panel lives inside her overlay** (HTML/CSS), not a GTK window, so Hyprland never tiles it and no
   window rule is needed (the old item A8 was dropped).
+- **2026-12-22 Walking, the user's choice of takes:** start take 1, turn left take 1, turn right take 1: weight and anticipation
+  (the knee bend at the start of the clips stays). Stopping: no clip, a short clean stop as before. All takes stay on the Moves tab.
+- **2026-12-22 The clips move her, not the other way round** (`gait.js`): her place comes from the turn, start and stop clips' own
+  travel, and in the walk loop from the foot on the ground, so her feet don't slide.
 - **2026-12-20 Noctalia's bar state is polled every 250 ms in-process:** Noctalia has no event or hook for it.
 
 ## Awareness (Phase 3)

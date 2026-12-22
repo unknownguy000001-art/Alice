@@ -29,6 +29,9 @@ sit_legs = true       # seated on an edge: her legs posed for it (knees together
 # (Flying and climbing have theirs in [avatar]: fly_clip, climb_clip.)
 idle = ""             # standing around
 walk = ""
+start_walk = "Take 1"  # how she walks off; "" = no clip, as before; a very short walk just starts slowly
+stop_walk = ""        # how she stops; "" = no clip: a short clean stop
+turn = "Take 1"       # how she turns to the side before she walks off, left and right; "" = no clip
 sit = ""              # on a window edge or the screen bottom, legs over the front
 sit_floor = ""
 hang = ""             # hanging in front of a window or from the bar

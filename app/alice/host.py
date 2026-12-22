@@ -199,6 +199,9 @@ class Alice:
         self.web.connect('web-process-terminated', lambda _w, r: self.page_died(str(r)))
         win.set_child(self.web)
         win.connect('map', lambda _w: self.update_region())
+        self.ghost = os.environ.get('ALICE_GHOST') == '1'       # tests nobody has to watch: drawn, but too faint to see, and no clicks
+        if self.ghost:
+            win.set_opacity(0.004)                              # (0 would stop her frames)
 
         self.load_page()
         self.log('start', host='alice', pid=os.getpid(),
@@ -418,7 +421,7 @@ class Alice:
 
     def region(self):
         """Where clicks are hers: her box, and the settings panel while it is open. Everywhere else they go through."""
-        rects = [self.rect, self.panel_rect if self.panel_open else None] if self.shown else []
+        rects = [self.rect, self.panel_rect if self.panel_open else None] if self.shown and not self.ghost else []
         return [cairo.RectangleInt(int(r['x']), int(r['y']), max(1, int(r['width'])), max(1, int(r['height']))) for r in rects if r]
 
     def update_region(self):
@@ -1377,7 +1380,7 @@ class Alice:
 
     @staticmethod
     def pictures():
-        return os.path.join(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or os.path.expanduser('~/Pictures'), 'Alice')
+        return os.environ.get('ALICE_PICTURES') or os.path.join(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or os.path.expanduser('~/Pictures'), 'Alice')
 
     def save_picture(self, data):
         import base64

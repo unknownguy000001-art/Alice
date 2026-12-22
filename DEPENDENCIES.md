@@ -30,7 +30,7 @@ uses the compositor's `ext_idle_notifier_v1` (Hyprland has it) over its own Wayl
 | `electron` (44) | stack (a) spike |
 | `godot` (4.8) | stack (c) spike |
 | `grim` | screenshots when checking poses (`tools/movetest.py`) |
-| `wf-recorder` | reproducing the screen-recording frame-rate drop |
+| `wf-recorder` | recording live tests (`tools/showtest.py`), reproducing the screen-recording frame-rate drop |
 | `blender` (4.2+, tested with 5.3.1) | importing and editing animation clips (`tools/blender/`, `tools/import_clips.py`); not needed to run Alice. `setup.sh` adds the **VRM format** add-on (saturday06, MIT) to your Blender user folder |
 
 ## Project-local (fetched by `setup.sh`, git-ignored)

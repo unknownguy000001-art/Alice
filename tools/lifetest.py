@@ -91,7 +91,7 @@ class Life:
             f.write(txt)
         run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={self.unit}', *IGPU,
              f'--setenv=ALICE_LOG={LOG}', f'--setenv=ALICE_SETTINGS={SETTINGS}', f'--setenv=ALICE_UNIT={self.unit}',
-             'python3', os.path.join(ROOT, 'app', 'run.py')])
+             *[f'--setenv={k}={v}' for k, v in getattr(self, 'env', {}).items()], 'python3', os.path.join(ROOT, 'app', 'run.py')])
         st = wait_for(lambda: events(typ='start'), 10)
         self.pid = st[0]['pid'] if st else None
         clips = wait_for(lambda: events('clips'), 40)

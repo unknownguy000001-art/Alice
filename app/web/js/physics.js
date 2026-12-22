@@ -38,6 +38,7 @@ export class Body {
     this.walkTarget = null;
     this.walkSpeed = 60;              // px/s, set by main from the walk clip's stride
     this.ledSpeed = 0;                // px/s while she is led by the hand (handhold.js); 0: her own pace
+    this.drive = null;                // px/s sideways (signed) while her walking clips move her (gait.js); null: walkSpeed
     this.world = { w: innerWidth, h: innerHeight, top: 0, platforms: [] };
     this.plats = new Map();
     this.lag = [0, 0];                // visual offset that eases out (riding, pull-ups)
@@ -603,7 +604,7 @@ export class Body {
       else this.walkDir = Math.sign(d);
     }
     if (this.walkDir) {
-      this.vx = this.walkDir * (this.ledSpeed || this.walkSpeed);
+      this.vx = this.drive !== null && !this.ledSpeed ? this.drive : this.walkDir * (this.ledSpeed || this.walkSpeed);
       if (this.walkTarget !== null) {          // don't overshoot the target
         const d = this.walkTarget - this.x;
         if (Math.abs(this.vx * dt) > Math.abs(d)) this.vx = d / dt;
@@ -622,7 +623,8 @@ export class Body {
         else this.fall('edge');
       }
     }
-    if (Math.abs(this.vx) > 5) this.facing = Math.sign(this.vx);
+    if (this.drive !== null && this.walkDir) this.facing = this.walkDir;      // (a clip may sway back a little)
+    else if (Math.abs(this.vx) > 5) this.facing = Math.sign(this.vx);
   }
 
   // The platform right next to p on side dir at the same height (gap smaller than her foot), if any.

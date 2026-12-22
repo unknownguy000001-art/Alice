@@ -25,6 +25,8 @@
     "  intro: plays once when she starts or a model is loaded (Mate Engine's entry state), then idle (1 s blend).",
     "  *_m (idle_m, held_m, sit_m, dance_m): Mate Engine's husbando set, used instead of the plain state with [avatar] style = \"masculine\".",
     "  big / saver: Big Screen and the screen saver (Mate Engine's BIG_SCREEN_01 and SCREEN_SAVER_01-04), 20 s each, 4 s blends.",
+    "Walking (gait.js): turn_left, turn_right, start_walk, stop_walk: the takes of tools/motiongen ([clips] turn, start_walk, stop_walk pick one by label);",
+    "  inPlace: false, because their own travel and turn move her.",
     "Climbing (round 5): climb (labels: Tray > Do > Climb), climb_down (a climbing-down clip, if downloaded),",
     "  slide (sliding down braking with the hands), hang_braced (braced at a window corner), pull_up / pull_free / crouch_up",
     "  (onto a window top: braced hang to crouch, free-hang climb, crouch to stand) and drop (push off): these keep their",
@@ -291,6 +293,26 @@
         "weight": 0.06,
         "extra": true
       }
+    ],
+    "turn_left": [
+        { "file": "assets/animations/generated/turn_left_1.vrma", "label": "Take 1", "optional": true, "inPlace": false },
+        { "file": "assets/animations/generated/turn_left_2.vrma", "label": "Take 2", "optional": true, "inPlace": false },
+        { "file": "assets/animations/generated/turn_left_3.vrma", "label": "Take 3", "optional": true, "inPlace": false }
+    ],
+    "turn_right": [
+        { "file": "assets/animations/generated/turn_right_1.vrma", "label": "Take 1", "optional": true, "inPlace": false },
+        { "file": "assets/animations/generated/turn_right_2.vrma", "label": "Take 2", "optional": true, "inPlace": false },
+        { "file": "assets/animations/generated/turn_right_3.vrma", "label": "Take 3", "optional": true, "inPlace": false }
+    ],
+    "start_walk": [
+        { "file": "assets/animations/generated/start_1.vrma", "label": "Take 1", "optional": true, "inPlace": false },
+        { "file": "assets/animations/generated/start_2.vrma", "label": "Take 2", "optional": true, "inPlace": false },
+        { "file": "assets/animations/generated/start_3.vrma", "label": "Take 3", "optional": true, "inPlace": false }
+    ],
+    "stop_walk": [
+        { "file": "assets/animations/generated/stop_1.vrma", "label": "Take 1", "optional": true, "inPlace": false },
+        { "file": "assets/animations/generated/stop_2.vrma", "label": "Take 2", "optional": true, "inPlace": false },
+        { "file": "assets/animations/generated/stop_3.vrma", "label": "Take 3", "optional": true, "inPlace": false }
     ],
     "fall": [
       {

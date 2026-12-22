@@ -25,8 +25,12 @@ def preset_keys(values):
     return {f"{'render' if k.startswith('fps_') else 'life'}.{k}": v for k, v in values.items()}
 
 
-def _clip(note, do, state=None):
-    return {'kind': 'clip', 'note': note, 'show': do, **({'state': state} if state else {})}
+def _clip(note, do, state=None, none=None):
+    """none: what an empty choice is called (else: the automatic mix)"""
+    return {'kind': 'clip', 'note': note, 'show': do, **({'state': state} if state else {}), **({'none': none} if none else {})}
+
+
+NO_CLIP = 'Today (no clip)'          # as she did it before there were clips for it
 
 
 # (option, label, explanation, more)   more: min max step unit | steps | choices | names {value: word} | kind ...
@@ -123,6 +127,9 @@ TABS = [
     ('moves', 'Moves', 'Which clip she uses for what. Pick one and she shows it to you.', [
         ('Standing and walking', [('clips.idle', 'Standing', '', _clip('', 'stand')),
                                   ('clips.walk', 'Walking', '', _clip('', 'stroll')),
+                                  ('clips.start_walk', 'Start walking', 'A very short walk just starts slowly.', _clip('', 'stroll', none=NO_CLIP)),
+                                  ('clips.stop_walk', 'Stop walking', '', _clip('', 'stroll', none=NO_CLIP)),
+                                  ('clips.turn', 'Turning', 'To the side, before she walks off.', _clip('', 'stroll', 'turn_left', NO_CLIP)),
                                   ('clips.gesture', 'Fidgets', '', _clip('', 'gesture')),
                                   ('clips.emote', 'Something cute', '', _clip('', 'emote')),
                                   ('clips.dance', 'Dancing', '', _clip('', 'dance'))]),
@@ -301,7 +308,7 @@ def _row(spec, base, clips):
     if 'names' in more:
         row['names'] = {str(k): v for k, v in more['names'].items()}
     if row['kind'] == 'clip':
-        row['choices'] = [{'value': '', 'label': 'Automatic mix'}] + [{'value': c, 'label': c, 'off': not ok} for c, ok in clips(more.get('state') or key)]
+        row['choices'] = [{'value': '', 'label': more.get('none', 'Automatic mix')}] + [{'value': c, 'label': c, 'off': not ok} for c, ok in clips(more.get('state') or key)]
     if row['kind'] == 'slider' and 'min' not in row and 'steps' not in row:      # nobody said: a range around the default
         top = max(1, abs(value) * 4)
         row.update(min=min(0, value), max=top, step=1 if isinstance(value, int) else round(top / 100, 3) or 0.01)

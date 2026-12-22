@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Show her moves live, for judging them by eye. The rules for it: docs/conventions.md, "Live tests".
+
+    python3 tools/showtest.py walk [--only right,left,short,poke] [--no-countdown]
+
+A 10 s countdown (notifications) to switch to an empty workspace; then a copy of her with your own settings (your Alice should be
+off) does every move three times: twice at normal speed, once in slow motion. A speech bubble says what comes. No mouse, no
+keyboard, no windows. The bottom of the screen is recorded to spike/results/showtest/ (git-ignored)."""
+import argparse, os, re, signal, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import lifetest  # noqa: E402
+from lifetest import events, run, wait_for  # noqa: E402
+
+OUT = os.path.join(ROOT, 'spike', 'results', 'showtest')
+LOG, SETTINGS = os.path.join(OUT, 'alice.jsonl'), os.path.join(OUT, 'settings.toml')
+lifetest.OUT, lifetest.LOG, lifetest.SETTINGS = OUT, LOG, SETTINGS
+SLOW = 0.35
+GHOST = os.environ.get('ALICE_GHOST') == '1'         # a rehearsal: nothing to see, nothing recorded
+# name: (what the bubble says, where she starts (share of the screen's width), [(seconds after the last one, command)], how long)
+SHOWS = {'walk': {
+    'right': ('To the right', 0.3, [(0, 'test:walk {w}')], 5.5),
+    'left': ('To the left', 0.7, [(0, 'test:walk -{w}')], 5.5),
+    'short': ('Just a little step', 0.5, [(0, 'test:walk 45')], 2.0),
+    'poke': ('Poked while I turn', 0.5, [(0, 'stroll dir=right'), (0.8, 'test:click')], 2.5),
+}}
+
+
+def note(text, ms=1500):
+    run(['notify-send', '-a', 'Alice (test)', '-t', str(ms), '-h', 'string:x-canonical-private-synchronous:alice-show', 'Alice', text], timeout=2)
+
+
+class Show:
+    unit = f'alice-show-{os.getpid()}'
+
+    def do(self, what):
+        run(['gdbus', 'call', '--session', '--dest', 'dev.alice.' + re.sub(r'[^A-Za-z0-9_]', '_', self.unit), '--object-path',
+             '/dev/alice/Control', '--method', 'dev.alice.Control.Do', what], timeout=3)
+
+    def start(self):
+        os.makedirs(OUT, exist_ok=True)
+        if os.path.exists(LOG):
+            os.remove(LOG)
+        mine = os.path.expanduser('~/.config/alice/settings.toml')
+        with open(mine if os.path.exists(mine) else os.path.join(ROOT, 'app', 'defaults', 'settings.toml')) as f:
+            txt = f.read()
+        for k, v in {'wander': 'false', 'hotkey': '""', 'intro': 'false', 'random_messages': 'false', 'glances': 'false', 'look_at_cursor': 'false',
+                     'night_start': '0', 'night_end': '0', 'to_music': 'false'}.items():
+            txt = re.sub(rf'(?m)^{k} = [^#\n]*', f'{k} = {v} ', txt)
+        txt = re.sub(r'(?m)^walk = ""', 'walk = "Walk (Mate Engine)"', txt)              # (else one of several walks, by chance)
+        with open(SETTINGS, 'w') as f:
+            f.write(txt)
+        run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={self.unit}', *lifetest.IGPU, f'--setenv=ALICE_LOG={LOG}', f'--setenv=ALICE_SETTINGS={SETTINGS}',
+             f'--setenv=ALICE_UNIT={self.unit}',
+             *(['--setenv=ALICE_GHOST=1'] if GHOST else []), 'python3', os.path.join(ROOT, 'app', 'run.py')])
+
+    def main(self, a):
+        shows = SHOWS[a.show]
+        names = a.only.split(',') if a.only else list(shows)
+        t0, rec = time.time(), None
+        path = os.path.join(OUT, time.strftime(f'{a.show}-%H%M%S.mp4'))
+        try:
+            if not a.no_countdown:
+                for left in range(10, 0, -1):
+                    note(f'Live test in {left} s: switch to an empty workspace'); print(left, end=' ', flush=True)
+                    if left == 3:
+                        self.start()                            # (she takes a few seconds to load)
+                    time.sleep(max(0, t0 + 11 - left - time.time()))
+                print(flush=True)
+            else:
+                self.start()
+            if not wait_for(lambda: events('clips'), 40):
+                raise RuntimeError('she did not load')
+            w, h = events('webgl')[0]['css']
+            top = int(h * 0.45)
+            rec = None if GHOST else subprocess.Popen(['wf-recorder', '-y', '-g', f'0,{top} {w}x{h - top}', '-r', '72', '-c', 'libx264', '-p', 'preset=ultrafast', '-p', 'crf=20', '-x', 'yuv420p', '-f', path],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(1)
+            for name in names:
+                says, x, steps, secs = shows[name]
+                for n in (1, 2, 3):
+                    k = SLOW if n == 3 else 1
+                    self.do(f'test:place {w * x:.0f} {h - 1}'); self.do('test:hold 60')
+                    time.sleep(0.6)
+                    self.do(f'say text="{says}: {n} of 3{", slow motion" if n == 3 else ""}"')
+                    print(f'  {says}: {n} of 3{" (slow motion)" if n == 3 else ""}', flush=True)
+                    time.sleep(3.2)
+                    self.do(f'test:slow {k}')
+                    for wait, cmd in steps:
+                        time.sleep(wait / k)
+                        if cmd.startswith('stroll'):
+                            self.do('test:hold 0')
+                        self.do(cmd.format(w=int(w * 0.36)))
+                    time.sleep(secs / k)
+                    self.do('test:slow 1')
+            errs = events(typ='error')
+            print(f'errors: {len(errs)}', *[str(e.get('msg'))[:200] for e in errs[:3]])
+        finally:
+            if rec:
+                rec.send_signal(signal.SIGINT); rec.wait(10)
+            run(['systemctl', '--user', 'stop', self.unit], timeout=10)
+        if not GHOST:
+            note('Live test done', 3000)
+            print(f'mpv --loop-file=inf {path}')
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('show', choices=SHOWS); ap.add_argument('--only', default=''); ap.add_argument('--no-countdown', action='store_true')
+    Show().main(ap.parse_args())

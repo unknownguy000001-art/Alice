@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { loadSource, retarget, placeClip } from './clips.js';
 import { bake, POSES } from './procedural.js';
+import { measureWalk } from './gait.js';
 
 const smooth = (t) => t * t * (3 - 2 * t);
 // loops that change variant now and then
@@ -161,7 +162,7 @@ export class Animator {
     return (want && list.find((x) => x.label === want)) || list.find((x) => x.weight) || list[0];
   }
 
-  _layer(name, v, once, fade, hold = false) {
+  _layer(name, v, once, fade, hold = false, at = null) {
     const action = this.mixer.clipAction(v.clip);   // one action per clip: a layer may already have it
     const old = this.layers.find((l) => l.action === action);
     if (old && !once && !old.once && !hold && !old.hold) {
@@ -180,6 +181,7 @@ export class Animator {
     action.clampWhenFinished = true;
     action.timeScale = (v.reverse ? -1 : 1) * (v.speed || 1);
     if (v.reverse) action.time = v.clip.duration;
+    else if (at !== null) action.time = Math.min(at, v.clip.duration - 1e-3);
     else if (!once && !hold) action.time = Math.random() * v.clip.duration * 0.5;   // variety between loops
     action.setEffectiveWeight(0);
     action.play();
@@ -230,14 +232,15 @@ export class Animator {
   // Cross-fade to a looping state. opts.dead: this interrupts what plays: dead blend into it instead, over that many
   // seconds. opts.hold: play it once and hold its last frame (a step of a sequence,
   // e.g. the pull-up onto a window top: the next step cross-fades from where this one ended).
+  // opts.v, opts.at: this variant, from this time of it on (gait.js); a layer's own `at` then holds it at a time, every frame.
   play(name, fade = 0.3, opts = {}) {
     if (!name || name === this.loopName) return;
-    const v = this.pick(name) || this.pick('idle');
+    const v = opts.v || this.pick(name) || this.pick('idle');
     const was = this.shotName ?? this.loopName;
     this.loopName = name;
     if (opts.dead) { const cut = this._cut(opts.dead, false); if (cut) fade = 0; this.onInterrupt?.({ from: was, to: name, dead: cut }); }
     for (const l of this.layers) if (!l.once) { l.target = 0; l.fade = fade; }
-    this.loop = this._layer(name, v, false, fade, !!opts.hold);   // stays hidden under a one-shot until it ends (update)
+    this.loop = this._layer(name, v, false, fade, !!opts.hold, opts.at ?? null);   // stays hidden under a one-shot until it ends (update)
     this.scaleTarget = 1;
     this.cycleAt = this.t + this._cycleGap();
   }
@@ -362,6 +365,7 @@ export class Animator {
       if (l.once) continue;
       const base = l.name === 'walk' ? this.walkPace : (l.v.speed || 1) * (this.pace?.[l.name] ?? 1);
       l.action.timeScale = (l.v.reverse ? -1 : 1) * base * this.timeScale;
+      if (l.at != null) { l.action.timeScale = 0; l.action.time = Math.min(l.at, l.v.clip.duration - 1e-3); }
     }
     // Additive layers (and the arm and leg IK) must start from the clip's pose every frame. The mixer only writes
     // a bone when its value changed, so with a stopped clip (rest, sleep) it writes nothing and an additive
@@ -414,9 +418,12 @@ export class Animator {
     // look-at: head, neck and upper body turn toward the target (yaw/pitch in radians, relative to her
     // facing); eyes do the rest. Eased, so a jumping cursor never snaps her head.
     const L = this.look, lt = ctx.look || { yaw: 0, pitch: 0, w: 0 };
-    const k = Math.min(1, dt * 5);
-    L.yaw += (clamp(lt.yaw, -1.1, 1.1) - L.yaw) * k; L.pitch += (clamp(lt.pitch, -0.6, 0.6) - L.pitch) * k;
-    L.w += ((lt.w || 0) - L.w) * Math.min(1, dt * 3);
+    // lt.leads (seconds since she decided to go there, gait.js): her eyes are there at once, her head follows a moment later
+    const leads = lt.leads ?? null, k = Math.min(1, dt * (leads === null ? 5 : leads < 0.07 ? 0 : 7)), kw = Math.min(1, dt * (leads === null ? 3 : 7));
+    const ke = leads === null ? k : Math.min(1, dt * 30), ly = clamp(lt.yaw, -1.1, 1.1), lp = clamp(lt.pitch, -0.6, 0.6);
+    L.yaw += (ly - L.yaw) * k; L.pitch += (lp - L.pitch) * k; L.w += ((lt.w || 0) - L.w) * kw;
+    L.ey = (L.ey ?? L.yaw) + (ly - (L.ey ?? L.yaw)) * ke; L.ep = (L.ep ?? L.pitch) + (lp - (L.ep ?? L.pitch)) * ke;
+    L.ew = (L.ew ?? L.w) + ((lt.w || 0) - (L.ew ?? L.w)) * (leads === null ? kw : ke);
     // the body chain turns 75% of the way (head 45 deg max), the eyes the rest (Mate Engine-like limits)
     const y = clamp(L.yaw, -0.8, 0.8) * 0.75 * L.w, p = clamp(L.pitch, -0.45, 0.45) * 0.75 * L.w;
     // per-part blends (settings head_blend / spine_blend / eye_blend; Mate Engine's defaults 0.7 / 0.5 / 1 are 1x)
@@ -430,17 +437,18 @@ export class Animator {
     }
     const la = this.vrm.lookAt;
     if (la) {                                              // eyes (degrees): what the body didn't turn
-      la.yaw = clamp((L.yaw * L.w - y * Math.min(1, (bh + bs) / 2)) * 57.3 * be, -14, 14);
-      la.pitch = clamp(-(L.pitch * L.w - p * Math.min(1, bh)) * 57.3 * be, -12, 12);
+      la.yaw = clamp((L.ey * L.ew - y * Math.min(1, (bh + bs) / 2)) * 57.3 * be, -14, 14);
+      la.pitch = clamp(-(L.ep * L.ew - p * Math.min(1, bh)) * 57.3 * be, -12, 12);
     }
 
     // body yaw
     // body yaw, on a critically damped spring: a turn starts and ends gently (an exponential approach starts
     // at full speed, which flicks her hips sideways when the clip holds them off her axis)
     const target = ctx.yaw ?? 0, kY = (ctx.yawRate ?? 7) * 1.6;
-    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
-    for (let i = 0; i < n; i++) { this.yawV += (kY * kY * (target - this.yaw) - 2 * kY * this.yawV) * h; this.yaw += this.yawV * h; }
-    if (Math.abs(target - this.yaw) < 0.002 && Math.abs(this.yawV) < 0.02) { this.yaw = target; this.yawV = 0; }
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, set = ctx.yawSet ?? null;     // yawSet: a turn clip says where she faces
+    if (set !== null) { this.yawV = dt > 0 ? clamp((set - this.yaw) / dt, -6, 6) : 0; this.yaw = set; }
+    else for (let i = 0; i < n; i++) { this.yawV += (kY * kY * (target - this.yaw) - 2 * kY * this.yawV) * h; this.yaw += this.yawV * h; }
+    if (set === null && Math.abs(target - this.yaw) < 0.002 && Math.abs(this.yawV) < 0.02) { this.yaw = target; this.yawV = 0; }
     this.yawTarget = target;
 
     this.updateFace(dt);
@@ -496,7 +504,7 @@ export class Animator {
   }
 
   // Measure the loaded clips on this model (metres, model space):
-  //   walkSpeed: how fast the planted foot slides back in the walk clip (so the body moves at that speed)
+  //   walkSpeed: how fast the foot on the ground goes back in the walk clip, on average (gait.js; so the body moves at that speed)
   //   standHips / sitHips: hips height standing and sitting; seat: hips above the seat when sitting
   //   hangReach: hands above the feet origin in the hang clip; hangHips
   measure() {
@@ -513,20 +521,8 @@ export class Animator {
       a.stop(); m.uncacheClip(v.clip);
     };
     const r = {};
-    // walk: median forward speed of the lower foot, for every walk she may pick (v.walkSpeed)
-    for (const v of this.variants.get('walk') || []) {
-      if (v.walkSpeed !== undefined) continue;
-      const steps = 36, sp = [];
-      let prev = null;
-      sample('walk', Array.from({ length: steps + 1 }, (_, i) => i / steps), () => {
-        const l = pos('leftFoot'), rr = pos('rightFoot'); if (!l || !rr) return;
-        const low = l.y < rr.y ? 'l' : 'r', f = low === 'l' ? l : rr;
-        if (prev && prev.low === low) sp.push(Math.abs(f.z - prev.z));
-        prev = { low, z: f.z };
-      }, v);
-      sp.sort((a, b) => a - b);
-      v.walkSpeed = sp.length ? sp[Math.floor(sp.length / 2)] * steps / v.clip.duration : 0.8;
-    }
+    // every walk she may pick: how fast it goes, at each moment of it (v.curve, v.walkSpeed)
+    for (const v of this.variants.get('walk') || []) if (v.walkSpeed === undefined) measureWalk(this.vrm, v);
     r.walkSpeed = main('walk')?.walkSpeed ?? 0.8;
     const hips = () => pos('hips').y;
     let a = [];

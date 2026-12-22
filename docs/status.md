@@ -6,35 +6,28 @@ The handoff file. At the end of every round: replace what is finished here (each
 ## Now
 
 - `main` has Phases 0–3. Phase 4 (Mind) is paused: planned (`docs/phase4-plan.md`), nothing built; next there: round 4.1.
-- **Polish phase, branch `polish-feel` (not pushed, not merged), round 1: movement.** Part A is done; Part B is not started.
-  **Next: the user picks one take each of start, stop, turn left, turn right. Ask first; do not start Part B without it.**
+- **Polish phase, branch `polish-feel` (not pushed, not merged), round 1: movement**, in steps; stop after each for the user's look.
+  1. **Walking: built, waiting for the user's live look** (`python3 tools/showtest.py walk`, only after their "go").
+  2. Standing: pick 6-8 calm idles that match in style, Mate Engine's idle 3 (`PET_IDLE/PET_IDLE_3.vrma`) among them; **show the list
+     before changing `animations.json`**; hold each 20-40 s, the others are rare extras. Planted feet with leg IK (`ik.js`) while idles
+     blend, released smoothly.
+  3. Eyes: fast small jumps, tiny darts while she looks at something, sometimes a blink on big gaze changes, lids closing faster than
+     they open. (Already there: her eyes lead when she is about to walk, `leads` in `motion.js`.)
+  Clips first, code second. Don't break dragging, climbing, sitting, hand holding. Don't push or merge.
+- The takes and films (`assets/animations/generated/`, git-ignored) exist only on this PC; how they are made: `tools/motiongen/README.md`.
 
-## Round 1 handoff: the motion tool and the takes
-
-- **Tool:** `tools/motiongen` (Kimodo, q4, ~2 GB of the RTX 3050; installed on this PC only). `./alice stop` first. `run start` (or
-  `stop`, `turn_left`, `turn_right`) makes 24 candidates and keeps the best 3, ~1 min per kind; then `preview.py start` films them.
-  It overwrites the takes of that kind. Rest: its README.
-- **Takes:** `assets/animations/generated/{start,stop,turn_left,turn_right}_{1,2,3}.vrma` (`test.vrma`: the first try). **Films:** `preview/*.mp4`
-  in there, a row per take plus "today" (imitated, not recorded). All git-ignored: only on this PC. Scores: `work/report.json`.
-- **They start from** Mate Engine's idle 3 (`PET_IDLE/PET_IDLE_3.vrma`, first frames) and her walk (`walk_cycle_sexy_02_light.vrma`,
-  0.73 m/s on Aldina). So idle 3 belongs on the Part B idle list. Turns are 63° (1.1 rad, `yawFor`); left = her left = screen right.
-- **Claude's suggestion, not the user's choice:** start 3, stop 1, turn left 3, turn right 3 (quick ones; calmer: turn takes 1).
-- **For wiring them up** (where the walk loop joins each take, travel, turn): `tools/motiongen/README.md`, "The takes of 2026-12-22".
-
-Measured on Aldina: planted feet slide 0.0 cm, limbs turn at most 12° a frame (her walk: 11°), ends match her poses. Checked by
-Claude on still frames only: nobody has judged them in motion or on the other models yet.
-
-Problems found:
-- Idle 3 stands ~2 cm deeper than her walk, so she dips when she stops (Part B, feet).
-- Some takes hesitate before the first step: start 1 0.7 s, start 2 0.9 s, turn right 2 0.9 s. Trim them if she feels slow.
-- The tool's own problems (no fingers, bf16 fails, `setup.sh` not yet run in one go): its README.
-
-Part B, after the choice: the walk eased in and out with the clips, clip speed matched to her real speed, turning before she walks off;
-6-8 calm idles held 20-40 s (show the list before changing `animations.json`); planted feet with leg IK (`ik.js`); quick eye jumps, lids
-closing faster than they open; one mouse-free test for foot sliding and walk speed. Don't break dragging, climbing, sitting, hand holding.
+Found in step 1:
+- Idle 3 stands ~2 cm deeper than her walk, so she dips when she stops; and coming from another idle her feet slide into the turn's
+  first pose (both: step 2, feet).
+- About one walk in four uses another walk clip by chance (Casual, Upright, Jog, by their weights): they join the start clip less well.
+- Old, not from this step: a pop of ~12 px while she gets up from the floor, ~43 px once after a flight.
+- Not run since the change, because they are visible or use the mouse: acttest, hosttest, sensetest (live part), blendtest, handtest,
+  climbtest, sittest, edgetest, movetest.
 
 ## Last test results
 
+- 2026-12-22 (walking): walktest 29/29, sensetest --rules 94/94, paneltest --static 5/5; climbing a screen side, hanging, sitting,
+  flying and peeking checked unseen on two models, no errors.
 - Fast suite, 2026-12-21 (after the sound fix): sensetest 162/162, hosttest 31/31, acttest 20/20, soundcheck 140/140,
   privacy marker 0 hits.
 - Full suite, last run 2026-12-20 (end of Phase 2), all passed: clicktest 4/4, hosttest 18/18, paneltest 60/60,

@@ -16,6 +16,7 @@ import { UpperBody } from './upper.js';
 import { HandHold } from './handhold.js';
 import { SitLegs } from './legs.js';
 import { Panel } from './panel.js';
+import { Gait, solePoints, WALK_YAW } from './gait.js';
 
 let S = boot.settings;
 const ROOT = new URL('../../', location.href);          // repo root (index.html is app/web/index.html)
@@ -228,7 +229,7 @@ async function setModel(url) {
   };
   a.load(animDefs, ROOT).then((r) => {
     if (a !== anim) return;                              // the model changed meanwhile
-    applyMetrics();
+    applyMetrics(); gait.prepare();
     send('evt', { kind: 'clips', ms: Math.round(performance.now() - t0), loaded: r.loaded, missing: r.missing,
       metrics: JSON.parse(JSON.stringify(a.metrics, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v)) });
     sched.wake();
@@ -242,7 +243,7 @@ function applyMetrics() {
   const m = anim.metrics;
   body.hangReach = (m.hangReach || av.height * 1.25) * PPM - H * 0.03;   // hands just over the edge
   const wv = anim.loopName === 'walk' ? anim.loop?.v : null;           // the walk she is doing now (each has its pace)
-  const natural = (wv?.walkSpeed || m.walkSpeed || 0.8) * PPM;         // px/s at the clip's own pace
+  const natural = (wv?.walkSpeed || m.walkSpeed || 0.8) * Math.sin(WALK_YAW) * PPM;    // px/s at the clip's own pace, seen from the front
   const want = S.behavior.walk_speed > 0 ? S.behavior.walk_speed : natural;
   walkPace = anim.walkPace = Math.max(0.6, Math.min(1.5, want / natural));
   body.walkNatural = natural; body.walkSpeed = natural * walkPace;
@@ -258,6 +259,7 @@ function applyMetrics() {
 
 const world = { w: innerWidth, h: innerHeight, top: 0, platforms: [] };
 let body = null, brain = null;
+const gait = new Gait({ anim: () => anim, get body() { return body; }, settings: () => S, ppm: () => PPM, pace: () => walkPace, log: (k, d) => send('evt', { kind: k, ...d }) });
 await setModel(boot.model);
 body = new Body(S, H);
 applyMetrics();
@@ -617,7 +619,7 @@ async function applySettings(next, model = boot.model) {
   if (old.avatar.climb_clip !== S.avatar.climb_clip) anim.force('climb', S.avatar.climb_clip);
   let picked = false;
   for (const [state, label] of Object.entries(S.clips || {})) picked = anim.force(state, label) || picked;
-  if (picked) anim.measure();                // another walk has another pace, another hang another reach
+  if (picked) { anim.measure(); gait.prepare(); }      // another walk has another pace, another hang another reach
   applyMetrics();
   lastActivity = performance.now(); sched.wake();
 }
@@ -648,6 +650,10 @@ on('command', (m) => {
 //   reactfree   her reactions forget when the last ones were (no waiting for the strength's limit and cooldowns)
 //   fall        she loses her hold: falls from whatever she does (climbing, hanging, ...)
 //   shot STATE NAME   play a one-shot clip of that state, the one whose file name has NAME in it
+//   slow K      she moves at K times her speed (0.3: slow motion; 1: normal again)
+//   walk DX     walk DX px from where she is (right: +)
+//   trace S     S seconds of her walking, frame by frame: where she is, her turn, her soles on the screen, her look ('trace' events)
+//   strip S N   a picture of her every S seconds, N of them on one sheet (saved like a picture of her; ALICE_PICTURES: where)
 //   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
 //   ui NAME     where that part of the settings panel is (a 'ui' event; panel.js probe)
 //   set KEY V    change a setting as the panel does (V: JSON)
@@ -679,6 +685,10 @@ function testCommand([cmd, a, b, ...more]) {
   if (cmd === 'blush') { av.blush?.set(+a || 0); lastActivity = performance.now(); return; }
   if (cmd === 'fall') { brain.abort('test'); body.fall('test'); lastActivity = performance.now(); return; }
   if (cmd === 'shot') { anim.once(a, { fade: 0.3, fadeOut: 0.5, match: b && new RegExp(b) }); lastActivity = performance.now(); return; }
+  if (cmd === 'slow') { slow = Math.max(0.05, Math.min(1, +a || 1)); return; }
+  if (cmd === 'walk') { const to = +a || 0; brain.abort('test'); body.walkTo(body.x + to); lastActivity = performance.now(); return; }
+  if (cmd === 'trace') { trace = { left: +a || 5, t: 0, rows: [] }; return; }
+  if (cmd === 'strip') { strip = { every: +a || 0.1, n: +b || 20, i: 0, t: 0, c: null }; return; }
   if (cmd === 'dead') { anim.deadBlend = a !== '0'; return; }
   if (cmd === 'drape') { av.drape.enabled = a !== '0'; return; }
   if (cmd === 'hold') { brain.abort('test'); brain.holdUntil = performance.now() + (+a || 0) * 1000; return; }
@@ -711,6 +721,7 @@ const stats = { frames: 0, intervals: [], js: [], modes: {}, lastPlan: '' };
 const wp = new THREE.Vector3();
 const BOUND_BONES = ['head', 'neck', 'hips', 'leftHand', 'rightHand', 'leftLowerArm', 'rightLowerArm',
   'leftFoot', 'rightFoot', 'leftLowerLeg', 'rightLowerLeg', 'leftUpperArm', 'rightUpperArm'];
+const WALKS = new Set(['walk', 'turn_left', 'turn_right', 'start_walk', 'stop_walk']);
 const ACTIVE_SHOTS = new Set(['land', 'land_hard', 'poke', 'poke_annoyed', 'headpat', 'crouch', 'fly_land', 'dance', 'intro']);
 
 // The animation loop for what her body and brain are doing.
@@ -736,7 +747,7 @@ function loopFor(walking) {
     case 'pull': return ledge.loopFor('pull');
     case 'air': return body.jumping ? 'jump' : 'fall';
   }
-  if (walking) return 'walk';
+  if (walking) return gait.loop || 'walk';
   if (brain.asleep && brain.sleepPose && brain.pose === 'sit_floor') return brain.sleepPose;
   if (brain.asleep && brain.pose === 'lie') return anim.has('sleep_lie') ? 'sleep_lie' : 'lie';
   switch (brain.pose) {
@@ -766,7 +777,7 @@ function grooveStep(dt, walking) {
 
 function yawFor(state, walking) {
   const f = body.facing;
-  if (walking) return 1.1 * f;
+  if (walking) return WALK_YAW * f;
   switch (state) {
     case 'climb':
       if (body.wall?.face) return Math.PI * (f < 0 ? -1 : 1);           // up or down a window's front: back to you
@@ -804,6 +815,7 @@ function lookTarget(now) {
   const hl = hands.lookAt(now);                // your hand in hers: at it, at you, or (hmph) away
   if (hl) return hl.at ? { ...lookYawPitch(hl.at.x, hl.at.y), w: hl.w * live } : { yaw: hl.yaw - (hands.away ? 0 : anim.yaw), pitch: hl.pitch, w: hl.w * live };
   if (gaze && now > gaze.until) gaze = null;
+  if (gait.leads !== null) return { yaw: 1.15 * gait.dir - anim.yaw, pitch: 0.04, w: live, leads: gait.leads };    // about to walk: where she is going
   let w = { held: 0.7, air: 0.5, fly: 0.5 }[body.state] ?? (body.walkDir ? 0.4 : brain.pose === 'stand' ? 1 : 0.9);
   if (anim.shot) w *= anim.shotName === 'gesture' || anim.shotName === 'emote' ? 0.25 : 0.4;   // the clip moves her head
   const there = gaze?.point();
@@ -837,7 +849,7 @@ function swayStep(dt) {
   const prev = sway.vx;
   sway.vx += (vx - sway.vx) * Math.min(1, dt / 0.06);
   sway.px = px; sway.py = py;
-  const ax = dt > 0 ? clampN((sway.vx - prev) / dt, -40 * H, 40 * H) : 0;
+  const ax = dt > 0 ? clampN((sway.vx - prev) / dt, -40 * H, 40 * H) * (gait.clipped ? 0.25 : 1) : 0;      // (a start clip leans by itself)
   const om = 2 * Math.PI * 2.6, c = 2 * 0.35 * om, G = 5 * live;
   for (let h = dt; h > 1e-6; h -= 1 / 120) {
     const k = Math.min(h, 1 / 120);
@@ -1028,6 +1040,30 @@ function checkGrip() {
   stats.hangEdge = ledge.edge; stats.hangHands = [l.slice(0, 2).map(Math.round), r.slice(0, 2).map(Math.round)];
 }
 
+// The tests' trace (tools/walktest.py): her walking, frame by frame, sent in parts.
+let slow = 1, trace = null, strip = null;
+function stripStep(dt, cx, cy) {
+  const s = strip, w = Math.round(H * 1.1), hh = Math.round(H * 1.25), cols = 10, k = canvas.width / CW;
+  s.t += dt; if (s.t < s.i * s.every) return;
+  if (!s.c) { s.c = document.createElement('canvas'); s.c.width = w * cols; s.c.height = hh * Math.ceil(s.n / cols); s.g = s.c.getContext('2d'); s.g.fillStyle = '#30353c'; s.g.fillRect(0, 0, s.c.width, s.c.height); s.g.font = '11px sans-serif'; }
+  const x = (s.i % cols) * w, y = Math.floor(s.i / cols) * hh, sx = body.x - w / 2 - cx, sy = body.y - H * 1.15 - cy;
+  s.g.save(); s.g.beginPath(); s.g.rect(x, y, w - 1, hh - 1); s.g.clip();
+  s.g.drawImage(canvas, x - sx, y - sy, canvas.width / k, canvas.height / k);
+  s.g.fillStyle = '#667'; s.g.fillRect(x, y + H * 1.15, w, 1);
+  for (let g = Math.ceil((body.x - w / 2) / 20) * 20; g < body.x + w / 2; g += 20) s.g.fillRect(x + g - body.x + w / 2, y + H * 1.15, 1, 5);      // the floor, a mark every 20 px
+  s.g.fillStyle = '#fff'; s.g.fillText(`${s.t.toFixed(2)} ${gait.mode || anim.loopName}`, x + 4, y + 12);
+  s.g.restore();
+  if (++s.i >= s.n) { send('picture', { data: s.c.toDataURL('image/png'), w: s.c.width, h: s.c.height }); strip = null; }
+}
+function traceStep(dt) {
+  trace.t += dt; trace.left -= dt;
+  const la = av.vrm.lookAt, r2 = (x) => Math.round(x * 100) / 100, hd = av.vrm.humanoid.getNormalizedBoneNode('head').getWorldDirection(_gv), m = av.vrm.meta?.metaVersion === '0' ? -1 : 1;
+  const q = av.vrm.humanoid.getNormalizedBoneNode('hips').getWorldPosition(_hd);
+  trace.rows.push([+trace.t.toFixed(4), r2(body.x), r2(body.vx), +anim.yaw.toFixed(4), gait.mode, anim.loopName, +(anim.loop?.action.time ?? 0).toFixed(3), r2(la?.yaw ?? 0), +Math.atan2(hd.x * m, hd.z * m).toFixed(3),
+    r2(world.h - q.y * PPM), solePoints(av.vrm).map((p) => [r2(p.x * PPM), r2(world.h - p.y * PPM)]), body.walkTarget === null ? null : r2(body.walkTarget), +(anim.loop?.w ?? 0).toFixed(3)]);
+  if (trace.rows.length >= 120 || trace.left <= 0) { send('evt', { kind: 'trace', rows: trace.rows, done: trace.left <= 0, ppm: PPM, y: body.y }); trace.rows = []; if (trace.left <= 0) trace = null; }
+}
+
 // The tests' check: the part of her that is held (soles; seat: the height of her hips and where her body is, for her hips
 // sway in some clips; hanging: her knuckles) against the point that holds her, as % of her height, taken from where the canvas really is on the page. Its spread must not grow while her size changes.
 function checkHold() {
@@ -1088,7 +1124,7 @@ function flightLean() {
 
 function frame(now) {
   const t0 = performance.now();
-  const rawDt = (now - lastFrame) / 1000;
+  const rawDt = (now - lastFrame) / 1000 * slow;
   lastFrame = now;
   if (rescaled) { hipTrail.length = 0; prevBone.clear(); }      // another size is no pop
   if ((paused && drawn && !(buf.due && now >= buf.due)) || hidden) { sched.set('none', 0); return; }
@@ -1106,6 +1142,7 @@ function frame(now) {
   else if (anim.shotName !== 'intro') brain.update(now); else brain.idleSince = now;     // the intro isn't idle time
   const wasState = body.state;
   let left = big.on ? 0 : Math.min(rawDt, 0.1);
+  gait.step(left);
   while (left > 1e-6) { const h = Math.min(left, 1 / 120); body.step(h); left -= h; }
   ledge.tick(dt);
   // climbing down: at the pace of the clip she climbs down with
@@ -1119,7 +1156,6 @@ function frame(now) {
 
   // holding hands: where her hand goes, and walking along with you (before the walk loop is picked)
   hands.update(dt, now);
-  anim.walkPace = body.ledSpeed ? Math.max(0.5, Math.min(1.9, body.ledSpeed / body.walkNatural)) : walkPace;
 
   // animation
   const walking = body.state === 'ground' && (body.walkDir !== 0 || Math.abs(body.vx) > 25);
@@ -1128,7 +1164,8 @@ function frame(now) {
   // Mate Engine's drag blends: 0.25 s into the drag clip and 0.25 s back out
   // interrupted (grabbed, or falling out of whatever she did): dead blending, not a cross-fade
   const dead = loop === 'held' ? 0.35 : loop === 'fall' ? 0.3 : 0;
-  anim.play(loop, body.state === 'pull' ? ledge.fadeFor('pull') : loop === 'held' || wasState === 'held' ? 0.25 : sleepy ? 1.6 : loop === 'walk' || anim.loopName === 'walk' ? 0.25 :
+  if (walking && loop === gait.loop) gait.play(anim);
+  else anim.play(loop, body.state === 'pull' ? ledge.fadeFor('pull') : loop === 'held' || wasState === 'held' ? 0.25 : sleepy ? 1.6 : loop === 'walk' || WALKS.has(anim.loopName) ? 0.25 :
     loop === 'dance' ? 0.5 : anim.loopName === 'dance' ? 1.0 : 0.3, { hold: ledge.holdStep, dead });   // dance: Mate Engine's 0.5 s in, 1 s out
   if (anim.loopName === 'walk' && anim.loop.v !== walkV) { walkV = anim.loop.v; applyMetrics(); }   // another walk, another pace
   dragSwingStep(dt);
@@ -1136,7 +1173,7 @@ function frame(now) {
   const face = faceFor(walking), fk = JSON.stringify(face);
   if (fk !== faceKey) { faceKey = fk; anim.setFace(face); }
   cutStep(dt);
-  anim.update(dt, { swing: 0, yaw: yawFor(body.state, walking), yawRate: sleepy ? 1.8 : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose, tired: now < tired.until && !brain.asleep ? tired.level : 0,
+  anim.update(dt, { swing: 0, yaw: yawFor(body.state, walking), yawSet: gait.yaw, yawRate: sleepy ? 1.8 : 7, breathe: true, sleepy: brain.asleep && !brain.sleepPose, tired: now < tired.until && !brain.asleep ? tired.level : 0,
     sway: sw, swayHips: body.state === 'air' || body.state === 'fly', look: lookTarget(now), groove: grooveStep(dt, walking) });
 
   // place the model; world position follows the screen so spring bones feel the motion
@@ -1195,6 +1232,8 @@ function frame(now) {
   renderer.render(scene, cam);
   canvas.style.transform = `translate(${cx}px, ${cy}px)`;
   if (S.debug?.jumps) checkHold();
+  if (trace) traceStep(rawDt);
+  if (strip) stripStep(rawDt, cx, cy);
   // behind an edge (peeking): hide the part of her past it
   const ck = brain.clip ? `${brain.clip.hide < 0 ? Math.max(0, Math.round(brain.clip.x - cx)) + 'L' : Math.max(0, Math.round(cx + CW - brain.clip.x)) + 'R'}` : '';
   if (ck !== clipKey) {
@@ -1231,7 +1270,7 @@ function frame(now) {
     kind = 'raf'; fps = R.fps_big;                  // Big Screen / screen saver: the whole screen, smooth
   } else if (body.state === 'held') {
     kind = 'raf'; fps = R.fps_drag;                 // dragged: as fast as the cursor (the display rate)
-  } else if (body.state === 'air' || body.state === 'pull' || body.lag[0] || body.lag[1] || drag.swing !== 0 || ACTIVE_SHOTS.has(shot) || sizeTarget || talk.talking || upper.active) {
+  } else if (body.state === 'air' || body.state === 'pull' || body.lag[0] || body.lag[1] || drag.swing !== 0 || ACTIVE_SHOTS.has(shot) || gait.clipped || sizeTarget || talk.talking || upper.active) {
     kind = 'raf'; fps = R.fps_active;
   } else if (walking || body.state === 'climb' || body.state === 'fly' || anim.fading || shot || sway.a !== 0 || anim.loopName === 'dance') {
     kind = 'raf'; fps = shot === 'gesture' ? R.fps_gesture : R.fps_walk;

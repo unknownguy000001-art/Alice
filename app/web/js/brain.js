@@ -364,7 +364,7 @@ export class Brain {
     const b = this.api.body, l = b.room(-1), r = b.room(1);
     if (Math.max(l, r) < b.H * 0.3) return;
     const dir = o.dir ? (o.dir === 'left' ? -1 : 1) : Math.random() < r / (l + r) ? 1 : -1;
-    const dist = Math.min(dir > 0 ? r : l, rand(b.H * 0.5, b.H * 2.5));
+    const dist = Math.min(dir > 0 ? r : l, rand(b.H * (forced ? 1.4 : 0.5), b.H * 2.5));      // (asked to: far enough to see her start and stop)
     yield* this.walkTo(b.x + dir * dist);
     this.boredom = Math.max(0, this.boredom - 0.15);
     if (!forced && Math.random() < 0.3 && this.api.anim.has('gesture')) yield* this.playOnce('gesture', { fade: 0.4, fadeOut: 0.6 });

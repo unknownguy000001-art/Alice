@@ -55,6 +55,16 @@ overlays (breathing, sway, eye darts, nods). If a clip must be downloaded by the
 - Tests that move the pointer, type or open windows: warn the user and wait for an OK.
 - Write results as passed/total with the date (e.g. "sensetest 162/162, 2026-12-21") in `docs/status.md`.
 
+## Live tests (the user watches her)
+
+- Before any visible test: say what to watch for, then wait for the user's "go".
+- After "go", count down 10 s so they can switch to an empty workspace. Test windows open on the workspace they are on at that
+  moment, never behind the terminal. No mouse or keyboard control unless they were warned.
+- Every move three times: twice at normal speed, once in slow motion if possible.
+- Record it to a git-ignored folder and give the `mpv` command. `tools/showtest.py` does all of this.
+- Anything judged by eye: the user chooses first, then Claude may recommend.
+- A test nobody has to watch runs unseen: `ALICE_GHOST=1` (drawn too faint to see, no clicks), like `tools/walktest.py`.
+
 ## Git
 
 - The repo is **public** (github.com/unknownguy000001-art/Alice, MIT, branch `main`). Use only the

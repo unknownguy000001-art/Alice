@@ -35,6 +35,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `act.js` | **the one command interface**: `do`, `go_to`, `set_mood`, `say`, `look`; `ACTIONS` (list: `docs/actions.md`) |
 | `react.js` | picks reactions to senses and plays them through `act.js`, within the strength limits |
 | `motion.js`, `clips.js`, `procedural.js`, `avatar.js` | `Animator` (mixer, cross-fades, dead blending, look-at, face, moods); FBX/VRMA retarget; code-made fallback poses; VRM 0.x/1.0 load |
+| `gait.js` | walking: turn, start, walk loop (and stop) as one motion; the clips move her; what the joins need is measured from the clips |
 | `ledge.js`, `ik.js`, `legs.js`, `upper.js` | hands on edges and pull-ups; two-bone IK; seated legs; upper-body overlay |
 | `handhold.js`, `blush.js`, `drape.js`, `talk.js` | hand holding; cheeks; hair and skirt lying on edges; speech bubbles |
 | `panel.js` (+ `panel.css`), `sheet.js` | the settings panel; contact sheets for `tools/clipsheet.py` |
@@ -42,7 +43,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 
 ## Data
 
-- Repo defaults (`app/defaults/`): `settings.toml` (161 options in 17 sections on 2026-12-21), `animations.json` (clip per state; its
+- Repo defaults (`app/defaults/`): `settings.toml` (164 options in 17 sections on 2026-12-22), `animations.json` (clip per state; its
   `_comment` explains every field), `messages.json` (her lines, English + Japanese), `reactions.toml` (16 reactions),
   `sounds.json` (default pack).
 - User files: `~/.config/alice/` holds `settings.toml` (the source of truth), `reactions.toml`, `alarms.toml`,

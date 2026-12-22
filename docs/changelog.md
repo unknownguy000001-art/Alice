@@ -33,3 +33,4 @@ in the archived `PROGRESS.md` and phase reports (`docs/archive/`).
 - 2026-12-21 · `phase-3` · Sound fix: Test always plays, files prepared at start, `tools/soundcheck.py`. Phase 3 merged.
 - 2026-12-21 · `phase-4-mind` · Phase 4 planned (nothing built).
 - 2026-12-21 · `docs-lean-base` · Docs reorganised: `docs/index.md` + topic files; old docs archived.
+- 2026-12-22 · `polish-feel` · Movement, step 1: `tools/motiongen` and 12 takes; walking by clips (`gait.js`), Moves tab rows, `tools/walktest.py`, `tools/showtest.py`.

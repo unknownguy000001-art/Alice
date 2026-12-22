@@ -18,6 +18,10 @@ Rule: clips first, code second (`docs/conventions.md`). Clip files are never com
 - **The life layer** (built in round 2): the idle keeps playing at a frame rate that follows how much her body moves; eyes,
   head and upper body follow the cursor; glances, sway, a face per state, fidgets and emotes (`[life] liveliness` 0–2;
   0 = the old still mode where the idle stops on a frame).
+- **Walking** (`gait.js`): turn clip → start clip → walk loop. The start clip takes over 0.12 s before the turn's last footfall, in the
+  middle of its wind-up. Their travel and turn move her; in the loop she goes as fast as the foot on the ground goes back, and the loop
+  plays a little faster where that is slow (`EVEN`), so she neither slides nor surges. Very short walks, a jog and peeking: the loop alone,
+  slow at first. A stop take fits one moment of her stride only; elsewhere it is blended in and her feet slide for ~0.2 s.
 - Per-model measurements are taken from the clips when a model loads: walk speed (planted foot, no sliding), standing and
   sitting hip heights, hang reach, the floor gap of lying clips.
 - Code only places her: `ledge.js` (knuckles on edges, contact-anchored pull-ups and climb-downs), `legs.js` (seated legs
