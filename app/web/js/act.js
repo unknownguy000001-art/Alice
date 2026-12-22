@@ -28,7 +28,7 @@ function check(allowed, options, free = false) {
   for (const [k, v] of Object.entries(options || {})) {
     if (v === undefined || v === null || v === '') continue;
     if (!allowed.includes(k)) return { error: `unknown option "${k}" (${allowed.join(', ') || 'none'})` };
-    const want = free ? null : VALUES[k];
+    const want = free || allowed.includes('line') ? null : VALUES[k];       // (say: how is in her own words)
     if (!want) out[k] = String(v);
     else if (typeof want[0] === 'number') {
       const n = Number(v);

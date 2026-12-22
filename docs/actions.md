@@ -60,7 +60,7 @@ Options are always optional, except `surface`. Without them she picks for hersel
 | `fly` | flies around, or straight to a place | `to` |
 | `visit` | goes to the window you are using and sits on it | `seconds` |
 | `go_to` | goes to a surface her own way (jump, climb or fly) | `surface` |
-| `say` | says it in a speech bubble, over what she is doing | `text` (the English subtitle) with `ja` (what she speaks) and `how` (for the voice), or `line`: a line of that kind from `app/defaults/messages.json` |
+| `say` | says it in a speech bubble, over what she is doing | `text` (the subtitle) with `ja` (what she speaks) and `how` (English, for the voice), or `line`: a line of that kind from `app/defaults/messages.json` |
 | `look` | looks there for a moment, over what she is doing | `at`: you, cursor, left, right, up, down, a screen corner (top_right, bottom_left, top_center, ...), or a place as below; `seconds` (3) |
 
 - `to` and `surface` name a place: `floor`, `bar`, `active` (the focused window), a window's class (`firefox`; a part of it

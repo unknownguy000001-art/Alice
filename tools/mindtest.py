@@ -115,8 +115,8 @@ def the_tag(sp):
     check("every action of act.js is explained; she is told of all but a few that make no sense in a talk", set(sp['actions']) - {'say'} == set(tools.WHAT) and set(sp['actions']) - listed == {'say', 'rest', 'react', 'wake', 'climbdown'}, len(listed))
     R = lambda w: tools.read(sp, w)
     G = lambda w: ({**{k: v for k, v in R(w)[0].items() if k != 'face'}, 'say': ' '.join(x['en'] for x in R(w)[1])})
-    want = {'[greet, happy] Oh.': {'action': 'greet', 'mood': 'happy', 'say': 'Oh.'}, '[climb firefox, smug] Up.': {'action': 'climb', 'to': 'firefox', 'mood': 'happy', 'say': 'Up.'}, '[none, relaxed] Hm.': {'mood': 'relaxed', 'say': 'Hm.'},
-            '[go to bar | happy] x': {'action': 'go_to', 'to': 'bar', 'mood': 'happy', 'say': 'x'}, '(wave, embarrassed) H-hi.': {'action': 'greet', 'mood': 'surprised', 'say': 'H-hi.'}, '[stroll left] Come.': {'action': 'stroll', 'dir': 'left', 'say': 'Come.'},
+    want = {'[greet, happy] Oh.': {'action': 'greet', 'mood': 'happy', 'say': 'Oh.'}, '[climb firefox, smug] Up.': {'action': 'climb', 'to': 'firefox', 'mood': 'smug', 'say': 'Up.'}, '[none, relaxed] Hm.': {'mood': 'relaxed', 'say': 'Hm.'},
+            '[go to bar | happy] x': {'action': 'go_to', 'to': 'bar', 'mood': 'happy', 'say': 'x'}, '(wave, embarrassed) H-hi.': {'action': 'greet', 'mood': 'shy', 'say': 'H-hi.'}, '[stroll left] Come.': {'action': 'stroll', 'dir': 'left', 'say': 'Come.'},
             '[look up, sad] Hm.': {'action': 'look', 'at': 'up', 'mood': 'sad', 'say': 'Hm.'}, 'Just words.': {'say': 'Just words.'}, '[dance, sit, happy] Two.': {'action': 'dance', 'mood': 'happy', 'say': 'Two.'}}
     bad = {w: G(w) for w, g in want.items() if G(w) != g}
     check(f'{len(want)} ways to write a tag are understood', not bad, bad)

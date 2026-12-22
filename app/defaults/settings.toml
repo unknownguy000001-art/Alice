@@ -243,7 +243,7 @@ window_sit_drag = true    # drag her hips onto a window's top edge and hold a mo
 edge_hide_drag = true     # drag her to a screen side: she hides behind it and peeks out
 random_messages = true    # now and then a speech bubble while she is dragged, sits (on a window or the floor) or
                           # dances; the lines are in app/defaults/messages.json (edit freely)
-message_language = "en"   # "en" or "ja"
+message_language = "en"   # her subtitles: "en" or "ja" (she speaks Japanese)
 
 [mind]
 # Talking to her (Tray > Talk to her). Her character: app/defaults/personality.md, your own version of it goes to
@@ -258,6 +258,13 @@ talk_first = 2        # how often an hour she may start talking, at most (0: nev
 own_life = 0.5        # her own life: every few minutes her mind plans what she does next. 0 = off (she still moves by herself, without
                       # plans), 0.1 = calm (a plan every ~9 min), 1 = lively (every ~3 min). None while you are away
 
+[voice]
+# Her Japanese voice (docs/voice.md): needs tools/voice/setup.sh once and an NVIDIA card. Without it, or in the battery saver: subtitles only.
+# With it she makes no pops and chimes.
+on = true             # she speaks
+volume = 0.8          # how loud (0..1), under the mixer's own volume for her
+name = "ruby"         # which voice; listen to all six: ~/.local/share/alice/voices/index.html
+
 [panel]
 # The settings panel itself (Tray > Settings, or right-click her).
 theme = "dark"        # "dark" or "light"
@@ -271,10 +278,6 @@ enabled = true
 hud = false           # frame-rate readout above her
 log_mouse = false     # log every mouse move over her (tests only; noisy)
 jumps = false         # log every frame her hips jump (tests only)
-
-[voice]                       # parts/voice: she speaks Japanese, the subtitles are English
-on = true                     # false: subtitles only
-volume = 0.8                  # 0 to 1, on top of her stream in the mixer
 
 [corner]                      # parts/corner: her bed, desk, lamp and shelf
 show = "auto"                 # auto (an empty workspace, or while she uses it) | always | never

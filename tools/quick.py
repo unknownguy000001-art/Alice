@@ -499,6 +499,7 @@ def messages_to_host():
     known = compared(f, var) if var else set()
     if not known:
         raise CantCheck(f'messages: no on_message() in {path} that compares the type')
+    known |= set(re.findall(r"'(\w+)'", (re.search(r'^NAMES = \((.*)\)', read('app/alice/parts/__init__.py'), re.M) or [''])[0]))      # (a part hears its own name)
     for js in pages.values():
         for at, type_ in sent(js):
             if type_ not in known:

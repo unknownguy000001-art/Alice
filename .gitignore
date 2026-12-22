@@ -96,3 +96,10 @@ spike/godot/.godot/
 /tools/motiongen/weights/
 /tools/motiongen/src/
 /tools/motiongen/work/
+
+# --- Her voice (tools/voice/): its venv, model weights, downloaded sources and every sound it makes stay local ---
+/tools/voice/.venv/
+/tools/voice/weights/
+/tools/voice/src/
+/tools/voice/work/
+/tools/voice/voices/

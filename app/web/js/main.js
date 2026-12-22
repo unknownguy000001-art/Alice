@@ -40,7 +40,6 @@ G.springRules = null;                       // what a hanging part is, by its na
 G.talk = null;                              // speech bubbles (talk.js), made once the bubble element exists
 try { G.talk = new Talk(bubble, await (await fetch(new URL('app/defaults/messages.json', ROOT))).json()); }
 catch (e) { send('error', { where: 'messages.json', msg: String(e) }); G.talk = new Talk(bubble, {}); }
-G.talk.mind = () => (G.S.mind?.provider ?? 'off') !== 'off';
 
 G.springRules = await (await fetch(new URL('app/defaults/springs.json', ROOT))).json();
 G.LIFE = lifeProfile();

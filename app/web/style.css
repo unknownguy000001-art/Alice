@@ -6,10 +6,10 @@ canvas { position: fixed; left: 0; top: 0; display: block; will-change: transfor
 #bubble { position: fixed; left: 0; top: 0; font: italic 600 15px sans-serif; color: #fff; pointer-events: none;
           text-shadow: 0 0 3px #000, 0 0 6px #0008; white-space: pre; will-change: transform; }
 #bubble[hidden] { display: none; }
-/* a speech bubble (talk.js): white, rounded, dark text, wraps; the "z z z" keeps the plain style above */
-#bubble.speech { font: 600 14px/1.3 sans-serif; color: #2a2230; text-shadow: none; white-space: normal; max-width: 220px;
-                 background: #fffffff2; border: 1.5px solid #d9c9e6; border-radius: 12px; padding: 6px 10px;
-                 box-shadow: 0 2px 8px #0004; }
+/* her subtitle (talk.js): calm, light on dark, readable on any window, wraps in even lines; the "z z z" keeps the plain style above */
+#bubble.speech { font: 500 15px/1.4 sans-serif; color: #fff; text-shadow: none; white-space: normal; text-wrap: balance; text-align: center;
+                 max-width: 270px; background: #1d1826d9; border-radius: 14px; padding: 7px 14px; }
+#bubble.fades { opacity: 0; transition: opacity 0.26s ease-in; }
 /* sparkles (main.js sparkle()): float up and fade, transform/opacity only */
 .spark { position: fixed; left: 0; top: 0; pointer-events: none; opacity: 0; will-change: transform, opacity;
          text-shadow: 0 0 4px #fff, 0 0 8px #ffd6f5; animation: spark 1.4s ease-out forwards; }

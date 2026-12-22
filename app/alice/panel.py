@@ -73,8 +73,14 @@ def characters():
     return [('' if n == 0 else w.key, w.name if w.key == character.slug(w.name) else f'{w.name} ({w.key})') for n, w in enumerate(character.all_of_them().values())]
 
 
+def voices():
+    from .parts import voice
+    return voice.voices()
+
+
 VOICE = [('voice.on', 'Her voice', 'She speaks Japanese, with English subtitles.', {}),
          ('voice.volume', 'How loud', '', {'min': 0, 'max': 1, 'step': 0.05})]
+WHICH = ('voice.name', 'Which voice', 'Hear all six: open ~/.local/share/alice/voices/index.html', {'choices': voices()})
 PRANKS = ('control.pranks', 'Pranks', 'Now and then. Everything is put back.', {})
 CORNER = ('corner.show', 'Her corner', 'Bed, desk, lamp and shelf.', {'choices': [('auto', 'When she needs it'), ('always', 'Always'), ('never', 'Never')]})
 
@@ -213,7 +219,7 @@ TABS = [
         ('Apps she dances to', [('dance.apps', '', 'Names, or patterns such as firefox.*', {'kind': 'list', 'suggest': 'audio', 'hint': 'playing now'})]),
     ]),
     ('sound', 'Sound', 'Her own sounds: a stream called “Alice” in your mixer, where you can turn her down or mute her (she notices). None in Focus or in quiet hours.', [
-        ('Her voice', VOICE),
+        ('Her voice', [*VOICE, WHICH]),
         ('Her sounds', [('sound.on', 'Sounds', 'Off: she makes none (alarms and timers still ring, see below).', {}), MUTE,
                         ('sound.pack', 'Sound pack', 'Default: Kenney’s chimes. Others: your private packs in ~/.config/alice/sounds/ (voices and chimes; tools/make_sound_pack.py). Switches at once. Amitaro pack — Voice: Amitaro’s Voice Material Studio (https://amitaro.net/).', {'choices': sound.packs}),
                         ('sound.volume', 'Volume', 'Of all her sounds, under the mixer’s own volume for her.', {'min': 0, 'max': 1, 'step': 0.05, 'scale': 100, 'unit': '%'}),
