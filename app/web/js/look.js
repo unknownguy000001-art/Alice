@@ -5,6 +5,7 @@ import { big } from './stage.js';
 const glance = { at: 0, yaw: 0, pitch: 0, w: 0 };
 export const sway = { px: null, py: 0, vx: 0, vy: 0, a: 0, aV: 0 };
 // act.js: look at something for a moment: the cursor, you, a side of the screen, or a place her brain knows by name
+let spoke = false; const at0 = () => G.headAt && [G.headAt[0], G.headAt[1]];
 let gaze = null;                              // { point() -> [x, y] on the screen, until }
 export function lookThere(at, ms) {
   const side = { you: [0, 0], left: [-2, 0], right: [2, 0], up: [0, -1.2], down: [0, 0.9] }[at];
@@ -16,6 +17,7 @@ export function lookThere(at, ms) {
   const screen = () => [{ left: 0.08, center: 0.5, right: 0.92 }[corner[2]] * G.world.w,
     corner[1] === 'top' ? (G.world.top ?? 0) + 40 : corner[1] === 'bottom' ? G.world.h - 40 : G.world.h / 2];
   gaze = { until: performance.now() + ms, point: side ? () => [G.headAt[0] + side[0] * G.H, G.headAt[1] + side[1] * G.H] : corner ? screen : at === 'cursor' ? () => [G.cursor.x, G.cursor.y] : place };
+  if (at !== 'you') { gaze.back = 1400; G.anim.notice(); }            // (then back to you: did you see that?)
   G.lastActivity = performance.now(); G.sched.wake();
   return true;
 }
@@ -56,7 +58,9 @@ export function lookTarget(now) {
   const hl = G.hands.lookAt(now);                // your hand in hers: at it, at you, or (hmph) away
   const eager = { eyes: true, gain: G.follow.head, quick: G.follow.quick };       // (your cursor: her eyes at once, her head right after)
   if (hl) return hl.at ? { ...lookYawPitch(hl.at.x, hl.at.y), w: hl.w * live, ...eager } : { yaw: hl.yaw - (G.hands.away ? 0 : G.anim.yaw), pitch: hl.pitch, w: hl.w * live };
-  if (gaze && now > gaze.until) gaze = null;
+  if (gaze && now > gaze.until) gaze = gaze.back && at0() ? { until: now + gaze.back, point: at0 } : null;
+  if (spoke && !G.anim.talking && !G.anim.lips && !gaze) gaze = { until: now + 1800, point: at0 };             // a line said: a longer look at you
+  spoke = G.anim.talking || !!G.anim.lips;
   if (G.gait.leads !== null) return { yaw: 1.15 * G.gait.dir - G.anim.yaw, pitch: 0.04, w: live, leads: G.gait.leads };    // about to walk: where she is going
   let w = { held: 0.7, air: 0.5, fly: 0.5 }[G.body.state] ?? (G.body.walkDir ? 0.4 : G.brain.pose === 'stand' ? 1 : 0.9);
   if (G.anim.shot) w *= G.anim.shotName === 'gesture' || G.anim.shotName === 'emote' ? 0.25 : 0.4;   // the clip moves her head

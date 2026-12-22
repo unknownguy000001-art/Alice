@@ -23,7 +23,6 @@ import { measureWalk } from './gait.js';
 const smooth = (t) => t * t * (3 - 2 * t);
 // loops that change variant now and then
 const CYCLE = new Set(['idle', 'sit', 'sit_floor', 'lie', 'lean', 'held', 'float', 'dance', 'big', 'saver']);
-const FACE = ['happy', 'surprised', 'relaxed', 'angry', 'sad'];
 // fallback when a state has neither a clip nor a pose of its own
 const FALLBACK = { land_hard: 'land', gesture: null, sit_down: null, stand_up: null, floor_stand_up: null, floor_sit_down: null,
   fly: 'float', sleep_sit: 'sit_floor', sleep_lie: 'sit_floor', poke_annoyed: 'poke', emote: 'gesture', greet: null,
@@ -73,7 +72,10 @@ export class Animator {
     for (const b of Object.keys(vrm.humanoid.humanBones)) { const n = this.node(b); if (n) this.bones.push({ n, ...copies(n.quaternion) }); }
     this.hips = { n: this.node('hips'), ...copies(this.node('hips').position) };
     this.dead = null; this.deadBlend = true; this.frameDt = 0; this.gapNow = 0;
-    this.expr = { happy: [0, 0], surprised: [0, 0], relaxed: [0, 0], angry: [0, 0], sad: [0, 0], blink: [0, 0] };   // [current, target]
+    this.moods = {};                  // name -> { v, at }: what events put on her face (touch, landing, ...)
+    this.order = null;                // { name, v, at, until }: a mood somebody set (act.js set_mood); it wins over both others
+    this.lips = null;                 // { aa, ih, ou, ee, oh } while her voice sounds (parts/voice.js)
+    this.dart = { x: 0, y: 0, at: 0 }; this.lift = 0; this.liftTo = 0; this.liftAt = 0; this.blinkFor = 0.15;
     this.faceBase = {};               // per-state expression levels (face layer); moods add on top
     this.liveliness = 1;              // 0: old behaviour (the clip stops at rest); >0: clips keep playing and cycle
     this.cycleAt = 12;
@@ -313,7 +315,26 @@ export class Animator {
   get resting() { return this.scaleTarget === 0; }
 
   trigger(name) { return this.once(name); }
-  setExpression(name, v) { if (this.expr[name]) this.expr[name][1] = v; }
+  setExpression(name, v) {
+    const m = this.moods[name] ||= { v: 0, at: 0 };
+    if (v > m.v + 0.01) m.at = this.t;                  // (a pat says "happy" every frame: it began once)
+    m.v = v;
+  }
+  setMood(name, v = 0, seconds = Infinity) { this.order = name ? { name, v, at: this.t, until: this.t + seconds } : null; }
+  // something catches her attention: her brows go up for a moment
+  notice(much = 0.7) { this.liftTo = much; this.liftAt = this.t + 0.35; }
+  // The one face she shows: the mood that was set; else the newest event; else what goes with what she is doing. An event that begins
+  // well after the mood was set is something new and shows first (a pat during a sulk); what was still going on then does not.
+  get faceNow() {
+    if (this.eyesClosed > 0.5) return [null, 0];
+    if (this.order && this.t > this.order.until) this.order = null;
+    let e = null, b = [null, 0];
+    for (const n in this.moods) { const m = this.moods[n]; if (m.v > 0.02 && (!e || m.at > this.moods[e].at)) e = n; }
+    for (const n in this.faceBase) if (this.faceBase[n] > b[1]) b = [n, this.faceBase[n]];
+    const o = this.order;
+    if (o && (!e || this.moods[e].at < o.at + 1.6)) return [o.name, o.v];
+    return e && !(this.moods[e].v <= 0.3 && b[1] > this.moods[e].v) ? [e, this.moods[e].v] : b;       // (a trace of a smile gives way)
+  }
   // face layer: the expression levels that belong to what she is doing (moods add on top)
   setFace(levels) { this.faceBase = levels || {}; }
   closeEyes(v) { this.eyesClosed = v; }
@@ -321,8 +342,7 @@ export class Animator {
   // true while something is changing that needs smooth frames (the rest slow-down doesn't count:
   // it must not count as activity, or rest would undo itself)
   get busy() {
-    return this.fading || !!this.shot || this.talking || this.mouth > 0 || Math.abs(this.eyes - this.eyesClosed) > 0.01 ||
-      Object.entries(this.expr).some(([n, [c, t]]) => n !== 'blink' && Math.abs(c - Math.min(1, Math.max(t, this.faceBase[n] || 0))) > 0.01);
+    return this.fading || !!this.shot || this.talking || this.mouth > 0 || Math.abs(this.eyes - this.eyesClosed) > 0.01 || !!this.lips || !!this.vrm.face?.busy;
   }
   // a variant change in an idle loop is slow and needs no extra frames (it isn't 'fading')
   get fading() { return !!this.dead || this.layers.length > 1 && !(this.t < (this.cycleUntil || 0) && !this.shot); }
@@ -439,8 +459,11 @@ export class Animator {
     }
     const la = this.vrm.lookAt;
     if (la) {                                              // eyes (degrees): what the body didn't turn
-      la.yaw = clamp((L.ey * L.ew - y * Math.min(1, (bh + bs) / 2)) * 57.3 * be, -14, 14);
-      la.pitch = clamp(-(L.ep * L.ew - p * Math.min(1, bh)) * 57.3 * be, -12, 12);
+      // small darts, as eyes make them while they rest on something
+      const D = this.dart, awake = this.eyesClosed < 0.5 && this.liveliness > 0;
+      if (this.t > D.at) { D.x = awake ? (Math.random() * 2 - 1) * 1.8 : 0; D.y = awake ? (Math.random() * 2 - 1) * 1 : 0; D.at = this.t + 0.5 + Math.random() * 2.2; }
+      la.yaw = clamp((L.ey * L.ew - y * Math.min(1, (bh + bs) / 2)) * 57.3 * be + D.x, -14, 14);
+      la.pitch = clamp(-(L.ep * L.ew - p * Math.min(1, bh)) * 57.3 * be + D.y, -12, 12);
     }
 
     // body yaw
@@ -474,35 +497,36 @@ export class Animator {
     // eyes closed for sleep: eased, blinks off
     this.eyes += (this.eyesClosed - this.eyes) * Math.min(1, dt * 2);
     if (Math.abs(this.eyes - this.eyesClosed) < 0.01) this.eyes = this.eyesClosed;
+    const F = this.vrm.face, [name, level] = this.faceNow;
     if (this.eyesClosed > 0.5) { this.blinkT = -1; }
     else {
-      if (this.blinkT < 0) { this.blinkAt -= dt; if (this.blinkAt <= 0) this.blinkT = 0; }
+      if (this.blinkT < 0) { this.blinkAt -= dt; if (this.blinkAt <= 0) { this.blinkT = 0; this.blinkFor = F?.slow && Math.random() < 0.4 ? 0.6 : 0.15; } }     // (content or tired: now and then a slow one)
       if (this.blinkT >= 0) {
         this.blinkT += dt;
-        if (this.blinkT > 0.115) {
+        if (this.blinkT > this.blinkFor) {
           this.blinkT = -1;
           this.blinkAt = 2.5 + Math.random() * 4 - (Math.random() < 0.15 ? 2.3 : 0);   // sometimes a double blink
         }
       }
     }
-    const b = this.blinkT >= 0 ? Math.max(0, 1 - Math.abs(this.blinkT - 0.055) / 0.055) : 0;   // 0.11 s
-    this.expr.blink[0] = this.expr.blink[1] = Math.max(b, this.eyes, this.extra.tired * 0.45);
+    const d = this.blinkFor, b = this.blinkT >= 0 ? clamp(Math.min(this.blinkT / (d * 0.35), (d - this.blinkT) / (d * 0.45)), 0, 1) : 0;
+    // her mouth: her voice moves it (lips); a line without a voice opens and closes it at a syllable pace (Mate Engine's Speak layer)
     const em = this.vrm.expressionManager;
-    // mouth while a speech bubble types out (Mate Engine's Speak layer): open and close at a syllable pace
-    const m = this.talking ? 0.12 + 0.5 * Math.abs(Math.sin(this.t * 10.5)) * (0.65 + 0.35 * Math.sin(this.t * 3.3)) : 0;
+    const m = this.talking && !this.lips ? 0.12 + 0.5 * Math.abs(Math.sin(this.t * 10.5)) * (0.65 + 0.35 * Math.sin(this.t * 3.3)) : 0;
     this.mouth = (this.mouth || 0) + (m - (this.mouth || 0)) * Math.min(1, dt * 20);
     if (this.mouth < 0.005) this.mouth = 0;
-    if (em && (this.mouth || this._mouthOn)) {
-      em.setValue('aa', this.mouth * 0.75); em.setValue('oh', this.mouth * 0.35 * (0.5 + 0.5 * Math.sin(this.t * 4.1)));
-      this._mouthOn = this.mouth > 0;
+    const speaks = !!this.lips || this.mouth > 0;
+    if (em && (speaks || this._mouthOn)) {
+      const l = this.lips || { aa: this.mouth * 0.75, oh: this.mouth * 0.35 * (0.5 + 0.5 * Math.sin(this.t * 4.1)) };
+      for (const v of ['aa', 'ih', 'ou', 'ee', 'oh']) em.setValue(v, clamp(l[v] || 0, 0, 1));
+      this._mouthOn = speaks;
     }
-    for (const [name, v] of Object.entries(this.expr)) {
-      if (name !== 'blink') {
-        const target = Math.min(1, Math.max(v[1], this.faceBase[name] || 0));
-        v[0] += (target - v[0]) * Math.min(1, dt * 6); if (Math.abs(target - v[0]) < 0.01) v[0] = target;
-      }
-      em?.setValue(name, v[0]);
-    }
+    // her brows: up for a moment when she notices something, and now and then with a word
+    if (speaks && this.t > this.liftAt + 0.3) { this.liftTo = 0.25 + Math.random() * 0.5; this.liftAt = this.t + 0.2 + Math.random() * 0.5; if (Math.random() < 0.4) this.liftTo = 0; }
+    if (this.t > this.liftAt) this.liftTo = 0;
+    this.lift += (this.liftTo - this.lift) * Math.min(1, dt * 12);
+    const la = this.vrm.lookAt;
+    F?.update(dt, { name, level, blink: Math.max(b, this.eyes, this.extra.tired * 0.35), lips: speaks, brow: this.lift, look: { x: (la?.yaw || 0) / 14, y: (la?.pitch || 0) / 12 } });
   }
 
   // Measure the loaded clips on this model (metres, model space):

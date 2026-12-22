@@ -8,7 +8,7 @@ from . import settings as cfg
 DEFAULTS = os.path.join(cfg.ROOT, 'app', 'defaults', 'reactions.toml')
 EVENTS = {'app', 'opened', 'closed', 'workspace', 'switching', 'long', 'away', 'charger', 'battery', 'heat', 'time', 'media', 'song', 'notification',
           'muted', 'volume'}
-MOODS = {'happy', 'surprised', 'relaxed', 'angry', 'sad', 'tired'}
+MOODS = {'happy', 'smug', 'teasing', 'pout', 'angry', 'shy', 'love', 'surprised', 'shocked', 'worried', 'sad', 'crying', 'bored', 'sleepy', 'relaxed', 'tired'}
 ACTIONS = {'gesture': 'gesture', 'emote': 'emote', 'greet': 'greet', 'react': 'poke', 'dance': 'dance'}     # clip action: its state
 LOOKS = {'window', 'notification', 'you', 'cursor', 'left', 'right', 'up', 'down'}
 NUMBERS = {'mood_seconds': (0.5, 60), 'mood_level': (0, 1), 'look_seconds': (0.5, 30), 'cooldown': (0, 86400), 'keep': (0, 86400), 'then_after': (0.5, 30)}
