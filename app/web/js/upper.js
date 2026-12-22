@@ -13,9 +13,15 @@
 import * as THREE from 'three';
 import { twoBone, poseFingers, ARM } from './ik.js';
 
+// (shares of her height) how thick a forearm and a hand are; how far they may go into cloth that swings (springs.js: they push it aside);
+// air between a hand that reaches and her; how fast a hand that reaches may move, heights a second
+const THICK = { arm: 0.013, hand: 0.009 }, GIVES = 0.014, AIR = 0.012, FASTEST = 1.5;
+
 const SIDES = ['left', 'right'];
 const _w = new THREE.Vector3(), _k = new THREE.Vector3(), _t = new THREE.Vector3(), _s = new THREE.Vector3(), _hint = new THREE.Vector3(),
-  _u0 = new THREE.Quaternion(), _l0 = new THREE.Quaternion(), _h0 = new THREE.Quaternion(), _q = new THREE.Quaternion(), _I = new THREE.Quaternion();
+  _u0 = new THREE.Quaternion(), _l0 = new THREE.Quaternion(), _h0 = new THREE.Quaternion(), _q = new THREE.Quaternion(), _I = new THREE.Quaternion(), _s0 = new THREE.Vector3();
+const _S = new THREE.Vector3(), _E = new THREE.Vector3(), _W = new THREE.Vector3(), _K = new THREE.Vector3(), _E2 = new THREE.Vector3(), _W2 = new THREE.Vector3(), _p = new THREE.Vector3(), _need = new THREE.Vector3(), _pole = new THREE.Vector3(),
+  _d = new THREE.Vector3(), _h = new THREE.Vector3(), _hq = new THREE.Quaternion(), _u = new THREE.Vector3(), _rq = new THREE.Quaternion(), _g = new THREE.Vector3();
 
 // critically damped spring toward `to`: [value, velocity] after dt
 export function damp(x, v, to, k, dt) {
@@ -28,7 +34,8 @@ export class UpperBody {
   constructor() {
     this.allowed = true;
     this.arms = {};
-    for (const s of SIDES) this.arms[s] = { on: false, w: 0, v: 0, goal: new THREE.Vector3(), at: new THREE.Vector3(), vel: new THREE.Vector3(), curl: 0, curlTo: 0, follow: 14, miss: 0, fresh: true };
+    for (const s of SIDES) this.arms[s] = { on: false, w: 0, v: 0, goal: new THREE.Vector3(), at: new THREE.Vector3(), vel: new THREE.Vector3(), curl: 0, curlTo: 0, follow: 14, miss: 0, fresh: true, push: new THREE.Vector3(), pushV: new THREE.Vector3(), pole: new THREE.Vector3(), poleV: new THREE.Vector3() };
+    this.guarded = true;                                      // (off: to compare, test:springs before)
     this.bend = { x: 0, y: 0, z: 0 }; this.bendV = { x: 0, y: 0, z: 0 }; this.bendTo = { x: 0, y: 0, z: 0 };
   }
 
@@ -84,7 +91,10 @@ export class UpperBody {
       if (!u || !l || !hand || !k) continue;
       // the hand moves to its goal on a spring of its own (from where the clip has it), so a jumping goal never snaps
       if (a.fresh) { k.getWorldPosition(a.at); a.vel.set(0, 0, 0); a.fresh = false; }
+      _s0.copy(a.at);
       for (const ax of ['x', 'y', 'z']) [a.at[ax], a.vel[ax]] = damp(a.at[ax], a.vel[ax], a.goal[ax], a.follow, dt);
+      const most = FASTEST * av.height * dt, went = _w.subVectors(a.at, _s0).length();
+      if (this.guarded && went > most) { a.at.copy(_s0).addScaledVector(_w, most / went); a.vel.clampLength(0, FASTEST * av.height); }     // (a cursor that races about)
       [a.curl] = damp(a.curl, 0, a.curlTo, 10, dt);
       const w = a.w * a.w * (3 - 2 * a.w);
       _u0.copy(u.quaternion); _l0.copy(l.quaternion); _h0.copy(hand.quaternion);
@@ -101,6 +111,69 @@ export class UpperBody {
       }
       poseFingers(h, s, a.curl, w, av.vrm.meta?.metaVersion === '0');
       u.updateMatrixWorld(true);
+    }
+  }
+
+  // where the elbow is with the wrist at w: a, b: upper arm, forearm; hint: the way it bends
+  elbow(out, s, w, a, b, hint) {
+    _d.subVectors(w, s); const l = _d.length() || 1e-6, d = Math.max(Math.abs(a - b) * 1.01 + 1e-4, Math.min(l, (a + b) * 0.995)); _d.divideScalar(l);
+    _h.copy(hint).addScaledVector(_d, -hint.dot(_d)); if (_h.lengthSq() < 1e-9) _h.set(0, -1, 0).addScaledVector(_d, _d.y); _h.normalize();
+    const c = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
+    return out.copy(s).addScaledVector(_d, a * c).addScaledVector(_h, a * Math.sqrt(1 - c * c));
+  }
+
+  // Can that hand go to a point on the screen (goal, world; its z may change: toward you, in front of her) without crossing her body?
+  // Her arm is long enough, it is not far over on her other side or behind her, and her forearm finds a way round her.
+  canReach(av, side, goal) {
+    const sh = av.shell, H = av.height; if (!sh?.ok || !this.guarded) return true;
+    const L = this.shoulder(av, side, _S); if (!L) return false;
+    sh.update();
+    for (let i = 0; i < 10; i++) { const d = sh.depth(goal, (THICK.hand + AIR) * H); if (d <= 0) break; goal.z += Math.max(d, 0.004 * H); }
+    if (_S.distanceTo(goal) > L * 1.03) return false;
+    const p = sh.upper, sx = side === 'left' ? 1 : -1; _g.copy(goal).applyMatrix4(p.to);
+    const own = (_g.x - p.x) * sx, front = _g.z - p.cz[sh.row(p, _g.y)];
+    if (own < -0.05 * H || (front < -0.02 * H && own < 0.13 * H)) return false;
+    // her forearm, with her elbow out
+    const h = av.vrm.humanoid, [u, l, e] = ARM[side].map((b) => h.getNormalizedBoneNode(b)), k = u.getWorldScale(_s).x, a = l.position.length() * k, b = e.position.length() * k, hand = L - a - b;
+    for (const [x, y, z] of [[0.5, -1, -0.35], [1, -0.7, -0.2], [1, -0.2, 0]]) {
+      _pole.set(x * sx, y, z).applyQuaternion(av.root.quaternion);
+      _W2.copy(goal).addScaledVector(_p.subVectors(_S, goal).normalize(), hand); this.elbow(_E2, _S, _W2, a, b, _pole);
+      let deep = 0; for (const f of [0.35, 0.65, 0.95]) deep = Math.max(deep, sh.depth(_p.lerpVectors(_E2, _W2, f), THICK.arm * H, GIVES * H));
+      if (deep < 0.015 * H) return true;
+    }
+    return false;
+  }
+
+  // Last, over whatever posed her arms (a clip, turning toward the cursor, holding hands, the start of a drag): a forearm or hand that
+  // is in her body goes out of it, its elbow outward; into cloth only as far as that gives way. on: false lets go again, gently.
+  guard(dt, av, on) {
+    const sh = av.shell, h = av.vrm.humanoid, H = av.height; if (!sh?.ok) return;
+    on &&= this.guarded;
+    if (!on && SIDES.every((s) => this.arms[s].push.lengthSq() < 1e-8 && this.arms[s].pole.lengthSq() < 1e-8)) return;
+    av.root.updateMatrixWorld(true); sh.update(); _rq.copy(av.root.quaternion);
+    for (const s of SIDES) {
+      const arm = this.arms[s], [u, l, hand] = ARM[s].map((b) => h.getNormalizedBoneNode(b)), k = this.knuckle(av, s); if (!u || !l || !hand || !k) continue;
+      u.getWorldPosition(_S); l.getWorldPosition(_E); hand.getWorldPosition(_W); k.getWorldPosition(_K); _K.sub(_W); hand.getWorldQuaternion(_hq);
+      const a = _S.distanceTo(_E), b = _E.distanceTo(_W); if (a < 1e-4 || b < 1e-4) continue;
+      _d.subVectors(_W, _S).normalize(); const bend = _hint.subVectors(_E, _S).addScaledVector(_d, -_hint.dot(_d)); if (bend.lengthSq() < 1e-7) bend.set(s === 'left' ? 0.5 : -0.5, -0.4, -0.6).applyQuaternion(_rq); bend.normalize();
+      _need.set(0, 0, 0); _pole.set(0, 0, 0);
+      if (on) for (let i = 0; i < 5; i++) {
+        _W2.copy(_W).add(_need); this.elbow(_E2, _S, _W2, a, b, _t.copy(bend).add(_pole));
+        let deep = 0, at = 0; _u.set(0, 0, 0);
+        for (const f of [0.3, 0.55, 0.8, 1, 1.5, 2, 2.8]) {
+          if (f <= 1) _p.lerpVectors(_E2, _W2, f); else _p.copy(_W2).addScaledVector(_K, f - 1);
+          const d = sh.depth(_p, (f <= 1 ? THICK.arm : THICK.hand) * H, GIVES * H); if (d > deep) { deep = d; at = f; _u.copy(sh.out); }
+        }
+        if (deep < 0.0005 * H) break;
+        _need.addScaledVector(_u, deep * (at < 1 ? 0.6 : 1)); if (at < 1) _pole.addScaledVector(_u, Math.min(1.5, deep / (0.05 * H)) * (1.2 - at));
+      }
+      // (in her own frame, on a spring: it comes and goes without a jump)
+      _rq.invert(); _need.applyQuaternion(_rq); _pole.applyQuaternion(_rq); _rq.invert();
+      const kp = _need.lengthSq() > arm.push.lengthSq() ? 90 : 14;                       // out quickly, back slowly
+      for (const ax of ['x', 'y', 'z']) { [arm.push[ax], arm.pushV[ax]] = damp(arm.push[ax], arm.pushV[ax], _need[ax], kp, dt); [arm.pole[ax], arm.poleV[ax]] = damp(arm.pole[ax], arm.poleV[ax], _pole[ax], 24, dt); }
+      if (arm.push.lengthSq() < 1e-8 && arm.pole.lengthSq() < 1e-6) continue;
+      twoBone(h, ARM[s], _W2.copy(arm.push).applyQuaternion(_rq).add(_W), _t.copy(arm.pole).applyQuaternion(_rq).add(bend), 1);
+      hand.quaternion.copy(l.getWorldQuaternion(_q).invert().multiply(_hq)); hand.updateMatrixWorld(true);         // (her hand stays turned as it was)
     }
   }
 }

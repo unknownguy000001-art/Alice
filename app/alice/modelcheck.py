@@ -37,11 +37,28 @@ def kind_of(name):
     return 'other' if any(len(x) > 2 and not r['noise'].search(x) for x in w.split(' ')) else None
 
 
-def springs(j):
-    """({kind: how many spring bones}, how many colliders)"""
+def names_path(model):
+    """the list of one model's joints whose names say nothing (tools/hairjoints.py)"""
+    return os.path.join(cfg.ROOT, 'app', 'defaults', 'springs', os.path.splitext(os.path.basename(model))[0] + '.json')
+
+
+def own_names(model):
+    """{joint: its kind} from that list; {} if there is none"""
+    try:
+        with open(names_path(model)) as f:
+            return {n: k for k, ns in json.load(f)['joints'].items() for n in ns}
+    except FileNotFoundError:
+        return {}
+
+
+def spring_groups(j):
+    """{spring bone: its group's name} (the last group that has it)"""
+    return _groups(j)[0]
+
+
+def _groups(j):
     ext, nodes = j.get('extensions', {}), j.get('nodes', [])
-    parent = {c: i for i, n in enumerate(nodes) for c in n.get('children', [])}
-    group = {}                                     # spring bone -> its group's name (the last group that has it)
+    group = {}
     if 'VRMC_vrm' in ext:
         sb = ext.get('VRMC_springBone') or {}
         for s in sb.get('springs', []):
@@ -57,12 +74,20 @@ def springs(j):
                 group[b] = g.get('comment', '')
                 todo += nodes[b].get('children', [])
         colliders = sum(len(g.get('colliders', [])) for g in sa.get('colliderGroups', []))
-    kinds = {}
+    return group, colliders
+
+
+def springs(j, own=None):
+    """({kind: how many spring bones}, how many colliders). own: own_names() of the model"""
+    nodes = j.get('nodes', [])
+    parent = {c: i for i, n in enumerate(nodes) for c in n.get('children', [])}
+    group, colliders = _groups(j)
+    kinds, own = {}, own or {}
 
     def kind(b):
         if b not in kinds:
             p = parent.get(b)
-            kinds[b] = kind_of(nodes[b].get('name')) or (kind(p) if p in group else kind_of(group[b])) or 'other'
+            kinds[b] = own.get(nodes[b].get('name')) or kind_of(nodes[b].get('name')) or (kind(p) if p in group else kind_of(group[b])) or 'other'
         return kinds[b]
     count = {}
     for b in group:
@@ -80,9 +105,9 @@ def expressions(j):
     return {(g.get('presetName') or '').lower() for g in gs if g.get('binds') or g.get('materialValues')}
 
 
-def check(j, tris):
+def check(j, tris, own=None):
     """{'level': the worst one, 'rows': [{what, value, level, text}]}; text only where something is missing"""
-    ex, (kinds, colliders) = expressions(j), springs(j)
+    ex, (kinds, colliders) = expressions(j), springs(j, own)
     R, rows = rules(), []
 
     def row(what, value, level='green', text=''):

@@ -2,11 +2,12 @@
 // turn, walk, stop, stand, jump, land, stand; at several frame rates, by the clock of the movement, not the real one.
 import * as THREE from 'three';
 
-const T = { turn: 1.5, walk: 2, stop: 4, back: 4.6, jump: 6.5, end: 9.5 };
+const TIMES = { turn: 1.5, walk: 2, stop: 4, back: 4.6, jump: 6.5, end: 9.5 }, T = TIMES;
 const ease = (t, a, b) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
 
 // her place (metres), turn and pose at time t
-function pose(av, t, at) {
+// (T.turn2: when she turns back; else right after the stop)
+export function pose(av, t, at, T = TIMES) {
   const h = av.vrm.humanoid, s = av.height / 1.5, set = (b, x, y, z) => h.getNormalizedBoneNode(b)?.rotation.set(x, y, z);
   const f = av.vrm.meta?.metaVersion === '0' ? 1 : -1;                                    // (which way a leg swings)
   const go = ease(t, T.walk, T.walk + 0.4) * (1 - ease(t, T.stop, T.stop + 0.25)), ph = t * 2 * Math.PI * 0.95;
@@ -14,7 +15,7 @@ function pose(av, t, at) {
   let x = 0; for (let u = T.walk; u < Math.min(t, T.stop + 0.25); u += 1 / 288) x += 0.9 * s / 288 * ease(u, T.walk, T.walk + 0.4) * (1 - ease(u, T.stop, T.stop + 0.25));
   const crouch = ease(t, T.jump - 0.25, T.jump - 0.05) * (1 - ease(t, T.jump - 0.05, T.jump + 0.05)) + 0.7 * ease(t, T.jump + 0.36, T.jump + 0.42) * (1 - ease(t, T.jump + 0.42, T.jump + 0.8));
   const j = Math.max(0, Math.min(0.4, t - T.jump)), y = (4.2 * j - 10.5 * j * j) * s;
-  av.root.position.set(at.x + x, at.y + y, at.z); av.root.rotation.set(0, 1.1 * ease(t, T.turn, T.walk) * (1 - ease(t, T.stop, T.back)), 0);
+  av.root.position.set(at.x + x, at.y + y, at.z); av.root.rotation.set(0, 1.1 * ease(t, T.turn, T.walk) * (1 - ease(t, T.turn2 ?? T.stop, T.back)), 0);
   const sw = 0.45 * go * Math.sin(ph), knee = (v) => 0.75 * go * Math.max(0, v);
   set('leftUpperLeg', f * (sw + crouch * 0.6), 0, 0); set('rightUpperLeg', f * (-sw + crouch * 0.6), 0, 0);
   set('leftLowerLeg', -f * (knee(Math.cos(ph)) + crouch * 1.1), 0, 0); set('rightLowerLeg', -f * (knee(-Math.cos(ph)) + crouch * 1.1), 0, 0);

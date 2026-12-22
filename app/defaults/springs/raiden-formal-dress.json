@@ -1,0 +1,10 @@
+{
+  "_comment": "Joints of raiden-formal-dress.vrm whose names do not say what they are; found by their place on the head (tools/hairjoints.py). What hangs on a listed joint is the same.",
+  "joints": {
+    "hair": [
+      "296.joint_?_0_1",
+      "320.joint_migi_1_0_1",
+      "329.joint_hidari__0_1"
+    ]
+  }
+}

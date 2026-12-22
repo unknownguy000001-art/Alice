@@ -209,12 +209,16 @@ function comeBack() {
   send('evt', { kind: 'back', at: [Math.round(body.x), Math.round(body.y)], state: body.state, platform: b.platform });
 }
 
+// joints of this model whose names don't say what they are (app/defaults/springs/<file>.json, made by tools/hairjoints.py)
+async function springNames(url) {
+  try { const j = await (await fetch(new URL(`app/defaults/springs/${url.split('/').pop().replace(/\.vrm$/i, '')}.json`, ROOT))).json(); return new Map(Object.entries(j.joints).flatMap(([k, ns]) => ns.map((n) => [n, k]))); } catch { return new Map(); }
+}
 async function setModel(url) {
   const returns = !!back;
   const next = await loadAvatar(url);
   if (av) { anim?.dispose(); disposeAvatar(av.vrm); }
-  av = next; av.springs = new Springs(av.vrm, springRules, av.height);
-  av.info.springs = av.springs.count();
+  av = next; av.springs = new Springs(av.vrm, springRules, av.height, await springNames(url));
+  av.shell = av.springs.shell; av.info.springs = av.springs.count();
   anim = new Animator(av.vrm, (k, d) => send('evt', { kind: k, ...d }));
   anim.onInterrupt = (d) => { if (S.debug?.jumps) cutLog = { ...d, px: 0, bone: null, at: 0, t: 0 }; };
   anim.force('fly', S.avatar.fly_clip);
@@ -598,7 +602,7 @@ function callYou(what, first) {
   act.do('look', { at: 'you', seconds: 3 }, 'you');
   mood(what === 'focus_back' || what === 'focus_done' ? 'happy' : 'surprised', 0.7, 2500, 0);
 }
-on('cursor', (m) => { cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
+on('cursor', (m) => { if (!armBench) cursor = { x: m.x, y: m.y, t: cursor ? performance.now() : -1e9 }; });   // the first report isn't a move
 on('settings', async (m) => { await applySettings(m.settings, m.model); panel.settings(); });
 // next: the settings; on top of them what you are changing on the panel right now (a preview: nothing is saved yet)
 async function applySettings(next, model = boot.model) {
@@ -665,6 +669,9 @@ on('command', (m) => {
 //   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
 //   springs today|new      hair and clothes as before 2026-12-22, or as now (to compare)
 //   springs bench         springbench.js: the same movement at 16, 36, 72, 144 frames per second ('springs' event)
+//   springs hang          hangbench.js: how far her long strands hang from straight down once she is still ('hang' event and a picture)
+//   arms [LABEL PHASE ..]  armbench.js: a made-up cursor round her, how deep her hands and forearms go into her ('arms' event and a picture)
+//   springs before|after   her hair and her hands as before the fixes of 2026-12-22's second round, or as now (to compare)
 //   ui NAME     where that part of the settings panel is (a 'ui' event; panel.js probe)
 //   set KEY V    change a setting as the panel does (V: JSON)
 //   hold S      her brain does nothing for S seconds (she stays where she is: a hang goes on)
@@ -720,9 +727,13 @@ function testCommand([cmd, a, b, ...more]) {
   if (cmd === 'springs') {
     if (a === 'bench') import('./springbench.js').then((m) => { send('evt', { kind: 'springs', ...m.bench(av, PPM, b) }); prevRoot.copy(av.root.position); hairOf = null; })
       .catch((e) => send('error', { where: 'springbench', msg: String(e?.stack || e) }));
+    else if (a === 'hang') import('./hangbench.js').then((m) => { const { img, ...r } = m.hang(av, b || ''); send('evt', { kind: 'hang', ...r }); send('picture', { data: img }); prevRoot.copy(av.root.position); hairOf = null; })
+      .catch((e) => send('error', { where: 'hangbench', msg: String(e?.stack || e) }));
+    else if (a === 'before' || a === 'after') { av.springs.setBefore(a === 'before'); upper.guarded = a === 'after'; }
     else av.springs.setToday(a === 'today');
     lastActivity = performance.now(); return;
   }
+  if (cmd === 'arms') { armTest(a || '', [b, ...more].filter(Boolean)).catch((e) => send('error', { where: 'armbench', msg: String(e?.stack || e) })); lastActivity = performance.now(); return; }
   if (cmd === 'hold') { brain.abort('test'); brain.holdUntil = performance.now() + (+a || 0) * 1000; return; }
   const x = +a, y = +b;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -1070,7 +1081,17 @@ function checkGrip() {
 }
 
 // The tests' trace (tools/walktest.py): her walking, frame by frame, sent in parts.
-let slow = 1, trace = null, strip = null;
+let slow = 1, trace = null, strip = null, armBench = null;
+// test:arms: her hands and a made-up cursor (armbench.js)
+async function armTest(label, phases) {
+  const { ArmBench } = await import('./armbench.js'), mouse = (type, x, y) => canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }));
+  const was = { S, look: LIFE.look_at_cursor }, x0 = body.x, floor = world.h; let last = [0, 0];
+  armBench = new ArmBench({ av, H, ppm: PPM, chest: () => [hipsAt[0], hipsAt[1] - H * 0.16], head: () => headAt, hand: (s) => hands.knucklePx(s),
+    cursor: (x, y) => { last = [x, y]; cursor = { x, y, t: performance.now() }; mouse('mousemove', x, y); }, press: (x, y) => { last = [x, y]; mouse('mousedown', x, y); if (press) press.t -= 1000; }, release: () => mouse('mouseup', ...last), clip: () => anim.shotName || `${anim.loopName} ${hands.active ? hands.state : ''}`,
+    only: (look, hold, pats) => { LIFE.look_at_cursor = look; S = { ...was.S, interact: { ...was.S.interact, hand_holding: hold, head_pat: pats, shy_hover: pats, window_sit_drag: false, edge_hide_drag: false, random_messages: false } }; },
+    settle: () => { if (hands.active) hands.letGo(null); cursor = null; mouseAt = null; hovering = false; hoverReactAt = 0; brain.holdUntil = performance.now() + 60000; if (body.state !== 'ground') { body.place(x0, floor); body.state = 'ground'; body.platform = 'floor'; } },
+    done: (res, img) => { S = was.S; LIFE.look_at_cursor = was.look; armBench = null; cursor = null; send('evt', { kind: 'arms', model: av.info?.name, res }); send('picture', { data: img }); } }, label, phases);
+}
 function stripStep(dt, cx, cy) {
   const s = strip, w = Math.round(H * 1.1), hh = Math.round(H * 1.25), cols = 10, k = canvas.width / CW;
   s.t += dt; if (s.t < s.i * s.every) return;
@@ -1233,6 +1254,8 @@ function frame(now) {
   // her arms and spine, where something asks for them (holding hands); not while she hangs, climbs, flies, falls
   upper.allowed = body.state === 'ground' && !brain.asleep && !big.on;
   upper.update(dt, av, anim);
+  // no forearm or hand in her own body, whoever posed them (not where ledge.js or a seat has her hands)
+  upper.guard(dt, av, ['ground', 'held', 'air', 'fly'].includes(body.state) && !brain.seat && !body.snap && !brain.asleep && !['lean', 'peek'].includes(brain.pose));
   ledge.handsIK();
   av.blush?.update(dt, now);
   const lies = drapeOn();
@@ -1240,6 +1263,7 @@ function frame(now) {
   av.vrm.update(Math.min(dt, 1 / 30));
   springStep(dt, walking);
   av.root.updateMatrixWorld(true);
+  armBench?.step(dt);
   if (ledge.wH > 0.99 && body.state === 'hang') checkGrip();
   if (S.debug?.jumps && lies) { const [d, n] = av.drape.inside(lies); stats.drape = [Math.round(d * PPM), n]; } else stats.drape = null;
 

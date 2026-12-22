@@ -64,7 +64,7 @@ def film(model, how, half):
 
 
 @contextlib.contextmanager
-def her(model, d, **more):
+def her(model, d, idle='', **more):
     log, st, unit = os.path.join(d, 'alice.jsonl'), os.path.join(d, 'settings.toml'), f'alice-sp-{os.getpid()}-{re.sub(chr(92) + "W+", "", os.path.basename(d))[-14:]}'
     if os.path.exists(log):
         os.remove(log)
@@ -72,6 +72,7 @@ def her(model, d, **more):
     for k, v in {'wander': 'false', 'hotkey': '""', 'intro': 'false', 'model': f'"{model}"', 'random_messages': 'false', 'hand_holding': 'false', 'night_start': '0', 'night_end': '0', 'height': '158',
                  'sleep_after_idle': '0', 'look_at_cursor': 'false', 'glances': 'false', 'walk': '"Walk (Mate Engine)"', **more}.items():
         txt = re.sub(rf'(?m)^{k} = [^#\n]*', f'{k} = {v} ', txt)
+    txt = re.sub(r'(?m)^idle = ""', f'idle = "{idle}"', txt)          # (which idle she stands in; else one by chance)
     with open(st, 'w') as f:
         f.write(txt)
     run(['systemd-run', '--user', '--collect', '--quiet', f'--unit={unit}', *IGPU, f'--setenv=ALICE_LOG={log}', f'--setenv=ALICE_SETTINGS={st}', f'--setenv=ALICE_UNIT={unit}',
@@ -136,7 +137,7 @@ def main():
             if e.get('type') == 'error' or 'kinds' not in e:
                 check('measured', False, str(e.get('msg') or e.get('error'))[:300]); continue
             print('   ', e['count'] or 'no springs', '| capsules, px:', e['body'], '| pairs and largest:', e['pairs'])
-            with_name = modelcheck.springs(cfg.vrm_json(os.path.join(ROOT, model))[0])[0]
+            with_name = modelcheck.springs(cfg.vrm_json(os.path.join(ROOT, model))[0], modelcheck.own_names(model))[0]
             check('the model check counts the same', with_name == e['count'], '' if with_name == e['count'] else f'{with_name}')
             for k, r in e['kinds'].items():
                 n, t = r['new'], r['today']

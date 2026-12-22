@@ -2,6 +2,8 @@
 //
 //   off -> notice   the cursor comes near one of her hands (not rushing past): she looks at it and smiles
 //       -> reach    the hand goes to meet it, open
+//       -> watch    she can't get there without crossing her own body, or it is too far: she only looks; within reach
+//                   again she takes it up again
 //       -> hold     it is there: her fingers close round it, a blush, sometimes a line. Moved slowly, she walks along
 //                   (standing); kept still, she gently swings your hands; pulled away fast or out of reach, she lets
 //                   go with a small wave or a pout.
@@ -25,6 +27,7 @@ export class HandHold {
     this.near = 0; this.armed = true; this.coolUntil = 0;
     this.p = null; this.vx = 0; this.vy = 0; this.still = 0; this.swing = 0; this.far = 0; this.gap = null;
     this.away = null; this.walk = 0; this.glanceAt = 0; this.toYou = false;
+    this.bad = 0; this.good = 0; this.last = null;             // seconds your hand has been out of her reach / within it; her hand's last goal
   }
 
   get active() { return this.state !== 'off'; }
@@ -32,7 +35,7 @@ export class HandHold {
   // the brain waits (her task keeps its place) while she is busy with your hand
   get holdsBrain() { return this.state === 'reach' || this.state === 'hold'; }
 
-  go(state, now) { this.state = state; this.since = now; this.c.log('hand', { state, side: this.side }); }
+  go(state, now) { this.state = state; this.bad = this.good = 0; if (state === 'notice' || state === 'offer') this.last = null; this.since = now; this.c.log('hand', { state, side: this.side }); }
   screen(v) { return [v.x * this.c.ppm(), this.c.world.h - v.y * this.c.ppm()]; }
   knucklePx(side) {
     const k = this.c.upper.knuckle(this.c.av(), side); if (!k) return null;
@@ -128,13 +131,16 @@ export class HandHold {
       if (t > 14) { this.letGo('pout', now); return; }
       // held out toward the cursor, a little below the shoulder
       const dir = P ? clamp((P.x - shx) / (L * 0.6), -1, 1) : sx, dy = P ? clamp((P.y - shy) / L, -0.5, 0.6) : 0.2;
-      this.aim(shx + (Math.abs(dir) < 0.45 ? sx * 0.45 : dir) * L * 0.8, shy + dy * L * 0.6 + L * 0.12, reach, { curl: 0.08, follow: 8 });
+      // (across her body is no way to offer it: then to her own side)
+      const side = Math.abs(dir) < 0.45 || dir * sx < 0 ? sx * 0.45 : dir;
+      if (this.reaches(shx + side * L * 0.8, shy + dy * L * 0.6 + L * 0.12, reach, dt)) this.aim({ curl: 0.08, follow: 8 });
       if (P && t > 0.5 && this.gap < R) this.go('reach', now);
       return;
     }
     if (this.state === 'reach') {
       if (!P || out > L * 1.1 || t > 9) { this.armed = false; this.letGo(null, now); return; }
-      this.aim(P.x, P.y, reach, { curl: 0.12, follow: 10 });
+      if (this.reaches(P.x, P.y, reach, dt)) this.aim({ curl: 0.12, follow: 10 });
+      else if (this.bad > 0.15) { this.watch(now); return; }
       if (this.gap < CATCH && upper.weight(s) > 0.8) {
         this.c.mood('happy', 0.9); this.c.blush(0.75);
         this.say('hand_hold', 0.45);
@@ -142,6 +148,12 @@ export class HandHold {
         this.go('hold', now);
       } else if (out > L * 0.15 && t > 0.8) this.follow(dt, P, shx, shy, L, 0.5);   // just out of reach: a step closer
       else this.stopWalk();
+      return;
+    }
+
+    if (this.state === 'watch') {
+      if (!P || out > L * 1.1 || t > 5) { this.letGo(null, now); return; }
+      if (this.reaches(P.x, P.y, reach, dt) && this.good > 0.3 && Math.hypot(this.vx, this.vy) < 420) this.go('reach', now);
       return;
     }
 
@@ -157,16 +169,23 @@ export class HandHold {
     this.swing += (rest - this.swing) * Math.min(1, dt * 1.8);
     const ph = now / 1000 * 2 * Math.PI / 1.7, A = H * 0.032 * this.swing;
     upper.lean({ z: 0.035 * this.swing * Math.sin(ph - 0.6), y: 0.05 * this.swing * Math.sin(ph) });
-    this.aim(P.x + A * Math.sin(ph), P.y - A * 0.35 * (1 - Math.cos(2 * ph)) / 2, reach, { curl: 0.85, follow: 30 });
+    if (this.reaches(P.x + A * Math.sin(ph), P.y - A * 0.35 * (1 - Math.cos(2 * ph)) / 2, reach, dt)) this.aim({ curl: 0.85, follow: 30 });
+    else if (this.bad > 0.15) this.watch(now);
   }
 
-  // the hand's goal at a point on screen; the closer it is to her shoulder, the further toward you (a bent arm)
-  aim(x, y, reach, opts) {
+  // The hand's goal at a point on screen; the closer it is to her shoulder, the further toward you (a bent arm), and always in front of
+  // her. Can she get there without crossing her body (upper.js)? this.last: the last goal she could; dt: how long it is true or not.
+  reaches(x, y, reach, dt) {
     const ppm = this.c.ppm(), gx = x / ppm, gy = (this.c.world.h - y) / ppm;
     const d = Math.hypot(gx - _s.x, gy - _s.y), want = reach * 0.86;
     _g.set(gx, gy, _s.z + clamp(Math.sqrt(Math.max(0, want * want - d * d)), 0.03, reach * 0.7));
-    this.c.upper.reach(this.side, _g, opts);
+    const yes = d > reach || this.c.upper.canReach(this.c.av(), this.side, _g);          // (only too far: she stretches toward it, and steps closer)
+    if (yes) { this.good += dt; this.bad = 0; (this.last ||= new THREE.Vector3()).copy(_g); } else { this.bad += dt; this.good = 0; }
+    return yes;
   }
+  aim(opts) { if (this.last) this.c.upper.reach(this.side, this.last, opts); }
+  // she can't get there: her arm goes back, her eyes stay on your hand
+  watch(now) { this.stopWalk(); this.c.upper.drop(this.side); this.c.upper.lean({}); this.c.blush(0); this.go('watch', now); }
 
   // walk so the hand stays within easy reach: starts when it gets further than her arm goes at that height, matches
   // its speed, stops when the arm is comfortable again

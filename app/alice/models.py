@@ -96,7 +96,7 @@ def describe(path):
         acc = j.get('accessors', [])
         out['tris'] = sum(acc[p['indices']]['count'] // 3 for m in j.get('meshes', []) for p in m['primitives'] if 'indices' in p)
         out['allows'], out['licence'] = _licence(meta, v1)
-        out['check'] = modelcheck.check(j, out['tris'])
+        out['check'] = modelcheck.check(j, out['tris'], modelcheck.own_names(full))
         pic = thumb(full, j, at, image) if image is not None else None
         if not pic and os.path.isfile(portrait_path(full)):
             pic = portrait_path(full)

@@ -10,6 +10,7 @@
 // - Her body: besides the model's own colliders, one capsule per leg part and two for the trunk, measured from her mesh. No tail is
 //   pushed further out than it is in the rest pose.
 import * as THREE from 'three';
+import { Shell } from './shell.js';
 
 export const STEP = 1 / 72;
 const MOST = 18;                       // steps in one frame at most (a frame of 0.25 s); the rest of the time is dropped
@@ -26,6 +27,7 @@ const TUNE = {
   tail: { spring: [16, 8], weight: 6, damp: [0.55, 0.45], air: 0.5 },
 };
 const LONG = [0.14, 0.42];             // chain length in her heights / 1.5 m: short hair up to here, long hair from here on
+const FREE = [0.18, 0.32];              // hair of this length starts to hang by its own weight, from here on all of it does
 // WITH_HER: how much of the damping is against her own way across the screen, not against the air: less trailing on a steady walk
 // Up and down: she falls faster than anything they feel (21 m/s²), and what falls with her is not left behind. [how much of it carries
 // them along, how much of the damping is against it]: hair streams up when she falls, a skirt only flares (it doesn't turn inside out).
@@ -106,13 +108,15 @@ const T3 = new Float64Array(3), Q4 = new Float64Array(4), QI = new Float64Array(
 
 export class Springs {
   // rules: springs.json. height: hers, in metres (rest pose; the model must be in it now)
-  constructor(vrm, rules, height) {
+  // names: this model's own list (app/defaults/springs/<model>.json): Map(joint -> its kind), for joints whose names say nothing
+  constructor(vrm, rules, height, names = new Map()) {
     this.vrm = vrm; this.height = height; this.R = compile(rules); this.rules = rules;
-    this.mgr = vrm.springBoneManager; this.today = false;
+    this.mgr = vrm.springBoneManager; this.today = false; this.before = false; this.names = names;
     this.weights = { hair: 1, clothes: 1, breeze: 1 }; this.level = 0; this.wind = 0; this.windTo = 0; this.vx = this.vy = this.vz = 0;
     this.acc = 0; this.t = 0; this.cx = this.cy = this.cz = 0; this.lx = this.ly = this.lz = 0; this.fresh = true;
     this.list = [];
-    if (!this.mgr) return;
+    this.shell = null;
+    if (!this.mgr) { this.shell = new Shell(vrm, height); return; }
     this.theirs = this.mgr.update.bind(this.mgr); this.mgr.update = () => {};        // (vrm.update() no longer moves them)
     vrm.scene.updateWorldMatrix(true, true);
     // two joints for one bone (a bone group whose roots hang on each other): the last one is the one that shows
@@ -138,6 +142,8 @@ export class Springs {
       this.list.push(o);
     }
     this.sort();
+    // (long parts that nobody knows, wings for example, stand off her: not her outside)
+    this.shell = new Shell(vrm, height, new Map(this.list.map((o) => [o.j.bone, o.kind === 'other' && o.total > 0.12 * height ? 'loose' : o.kind])));
     this.build();
     this.tune();
     this.reset();
@@ -152,7 +158,8 @@ export class Springs {
   sort() {
     const L = this.list, R = this.R;
     for (const o of L) {
-      const k = kindOf(o.j.bone.userData.name ?? o.j.bone.name, R);
+      const name = o.j.bone.userData.name ?? o.j.bone.name, k = this.names.get(name) ?? kindOf(name, R);
+      o.named = this.names.has(name) || (o.parent >= 0 && L[o.parent].named);
       o.kind = k ?? (o.parent >= 0 ? L[o.parent].kind : kindOf(this.mgr.groupNames?.get(o.j.bone), R)) ?? 'other';
       const up = o.parent >= 0 && L[o.parent].kind === o.kind ? L[o.parent] : null;
       o.up = up; o.down = (up ? up.down : 0) + o.len; o.n = up ? up.n + 1 : 0; o.below = 0; o.more = 0;
@@ -187,14 +194,35 @@ export class Springs {
         const r = Math.min(p.r, d - o.own.hit - 0.002);
         if (r > 0.01) mine.push({ col, r });
       }
+      // long hair lies on her back, her clothes and her skirt (shell.js); no deeper in than it was made
+      if (o.kind === 'hair' && this.shell.ok && o.total > FREE[0] * this.height / 1.5) {
+        o.j.bone.updateWorldMatrix(true, false); const tail = o.j.bone.localToWorld(o.j._initialLocalChildPosition.clone());
+        for (const p of this.shell.parts) mine.push({ col: this.shellCol(p, cols), r: 0, slack: Math.max(0, this.shell.inside(p, tail) + o.own.hit) });
+      }
+      // her forearms and hands push her skirt and the sleeves aside
+      if (o.kind === 'skirt' || o.kind === 'sleeve') for (const p of this.armParts ??= armCapsules(vrmOf(this), this.height)) {
+        const col = p.col ??= { type: 1, arm: true, inside: false, node: this.anchor(p.node), r: p.r, a: p.a, b: p.b, A: new Float64Array(3), B: new Float64Array(3) };
+        cols.set(p, col); o.j.bone.updateWorldMatrix(true, false);
+        const r = Math.min(p.r, segDist(o.j.bone.localToWorld(o.j._initialLocalChildPosition.clone()), p.node.localToWorld(p.a.clone()), p.node.localToWorld(p.b.clone())) - o.own.hit - 0.002);
+        if (r > 0.004) mine.push({ col, r });
+      }
       return mine;
     });
+    this.hipNode = this.shell.ok ? this.anchor(this.shell.lower.node) : -1;
     this.all = [...cols.values()];
     this.n0 = new Float64Array(N.length * 8); this.n1 = new Float64Array(N.length * 8); this.nn = new Float64Array(N.length * 8); this.np = new Float64Array(N.length * 8);
     // everything above the nodes, from the top down: their world matrices are needed before the steps
     const above = new Set(); for (const x of N) for (let p = x; p; p = p.parent) above.add(p);
     this.above = [...above].map((x) => { let d = 0; for (let p = x; p; p = p.parent) d++; return [d, x]; }).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   }
+
+  // a part of her shell as something to lie on: its place is that of its bone, the measuring is done in her rest pose
+  shellCol(p, cols) {
+    if (!cols.has(p)) { const q = new THREE.Quaternion(), t = new THREE.Vector3(), s = new THREE.Vector3(); p.rest.decompose(t, q, s); cols.set(p, { type: 5, part: p, node: this.anchor(p.node), q, t, s: s.x }); }
+    return cols.get(p);
+  }
+  // (to compare: test:springs before) hair and clothes as they were on 2026-12-22: no gravity in the shape she was made in, nothing of shell.js
+  setBefore(on) { this.before = on; this.tune(); }
 
   // hair, clothes: 0 (the model's own numbers) .. 1 (TUNE) .. 2 (heavy). breeze: 0 .. 2.
   set({ hair, clothes, breeze }) {
@@ -210,7 +238,7 @@ export class Springs {
     this.list.forEach((o, i) => {
       const s = o.own, a = o.axis, ownS = s.stiff * h, ownG = s.grav * h;
       let S = ownS, G = ownG, P = 0, keep = 1 - s.drag, air = 0, dir = s.dir;
-      const w = !o.tuned ? 0 : this.rules.hair_weight.includes(o.kind) ? W.hair : W.clothes;
+      const w = !o.tuned || (this.before && o.named) ? 0 : this.rules.hair_weight.includes(o.kind) ? W.hair : W.clothes;
       if (w > 0) {
         const lng = smooth(clamp((o.total / HT - LONG[0]) / (LONG[1] - LONG[0]), 0, 1));
         const pick = (f) => (o.kind === 'hair' ? mix(f(TUNE.short), f(TUNE.long), lng) : f(TUNE[o.kind]));
@@ -225,6 +253,8 @@ export class Springs {
         const om = Math.sqrt(Math.max(2, acc + g * Math.max(0, o.along)) / Math.max(o.len, 0.015));
         const k = Math.min(1, w), kp = Math.exp(-2 * zeta * om * h);
         S = mix(ownS, acc * h * h, k); G = mix(ownG, Math.max(ownG, g * h * h), k); P = G * k;
+        // long hair hangs, whatever shape it was made in; a curl or a flick at its end (a bone that doesn't point down) keeps its shape
+        if (o.kind === 'hair' && !this.before) P *= 1 - smooth(clamp((o.total / HT - FREE[0]) / (FREE[1] - FREE[0]), 0, 1)) * smooth(clamp((o.along - 0.1) / 0.4, 0, 1));
         keep = Math.exp(mix(Math.log(Math.max(0.02, 1 - s.drag)), Math.log(Math.max(0.02, kp)), k)); dir = DOWN; air = pick((t) => t.air) * k * h * h * BREEZE;
       }
       this.lo[i * 3] = a.x * S - o.perp.x * P; this.lo[i * 3 + 1] = a.y * S - o.perp.y * P; this.lo[i * 3 + 2] = a.z * S - o.perp.z * P;
@@ -261,6 +291,7 @@ export class Springs {
     if (!this.list.length || dt <= 0) return;
     if (this.today) { this.updateToday(dt, move, jump ? 0 : felt); return; }
     this.readNodes(this.n1);
+    if (this.shell.ok) { this.shell.update(); this.armsNear = armsNear(this); }
     if (this.fresh) { this.n0.set(this.n1); this.nn.set(this.n1); this.fresh = false; }
     const cur = this.cur, prv = this.prv, n = this.list.length;
     if (jump) {
@@ -339,9 +370,18 @@ export class Springs {
         _v.set(x / len, y / len, z / len); j.limit.calculateLimit(_v); x = _v.x * len; y = _v.y * len; z = _v.z * len;
       }
       const fx = x, fy = y, fz = z; let hit = false;
-      for (const { col, r } of this.cols[i]) {
+      for (const { col, r, slack } of this.cols[i]) {
+        if (col.arm && (this.before || !this.armsNear)) continue;
         let d, nx, ny, nz;
-        if (col.type > 1) {
+        if (col.type === 5) {
+          if (this.before || (col.part === this.shell.lower && !this.shell.standing)) continue;
+          const a = col.node * 8, s = nn[a + 7] || 1, q = col.q; rot(T3, -nn[a + 3], -nn[a + 4], -nn[a + 5], nn[a + 6], x + px - nn[a], y + py - nn[a + 1], z + pz - nn[a + 2]);
+          const f0 = col.s / s; rot(T3, q.x, q.y, q.z, q.w, T3[0] * f0, T3[1] * f0, T3[2] * f0);
+          const P = col.part, Y = T3[1] + col.t.y; if (Y < P.lo || Y > P.lo + P.step * P.cz.length) continue;
+          const dx = T3[0] + col.t.x - P.x, dz = T3[2] + col.t.z - P.cz[this.shell.row(P, Y)], l = Math.hypot(dx, dz) || 1e-6;
+          d = (l - this.shell.radius(P, Y, Math.atan2(dx, dz)) + slack) / f0 - o.own.hit; if (d >= 0) continue;
+          rot(T3, -q.x, -q.y, -q.z, q.w, dx / l, 0, dz / l); rot(T3, nn[a + 3], nn[a + 4], nn[a + 5], nn[a + 6], T3[0], T3[1], T3[2]); nx = T3[0]; ny = T3[1]; nz = T3[2]; d = Math.max(d, -0.03);
+        } else if (col.type > 1) {
           if (col.type === 3 && !col.c.shape.on) continue;
           _v.set(x + px, y + py, z + pz); d = col.c.shape.calculateCollision(col.c.colliderMatrix, _v, o.own.hit, _w); if (d >= 0) continue;
           nx = _w.x; ny = _w.y; nz = _w.z;
@@ -351,6 +391,11 @@ export class Springs {
           const sq = ax * ax + ay * ay + az * az, R = col.inside ? r - o.own.hit : r + o.own.hit;
           if (col.inside ? sq <= R * R : sq >= R * R) continue;
           const l = Math.sqrt(sq) || 1e-6, g = (col.inside ? -1 : 1) / l; d = col.inside ? R - l : l - R; nx = ax * g; ny = ay * g; nz = az * g;
+          if (col.arm && o.kind === 'skirt' && this.hipNode >= 0) {                 // a hand presses the skirt in or along, it doesn't lift it or pull it out over itself
+            const a = this.hipNode * 8, hx = x + px - nn[a], hz = z + pz - nn[a + 2], l2 = Math.hypot(hx, hz) || 1, out = (nx * hx + nz * hz) / l2;
+            if (out > 0) { nx -= out * hx / l2; nz -= out * hz / l2; } if (ny > 0) ny = 0;
+            const l3 = Math.hypot(nx, ny, nz); if (l3 < 0.25) continue; nx /= l3; ny /= l3; nz /= l3; d = Math.max(d, -0.02);
+          }
         }
         x -= nx * d; y -= ny * d; z -= nz * d; f = len / (Math.sqrt(x * x + y * y + z * z) || 1); x *= f; y *= f; z *= f; hit = true;
       }
@@ -416,5 +461,21 @@ export class Springs {
   }
 }
 
+const vrmOf = (s) => s.vrm;
+// her forearms and hands: capsules (rest pose)
+function armCapsules(vrm, height) {
+  const raw = (b) => vrm.humanoid.getRawBoneNode(b), at = (n) => n.getWorldPosition(new THREE.Vector3()), out = [];
+  for (const s of ['left', 'right']) {
+    const e = raw(s + 'LowerArm'), h = raw(s + 'Hand'), k = raw(s + 'MiddleProximal'), t = raw(s + 'MiddleDistal') || k;
+    if (e && h) out.push({ node: e, a: e.worldToLocal(at(e).lerp(at(h), 0.3)), b: e.worldToLocal(at(h)), r: 0.016 * height });
+    if (h && k) out.push({ node: h, a: new THREE.Vector3(), b: h.worldToLocal(at(t)), r: 0.018 * height });
+  }
+  return out;
+}
+// is one of them near her skirt at all?
+function armsNear(s) {
+  for (const b of ['leftHand', 'rightHand', 'leftLowerArm', 'rightLowerArm']) { const n = s.vrm.humanoid.getRawBoneNode(b); if (n && s.shell.depth(_v.setFromMatrixPosition(n.matrixWorld).clone(), 0.06 * s.height) > 0) return true; }
+  return false;
+}
 function hangsOnSpring(n, index) { for (let x = n; x; x = x.parent) if (index.has(x)) return true; return false; }
 function segDist(p, a, b) { const ab = b.clone().sub(a), t = clamp(p.clone().sub(a).dot(ab) / (ab.lengthSq() || 1), 0, 1); return p.distanceTo(ab.multiplyScalar(t).add(a)); }
