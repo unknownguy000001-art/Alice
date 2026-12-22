@@ -1,81 +1,75 @@
-# Status (2026-12-22)
+# Status (2026-12-22, 23:15)
 
-The handoff file. At the end of every round: replace what is finished here (each finished round becomes one line in
-`docs/changelog.md`) and keep this file under ~80 lines.
+The handoff file: a new lead can start from here alone. The same text is on `polish-feel` and `mind-4.1`. At the end of every round: replace
+what is finished (each finished round becomes one line in `docs/changelog.md`) and keep this file under ~80 lines.
+Private details that must not be in this public repo: `~/.local/state/alice-lead/HANDOFF.md` (this laptop only).
 
-## Now
+## Branches (both pushed as a backup, nothing merged)
 
-- `main` has Phases 0–3. Phase 4 (Mind) is paused: planned (`docs/phase4-plan.md`), nothing built; next there: round 4.1.
-- **Polish phase, branch `polish-feel`** (not merged). Stop after each step for the user's look. Clips first, code second. Don't break
-  dragging, climbing, sitting, hand holding.
-  - Done and approved (2026-12-22): walking (step 1); hair and clothes with weight (step 1.5, `docs/animations.md`).
-  - **Next: "Solid body"**: her arms, hands, hair and clothes never visibly pass through her or each other, in all animations.
-    1. Built, **waits for the user's mouse test**: following (`follow.js`, slider in Touch), the hand on the cursor's side, reaching only when
-       you stay. Torn cape: not the joint numbers; Lazuli's cape hangs on her upper arm by unlinked strands. Rest of it: part 2.
-    2. Body shapes from her skin for every model; arms pushed out of her every frame; skirt strands linked into a ring; hair rests on her;
-       hands and legs right when she sits; the cursor can catch a hem or sleeve; quality levels.
-    3. Every clip on every model checked offline, small corrections per model, hopeless clips off.
-  - Then the rest of step B (reactions: touch levels, throwing, Amitaro's voice), then step C (clip library instead of the Moves tab).
-  - Not in that order yet: 6-8 calm idles in one style, held 20-40 s (**show the list before changing `animations.json`**; Mate Engine's
-    `PET_IDLE_3.vrma` among them), planted feet while idles blend; the model check's details above the cards.
-- The takes and films (`assets/animations/generated/`, git-ignored) exist only on this PC; how they are made: `tools/motiongen/README.md`.
+| Branch, folder | Last code commit (a commit with this file follows) | What is on it |
+|---|---|---|
+| `main` | `29633af` | Phases 0-3: body, movement, awareness |
+| `polish-feel`, `~/Projects/AI_desktop` | `9258c83` | main + walking by clips, hair and clothes with weight, Solid body part 1, `tools/quick.py` |
+| `mind-4.1`, `~/Projects/AI_desktop-mind` (git worktree) | `40a3c92` | `polish-feel` up to `f2374d5` + her mind (4.1 to 4.1f). Without Solid body part 1 and `quick.py` |
 
-Known from the polish phase:
-- Idle 3 stands ~2 cm deeper than her walk, so she dips when she stops; from another idle her feet slide into the turn's first pose.
-- About one walk in four uses another walk clip by chance (Casual, Upright, Jog): they join the start clip less well.
-- Old: a pop of ~12 px while she gets up from the floor, ~43 px once after a flight.
-- Hands (`armtest.py`): 5 cm and more into wide dresses for a moment while a walk and a reach begin together.
-- Aldina floating curled up: her skirt is cut open at the back, a strip stays bare. `white-hair-top-hat-girl` has no springs: all stiff.
-- Raiden seated: the top of her skirt is ~7 px deep in the seat (`springtest.py --moves` fails on it).
-- Green hair's big tail floats up over her back while she is held.
-- Not run since step 1 (visible, or they use the mouse): acttest, hosttest, sensetest (live part), blendtest, handtest, climbtest,
-  sittest, edgetest, movetest.
+`phase-0-spike` to `phase-4-mind` are old and already in `main`. Dry run of `mind-4.1` into `polish-feel`: conflicts in `main.js` (4 small places) and `docs/setup.md`.
+Beside the repo, local git without a remote: `~/Projects/alice-audit` (`2761b3b`), `alice-research` (`a9e2349`), `alice-vroid` (`a1d6cc8`), `alice-avatar`
+(`8e455e7`, closed). Without git: `alice-clips` (picture sheets of all 449 clips, `index.html`; never put them in git).
 
-## Last test results
+## What works
 
-- 2026-12-22 (Solid body 1): cursortest (Lazuli) 9/10 and 10/10, armtest 48/49 (Zome faced the cursor already), walktest 29/29 before the last
-  hand change, paneltest --static 7/7. Owed: cursortest on Aldina and Zome, `--cost` on a quiet machine, the slider's ends.
-- 2026-12-22 (end of step 1.5), 7 models: springtest 65/65, --hang 18/18, --float 5/5 (new), --moves 25/27 (Raiden's seat, see above),
-  switchtest --quick 28/28, walktest 29/29. Before the float fix: armtest 49/49, full switchtest 140/140, sensetest --rules 94/94, paneltest --static 7/7.
-- 2026-12-21 (after the sound fix): sensetest 162/162, hosttest 31/31, acttest 20/20, soundcheck 140/140, privacy marker 0 hits.
-- 2026-12-20 (end of Phase 2), all passed: clicktest, paneltest, handtest, worldtest, bartest, lifetest, movetest, blendtest, edgetest,
-  climbtest, sittest, cliptest (103 clips), stucktest, staytest.
+- **Body:** start, turn and walk as one motion; hair and skirts hang and settle on 7 models, also after a model switch. The user approved both (steps 1 and 1.5).
+- **Solid body part 1:** she follows the cursor (slider in Touch), uses the hand on its side, reaches only when you stay. The user: "good enough for now".
+- **Mind** (`docs/mind.md` on `mind-4.1`), simple versions: chat box, own life in plans of 4-6 moves, reactions in 0.1-0.9 s (one run, pretend mind),
+  memory, mood, she speaks first (at most 2 an hour), a personality switch. Last own test: `mindtest --live` 171/171.
+  **The user has not seen the evening's last steps yet** (Memory page, new Behaviour rows, speaking first, switch); start: `tools/mindalice start`.
+- **`tools/quick.py [folder]`:** 3 s, no desktop; run it before every commit. It caught 3 of the lead's 4 deliberate breaks.
 
-## Owed from Phase 3
+## What is broken or weak
 
-- Not run since round 3.4: `paneltest.py` (real mouse and keys), `staytest.py`, `perftest.py` with every sense on and off.
-- The user's hand tests of rounds 3.4–3.8 and Round B (Round A is tested). Includes real songs and podcasts for her ear:
-  its thresholds (`BEAT_MIN`, `CALM_MAX_GAPS`, `SPEECH_MIN`, `HOLD_S` in `listen.py`) were tuned on made-up sounds only.
-- **Noctalia mic light:** does Noctalia show its microphone light or pop-up while her ear listens to a music app's
-  stream? If so, its `shell.privacy.mic_filter_regex` (e.g. `Alice`) could hide her: the user's decision, nothing changed yet.
-- Not tried yet: `./setup.sh`, `./alice check` and hosttest on a fresh clone (best on the other SSD).
+- Letting go of a hand, her arm still sweeps over her face (`cursortest` misses it). With clasped hands she may take the left hand, then swap.
+- Capes turn inside out over a raised arm (Lazuli). Aldina floating: skirt open at the back. Raiden seated: skirt ~7 px in the seat (`springtest --moves` 25/27).
+  Green hair: the tail floats up while held, coat flaps cut into her shorts. `white-hair-top-hat-girl` has no springs.
+- Getting up from a half-finished sit she floats a few px for ~3 s. She dips ~2 cm when she stops after idle 3; a pop of ~12 px getting up from the floor.
+- Her mood hardly shows in her face. To answer her you must open the chat box first. Jumps to windows near the top of the screen miss (headroom, `physics.js`).
+- No clip for a backflip, cartwheel or handstand; 8 clip files are broken (`alice-clips/left-out.md`, X49-X56).
+- Older: the main loop can wait on Hyprland's socket (up to 1 s); ~91% of a core while the cursor moves near her; one monitor only; clips' face tracks are
+  dropped; Big Screen has no dragging; hand edits of `sound_choices.toml` need a restart; `pop1.ogg` unused until its licence is clear; no About tab.
+- `CLAUDE.md` still says Phase 4 is next; `mind.md` and `decisions.md` on `mind-4.1` are a little over 80 lines; part 1 has no line in `changelog.md` yet.
 
-## Open items
+## Next, in the user's order
 
-- `pop1.ogg` stays unused until its licence is confirmed (`assets/sounds/CREDITS.md`).
-- The private sound packs have no truly gentle chime (Kenney `confirmation_004` stands in): the user may download one.
-- No About tab on the panel yet (the Amitaro credit is on the Sound tab and in `assets/sounds/CREDITS.md`).
-- Clips to download: `docs/animations.md`, "Still missing".
-- Reaction strengths (Focus / Cozy / Playful) are starting values, to be tuned.
+1. Hear how the mind feels. Open questions: voice A, B or C (blind test; don't reveal the key before the choice), then set `MODEL` in `providers.py`; raise
+   the caps from 200 to 500 requests and 80 to 200 plans a day (not answered)? Which character should she have, now that one idea is cancelled?
+2. The older tests, then the merge. The user leaves the merge to the new lead; ask for a yes before `main`. Owed: acttest, hosttest, sensetest, paneltest
+   (mouse), staytest, perftest, blendtest, handtest, climbtest, sittest, edgetest, movetest; cursortest on Aldina and Zome and `--cost` on a quiet PC.
+3. Split `main.js` in small steps, same behaviour, while nobody else edits it (`AUDIT.md`, part 4).
+4. Solid body part 2: body shapes from her skin, arms pushed out every frame, skirt strands in a ring, capes, hair resting on her, sitting, the cursor
+   catches a hem, quality levels. Part 3: every clip on every model checked offline. One part per fresh session, then stop for the user.
+5. 6-8 calm idles, held 20-40 s (show the list before changing `animations.json`). The rest of step B (touch in 3 levels, throwing, her voice), step C
+   (clip library instead of the Moves tab, "Tell Claude" feedback, git-ignored `docs/taste.md`).
+6. Waiting for the user: clip numbers from the sheets; `vesper.vrm`, made by hand in VRoid; hand tests of rounds 3.4-3.8; does Noctalia show a mic light?
 
-## Known bugs and rough spots
+The user's full words for 4 and 5: `polish-P2.md`, `polish-P3.md`, `polish-B.md`, `polish-C.md` in `~/.local/state/alice-lead/`.
 
-- The main loop can still wait on Hyprland's socket (up to 1 s per question).
-- The cursor moving near her costs ~91% of a core at 71 fps (`docs/performance.md`); lower `cursor_fps` if that matters.
-- The RTX was awake during a whole CPU run (2026-12-20), already before she started: something else; not looked into.
-- A model path typed into settings.toml by hand is not checked (the Models tab only greys out half-downloaded files).
-- Riding an animated window move she arrives a little early (`j/clients` reports the target position).
-- Her input box is a rectangle around her posed bones, not her silhouette. Only one monitor (the focused one at start).
-- Lying on a window top: whether hair and dress go through the edge was not checked. Chibi: hair can clip into the head.
-- About 1 s of her default pose before the intro clip starts. Big Screen: fixed framing, no dragging there.
-- `settings-upgraded` never shows in her log (logged before the re-exec). Hand edits of `sound_choices.toml` load on the next pack
-  change or restart. A library file's first preview may say "no file ready yet" while ffmpeg converts it.
+## The user's decisions
 
-## Mate Engine parity: what is still missing
+- Never merge without a yes; push only after an approved step and a leak check. Ask before installs, sudo, downloads over 200 MB, new skills, and tests that use
+  the screen or mouse. Never delete or change files outside your own project folder. Show a worker's question to the user, never answer it for them.
+- At most 2 copies of Alice, 6 GB of memory free, one heavy job at a time (the laptop froze on 2026-12-22, cause unknown). Two workers never edit the same file.
+- The mind costs $0: Cloudflare's free plan, stop at 9,500 neurons a day. Keys only in `~/.config/alice/secrets.env`: never read, print or log them.
+- She may use the actions and moods of `act.js`, nothing else. Personality files stay private; the repo has a neutral example.
+- She is honest that she is an AI, invents no memories, causes no guilt. Memory can be seen, edited and deleted; nothing from private apps.
+- Amitaro is her only voice: audio never in the repo, credit and a link to the terms, "all-ages use only". Read the terms again before training a voice.
+- Tests: only what the change can break; the full set before a merge. Audit approved: drop `blendtest` and `stucktest`, a fresh session checks "fixed".
+- Not now: Hebbian links, mind cubes, Mind Scan, local AI. The realistic avatar is closed. No VRoid plugin.
 
-- Face-layer clips (`FACE_*`): the converter drops blendshape tracks; her faces are driven by code (partial).
-- Foot IK (no visible problem so far); blendshape sliders per model (blush, smile, closed eyes).
-- "Sit in the air while held" (bubble sit); peeking from window sides (today only from the floor and screen sides).
-- More than one monitor; several instances at once and UI languages (Phase 7); voice packs (Phase 5).
-- Lower CPU while dragged or with the cursor near her.
-- Skipped on purpose: food, DLC accessories, Unity mods and dance bundles, Discord/Steam features, bloom, ambient occlusion.
+## What the user liked and disliked on 2026-12-22 (from their messages)
+
+- **Liked:** walking with weight and a short clean stop; turning before she walks; the calmer hair and clothes, after three rounds; the five ideas in
+  `alice-research/1-alive.md`; the chat box works; short reports (15 lines at most), one film, the weakest thing named.
+- **Disliked, body:** hair that floats, a skirt that flies up or sticks out, hands and arms through her body, the wrong hand across her chest, following the cursor
+  too little, a full-body laugh or "knocked over" from one poke, the springy sway in the air, the 25 s wait, pops and chimes, the realistic avatar style.
+- **Disliked, mind:** sounding like a polite assistant; "Watch me!" for a backflip she can't do; "do whatever you feel like" without a real choice; answers that take
+  7-15 s. Late in the evening the user cancelled one character idea. No word yet on the evening's steps, so ask.
+- **Disliked, work:** "fixed", "can't" or "ok" without proof: they saw the stuck skirt while `./alice check` said ok. Look at every film first.
