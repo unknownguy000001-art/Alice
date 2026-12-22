@@ -8,10 +8,10 @@ The handoff file. At the end of every round: replace what is finished here (each
 - `main` has Phases 0–3. Phase 4 (Mind) is paused: planned (`docs/phase4-plan.md`), nothing built; next there: round 4.1.
 - **Polish phase, branch `polish-feel` (not pushed, not merged), round 1: movement**, in steps; stop after each for the user's look.
   1. Walking: done, approved by the user (2026-12-22).
-  1.5 **Hair and clothes with weight: two bugs of the user's fixed, waiting for their live look** (`python3 tools/showtest.py fix`: before
-     and after on Raiden, green hair, aldina; about 4 min; only after their "go"), then their test with the real mouse. How it works:
-     `docs/animations.md`. Once approved: remove the "today" and "before" ways (`setToday`, `updateToday`, `setBefore`, `guarded`) and
-     their use in the benches and tests.
+  1.5 **Hair and clothes with weight: not approved yet.** Built in: long skirts and hair don't whip, Raiden's braid stays behind her, her
+     body follows the cursor calmly, eyes first (`docs/animations.md`). **Waiting for the user's test with the real mouse.** Once
+     approved: remove the "today" and "before" ways (`setToday`, `updateToday`, `setBefore`, `guarded`) and their use in the benches and
+     tests, and put the model check's details above the cards.
   2. Standing: pick 6-8 calm idles that match in style, Mate Engine's idle 3 (`PET_IDLE/PET_IDLE_3.vrma`) among them; **show the list
      before changing `animations.json`**; hold each 20-40 s, the others are rare extras. Planted feet with leg IK (`ik.js`) while idles
      blend, released smoothly.
@@ -26,15 +26,18 @@ Found in step 1:
 - About one walk in four uses another walk clip by chance (Casual, Upright, Jog, by their weights): they join the start clip less well.
 - Old, not from this step: a pop of ~12 px while she gets up from the floor, ~43 px once after a flight.
 - `white-hair-top-hat-girl` has no springs and no hair bones: her hair stays stiff.
-- Left over in the hands (`armtest.py`): 5 cm and more into wide dresses for a moment, in at most 2% of the frames, while a walk and a
-  reach begin together; Raiden's fingers up to ~17 cm into her long dress for a moment when she lands after a drag.
+- Left over in the hands (`armtest.py`): 5 cm and more into wide dresses for a moment while a walk and a reach begin together.
+- Raiden, older than the last fix: seated, the top of her skirt is ~7 px deep in the seat (`springtest.py --moves` fails on it); in the
+  curled floating pose (`PET_INTRO_LOOP`) her skirt hangs straight down and leaves her hips bare (short skirts too).
+- Green hair's big tail floats up over her back while she is held (from step 1.5; tails have their own weight).
 - Not run since step 1, because they are visible or use the mouse: acttest, hosttest, sensetest (live part), blendtest, handtest,
   climbtest, sittest, edgetest, movetest.
 
 ## Last test results
 
-- 2026-12-22 (hair, hands): armtest 21/21 (before the fix 7/21), springtest 43/43, springtest --hang 18/18, all on 7 models; walktest
-  29/29, sensetest --rules 94/94, paneltest --static 7/7. `springtest.py --moves` 3/3.
+- 2026-12-22 (long cloth, calm turn), 7 models: armtest 49/49, springtest 65/65, springtest --hang 18/18, walktest 29/29, sensetest
+  --rules 94/94, paneltest --static 7/7; springtest --moves 25/27
+  (Raiden's skirt in the seat, twice; see above). The version before this fix, same tests: armtest 26/49.
 - Fast suite, 2026-12-21 (after the sound fix): sensetest 162/162, hosttest 31/31, acttest 20/20, soundcheck 140/140,
   privacy marker 0 hits.
 - Full suite, last run 2026-12-20 (end of Phase 2), all passed: clicktest 4/4, hosttest 18/18, paneltest 60/60,
@@ -70,7 +73,7 @@ Found in step 1:
 - Her input box is a rectangle around her posed bones, not her silhouette. Only one monitor (the focused one at start).
 - Lying on a window top: whether hair and dress go through the edge was not checked. Chibi: hair can clip into the head.
 - About 1 s of her default pose before the intro clip starts. Big Screen: fixed framing, no dragging there.
-- `settings-upgraded` is logged before the re-exec, so it never shows in her log.
+- `settings-upgraded` never shows in her log (logged before the re-exec).
 - Hand edits of `sound_choices.toml` load on the next pack change or restart. A library file's first preview may say
   "no file ready yet" while ffmpeg converts it.
 

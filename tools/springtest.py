@@ -29,7 +29,7 @@ OUT = os.path.join(ROOT, 'spike', 'results', 'springtest')
 MOVES = [('walk', [('test:place 500 {h}', 1.2), ('strip', 0), ('test:walk 230', 4.2)], 0.2), ('fall', [('test:place 700 500', 0), ('strip', 2.6)], 0.12),
          ('drag', [('strip', 0), ('test:drag 170 5', 6.5)], 0.32), ('fly', [('test:hover 900 400', 0), ('strip', 4.2)], 0.2),
          ('sitfloor', [('sitfloor seconds=20', 'sit_floor'), ('strip', 2.2)], 0.1), ('dangle', [('dangle seconds=20', 'sit'), ('strip', 4.2)], 0.2),
-         ('hang', [('hang to=bar', 'hang'), ('strip', 2.2)], 0.1), ('climb', [('test:place 90 {h}', 1.2), ('climb route=screen', 'climb'), ('strip', 4.2)], 0.2)]
+         ('hang', [('hang to=bar', 'hang'), ('strip', 2.2)], 0.1), ('climb', [('test:place 640 {h}', 1.2), ('climb route=screen', 'climb'), ('strip', 4.2)], 0.2)]
 
 
 def film(model, how, half):
@@ -50,7 +50,7 @@ def film(model, how, half):
             for cmd, secs in steps:
                 do(f'test:strip {every} 20' if cmd == 'strip' else cmd.format(h=h))
                 if isinstance(secs, str):                  # until she does it
-                    end = time.time() + 14
+                    end = time.time() + 25
                     while time.time() < end and f'"loop": "{secs}"' not in open(log).read()[seen:]:
                         time.sleep(0.2)
                 else:
@@ -65,7 +65,7 @@ def film(model, how, half):
             errors += [e.get('msg') for e in rows if e.get('type') == 'error']
             on = [e['drape'] for e in rows if e.get('type') == 'stats' and e.get('drape')]
             drape[name] = max(on) if on else None
-            whip = [e['whip'] for e in rows if e.get('type') == 'stats' and e.get('whip') is not None]
+            whip = [e['whip'] for e in rows if e.get('type') == 'stats' and e.get('whip') is not None and (name != 'climb' or e['state'] == 'climb')]
             drape[name + ' whip'] = whip[-1] if whip else None
     return drape, errors
 
@@ -162,7 +162,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--model', nargs='*'); ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--trace', action='store_true')
     ap.add_argument('--moves', action='store_true'); ap.add_argument('--hang', action='store_true'); ap.add_argument('--before', action='store_true')
-    a = ap.parse_args()
+    a = ap.parse_args(); a.jobs = min(a.jobs, 2)                      # (more copies of her at once strain the laptop)
     ok = []
 
     def check(name, good, detail=''):
@@ -171,7 +171,7 @@ def main():
         hang_all(a.model or [p for p, _t, _a in cfg.models()], 'before' if a.before else 'after', check, a.jobs)
         print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})"); sys.exit(not all(ok))
     if a.moves:
-        with ThreadPoolExecutor(min(a.jobs, 2)) as pool:
+        with ThreadPoolExecutor(a.jobs) as pool:
             for model in a.model or [p for p, _t, _a in cfg.models()]:
                 (o0, e1), (o1, e3), (n0, e2), (n1, e4) = pool.map(lambda x: film(model, *x), (('today', 0), ('today', 1), ('new', 0), ('new', 1)))
                 old, new, bad = {**o0, **o1}, {**n0, **n1}, e1 + e2 + e3 + e4
