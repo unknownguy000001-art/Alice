@@ -11,6 +11,7 @@ from gi.repository import GLib
 from .. import settings as cfg
 from . import apps, character, feel, pad, providers, tools
 from .budget import Budget
+from .first import First
 from .life import Life
 from .store import Store
 from .talk import NO_BODY, Talk
@@ -34,6 +35,7 @@ class Mind:
         self.stores = {}                         # her memory, of the personality she has now
         self.mood, self.mood_of, self.shown_mood, self.pokes = pad.Mood(), None, None, []        # how she feels (pad.py)
         self.life = Life(self)                   # her own plans
+        self.first_words = First(self)           # when she speaks first
         GLib.timeout_add_seconds(60, self.fades)
 
     # --- main loop ---
@@ -87,6 +89,8 @@ class Mind:
             self.warm()
         elif what == 'life':                     # her page wants a plan (life.js)
             self.life.want(m)
+        elif what == 'first' and self.spec:      # she may speak first: her page says how she is
+            self.first_words.ready(m.get('kind'), feel.usable(m.get('body'), self.spec['actions']))
         elif what == 'new':                      # a new conversation; what she remembers stays
             self.round += 1
             self.store().meta('fresh', time.time())
@@ -144,6 +148,7 @@ class Mind:
     def happened(self, e):
         """what she noticed (senses.py)"""
         what, v = e.get('what'), e.get('value')
+        self.first_words.happened(e)
         if what == 'away' and v is False and e.get('gone_s', 0) >= 180:
             if e['gone_s'] > 4 * 3600:
                 self.felt('gone_long')
@@ -175,7 +180,17 @@ class Mind:
             self.tell('note', 'She is still waking up. Try again in a moment.'); return
         self.feels(send=False)
         self.mood.heard(text); self.feels(keep=True)
-        self.inbox.put({'text': text, 'provider': p, 'spec': self.spec, 'situation': self.situation(), 'body': body, 'round': self.round, 'at': time.monotonic(),
+        self.first_words.answered()
+        self.put(text, body)
+
+    def begin(self, kind, first, body):
+        """she speaks first (first.py)"""
+        self.host.log('mind', event='speaks first', why=kind)
+        self.put('', body, first=first)
+
+    def put(self, text, body, first=''):
+        p = self.option('provider')
+        self.inbox.put({'text': text, 'first': first, 'provider': p, 'spec': self.spec, 'situation': self.situation(), 'body': body, 'round': self.round, 'at': time.monotonic(),
                         'likes': self.mood.view()['likes'], 'who': self.who(), 'private': self.in_private()})
         self.busy, self.talked = True, time.monotonic()
         self.refresh()
@@ -208,6 +223,8 @@ class Mind:
         self.host.send('chat', said={'who': who, 'text': text}, view=self.view())
 
     def refresh(self):
+        if self.spec and self.mood_of != self.who().key:       # another personality: her own mood
+            self.feels()
         self.host.send('chat', view=self.view())
 
     def page_gone(self):
@@ -269,7 +286,7 @@ class Mind:
                              tell=self.said, log=lambda **kw: self.later(lambda: self.host.log('mind', **kw)), name=who.name, store=Store(self.store(who).path))
             self.key = key
         self.now, self.first, self.talk.likes = m, None, m['likes']
-        self.talk.say(m['text'], m['situation'], m['body'], newer=lambda: not self.inbox.empty(), private=m['private'])
+        self.talk.say(m['text'], m['situation'], m['body'], newer=lambda: not self.inbox.empty(), private=m['private'], first=m['first'])
         self.write_down(m)
         face = next((o.get('name') for o in self.talk.report['orders'] if o.get('what') == 'set_mood' and 'refused' not in o), None)
         if face:
@@ -286,7 +303,7 @@ class Mind:
         if not path:
             return
         since = lambda t: None if t is None else round(t - m['at'], 2)
-        row = {'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'you': m['text'], **self.talk.report, 'first_word_s': since(self.first), 'total_s': since(time.monotonic())}
+        row = {'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'you': m['text'] or '(she spoke first)', **self.talk.report, 'first_word_s': since(self.first), 'total_s': since(time.monotonic())}
         try:
             with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), 'a', encoding='utf-8') as f:
                 f.write(json.dumps(row, ensure_ascii=False) + '\n')

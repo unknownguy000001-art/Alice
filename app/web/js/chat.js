@@ -187,6 +187,10 @@ export function startChat(c) {
       if (m.said.who === 'she') c.act.do('say', { text: m.said.text }, 'mind'); else if (c.talk.text === '…') c.talk.clear();
       c.stay(m.said.who === 'she' ? AFTER_MS : 1500);
     }
+    if (m.first) {                                // she would like to speak first (first.py): is she free, and are you not just writing to her?
+      const br = c.act.c.brain();
+      if (!br.asleep && !br.focus && !c.held() && !field.value.trim() && !c.talk.visible) send('mind', { what: 'first', kind: m.first, body: bodyNow() });
+    }
     if (m.order) {
       const { what } = m.order, options = STAYS.has(what) ? { seconds: 12 + Math.round(Math.random() * 10), ...m.order.options } : m.order.options, no = ACTIONS[what] ? cannot(what, options) : null;       // (the world may have changed since you wrote)
       const r = no ? { ok: false, error: no } : c.act.do(what, options, 'mind');

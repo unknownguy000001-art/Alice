@@ -5,6 +5,9 @@
 
 const CHANCE = 0.6, CHARS_PER_S = 25, SHOW_S = 10, LINGER_S = 1.5;
 
+// With her mind on she speaks for herself: of the ready-made lines only the useful ones are left (they would clash with her character)
+const USEFUL = /^(battery|break_offer|hot|notification|alarm|timer|focus)/;
+
 export class Talk {
   constructor(el, lines) {
     this.el = el; this.lines = lines || {};
@@ -43,7 +46,7 @@ export class Talk {
   pick(state, lang) {
     const set = this.lines[lang] || this.lines.en || {};
     const list = set[state] || [];
-    if (!list.length) return '';
+    if (!list.length || (this.mind?.() && !USEFUL.test(state))) return '';
     let line = list[Math.floor(Math.random() * list.length)];
     if (list.length > 1 && line === this.last.get(state)) line = list[(list.indexOf(line) + 1) % list.length];
     this.last.set(state, line);

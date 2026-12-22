@@ -340,6 +340,42 @@ def feeling():
     check('hurt, with the choice hers: no dancing', not {'dance', 'emote', 'fly'} & set(first), sorted(set(first)))
 
 
+def speaking_first(sp):
+    print('3e. She speaks first')
+    from types import SimpleNamespace as NS
+    from alice.mind import first
+    sent, said, app = [], [], {'name': 'kitty'}
+    now = {'app': app, 'away': {'on': False}}
+    host = NS(settings={'mind': {'talk_first': 2, 'provider': 'fake'}}, senses=NS(now=lambda: now, is_quiet=lambda: host.quiet), quiet=False, page_ready=True, shown=True, paused=False, big=False, fullscreen=[], focusing=False,
+              panel_open=False, send=lambda t, **k: sent.append(k))
+    m = NS(host=host, spec=sp, busy=False, talked=-1e9, option=lambda k: str(host.settings['mind'][k]), in_private=lambda: app['name'] == 'a private app', begin=lambda *a: said.append(a), store=lambda: NS(facts=lambda: []))
+    f = first.First(m)
+    back = {'what': 'away', 'value': False, 'gone_s': 1500}
+    f.happened(back); f.due = (f.due[0], 0, *f.due[2:]); f.tick(); f.ready('back', None)
+    check('you come back after 25 minutes: she speaks, once', sent == [{'first': 'back'}] and len(said) == 1 and '25 minutes' in said[0][1], said)
+    check('... and a short absence is no reason', f.happened({**back, 'gone_s': 60}) is None and f.due is None)
+    f.times = []
+    def why(**k):
+        old = {a: getattr(host, a) for a in k}
+        [setattr(host, a, v) for a, v in k.items()]; got = f.why_not(); [setattr(host, a, v) for a, v in old.items()]; return got
+    host_off = {'mind': {'talk_first': 0, 'provider': 'fake'}}
+    no = {'fullscreen': why(fullscreen=['0x1']), 'quiet hours': why(quiet=True), 'focus session': why(focusing=True), 'hidden': why(shown=False), 'switched off': why(settings=host_off)}
+    check('never in fullscreen, quiet hours, a focus session, hidden, switched off', all(k == v for k, v in no.items()) and why() is None, no)
+    app['name'] = 'a private app'; a = f.why_not(); app['name'] = 'kitty'; now['away'] = {'on': True}; b = f.why_not(); now['away'] = {'on': False}; m.talked = time.monotonic(); c = f.why_not(); m.talked = -1e9
+    check('... nor in a private app, while you are away, while you two talk', (a, b, c) == ('private app', 'you are away', 'you two are talking'), (a, b, c))
+    f.times = [time.monotonic() - 3000, time.monotonic() - 2000]
+    check('twice an hour at most, if you set 2', f.why_not() == 'enough for this hour')
+    f.times, f.unanswered = [time.monotonic() - 1500], 3; a = f.why_not(); f.answered(); b = f.why_not()
+    check('no answer from you: longer pauses; you write: as before', (a, b) == ('too soon', None), (a, b))
+    f.times = []; f.happened({'what': 'time', 'value': 'night'}); check('late: she waits a little, then says it', f.due[0] == 'late' and f.due[1] > time.monotonic() + 50)
+    path = os.path.join(TMP, 'data', 'memory-first.db')
+    r = Run(sp, Script(words('[greet, happy] There you are.')), name='first.json', store=store.Store(path))
+    r.talk.say('', 'It is 21:50.', first='Speak first: they have just come back.')
+    check('her words come without yours, and she remembers them', r.said[-1][1] == 'There you are.' and store.Store(path).chats()[0][2:4] == ('', 'There you are.') and 'Speak first' in r.talk.provider.bodies[0][0][-1]['content'], r.said)
+    r = Run(sp, Script(providers.Problem('offline', 'x')), name='first2.json'); r.talk.say('', '', first='Speak first: x.')
+    check('no network: she says nothing, no note about it', not r.said, r.said)
+
+
 def remembering(sp):
     print('3c. Her memory')
     path = os.path.join(TMP, 'data', 'memory-test.db')
@@ -653,7 +689,7 @@ if __name__ == '__main__':
     WHO = character.current({})
     print('personality:', 'your own' if a.own else 'the example', '' if (WHO.path != character.DEFAULT) == a.own else 'WRONG FILE')
     SP = spec()
-    budget(); the_tag(SP); talking(SP); alice(SP); remembering(SP); feeling(); https(SP)
+    budget(); the_tag(SP); talking(SP); alice(SP); remembering(SP); feeling(); speaking_first(SP); https(SP)
     if a.live:
         live(a)
     print(f'{sum(results)} of {len(results)} passed')

@@ -240,9 +240,10 @@ class Life:
         def done():
             self.busy = False
             if plan:
-                if plan['say'] and not event and time.monotonic() - self.spoke < SPEAK_GAP or self.host.senses.is_quiet():
-                    plan['say'] = ''
+                if plan['say'] and not event and time.monotonic() - self.spoke < SPEAK_GAP or self.host.senses.is_quiet() or plan['say'] and self.mind.first_words.why_not():
+                    plan['say'] = ''              # (her lines in plans count as speaking first: the same slider, the same quiet moments)
                 if plan['say']:
+                    self.mind.first_words.spoke()
                     self.spoke = time.monotonic()
                 self.host.send('life', plan=plan, event=bool(event), activity=self.activity())
             else:

@@ -1349,7 +1349,7 @@ class Alice:
                 state = json.load(f)
         except (OSError, ValueError):
             state = {}
-        if state.get('hint_shown'):
+        if state.get('hint_shown') or self.mind.option('provider') not in ('', 'off'):      # (with her mind on she speaks for herself)
             return
         state['hint_shown'] = True
         try:

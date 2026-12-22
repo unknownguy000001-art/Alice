@@ -6,6 +6,7 @@
 #   tools/mindalice times           what you typed, what she said and did, how long it took
 #   tools/mindalice forget          delete that list
 #   tools/mindalice memory          what she remembers about you: memory list [all] | edit NUMBER text | delete NUMBER | clear
+#   tools/mindalice personality     which ones there are; personality NAME: that one, at once, with her own memory and mood
 # Her settings here are a copy (~/.config/alice-mind/), made at the first start: your normal Alice's files stay as they are.
 # Your two keys and your own personality.md are still read from ~/.config/alice/.
 set -euo pipefail
@@ -51,6 +52,19 @@ from alice.mind import character, store
 import os
 who = character.current(cfg.load()[0])
 sys.exit(store.terminal(sys.argv[1:], store.Store(os.path.join(cfg.DATA_DIR, f"memory-{who.key}.db")), who.name))' "$@" ;;
+  personality) shift
+    cd "$root/app" && exec python3 -c 'import sys
+from alice import settings as cfg
+from alice.mind import character
+there, now = character.all_of_them(), character.current(cfg.load()[0])
+if len(sys.argv) > 1:
+    who = there.get(character.slug(sys.argv[1]))
+    if not who:
+        sys.exit(f"There is no personality \"{sys.argv[1]}\". There are: " + ", ".join(there))
+    cfg.set_values([("mind", "personality", who.key)]); now = who
+    print(f"She is {who.name} now, with her own memory. If she is running she changes at once.")
+for k, w in there.items():
+    print(("* " if k == now.key else "  ") + k + "   " + w.path)' "$@" ;;
   forget) rm -f "$ALICE_MIND_RECORD"; echo "The list is deleted." ;;
-  *) sed -n '2,10p' "$0"; exit 1 ;;
+  *) sed -n '2,11p' "$0"; exit 1 ;;
 esac

@@ -73,6 +73,7 @@ let springRules = null;                       // what a hanging part is, by its 
 let talk = null;                              // speech bubbles (talk.js), made once the bubble element exists
 try { talk = new Talk(bubble, await (await fetch(new URL('app/defaults/messages.json', ROOT))).json()); }
 catch (e) { send('error', { where: 'messages.json', msg: String(e) }); talk = new Talk(bubble, {}); }
+talk.mind = () => (S.mind?.provider ?? 'off') !== 'off';
 
 springRules = await (await fetch(new URL('app/defaults/springs.json', ROOT))).json();
 
@@ -529,7 +530,7 @@ function reactLine(state) {
 function sayIt({ text, line }) {
   const t = text || talk.pick(line, S.interact?.message_language || 'en');
   if (t) { talk.say(t, performance.now(), { firm: true, own: !!text }); sched.wake(); }
-  return !!t;
+  return !!t || talk.mind();       // (with her mind on most ready-made lines are left out: talk.js)
 }
 // act.js: look at something for a moment: the cursor, you, a side of the screen, or a place her brain knows by name
 let gaze = null;                              // { point() -> [x, y] on the screen, until }
