@@ -52,7 +52,7 @@ overlays (breathing, sway, eye darts, nods). If a clip must be downloaded by the
 ## Tests
 
 - Each round gets its own automated test, mouse-free where possible, silent, on its own instance (`docs/setup.md`).
-- Tests that move the pointer, type or open windows: warn the user and wait for an OK.
+- Tests that move the pointer, type or open windows run on a hidden desktop, never on the one the user is using.
 - Write results as passed/total with the date (e.g. "sensetest 162/162, 2026-12-21") in `docs/status.md`.
 
 ## Live tests (the user watches her)
@@ -69,7 +69,8 @@ overlays (breathing, sway, eye darts, nods). If a clip must be downloaded by the
 
 - The repo is **public** (github.com/unknownguy000001-art/Alice, MIT, branch `main`). Use only the
   `unknownguy000001-art` identity (repo-local); never the user's global git identity.
-- A branch per phase (`phase-0-spike`, …, `phase-4-mind`); merge into `main` only after the user has tested and said so.
-- Commit after each working step with a clear message, and push the phase branch, unless the user says not to push.
+- A branch per worker (`body`, `home`, `mind`, `voice`); the lead merges into `main` often, films her after each merge and pushes after a
+  leak check (all commits that would be published, not only the newest files). No force push.
+- Commit after each working step with a clear message.
 - Stage files by name; never `git add .` or `git add -A`. Never commit secrets, memory databases, logs, screenshots,
   models, clips, sounds or voices (`.gitignore` covers them: keep it that way).

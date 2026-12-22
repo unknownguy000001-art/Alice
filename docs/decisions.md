@@ -1,6 +1,28 @@
 # Decisions (dated; newest at the end of each part)
 
-A decision is changed only by the user. When one changes, edit its line and add the new date.
+A decision is changed only by the user or by their vision file. When one changes, edit its line and add the new date.
+
+## The vision (2026-12-22): wins over every older line below
+
+The whole text is private (`~/.config/alice/vision.md`). What it decides for the code:
+
+- **Work:** decide without asking; commits, merges and pushes also to `main` after a leak check; downloads from official pages up to 30 GB in
+  total, 40 GB of disk left free; packages only inside the project. Needs the user: `~/Projects/alice-needs-you.md`.
+- **Body:** only Lazuli is made perfect. Anime style, no jiggle, every move with a reason, long calm idles as the base, big moves rare. This
+  replaces "Mate Engine parity is the goal" and "special clips play by themselves, rarely".
+- **Home:** the desktop is her house, each workspace a room, and she has a corner of her own (bed, desk, lamp, a shelf that fills up).
+- **Voice:** Japanese with English subtitles, designed from a written description (Irodori-TTS), never cloned from a real person; backup
+  AivisSpeech. It replaces the pops and chimes, and "Amitaro is her only voice". The RTX is for the voice: no local language model beside it.
+- **Mind:** Cloudflare's free plan, stopped below 9,500 neurons a day; that is the only limit, the 200 requests a day are gone. Her own
+  behaviour goes on without it. Ready-made reactions at once, the clever line after.
+- **What may be sent:** the active app, its window title and the music, but never of a private app (password managers, banks, mail, messages,
+  private browser windows, the user's own list). Screenshots never leave the laptop.
+- **She speaks first** and reacts 6-10 times an hour, more when ignored, quiet in fullscreen, calls and focus time. The slider stays.
+- **What she may do:** fixed tools only (open an installed app, music and volume, move, tidy, minimize and restore windows, switch workspace
+  when the user isn't typing), with a log, and one key that stops everything. Never: close windows, delete or change files, send, buy, type,
+  touch passwords. Pranks put everything back within 10 seconds.
+- **Settings:** one short page with what matters, the rest under "Advanced".
+- **Honest:** says she is an AI when seriously asked, claims no move or memory she doesn't have, no guilt when the user leaves.
 
 ## Body and desktop (Phases 0–2)
 
