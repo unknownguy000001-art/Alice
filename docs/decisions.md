@@ -49,17 +49,20 @@ A decision is changed only by the user. When one changes, edit its line and add 
   rejects unknown keys); the old `[sound]` on/off switches are retired.
 - **2026-12-21 Phase 3 merged into `main`** by the user's decision, with some tests still owed (`docs/status.md`).
 
-## Mind (Phase 4, the user's answers of 2026-12-21)
+## Mind (Phase 4, the user's answers of 2026-12-21, changed 2026-12-22)
 
-- **Models:** chat on Claude Sonnet 5.5; background jobs (memory extraction, emotion scoring, diary) on Claude Haiku 5.5.
-  Both selectable; the backend is switchable (cloud now, a local model in round 4.9). Prices and API parameters are
-  **not** written in the docs: round 4.1 reads the current model IDs and parameters from docs.claude.com when it builds.
-- **Key:** `~/.config/alice/secrets.env` (chmod 600), variable `ALICE_ANTHROPIC_API_KEY` (never `ANTHROPIC_API_KEY`).
-  Never in the repo, logs or settings.toml.
+- **2026-12-22 The mind costs $0, no paid API** (replaces Claude Sonnet and Haiku). Chat runs on Cloudflare Workers AI, free plan,
+  model `@cf/google/gemma-4-26b-a4b-it`, through its OpenAI-compatible address, with reasoning off. The backend stays switchable
+  (`providers.py`), but only this one is built, beside the pretend mind for tests; a local model comes in round 4.9.
+- **2026-12-22 The free amount** is 10,000 neurons a day. Requests stay under about 2,500 tokens, actions included. The chat box
+  shows what is left today; when it runs out she says so in a short line and never freezes.
+- **2026-12-22 She can use every action and mood in `act.js`, nothing else:** no shell, no files, no other apps.
+- **Keys:** `~/.config/alice/secrets.env` (chmod 600), `ALICE_CF_ACCOUNT_ID` and `ALICE_CF_API_TOKEN`. Only the app loads them:
+  never read, printed or logged by anyone else, never in the repo or settings.toml.
 - **Language:** she answers in the user's language.
 - **What she may send:** what the user types, the app class (never for private apps), idle time, time of day. Off by
   default: window titles, song titles, notification texts. Never in Phase 4: screenshots, the clipboard.
-- **Cap:** 200 requests a day, hard.
+- **Cap:** 200 requests a day, hard. It comes before the free amount is used up: 200 of the largest requests are ~6,100 neurons.
 - **Memory database:** in `~/.local/share/alice/`.
 - **Python only** (NumPy; `kernel.py` is the one math boundary). No Rust.
 - **Personality:** `personality.md` is drafted in round 4.1: a slowly growing bond, no unlock levels, no guilt-tripping.

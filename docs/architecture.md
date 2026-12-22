@@ -23,6 +23,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `media.py`, `laptop.py`, `idle.py` | MPRIS players (async) + notification monitor; charger, battery, temperature; away time (ext-idle-notify) |
 | `reactions.py` | checks `app/defaults/reactions.toml` with the user's file over it |
 | `sound.py`, `listen.py`, `timers.py` | her sound (packs, per-action choices, player); her ear (beat / calm / none); alarms, timers, focus sessions |
+| `mind/` | **her mind** (Phase 4): the chat box's host side, the conversation, the tool, who answers, the daily counter (`docs/mind.md`) |
 | `app/check.py` | `./alice check`: asks D-Bus `Status` and compares with the desktop |
 
 ## Page (`app/web/js/`)
@@ -39,6 +40,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `springs.js`, `hangs.js` (+ `springbench.js`, `whipbench.js`) | hair, skirt, sleeves, ribbons, ears, tails, accessories: steps the model's spring bones, with weight (`docs/animations.md`); the benches are for `tools/springtest.py` |
 | `ledge.js`, `ik.js`, `legs.js`, `upper.js` | hands on edges and pull-ups; two-bone IK; seated legs; upper-body overlay |
 | `handhold.js`, `blush.js`, `drape.js`, `talk.js` | hand holding; cheeks; hair and skirt lying on edges; speech bubbles |
+| `chat.js` | the chat box: your words to the host, her answers into her bubble, her orders to `act.js` |
 | `panel.js` (+ `panel.css`), `sheet.js` | the settings panel; contact sheets for `tools/clipsheet.py` |
 | `app/web/build-html.mjs` | writes `index.html` and `sheet.html` (import map + CSP hash; inline CSS/JS is blocked) |
 
@@ -55,10 +57,10 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 ## Interfaces
 
 - **Page → host** (`postMessage`, `host.on_message`): `ready`, `rect`, `evt`, `stats`, `error`, `menu`, `attach`,
-  `dismiss`, `picture`, `portrait`, `sound`, and for the panel `panel`, `panelrect`, `set`, `set-many`, `panel-do`.
+  `dismiss`, `picture`, `portrait`, `sound`, and for the panel `panel`, `panelrect`, `set`, `set-many`, `panel-do`, `mind`.
 - **Host → page** (`aliceReceive`, `host.send`): `world`, `settings`, `command`, `cursor`, `screencast`, `desktop`, `power`,
   `bigscreen`, `sense`, `reactions`, `aware`, `music`, `focus`, `timers`, `ring`, `missed`, and for the panel `panel`,
-  `panel-state`, `models`, `suggest`, `note`, `sound-actions`, `sound-library`, `sound-said`.
+  `panel-state`, `models`, `suggest`, `note`, `chat`, `sound-actions`, `sound-library`, `sound-said`.
 - **D-Bus** `dev.alice.<unit>`, object `/dev/alice/Control`, interface `dev.alice.Control`: `Toggle()`, `Do(s)` (one line,
   e.g. `"climb route=front"`, the same path as the menus), `Status()` (JSON). Commands: `docs/actions.md`.
 - Everything that makes her *do* something goes through `act.js`; reflexes (dragged, poked, patted, thrown, falling,

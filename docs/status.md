@@ -5,7 +5,9 @@ The handoff file. At the end of every round: replace what is finished here (each
 
 ## Now
 
-- `main` has Phases 0–3. Phase 4 (Mind) is paused: planned (`docs/phase4-plan.md`), nothing built; next there: round 4.1.
+- `main` has Phases 0–3.
+- **Phase 4 (Mind), round 4.1, branch `mind-4.1`** (not merged): chat box, Cloudflare's free model, actions through `act.js`; built and
+  tested with a pretend server only (`docs/mind.md`). Next: the user reads `personality.md`, says yes, tries it (`tools/mindalice`).
 - **Polish phase, branch `polish-feel`** (not merged). Stop after each step for the user's look. Clips first, code second. Don't break
   dragging, climbing, sitting, hand holding.
   - Done and approved (2026-12-22): walking (step 1); hair and clothes with weight (step 1.5, `docs/animations.md`).

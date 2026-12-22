@@ -73,7 +73,7 @@ export function startChat(c) {
   }
   function view(v) {
     const calls = `${v.cap - v.requests} of ${v.cap} requests`;
-    info.textContent = v.provider === 'cloudflare' ? `Left today, about: ${v.left.toLocaleString('en')} of ${v.free.toLocaleString('en')} neurons, ${calls}`
+    info.textContent = v.provider === 'cloudflare' ? `Left today (estimate): ${v.left.toLocaleString('en')} of ${v.free.toLocaleString('en')} neurons, ${calls}`
       : v.provider === 'fake' ? `Pretend mind (free). Left today: ${calls}` : 'Her mind is off';
     info.title = v.provider === 'cloudflare' ? "Neurons: Cloudflare's measure for its free amount. This is an estimate, counted here from her answers; the exact number is on Cloudflare's dashboard." : '';
     if (v.busy) log.append(wait); else wait.remove();

@@ -22,6 +22,10 @@
 Settings: `~/.config/alice/settings.toml` (or the panel: right-click her or Tray → Settings…). Her model: Tray → Model,
 or `[avatar] model` (relative to the repo, absolute, or `~/…`); a missing file is logged and she keeps the current one.
 
+**Her mind** (round 4.1, not in your normal Alice yet): two lines in `~/.config/alice/secrets.env` (`chmod 600`),
+`ALICE_CF_ACCOUNT_ID=…` and `ALICE_CF_API_TOKEN=…` (Cloudflare dashboard > Workers AI > Use REST API). To try it beside your
+normal Alice: `tools/mindalice start | stop | times | forget`.
+
 ## Tests
 
 Each test starts its own instance (own unit, settings and log) and plays sounds at volume 0, so your Alice and your
@@ -37,6 +41,7 @@ python3 tools/springtest.py     # hair and clothes on every model: same motion a
 #   --hang: how far long hair hangs from straight down (15 s). --float: hips covered while she floats curled up (1 min). --moves: her real moves (5 min)
 python3 tools/switchtest.py     # skirt and hair after a model switch, another size, chibi, hide, crash (6-12 min; --quick)
 python3 tools/armtest.py        # hands against her body and clothes, how body, skirt and hair move with a made-up cursor (4 min)
+python3 tools/mindtest.py       # her mind with a pretend Cloudflare: no network, no cost (--live: also an unseen copy of her, 2 min)
 python3 tools/soundcheck.py     # every file of every sound pack and action resolves and decodes
 python3 tools/paneltest.py --static   # every option is on exactly one panel tab (no mouse)
 ```
@@ -66,6 +71,7 @@ blendtest). Warn the user and wait for an OK before running them:
 | `ALICE_SETTINGS`, `ALICE_LOG`, `ALICE_UNIT`, `ALICE_SECONDS` | another settings file, log, unit name, run time (tests) |
 | `ALICE_SOUND=1` | tests play sound audibly |
 | `ALICE_SYS`, `ALICE_EAR_FILE` | a pretend laptop (`/sys`) for tests; feed her ear a file (tests only) |
+| `ALICE_MIND_TEST_PORT`, `ALICE_MIND_RECORD` | a pretend Cloudflare on this computer (tests); the list of the test version (`docs/mind.md`) |
 | `ALICE_SOUND_LIBRARY` | another sound library folder (default `~/Music/alice-sounds/`) |
 | `MATE_ENGINE_DIR`, `ALICE_BLENDER_LOG=1` | where the Mate Engine clone is; show Blender's own output |
 | `ALICE_GHOST=1` | draws her too faint to see and lets clicks through: tests nobody has to watch |
