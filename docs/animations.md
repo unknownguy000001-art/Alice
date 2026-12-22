@@ -30,6 +30,11 @@ Rule: clips first, code second (`docs/conventions.md`). Clip files are never com
   model: `app/defaults/springs/<model>.json` (`tools/hairjoints.py --write` finds hair by its place on the head). Gravity that would bend
   the rest shape is taken off, except for long hair (`FREE`): that hangs, and lies on her. Her legs and trunk are capsules from her mesh.
   Weights and breeze are kept per model (`model_choices.toml`).
+- **Long skirts and hair don't whip** (`springs.js`, `WHIP`): the longer a strand (skirts from 36 cm, hair from 40 cm, on a 1.5 m model),
+  the more it goes along with her turn and the drop of her hips, the less far it swings, and hair behind her stays behind her. Short
+  skirts are untouched. Only while she stands, walks, falls or is held; off when she sits, lies, hangs, climbs or flies.
+- **Your cursor moves her calmly:** eyes first, then head (`eyes` in `motion.js`); her body turns and comes along only after your hand
+  has stayed out on one side (`STAYS` in `handhold.js`), slowly (`softTurn` in `main.js`). The turn before a walk of her own: `gait.js`.
 - Code only places her: `ledge.js` (knuckles on edges, contact-anchored pull-ups and climb-downs), `legs.js` (seated legs
   on edges: knees together, small kicks, crossed ankles), `upper.js` (upper-body overlay), `drape.js` (hair and skirt
   lie on edges), `handhold.js`.

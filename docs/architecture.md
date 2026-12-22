@@ -36,7 +36,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `react.js` | picks reactions to senses and plays them through `act.js`, within the strength limits |
 | `motion.js`, `clips.js`, `procedural.js`, `avatar.js` | `Animator` (mixer, cross-fades, dead blending, look-at, face, moods); FBX/VRMA retarget; code-made fallback poses; VRM 0.x/1.0 load |
 | `gait.js` | walking: turn, start, walk loop (and stop) as one motion; the clips move her; what the joins need is measured from the clips |
-| `springs.js` (+ `springbench.js`) | hair, skirt, sleeves, ribbons, ears, tails, accessories: steps the model's spring bones, with weight (`docs/animations.md`); the bench is for `tools/springtest.py` |
+| `springs.js` (+ `springbench.js`, `whipbench.js`) | hair, skirt, sleeves, ribbons, ears, tails, accessories: steps the model's spring bones, with weight (`docs/animations.md`); the benches are for `tools/springtest.py` |
 | `ledge.js`, `ik.js`, `legs.js`, `upper.js` | hands on edges and pull-ups; two-bone IK; seated legs; upper-body overlay |
 | `handhold.js`, `blush.js`, `drape.js`, `talk.js` | hand holding; cheeks; hair and skirt lying on edges; speech bubbles |
 | `panel.js` (+ `panel.css`), `sheet.js` | the settings panel; contact sheets for `tools/clipsheet.py` |

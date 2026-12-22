@@ -1560,7 +1560,7 @@ setInterval(() => {
     bubble: talk?.visible ? (talk.own ? '(private)' : talk.text) : null, tired: +anim.extra.tired.toFixed(2), groove: +anim.extra.groove.toFixed(2), music: musicOn ? musicTier : null, sway: stats.swayMax, hangGap: stats.hangGap ?? null, hangOwn: stats.hangOwn ?? null, hangEdge: stats.hangEdge ?? null, hangHands: stats.hangHands ?? null,
     hangReach: body.state === 'hang' ? Math.round(body.hangReach) : null, hangSide: body.hangSide, pull: body.pull?.kind ?? null,
     climbMode: body.wall?.mode ?? null, climbDir: body.state === 'climb' ? body.climbDir : null, face: faceKey, faceDir: faceDir(), head: headAt && headAt.map(Math.round), box: [rect.x, rect.y, rect.width, rect.height].map(Math.round) };
-  st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.boneJump = stats.boneJump ?? 0; st.boneJumpAt = stats.boneJumpAt; st.drape = stats.drape ?? null; st.sitLegs = +sitLegs.w.toFixed(2);
+  st.platform = body.platform; st.hipJump = stats.hipJump ?? 0; st.boneJump = stats.boneJump ?? 0; st.boneJumpAt = stats.boneJumpAt; st.drape = stats.drape ?? null; st.whip = av.springs?.whips ? +(av.springs.capped ?? 1).toFixed(2) : null; st.sitLegs = +sitLegs.w.toFixed(2);
   st.at = [Math.round(body.x), Math.round(body.y)]; st.height = S.avatar.height; st.buffers = buf.made; st.hold = stats.hold?.map((x) => +x.toFixed(2)) ?? null; stats.hold = undefined;
   stats.swayMax = 0; stats.hangGap = stats.hangOwn = stats.hangHands = undefined; stats.hipJump = stats.boneJump = 0; stats.boneJumpAt = undefined;
   if (stats.frames || S.debug.hud) send('stats', st);

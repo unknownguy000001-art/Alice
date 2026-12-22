@@ -35,9 +35,10 @@ python3 tools/acttest.py        # the command interface; fails if docs/actions.m
 python3 tools/hosttest.py       # tray, windows, settings watcher, main loop never stalls, page crashes
 python3 tools/memtest.py        # memory while idle and switching models (--resize: wheel and Size slider)
 python3 tools/walktest.py       # walking: foot sliding, speed, turn + start, interruptions; unseen (about 1 min)
-python3 tools/springtest.py     # hair and clothes on every model: same motion at 16-144 fps, calm, cost; unseen (1 min). --moves: pictures of her real moves
+python3 tools/springtest.py     # hair and clothes on every model: same motion at 16-144 fps, calm, a quick turn, a landing, cost; unseen (1 min). --moves: her real moves with pictures (10 min)
 python3 tools/springtest.py --hang   # how far long hair hangs from straight down, joints without weight; unseen (15 s)
-python3 tools/armtest.py        # hands and forearms against her body and clothes, with a made-up cursor, every model; unseen (1 min)
+python3 tools/armtest.py        # hands and forearms against her body and clothes, how her body, skirt and long hair move with a made-up cursor; unseen (4 min)
+#   At most 2 copies of her at once (--jobs 2, the default), one test script at a time: 7 at once came just before a freeze (2026-12-22).
 python3 tools/soundcheck.py     # every file of every sound pack and action resolves and decodes
 python3 tools/paneltest.py --static   # every option is on exactly one panel tab (no mouse)
 ```

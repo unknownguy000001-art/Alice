@@ -4,13 +4,15 @@
     python3 tools/springtest.py [--model models/x.vrm ...] [--jobs 2] [--trace]      every model in models/ unless you name some
     python3 tools/springtest.py --hang [--before] [--model models/x.vrm ...]     how far her long strands hang from straight down once she is still
                                                                     (standing, after a walk, a turn, a jump), which have no weight; pictures
-    python3 tools/springtest.py --moves [--model models/x.vrm]      her real moves instead (walk, sit, lie, hang, fly, dragged, dropped):
-                                                                    pictures of today and new, and whether hair and skirt stay on the edge
+    python3 tools/springtest.py --moves [--model models/x.vrm ...]  her real moves instead (walk, sit, lie, hang, climb, fly, dragged, dropped):
+                                                                    pictures of today and new, whether hair and skirt stay on the edge,
+                                                                    and that the limit on long cloth is off there; ~1.5 min a model
 
 An invisible copy of her (ALICE_GHOST) wears each model and makes one made-up movement (stand, turn, walk, stop, jump, land:
 app/web/js/springbench.js) at 16, 36, 72 and 144 frames per second, with the springs as they are and as they were before
 2026-12-22 ("today"). Checked: the same motion at every frame rate, calm soon after a stop, still when she is still, her rest shape
-kept, nothing deeper in her legs and trunk than before, what it costs. All lengths in px at her size there."""
+kept, nothing deeper in her legs and trunk than before, what it costs; and (whipbench.js) that a long skirt and long hair don't whip
+up when she turns quickly or lands, while a short skirt still swings. All lengths in px at her size there."""
 import argparse, contextlib, json, os, re, sys
 from concurrent.futures import ThreadPoolExecutor
 import subprocess, time
@@ -27,12 +29,13 @@ OUT = os.path.join(ROOT, 'spike', 'results', 'springtest')
 MOVES = [('walk', [('test:place 500 {h}', 1.2), ('strip', 0), ('test:walk 230', 4.2)], 0.2), ('fall', [('test:place 700 500', 0), ('strip', 2.6)], 0.12),
          ('drag', [('strip', 0), ('test:drag 170 5', 6.5)], 0.32), ('fly', [('test:hover 900 400', 0), ('strip', 4.2)], 0.2),
          ('sitfloor', [('sitfloor seconds=20', 'sit_floor'), ('strip', 2.2)], 0.1), ('dangle', [('dangle seconds=20', 'sit'), ('strip', 4.2)], 0.2),
-         ('hang', [('hang to=bar', 'hang'), ('strip', 2.2)], 0.1)]
+         ('hang', [('hang to=bar', 'hang'), ('strip', 2.2)], 0.1), ('climb', [('test:place 90 {h}', 1.2), ('climb route=screen', 'climb'), ('strip', 4.2)], 0.2)]
 
 
 def film(model, how, half):
-    """her real moves, unseen; pictures in OUT/moves-<how>/<move>.png"""
-    d = os.path.join(OUT, f'moves-{how}{half}')
+    """her real moves, unseen; pictures in OUT/moves/<model>-<how><half>/<move>.png; what she lies on, and how much of the limit on long cloth is on (springs.js, WHIP)"""
+    n = re.sub(r'\W+', '-', os.path.basename(model)[:-4])
+    d = os.path.join(OUT, 'moves', f'{n}-{how}{half}')
     os.makedirs(d, exist_ok=True)
     for f in os.listdir(d):
         os.remove(os.path.join(d, f))
@@ -42,8 +45,8 @@ def film(model, how, half):
             return {}, ['she did not load']
         time.sleep(1); do(f'test:springs {how}'); do('test:set life.breeze 0')
         h = json.loads(next(x for x in open(log) if '"webgl"' in x))['css'][1] - 1
-        for name, steps, every in MOVES[4 * half:4 * half + 4 - half]:
-            do('test:hold ' + ('0' if name in ('sitfloor', 'dangle', 'hang') else '60')); seen = os.path.getsize(log); have = set(os.listdir(d))
+        for name, steps, every in MOVES[4 * half:4 * half + 4]:
+            do('test:hold ' + ('0' if name in ('sitfloor', 'dangle', 'hang', 'climb') else '60')); seen = os.path.getsize(log); have = set(os.listdir(d))
             for cmd, secs in steps:
                 do(f'test:strip {every} 20' if cmd == 'strip' else cmd.format(h=h))
                 if isinstance(secs, str):                  # until she does it
@@ -62,6 +65,8 @@ def film(model, how, half):
             errors += [e.get('msg') for e in rows if e.get('type') == 'error']
             on = [e['drape'] for e in rows if e.get('type') == 'stats' and e.get('drape')]
             drape[name] = max(on) if on else None
+            whip = [e['whip'] for e in rows if e.get('type') == 'stats' and e.get('whip') is not None]
+            drape[name + ' whip'] = whip[-1] if whip else None
     return drape, errors
 
 
@@ -166,15 +171,19 @@ def main():
         hang_all(a.model or [p for p, _t, _a in cfg.models()], 'before' if a.before else 'after', check, a.jobs)
         print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})"); sys.exit(not all(ok))
     if a.moves:
-        model = (a.model or ['models/mate-engine/aldina.vrm'])[0]
         with ThreadPoolExecutor(min(a.jobs, 2)) as pool:
-            (o0, e1), (o1, e3), (n0, e2), (n1, e4) = pool.map(lambda x: film(model, *x), (('today', 0), ('today', 1), ('new', 0), ('new', 1)))
-        old, new, e1, e2 = {**o0, **o1}, {**n0, **n1}, e1 + e3, e2 + e4
-        for name in ('sitfloor', 'dangle'):
-            print(f'  {name}: ' + ('nothing to lie on' if not new.get(name) else f'deepest in what she is on: {(old.get(name) or [None])[0]} -> {new[name][0]} px'))
-            check(f'{name}: hair and skirt stay on it', bool(new.get(name)) and new[name][0] <= max(3, (old.get(name) or [0])[0]))
-        check('no errors', not e1 + e2, str((e1 + e2)[:2]))
-        print(f'  pictures: {OUT}/moves-today0, moves-today1, moves-new0, moves-new1')
+            for model in a.model or [p for p, _t, _a in cfg.models()]:
+                (o0, e1), (o1, e3), (n0, e2), (n1, e4) = pool.map(lambda x: film(model, *x), (('today', 0), ('today', 1), ('new', 0), ('new', 1)))
+                old, new, bad = {**o0, **o1}, {**n0, **n1}, e1 + e2 + e3 + e4
+                print(f'== {os.path.basename(model)[:-4]}', flush=True)
+                for name in ('sitfloor', 'dangle'):
+                    o, n = (old.get(name) or [None])[0], (new.get(name) or [None])[0]
+                    check(f'{name}: hair and skirt stay on it', n is not None and n <= max(3, o or 0), 'nothing to lie on' if n is None else f'deepest in what she is on: {o} -> {n} px')
+                on = {m: new.get(m + ' whip') for m, _s, _e in MOVES}
+                if any(x is not None for x in on.values()):
+                    check('the limit on long cloth is off when she sits, hangs, climbs or flies', all(on[m] == 0 for m in ('fly', 'sitfloor', 'dangle', 'hang', 'climb')), str(on))
+                check('no errors', not bad, str(bad[:2]))
+        print(f'  pictures: {OUT}/moves')
         print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})"); sys.exit(not all(ok))
     models = a.model or [p for p, _t, _a in cfg.models()]
     with ThreadPoolExecutor(a.jobs) as pool:
