@@ -13,10 +13,13 @@ FITS = {'sleepy': ('sit', 'lie', 'lean', 'dangle', 'sitfloor', 'sleep'),
 REAL = {'stroll', 'gesture', 'emote', 'greet', 'react', 'dance', 'sit', 'sitfloor', 'dangle', 'lie', 'lean', 'peek', 'sleep', 'holdhand', 'jump', 'climb', 'climbdown', 'hang', 'fly', 'visit', 'go_to'}
 SAFE = ('emote', 'gesture', 'dance', 'stroll', 'sit')          # possible nearly everywhere
 ALREADY = {'sit': {'sit', 'dangle', 'visit'}, 'sit_floor': {'sit', 'sitfloor'}, 'lie': {'lie'}, 'lean': {'lean'}, 'peek': {'peek'}}
-LINES = {'dance': 'Then I feel like dancing.', 'emote': 'How about this!', 'gesture': 'Just a good stretch first.', 'stroll': 'I want to walk a little.', 'fly': 'Up I go!',
-         'climb': 'I want to be up there.', 'jump': 'Hop, over there!', 'hang': "I'm going to hang around. Literally.", 'peek': 'Can you still see me?', 'lean': "I'll just lean here for a bit.",
-         'sit': "I'll sit down for a bit.", 'sitfloor': "I'll sit down here for a bit.", 'dangle': 'I want to let my legs dangle.', 'lie': "I'm lying down for a moment.", 'visit': "I'm coming over to your window.",
-         'sleep': "I'm sleepy... just a little nap."}          # (neutral: they are said with every personality.md)
+_l = lambda ja, en, how: {'ja': ja, 'en': en, 'how': how}
+LINES = {'dance': _l('じゃあ、踊っちゃお。', 'Then I feel like dancing.', 'playful'), 'emote': _l('こんなのどう？', 'How about this!', 'teasing'), 'gesture': _l('まずは、んーっと伸び。', 'Just a good stretch first.', 'lazy, content'),
+         'stroll': _l('ちょっと歩きたい気分。', 'I want to walk a little.', 'light'), 'fly': _l('飛んじゃうよ！', 'Up I go!', 'excited'), 'climb': _l('あの上に行きたい。', 'I want to be up there.', 'determined'), 'jump': _l('えいっ、あっちまで！', 'Hop, over there!', 'lively'),
+         'hang': _l('ちょっとぶら下がってるね。', "I'm going to hang around. Literally.", 'amused'), 'peek': _l('まだ見えてる？', 'Can you still see me?', 'whispering, playful'), 'lean': _l('ここに寄りかかってるね。', "I'll just lean here for a bit.", 'cool, relaxed'),
+         'sit': _l('ちょっと座るね。', "I'll sit down for a bit.", 'calm'), 'sitfloor': _l('ここに座っちゃお。', "I'll sit down here for a bit.", 'calm'), 'dangle': _l('足、ぶらぶらさせたいの。', 'I want to let my legs dangle.', 'dreamy'), 'lie': _l('ちょっとだけ、ごろん。', "I'm lying down for a moment.", 'lazy'),
+         'visit': _l('そっちの窓、行くからね。', "I'm coming over to your window.", 'teasing'), 'sleep': _l('眠い…ちょっとだけ寝る。', "I'm sleepy... just a little nap.", 'sleepy, soft')}          # (neutral: they are said with every personality)
+LIKE_THIS = _l('ん、こんな感じ。', 'Mm, like this.', 'casual')
 
 # "it's up to you", in the languages people are likely to use here. Wide on purpose: a wrong hit only means that she moves
 _FREE = re.compile('|'.join((

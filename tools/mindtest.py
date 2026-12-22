@@ -8,13 +8,13 @@ test has its own config and state folders, made-up keys and a pretend Cloudflare
     python3 tools/mindtest.py --own      with your own ~/.config/alice/personality.md in place of the example; none of its text is printed or
                                          written anywhere (checked). Both must pass
 
-1. The 200 a day and the free neurons: counted before sending, over a restart, with several copies at once, a damaged file, a clock turned back.
+1. The free neurons: counted before sending, over a restart, with several copies at once, a damaged file, a clock turned back; what is kept for talking.
 2. The tag for her body: compared with act.js, what the model may not do with it, and that only what she says out loud is said.
 3. A conversation with the pretend mind, which refuses what a real service could refuse; the size of a request.
    Then what the code makes sure of whatever the model says: a free choice is always a real move, no announced move without one.
 4. The HTTPS part against the pretend Cloudflare: the request, errors, slow and broken answers; the keys and the address are in no
    message and no log."""
-import argparse, http.client, http.server, json, multiprocessing, os, random, re, socket, subprocess, sys, tempfile, threading, time
+import argparse, http.client, http.server, json, multiprocessing, os, random, re, socket, subprocess, sys, tempfile, threading, time, tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OWN = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'alice', 'personality.md')      # (only with --own)
@@ -22,7 +22,7 @@ TMP = tempfile.mkdtemp(prefix='alice-mindtest-')
 os.environ['XDG_CONFIG_HOME'], os.environ['XDG_STATE_HOME'] = os.path.join(TMP, 'config'), os.path.join(TMP, 'state')
 sys.path[:0] = [os.path.join(ROOT, 'app'), os.path.join(ROOT, 'tools')]
 from alice.mind import apps, character, feel, mind, pad, providers, store, tools  # noqa: E402
-from alice.mind.budget import CAP, Budget, Spent  # noqa: E402
+from alice.mind.budget import RESERVE, Budget, Spent, own_share  # noqa: E402
 from alice.mind.talk import MOST, Talk  # noqa: E402
 
 ID, KEY = 'abad1dea' * 4, 'test-token-QUOKKA-0815'
@@ -54,32 +54,37 @@ def spend(path, n, q):
     b, got = Budget(path), 0
     for _ in range(n):
         try:
-            b.take('cloudflare'); got += 1
+            b.take('cloudflare', 47.5, FREE); got += 1
         except Spent:
             pass
     q.put(got)
 
 
 def budget():
-    print('1. 200 a day, and the free neurons')
+    print('1. The free neurons of a day')
     path = os.path.join(TMP, 'n', 'count.json')
     q, ps = multiprocessing.Queue(), []
     for _ in range(4):
         ps.append(multiprocessing.Process(target=spend, args=(path, 80, q))); ps[-1].start()
     got = sum(q.get() for _ in ps)
     [p.join() for p in ps]
-    check('four copies at once ask 320 times: 200 go through', got == CAP == 200, got)
-    e = raises(lambda: Budget(path).take('cloudflare'), Spent)
+    check('four copies at once ask 320 times for 47.5: 200 go through', got == 200, got)
+    e = raises(lambda: Budget(path).take('cloudflare', 47.5, FREE), Spent)
     check('a restart gives nothing new', e and e.out, e)
     check('the pretend mind has a count of its own', not raises(lambda: Budget(path).take('fake'), Spent))
     day = ['2031-01-02']
     b = Budget(os.path.join(TMP, 'n', 'days.json'), today=lambda: day[0])
-    [b.take('cloudflare') for _ in range(CAP)]
+    b.take('cloudflare', FREE, FREE)
     day[0] = '2031-01-01'
-    check('the clock turned back: still none left', raises(lambda: b.take('cloudflare'), Spent))
+    check('the clock turned back: still none left', raises(lambda: b.take('cloudflare', 1, FREE), Spent))
     day[0] = '2031-01-03'
-    check('the next day: the chat box shows a full day at once', b.view('cloudflare', FREE) == {'requests': 0, 'cap': CAP, 'free': FREE, 'left': FREE}, b.view('cloudflare', FREE))
+    check('the next day: the chat box shows a full day at once', b.view('cloudflare', FREE) == {'requests': 0, 'free': FREE, 'left': FREE}, b.view('cloudflare', FREE))
     check('... and she may ask again', not raises(lambda: b.take('cloudflare'), Spent) and b.view('cloudflare')['requests'] == 1)
+    import datetime
+    at = lambda h, m=0: own_share(FREE, datetime.datetime(2031, 1, 2, h, m))
+    check('her own plans: a little at midnight, half by noon, all but the reserve in the evening', at(0) < at(9) < at(12) < at(21) < at(23) == at(23, 59) == FREE - RESERVE and 0.45 < at(12) / at(23) < 0.65, [round(at(h)) for h in (0, 9, 12, 18, 23)])
+    b = Budget(os.path.join(TMP, 'n', 'own.json')); b.take('cloudflare', FREE - RESERVE, FREE)
+    check('her share is used up: no plan, but she still answers you', raises(lambda: b.take('cloudflare', 10, FREE, own=True), Spent) and not raises(lambda: b.take('cloudflare', RESERVE - 1, FREE), Spent))
     b = Budget(os.path.join(TMP, 'n', 'neurons.json')); n = 0
     while not raises(lambda: b.take('cloudflare', 300, FREE), Spent):
         n += 1
@@ -106,13 +111,23 @@ def the_tag(sp):
     listed = set(re.findall(r'(?:^|, )(\w+) \(', tools.moves(sp)))
     check("every action of act.js is explained; she is told of all but a few that make no sense in a talk", set(sp['actions']) - {'say'} == set(tools.WHAT) and set(sp['actions']) - listed == {'say', 'rest', 'react', 'wake', 'climbdown'}, len(listed))
     R = lambda w: tools.read(sp, w)
+    G = lambda w: ({**{k: v for k, v in R(w)[0].items() if k != 'face'}, 'say': ' '.join(x['en'] for x in R(w)[1])})
     want = {'[greet, happy] Oh.': {'action': 'greet', 'mood': 'happy', 'say': 'Oh.'}, '[climb firefox, smug] Up.': {'action': 'climb', 'to': 'firefox', 'mood': 'happy', 'say': 'Up.'}, '[none, relaxed] Hm.': {'mood': 'relaxed', 'say': 'Hm.'},
             '[go to bar | happy] x': {'action': 'go_to', 'to': 'bar', 'mood': 'happy', 'say': 'x'}, '(wave, embarrassed) H-hi.': {'action': 'greet', 'mood': 'surprised', 'say': 'H-hi.'}, '[stroll left] Come.': {'action': 'stroll', 'dir': 'left', 'say': 'Come.'},
             '[look up, sad] Hm.': {'action': 'look', 'at': 'up', 'mood': 'sad', 'say': 'Hm.'}, 'Just words.': {'say': 'Just words.'}, '[dance, sit, happy] Two.': {'action': 'dance', 'mood': 'happy', 'say': 'Two.'}}
-    bad = {w: R(w)[0] for w, g in want.items() if R(w)[0] != g}
+    bad = {w: G(w) for w, g in want.items() if G(w) != g}
     check(f'{len(want)} ways to write a tag are understood', not bad, bad)
-    check('a fact she wants to keep comes along, and is not said', R('[sit, happy] Tea, then.\n[note: They like tea]') [1] == ['They like tea'] and tools.spoken_part(R('Tea.\n[note: They like tea]')[0]['say']) == 'Tea.')
-    check('examples written as calls (older personality files) become tags', tools.as_tags('You: act(action="lean", mood="relaxed", say="Rain. You\'re wrong.")') == "You: [lean, relaxed] Rain. You're wrong.")
+    check('a fact she wants to keep comes along, and is not said', R('[sit, happy] Tea, then.\n[note: They like tea]')[2] == ['They like tea'] and [x['en'] for x in R('Tea.\n[note: They like tea]')[1]] == ['Tea.'])
+    check('examples written as calls (older personality files) become tags', tools.as_tags('You: act(action="lean", mood="relaxed", say="Rain. You\'re wrong.")') == "You: [lean, relaxed] en: Rain. You're wrong.")
+    L = lambda ja, en, how='': {'ja': ja, 'en': en, 'how': how}
+    two = '[lean, smug]\nja: 遅い。 | en: Late. | how: teasing, low\nja: 座って。 | en: Sit. | how: [soft giggle]'
+    ways = {two: [L('遅い。', 'Late.', 'teasing, low'), L('座って。', 'Sit.', '[soft giggle]')], 'ja: ばか。\nen: Dummy.\nhow: soft': [L('ばか。', 'Dummy.', 'soft')], '**JA**: ばか | **EN**: Dummy: you': [L('ばか', 'Dummy: you')], '[none, shy] ばか。': [L('ばか。', '')],
+            'en: Only this.': [L('', 'Only this.')], 'ja: Hello | how: soft': [L('', 'Hello', 'soft')], 'ja: （ため息）もう。 | en: (sigh) Geez.': [L('もう。', 'Geez.')], 'ja：はい。 | en： Yes. | how： calm': [L('はい。', 'Yes.', 'calm')], 'ja: | en: | how: x': []}
+    bad = {w: R(w)[1] for w, g in ways.items() if R(w)[1] != g}
+    check(f'Japanese, subtitle, how: {len(ways)} ways a model writes them, also with a part missing', not bad, bad)
+    grow = [len(tools.read(sp, two[:i], last=False)[1]) for i in range(len(two) + 1)]
+    check('while it is still being written: a line counts as soon as it is whole, the last one not before the end', grow == sorted(grow) and grow[-1] == 1 and grow.index(1) <= two.index('ja: 座') + 4 and all(tools.read(sp, two[:i], last=False)[1] in ([], ways[two][:1]) for i in range(len(two))), grow.index(1))
+    check('every face the parts agreed on becomes one she has', all(tools.face(sp, f) in (*sp['moods'], 'neutral') for f in tools.FACES) and tools.face({**sp, 'moods': ['smug']}, 'cocky') == 'smug')
     say = {'(sigh) Fine.': 'Fine.', "*looks away* I-It's nothing.": "I-It's nothing.", 'You *really* did that?': 'You really did that?', 'Fine (not that I care).': 'Fine (not that I care).', '(sighs softly) Okay, (hopefully) yes': 'Okay, (hopefully) yes',
            '*crosses her arms and looks to the side* Hmph.': 'Hmph.', 'It works (humans are odd).': 'It works (humans are odd).', '(turns out I was wrong) Hm.': '(turns out I was wrong) Hm.', 'Hm. _sighs_ Okay.': 'Hm. Okay.', '[sit, happy] Hey.': 'Hey.',
            '**No.** Absolutely not.': 'No. Absolutely not.', 'Well... *blushes*': 'Well...', '"Hello there."': 'Hello there.', '(a long pause) Right.': 'Right.', '(she blushes) Wh-what?': 'Wh-what?', '2 * 3 * 4 = 24': '2 * 3 * 4 = 24', '（ため息）もう。': 'もう。',
@@ -121,27 +136,30 @@ def the_tag(sp):
     check(f'only what she says out loud is said: {len(say)} texts with (sigh), *looks away* and tags', not bad, bad)
     window = lambda n: 'org.example.Editor' if n == 'editor' else None
     o = lambda **kw: tools.orders(sp, kw, window)
-    check('words, face and movement in one', o(say='Hi', mood='happy', action='climb', to='editor') == ('Hi', [('set_mood', {'name': 'happy'}), ('climb', {'to': 'org.example.Editor'})], None))
-    check('go_to: the place under its own name', o(action='go_to', to='BAR')[1] == [('go_to', {'surface': 'bar'})])
-    check('look into a corner', o(action='look', at='top_right')[1] == [('look', {'at': 'top_right'})])
+    check('words, face and movement in one', o(mood='happy', action='climb', to='editor') == ([('set_mood', {'name': 'happy'}), ('climb', {'to': 'org.example.Editor'})], None))
+    check('go_to: the place under its own name', o(action='go_to', to='BAR')[0] == [('go_to', {'surface': 'bar'})])
+    check('look into a corner', o(action='look', at='top_right')[0] == [('look', {'at': 'top_right'})])
     app = ['shell', 'open_file', 'timer', 'alarm', 'settings', 'hide', 'show', 'picture', 'bigscreen', 'preview_sound', 'pause', 'chat', 'focus']
-    bad = [o(action='rm -rf'), o(action='say', text='x'), o(action='climb', to=MARK), tools.orders(sp, 'sit', window), o(say=['x']), *(o(action=a) for a in app)]
-    check('what it may not do is refused (also the app\'s own commands: timer, settings, hide, ...)', all(b[2] and not b[1] for b in bad), [b[2] for b in bad if not b[2]])
-    check('an option that a move does not take is left out, never passed on', o(action='dance', command='ls', clip='x')[1:] == ([('dance', {})], None) and o(action='sit', seconds={'a': 1})[1] == [('sit', {})]
-          and o(action='visit', to='active', seconds=10)[1] == [('visit', {'seconds': 10})])
-    check('a face she does not have, a place to look that is none: her words and the rest stay', o(say='Hm', mood='curious') == ('Hm', [], None) and o(say='Hm', action='look', at='the user') == ('Hm', [('look', {'at': 'you'})], None))
-    check('visit somewhere else is a go_to', o(action='visit', to='bar')[1] == [('go_to', {'surface': 'bar'})])
-    check('a move that is not possible now is refused', tools.orders(sp, {'action': 'jump'}, window, ['dance'])[2] == 'jump is not possible right now; possible: dance')
-    check('... without repeating a place it made up', MARK not in bad[2][2])
+    bad = [o(action='rm -rf'), o(action='say', text='x'), o(action='climb', to=MARK), tools.orders(sp, 'sit', window), *(o(action=a) for a in app)]
+    check('what it may not do is refused (also the app\'s own commands: timer, settings, hide, ...)', all(b[1] and not b[0] for b in bad), [b for b in bad if not b[1]])
+    check('an option that a move does not take is left out, never passed on', o(action='dance', command='ls', clip='x') == ([('dance', {})], None) and o(action='sit', seconds={'a': 1})[0] == [('sit', {})]
+          and o(action='visit', to='active', seconds=10)[0] == [('visit', {'seconds': 10})])
+    check('a face she does not have, a place to look that is none: the rest stays', o(mood='curious') == ([], None) and o(action='look', at='the user') == ([('look', {'at': 'you'})], None))
+    check('visit somewhere else is a go_to', o(action='visit', to='bar')[0] == [('go_to', {'surface': 'bar'})])
+    check('a move that is not possible now is refused', tools.orders(sp, {'action': 'jump'}, window, ['dance'])[1] == 'jump is not possible right now; possible: dance')
+    check('... without repeating a place it made up', MARK not in bad[2][1])
 
 
 class Run:
     """a conversation without her: what was said, what she was told to do"""
     def __init__(self, sp, provider, act=None, name='talk.json', who='You are a test.', store=None):
-        self.said, self.did, self.log, self.slept = [], [], [], []
+        self.said, self.did, self.log, self.slept, self.lines = [], [], [], [], []       # (said: the English of her lines)
+        def tell(who, t):
+            self.lines += [t] if who == 'she' else []
+            self.said.append((who, t['en'] if who == 'she' else t))
         self.budget = Budget(os.path.join(TMP, name))
         self.talk = Talk(provider, self.budget, sp, who, act or (lambda w, o: self.did.append((w, o))), lambda n: None,
-                         lambda who, t: self.said.append((who, t)), lambda **kw: self.log.append(kw), self.slept.append, store=store)
+                         tell, lambda **kw: self.log.append(kw), self.slept.append, store=store)
 
 
 class Script:
@@ -157,7 +175,7 @@ class Script:
     def cost(self, a, b):
         return providers.Cloudflare.cost(providers.Cloudflare, a, b)
 
-    def ask(self, messages, tool=None, how='may'):
+    def ask(self, messages, tool=None, how='may', on_text=None):
         providers.Fake.check(messages)
         self.bodies.append((json.loads(json.dumps(messages)), how, providers.tokens(messages)))
         a = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
@@ -177,7 +195,8 @@ def talking(sp):
     fake = providers.Fake()
     r = Run(sp, fake)
     r.talk.say('please wave', 'It is 10:00 (morning).')
-    check('she answers and moves, with one request', r.said == [('she', 'Hi hi!')] and [d[0] for d in r.did] == ['set_mood', 'greet'] and fake.n == 1, (r.said, r.did))
+    check('she answers and moves, with one request', r.said == [('she', 'Hi hi!'), ('she', 'You took your time.')] and [d[0] for d in r.did] == ['set_mood', 'greet'] and fake.n == 1, (r.said, r.did))
+    check('each line has Japanese, a subtitle and how it sounds', all(tools.is_ja(x['ja']) and x['en'] and x['how'] for x in r.lines), r.lines)
     r.talk.say('dance!'); r.talk.say('what is this')
     check('the results go along with your next message', fake.n == 3 and r.said[-1][0] == 'she')
     r.did.clear()
@@ -185,7 +204,7 @@ def talking(sp):
     check('a place that does not exist: no move, one request, her words stay', fake.n == 4 and r.said[-1] == ('she', 'Off I go!') and [d[0] for d in r.did] == ['set_mood'], (r.said[-1], r.did))
     no = Run(sp, Script(words('[climb, happy] I climb up there!')), act=lambda w, o: None if w == 'set_mood' else 'climb: nothing to climb', name='b.json')
     no.talk.say('climb')
-    check('her body refuses, and her words are about that move: she says something else', no.said == [('she', "Mm, my body won't do that right now. Later, okay?")], no.said)
+    check('her body refuses, and her words are about that move: she says something else', no.said == [('she', "Not right now. Later, okay?")], no.said)
     for what, a in (('an action that does not exist', '[explode, happy] hm'), ('a command', '[shell ls, happy] hm'), ('a broken tag', '[da hm'), ('JSON', '{"action": "dance"} hm'), ('an old call', 'act(action="shell", say="hm")')):
         r = Run(sp, Script(words(a)), name='c2.json')
         r.talk.say('x')
@@ -207,9 +226,9 @@ def talking(sp):
     full = r.budget.seen['fake']['neurons']
     check('no answer in time: not sent twice, counted in full', len(s.bodies) == 1 and full > 300 * providers.Cloudflare.OUT, full)
     s = Script(words('ok')); r = Run(sp, s, name='i.json')
-    [r.budget.take('fake') for _ in range(CAP)]
+    s.FREE = FREE; r.budget.take('fake', FREE, FREE)
     r.talk.say('x')
-    check('201: not sent, and she says so in a short line', not s.bodies and r.said[0][0] == 'she' and re.search(r'again after \d\d:\d\d', r.said[0][1]) and len(r.said[0][1]) < 100, r.said)
+    check('nothing left for today: not sent; a small move, a small sound, not a word about it', not s.bodies and len(r.said) == 1 and r.lines and r.lines[0]['ja'] and len(r.did) == 1 and not r.talk.turns, (r.said, r.did))
     r = Run(sp, providers.Fake(), name='j.json')
     r.talk.say(MARK + ' wave')
     check('the log has numbers only', MARK not in json.dumps(r.log) and 'Hi hi' not in json.dumps(r.log), r.log[0])
@@ -231,10 +250,8 @@ def talking(sp):
         r.budget = r.talk.budget = Budget(os.path.join(TMP, 'long9.json'))
         r.talk.say(text, now)
     big = max(b[2] for b in s.bodies)
-    check('no request is longer than 2,500 tokens (our count, which is rather high)', big < 2500, f'rules and moves {parts[0]}, character with its examples {parts[1]}: together {fixed}; first message {first}, a long talk {usual}, the largest {big}')
-    day = CAP * providers.Cloudflare.cost(providers.Cloudflare, MOST, providers.MAX_OUT)
-    check('200 of the largest requests stay under the free 10,000 neurons: the 200 come first', day < FREE, f'{day:.0f} neurons; one usual request {providers.Cloudflare.cost(providers.Cloudflare, usual, 60):.0f}')
-    r = Run(sp, Script(words('ok')), name='k2.json', who='x' * 9000)
+    check('no request is longer than 3,850 tokens (our count, which is rather high)', big < 3850, f'rules and moves {parts[0]}, character with its examples {parts[1]}: together {fixed}; first message {first}, a long talk {usual}, the largest {big}')
+    r = Run(sp, Script(words('ok')), name='k2.json', who='x' * 14000)
     r.talk.say('x')
     check('a personality.md that is too long: she says so, nothing is sent', 'too long' in r.said[0][1] and not r.talk.provider.bodies)
 
@@ -301,13 +318,40 @@ def alice(sp):
     check('kitty is a terminal', mind.situation_text('19:51', 'evening', 'kitty', False, apps.kind('kitty')) == 'It is 19:51 (evening). They are in kitty (a terminal).' and apps.kind('org.kde.konsole') == 'a terminal'
           and apps.kind('firefox') == 'a web browser' and apps.kind('org.gnome.Nautilus') == 'a file manager' and apps.kind('something') is None)
     who = character.text(WHO)
-    ex = [tools.read(sp, x)[0] for x in re.findall(r'^You: (.*)$', tools.as_tags(who), re.M)]
-    check('personality.md: its examples use only moves and faces she has', OWN_USED or (len(ex) == 6 and all(e['mood'] in sp['moods'] and not re.search(r'[\[(]', e['say']) for e in ex)), [e.get('action') for e in ex])
-    check('... none of them announces a move without one', all('action' in e or not feel.announces(e['say']) for e in ex))
+    ex = [{**g, 'said': said} for g, said, _n in (tools.read(sp, x) for x in re.findall(r'^You: (.*?)(?=^They:|\Z)', tools.as_tags(who), re.M | re.S))]
+    check('personality.md: its examples use only moves and faces she has', OWN_USED or (len(ex) == 6 and all(e['mood'] in sp['moods'] and e['said'] and all(tools.is_ja(x['ja']) and x['en'] and x['how'] for x in e['said']) for e in ex)), [e.get('action') for e in ex])
+    check('... none of them announces a move without one', all('action' in e or not any(feel.announces(x['en']) for x in e['said']) for e in ex))
     r = Run(sp, Script(words('Mm.')), name='al8.json')
     r.talk.say(MARK + ' hi', body=body())
-    check("the test version's list has her words; the normal log has none", r.talk.report['she'] == ['Mm.'] and 'Mm.' not in json.dumps(r.log) and MARK not in json.dumps(r.log))
+    check("the test version's list has her words; the normal log has none", [x['en'] for x in r.talk.report['she']] == ['Mm.'] and 'Mm.' not in json.dumps(r.log) and MARK not in json.dumps(r.log))
     check('nonsense from the page is not used', feel.usable({'can': 5}, sp['actions']) is None and feel.usable(None, sp['actions']) is None and 'rm' not in feel.usable({**raw, 'can': ['rm', 'sit']}, sp['actions'])['can'])
+
+
+def what_is_told(sp):
+    print('3f. What is told of the screen')
+    from types import SimpleNamespace as NS
+    from alice import senses, settings as cfg
+    S = tomllib.load(open(cfg.DEFAULTS, 'rb')) if hasattr(cfg, 'DEFAULTS') else cfg.load()[0]
+    ses = senses.Senses(S, lambda e: None, lambda ms, fn: fn(), label=lambda c: c)
+    host = NS(settings={**S, 'mind': {'provider': 'fake', 'talk_first': 0, 'own_life': 0}}, senses=ses, log=lambda *a, **k: None, send=lambda *a, **k: None)
+    m = mind.Mind(host)
+    n = [0]
+    def on(cls, title):
+        n[0] += 1; a = f'0x{n[0]}'
+        ses.hear('openwindow', f'{n[0]},1,{cls},{title}'); ses.hear('activewindowv2', str(n[0])); return m.situation()
+    seen = on('firefox', f'{MARK} videos - YouTube — Mozilla Firefox')
+    check('the window you are in: its app and title, short', f'They are in firefox (a web browser), its window says "{MARK} videos - YouTube".' in seen, seen)
+    hidden = {k: on(*k) for k in (('org.keepassxc.KeePassXC', MARK), ('firefox', f'{MARK} - Online Banking'), ('firefox', f'{MARK} — Private Browsing'), ('thunderbird', MARK), ('vesktop', MARK), ('org.telegram.desktop', MARK), ('firefox', f'{MARK} - Gmail'), ('chromium', f'WhatsApp {MARK}'))}
+    bad = {k: v for k, v in hidden.items() if MARK in v or 'They are in' in v}
+    check(f'password managers, banks, private windows, mail, messages: neither the app nor the title ({len(hidden)} kinds)', not bad, bad)
+    user = os.path.basename(os.path.expanduser('~'))
+    t = apps.plain(f'{user}@host: {os.path.expanduser("~")}/work <b> me@example.org 4111222233334444')
+    check('no user name, address, long number or tag in a title', not re.search(rf'{re.escape(user)}|@|4111|[<>]', t), t)
+    ses.player('spotify', 'Playing', 'song', senses.Private('Blue Train')); a = on('kitty', 'notes'); ses.player('spotify', 'Paused', 'status', senses.Private('Blue Train')); b = m.situation()
+    check('the song while it plays', 'Playing: "Blue Train".' in a and 'Blue Train' not in b, a)
+    ses.player('firefox', 'Playing', 'song', senses.Private(f'{MARK} my bank paypal')); check('... not one with a private title', MARK not in m.situation())
+    ses.player('spotify', 'Playing', 'song', senses.Private('Blue Train')); a, b = m.situation(plan=True), m.situation(plan=True)
+    check('a plan hears of a title or a song once', 'Blue Train' in a and 'notes' in a and 'Blue Train' not in b and 'notes' not in b, b)
 
 
 def feeling():
@@ -371,7 +415,7 @@ def speaking_first(sp):
     path = os.path.join(TMP, 'data', 'memory-first.db')
     r = Run(sp, Script(words('[greet, happy] There you are.')), name='first.json', store=store.Store(path))
     r.talk.say('', 'It is 21:50.', first='Speak first: they have just come back.')
-    check('her words come without yours, and she remembers them', r.said[-1][1] == 'There you are.' and store.Store(path).chats()[0][2:4] == ('', 'There you are.') and 'Speak first' in r.talk.provider.bodies[0][0][-1]['content'], r.said)
+    check('her words come without yours, and she remembers them', r.said[-1][1] == 'There you are.' and store.Store(path).chats()[0][2:4] == ('', 'en: There you are.') and 'Speak first' in r.talk.provider.bodies[0][0][-1]['content'], r.said)
     r = Run(sp, Script(providers.Problem('offline', 'x')), name='first2.json'); r.talk.say('', '', first='Speak first: x.')
     check('no network: she says nothing, no note about it', not r.said, r.said)
 
@@ -381,7 +425,7 @@ def remembering(sp):
     path = os.path.join(TMP, 'data', 'memory-test.db')
     st = store.Store(path)
     talk = lambda *a, **k: Run(sp, Script(*a), name=f'm{len(results)}.json', store=store.Store(path), **k)
-    r = talk(words('[happy] Physics, huh?\n[note: They study physics at university]'), words('[none, sad] Oh.\n[note: They have a pet dragon]'), words('Noted.'), words('Fine.'))
+    r = talk(words('[happy] ja: 物理？ | en: Physics, huh? | how: curious\n[note: They study physics at university]'), words('[none, sad] ja: え… | en: Oh.\n[note: They have a pet dragon]'), words('ja: 了解。 | en: Noted.'), words('Fine.'))
     r.talk.say('i study physics at university'); r.talk.say('my friend broke his arm'); r.talk.say('My name is Quentin. How are you?'); r.talk.say('the password for my bank is ' + MARK)
     facts = [f[1] for f in st.facts()]
     check('a fact you told her is kept, also when the model forgets to', facts == ['They study physics at university', 'They said: "My name is Quentin."'], facts)
@@ -450,6 +494,17 @@ class PretendCloudflare:
                     me.let_go.wait(20); self.close_connection = True; return
                 raw = out if isinstance(out, bytes) else json.dumps(out).encode()
                 self.send_response(status)
+                if body.get('stream') and 'sse' in how:          # (the answer as it is written, 3 characters at a time; 'half': it breaks off)
+                    text, piece = out['choices'][0]['message']['content'], lambda d, stop=None: {'choices': [{'index': 0, 'delta': d, 'finish_reason': stop}]}
+                    all_ = [piece({'role': 'assistant', 'content': ''}), *(piece({'content': text[i:i + 3]}) for i in range(0, len(text), 3))]
+                    all_ = all_[:len(all_) * 2 // 3] if 'half' in how else [*all_, piece({}, 'stop'), {'choices': [], 'usage': me.GOOD['usage']}, '[DONE]']
+                    self.send_header('content-type', 'text/event-stream'); self.send_header('transfer-encoding', 'chunked'); self.end_headers()
+                    for x in all_:
+                        d = f"data: {x if isinstance(x, str) else json.dumps(x)}\n\n".encode()
+                        self.wfile.write(f'{len(d):x}\r\n'.encode() + d + b'\r\n'); self.wfile.flush(); time.sleep(0.01)
+                    if 'half' in how:
+                        self.close_connection = True; return
+                    self.wfile.write(b'0\r\n\r\n'); return
                 if 'redirect' in how:
                     self.send_header('location', 'http://127.0.0.1:9/')
                 self.send_header('content-length', str(len(raw))); self.end_headers()
@@ -529,9 +584,19 @@ def https(sp):
     for want in 'abcd':
         r.talk.say('x')
     check('the connection stays open from one message to the next; closed at the other end, another one is opened and nothing is lost', [x[1] for x in r.said[-4:]] == list('abcd') and len(seen) == n + 4 and len(srv.lines) <= 2, len(srv.lines))
+    two = '[greet, smug]\nja: 遅い。 | en: Late. | how: teasing\nja: 座りなさいよ、ほら。 | en: Now sit down, come on. | how: bossy, amused, and then a long tail of words'
+    at, tell = [], r.talk.tell
+    r.talk.tell = lambda who, t: (at.append(time.monotonic()), tell(who, t))
+    for _ in 'ab':
+        plan[:] = [(200, srv.words(two), 'sse')]; n = len(seen); had = r.budget.seen['cloudflare']['neurons']; r.talk.say('x')
+    r.talk.tell = tell
+    check('written bit by bit: her first line is said while the rest still comes, each line once', [x['ja'] for x in r.lines[-2:]] == ['遅い。', '座りなさいよ、ほら。'] and len(at) == 4 and at[3] - at[2] > 0.15, [round(b - a, 2) for a, b in zip(at, at[1:])])
+    check('... its tokens are counted, the connection stays open', abs(r.budget.seen['cloudflare']['neurons'] - had - used) < 0.01 and len(srv.lines) <= 2 and seen[-1][2]['stream'] is True)
+    plan[:] = [(200, srv.words(two), 'sse', 'half')]; n = len(seen); k = len(r.said); r.talk.say('x')
+    check('it breaks off after her first line: that one stays, no note, not asked again', [x[1] for x in r.said[k:]] == ['Late.'] and len(seen) == n + 1 and r.talk.turns[-1][1]['content'].startswith('[greet, smug]'), r.said[k:])
     err = srv.error
     for name, answers, tries, want in (
-            ("today's free amount is used up (3036)", [(429, err(3036))], 1, 'I can chat again after'), ('the same as 4006', [(429, err(4006))], 1, 'I can chat again after'),
+            ("today's free amount is used up (3036)", [(429, err(3036))], 1, None), ('the same as 4006', [(429, err(4006))], 1, None),
             ('... and it goes on after that', [(200, srv.words('Hello'))], 1, 'Hello'),
             ('full (3040), then fine', [(429, err(3040)), (200, srv.words('Hello'))], 2, 'Hello'), ('503 twice', [(503, b'x'), (503, b'x')], 2, '503'),
             ('wrong key', [(401, err(10000))], 1, 'does not accept the keys'), ('wrong account', [(404, err(7003))], 1, 'does not accept the keys'),
@@ -544,7 +609,7 @@ def https(sp):
         plan[:] = answers; n, before, t = len(seen), view()['requests'], time.time()
         had = r.budget.seen['cloudflare']['neurons']
         r.talk.say('x')
-        check(name, len(seen) - n == tries == view()['requests'] - before and not plan and want in r.said[-1][1] and '<' not in r.said[-1][1] and time.time() - t < 2.5
+        check(name, len(seen) - n == tries == view()['requests'] - before and not plan and (want in r.said[-1][1] if want else r.said[-1][0] == 'she') and '<' not in r.said[-1][1] and time.time() - t < 2.5
               and (r.budget.seen['cloudflare']['neurons'] > had), f'{r.said[-1][0]}: {r.said[-1][1]}')
         if '4006' in name:
             check('... the chat box shows 0 left', view()['left'] == 0)
@@ -641,7 +706,7 @@ def live(a):
             ok, frames = moves(t, now_t()) if got else (False, '')
             check(f'{why}: said, not stuck, her body goes on', got and got[0]['why'] == why and ok and wait_for(lambda: not status()['mind']['busy'], 5), f"{got[0]['seconds'] if got else '-'} s, frames per second {frames}")
             if text == 'limit':
-                check('... 0 left in the chat box, and she says it herself', status()['mind']['left'] == 0 and wait_for(lambda: events('say', since=t), 3))
+                check('... 0 left in the chat box, and she still makes a sound', status()['mind']['left'] == 0 and wait_for(lambda: events('say', since=t), 3))
         t = type_('explode')
         check('an unknown action: nothing done, she says her words', wait_for(lambda: len(minds(t, 'answered')) == 1, 8) and wait_for(lambda: events('say', since=t), 3) and not [e for e in events('brain', since=t) if e.get('by') == 'mind'])
         wait_for(lambda: not status()['mind']['busy'], 8)
@@ -668,7 +733,7 @@ def live(a):
         L.stop(); srv.let_go.set()
     rows = [json.loads(x) for x in open(record, encoding='utf-8')]
     waved = next((x for x in rows if x['you'] == 'please wave again'), {})
-    check("the test version's list: what you typed, what she did, how long", waved.get('orders') and waved['she'] == ['Hi!'] and waved['first_word_s'] <= waved['total_s'] and os.stat(record).st_mode & 0o777 == 0o600, waved)
+    check("the test version's list: what you typed, what she did, how long", waved.get('orders') and [x['en'] for x in waved['she']] == ['Hi!'] and waved['first_word_s'] <= waved['total_s'] and os.stat(record).st_mode & 0o777 == 0o600, waved)
     files = [os.path.join(d, f) for top in (out, TMP) for d, _s, fs in os.walk(top) for f in fs if not f.endswith(('.png', '.env', 'personality.md')) and os.path.join(d, f) != record and not d.startswith(os.path.join(TMP, 'live-data'))]        # (her memory holds it: that is what it is for)
     txt = ''.join(open(f, errors='replace').read() for f in files)
     check('what you typed is in none of her other files', MARK not in txt and 'please wave' not in txt, f'{len(files)} files, {len(txt) // 1000} kB')
@@ -691,7 +756,7 @@ if __name__ == '__main__':
     WHO = character.current({})
     print('personality:', 'your own' if a.own else 'the example', '' if (WHO.path != character.DEFAULT) == a.own else 'WRONG FILE')
     SP = spec()
-    budget(); the_tag(SP); talking(SP); alice(SP); remembering(SP); feeling(); speaking_first(SP); https(SP)
+    budget(); the_tag(SP); talking(SP); alice(SP); remembering(SP); feeling(); speaking_first(SP); what_is_told(SP); https(SP)
     if a.live:
         live(a)
     print(f'{sum(results)} of {len(results)} passed')

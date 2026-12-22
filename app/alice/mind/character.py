@@ -1,6 +1,7 @@
 """Which personality she has. Your files are private and stay as you wrote them: nothing here changes, copies or prints their text.
 
-    ~/.config/alice/personality.md             yours, used when [mind] personality is ""; its name is the last word of its first heading
+    ~/.config/alice/personality-alice.md       used when [mind] personality is "", if it is there
+    ~/.config/alice/personality.md             else this one; its name is the last word of its first heading
     ~/.config/alice/personality-<name>.md      others; [mind] personality = "<name>" (tools/mindalice personality <name>)
     app/defaults/personality.md                the neutral example, if you have none
 
@@ -31,7 +32,7 @@ def slug(name):
 
 
 def all_of_them():
-    """{key: Character}; your personality.md first"""
+    """{key: Character}; the one she has if you name none first: personality-alice.md, else your personality.md"""
     got, own = {}, os.path.join(cfg.CONFIG_DIR, 'personality.md')
     named = {}
     try:
@@ -40,6 +41,8 @@ def all_of_them():
                 named[slug(m[1])] = os.path.join(cfg.CONFIG_DIR, f)
     except OSError:
         pass
+    if 'alice' in named:
+        got['alice'] = Character('alice', heading(named['alice']) or 'Alice', named['alice'])
     if os.path.exists(own):
         n = heading(own) or 'mine'
         key = slug(n) if slug(n) not in named else 'mine'
@@ -49,7 +52,7 @@ def all_of_them():
 
 
 def current(settings):
-    """the one she has now; an unknown name counts as none"""
+    """the one she has now; an unknown name counts as none: then the first"""
     there = all_of_them()
     return there.get(slug(str((settings.get('mind') or {}).get('personality', '')))) or next(iter(there.values()))
 

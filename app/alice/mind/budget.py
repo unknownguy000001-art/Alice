@@ -1,18 +1,22 @@
-"""What her mind may use in a day: at most CAP requests, and Cloudflare's free amount (counted in "neurons"). Every single HTTP
-request counts (retries, tool rounds and failed ones too) and is written to disk before it is sent; one file is shared by every
-copy of her. A file that can't be read or written means no request. The day is Cloudflare's own (it starts at 00:00 UTC) and
-never goes back, so turning the clock back gives nothing new.
+"""What her mind may use in a day: Cloudflare's free amount, counted in "neurons", and nothing else (the 200 requests are gone since
+2026-12-22). Every single HTTP request counts (retries and failed ones too) and is written to disk before it is sent; one file is
+shared by every copy of her. A file that can't be read or written means no request. The day is Cloudflare's own (it starts at
+00:00 UTC) and never goes back, so turning the clock back gives nothing new.
+
+Talking to her always finds something left: her own plans and first words stop RESERVE below the limit, and their share grows with the
+hours of the day, so the evening isn't empty.
 
 The neurons are OUR count, made from the token numbers in each answer: an estimate. Cloudflare's own number is on its dashboard
 only, and other programs on the same account are not in ours."""
 import datetime, fcntl, json, os
 
-CAP = 200
+RESERVE = 1500                   # neurons that only an answer to you may use
+EARLY = 600                      # her own share right after midnight; the rest of it comes evenly over the day
 UTC = datetime.timezone.utc
 
 
 class Spent(Exception):
-    """No request now; str() is a sentence for the chat box. out: today's are used up (she says that one herself)."""
+    """No request now; str() is a sentence for the chat box. out: nothing is left for this now (she says nothing about it)."""
     def __init__(self, text, out=False):
         super().__init__(text)
         self.out = out
@@ -24,8 +28,11 @@ def fresh_at():
     return datetime.datetime.combine(now.date() + datetime.timedelta(days=1), datetime.time(), UTC).astimezone().strftime('%H:%M')
 
 
-def used_up():
-    return f"That's all my talking for today, my words are used up. I can chat again after {fresh_at()}."
+def own_share(free, now=None):
+    """how much may be used by now before her own plans and first words have to wait"""
+    now = now or datetime.datetime.now(UTC)
+    most = free - RESERVE
+    return min(most, EARLY + (most - EARLY) * (now.hour * 60 + now.minute) / 1380)      # (all of it from 23:00 UTC on)
 
 
 def _new():
@@ -67,17 +74,15 @@ class Budget:
             finally:
                 self.seen, self.day = {k: dict(v) for k, v in d['by'].items()}, d['day']
 
-    def take(self, who, neurons=0.0, free=None, plans=None):
-        """Call before every request, with the most it can cost. Raises Spent if today's are used up (or can't be counted).
-        plans: this one is a plan of her own (life.py), and there are at most so many of those in a day."""
+    def take(self, who, neurons=0.0, free=None, own=False):
+        """Call before every request, with the most it can cost. Raises Spent if there is no room for it (or it can't be counted).
+        own: nobody asked for this one, it is a plan of hers (life.py) or she speaks first (first.py)."""
         def one(by):
             x = by.setdefault(who, _new())
-            if x['requests'] >= CAP or (free is not None and x['neurons'] + neurons > free):
-                raise Spent(used_up(), out=True)
-            if plans is not None:
-                if x.get('plans', 0) >= plans:
-                    raise Spent('no more plans today')
-                x['plans'] = x.get('plans', 0) + 1
+            if free is not None and (x['neurons'] + neurons > (own_share(free) if own else free) or own and x['out']):
+                raise Spent('Nothing left for now.', out=True)
+            if own:
+                x['own'] = x.get('own', 0) + 1
             x['requests'] += 1
             x['neurons'] = round(x['neurons'] + neurons, 3)
             return x
@@ -99,7 +104,7 @@ class Budget:
             pass
 
     def view(self, who, free=None):
-        """for the chat box: {requests, cap, left: neurons left of the free amount (an estimate; None: this mind has no such limit)}"""
+        """for the chat box: {requests, free, left: neurons left of the free amount (an estimate; None: this mind has no such limit)}"""
         x = self.seen.get(who) if self.today() <= self.day else None
         x = x or _new()
-        return {'requests': x['requests'], 'cap': CAP, 'free': free, 'left': None if free is None else 0 if x['out'] else max(0, round(free - x['neurons']))}
+        return {'requests': x['requests'], 'free': free, 'left': None if free is None else 0 if x['out'] else max(0, round(free - x['neurons']))}

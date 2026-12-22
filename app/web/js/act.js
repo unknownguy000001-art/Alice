@@ -15,7 +15,7 @@ export const ACTIONS = {
   sit: ['seconds'], sitfloor: ['seconds'], dangle: ['seconds'], lie: ['seconds'], lean: ['seconds', 'dir'], peek: ['seconds', 'dir'],
   sleep: ['minutes'], wake: [], holdhand: [],
   jump: ['to'], climb: ['to', 'route'], climbdown: ['how'], hang: ['to'], fly: ['to'], visit: ['seconds'], go_to: ['surface'],
-  say: ['text', 'line'], look: ['at', 'seconds'],
+  say: ['text', 'line', 'ja', 'how'], look: ['at', 'seconds'],
 };
 // what each option may be: a number range or a list of words (anything else: free text)
 export const VALUES = { seconds: [1, 3600], minutes: [1, 600], level: [0, 1], dir: ['left', 'right'], route: ['side', 'front', 'screen'],
@@ -51,7 +51,7 @@ export class Act {
     if (c.error) return this._no(action, c.error);
     if (action === 'go_to' && !c.options.surface) return this._no(action, 'go_to needs a surface');
     if (action === 'say') {
-      const { text, line } = c.options;
+      const { text, line } = c.options;                             // (text: the English subtitle; ja, how: what she speaks and how)
       if (!text && !line) return this._no(action, 'say needs a text or a line');
       if (!this.c.say(c.options)) return this._no(action, `there is no line "${line}"`);
       this.c.log('say', { line: line ?? null, by });              // (never the text: it may hold something private)

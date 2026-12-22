@@ -17,9 +17,9 @@ BACK_APART, BACK_S = 300, 300    # ... and you were gone this long
 TALKED = 180                     # so long after the last words between you two
 LATE_FOR = 50 * 60               # "it is late" may wait this long for a good moment
 
-IN_SHORT = "One or two short sentences in your own way. Nothing you said before, and don't ask what they are doing."
-THOUGHTS = ('a small thought about something that interests you', 'something you wonder about', 'how you feel right now and why', 'something about the time of day or the evening ahead',
-            'something small you noticed about yourself on this screen', 'an idea for something the two of you could talk about or do later')
+IN_SHORT = "One short line in your own way, two at most. Nothing you said before, and don't ask what they are doing."
+THOUGHTS = ('something you want from them right now', 'a small complaint about them, not a serious one', 'a silly opinion of yours that you will defend', 'something you wonder about', 'how you feel right now and why',
+            'something about the time of day or the evening ahead', 'a tease about the app, the window or the song that <situation> names, if there is one', 'a wish for something the two of you could do later', 'a tiny dare for them')
 
 
 class First:
@@ -94,7 +94,7 @@ class First:
         facts = [f for f in self.mind.store().facts() if time.time() - f[3] > 6 * 3600 and f[0] not in self.last]
         if facts and random.random() < 0.5:
             f = random.choice(facts); self.last = [*self.last, f[0]][-10:]
-            return f'you just thought of something you remember about them: "{f[1]}". Say or ask something about it'
+            return f'you just thought of something you remember about them: "{f[1]}". Tease them with it or ask something about it'
         t = random.choice([t for t in THOUGHTS if t not in self.last]); self.last = [*self.last, t][-10:]
         self.last = self.last if len([x for x in self.last if isinstance(x, str)]) < len(THOUGHTS) - 1 else [x for x in self.last if not isinstance(x, str)]
-        return f'share {t}'
+        return f'say {t}'

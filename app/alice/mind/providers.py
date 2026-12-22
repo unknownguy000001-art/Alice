@@ -136,25 +136,27 @@ class Cloudflare:
     def cost(self, tokens_in, tokens_out):
         return tokens_in * self.IN + tokens_out * self.OUT
 
-    def body(self, messages, tool=None, how='may'):
+    def body(self, messages, tool=None, how='may', stream=False):
         """tool: a function she may ('may') or must call; None: words only"""
         call = {'tools': [tool], 'tool_choice': {'may': 'auto', 'must': 'required'}[how], 'parallel_tool_calls': False} if tool else {}
-        return {'model': self.MODEL, 'messages': messages, **call, 'max_completion_tokens': MAX_OUT, 'chat_template_kwargs': {'enable_thinking': False}, 'stream': False}
+        return {'model': self.MODEL, 'messages': messages, **call, 'max_completion_tokens': MAX_OUT, 'chat_template_kwargs': {'enable_thinking': False}, 'stream': stream,
+                **({'stream_options': {'include_usage': True}} if stream else {})}
 
-    def ask(self, messages, tool=None, how='may'):
+    def ask(self, messages, tool=None, how='may', on_text=None):
+        """on_text(all of her words so far): called while the answer is still being written, from this thread"""
         account, token = read_keys(self.key_path)
-        data = json.dumps(self.body(messages, tool, how), ensure_ascii=False).encode()
+        data = json.dumps(self.body(messages, tool, how, bool(on_text)), ensure_ascii=False).encode()
         head = {'content-type': 'application/json', 'user-agent': 'desktop-companion/1.0', 'authorization': f'Bearer {token}'}
         path = f'/client/v4/accounts/{account}/ai/v1/chat/completions'
         while True:
             c, was_open = self.line.get()
             try:
-                status, raw = self.send(c, path, data, head, was_open)
+                status, raw = self.send(c, path, data, head, was_open, on_text)
                 break
             except Closed:                         # (it had been closed at the other end: nothing was answered. Once more, on another one)
                 continue
         try:
-            got = json.loads(raw)
+            got = raw if isinstance(raw, dict) else json.loads(raw)
             got = got if isinstance(got, dict) else {}
         except ValueError:
             got = {}
@@ -162,8 +164,8 @@ class Cloudflare:
             raise self.failed(status, got)
         return self.read(got)
 
-    def send(self, c, path, data, head, was_open):
-        """one request over this connection, which stays open if it can: (status, the bytes of the answer)"""
+    def send(self, c, path, data, head, was_open, on_text=None):
+        """one request over this connection, which stays open if it can: (status, the bytes of the answer, or a streamed one put together)"""
         late, sent, keep = threading.Event(), False, False
         t0, timing = time.monotonic(), {}          # seconds: until connected, then until the answer began, then until all of it was here
         step = lambda k: timing.__setitem__(k, round(time.monotonic() - t0 - sum(timing.values()), 2))
@@ -186,7 +188,11 @@ class Cloudflare:
                 c.request('POST', path, data, head)
                 r = c.getresponse()
                 step('wait')
-                status, raw = r.status, r.read(MOST_BYTES)
+                status = r.status
+                if on_text and status == 200 and 'event-stream' in (r.getheader('content-type') or ''):
+                    raw = self.stream(r, on_text, lambda: step('first'))
+                else:
+                    raw = r.read(MOST_BYTES)
                 step('read')
                 self.timing = timing
                 if r.length and not late.is_set():     # (less came than was announced)
@@ -210,6 +216,37 @@ class Cloudflare:
             raise Problem('Cloudflare can not be reached. Is the network up?' if not sent else 'The connection to Cloudflare broke off.', type(e).__name__, unknown=sent) from None
         finally:
             self.line.put(c) if keep else c.close()
+
+    @staticmethod
+    def stream(r, on_text, began):
+        """the answer as it is written: server-sent events, "data: {...}" lines. The same shape as an answer that comes whole."""
+        words, stop, used, size, ended = '', None, None, 0, False
+        while raw := r.readline(MOST_BYTES):
+            size += len(raw)
+            if size > MOST_BYTES:
+                break
+            if not raw.startswith(b'data:'):
+                continue
+            data = raw[5:].strip()
+            if data == b'[DONE]':
+                ended = True
+                r.read(MOST_BYTES)                 # (to its end: then the connection can be used again)
+                break
+            try:
+                got = json.loads(data)
+                choice = (got.get('choices') or [{}])[0]
+                more = (choice.get('delta') or {}).get('content') or ''
+            except (ValueError, AttributeError, IndexError, TypeError):
+                continue
+            used, stop = got.get('usage') or used, choice.get('finish_reason') or stop
+            if more and isinstance(more, str):
+                if not words:
+                    began()
+                words += more
+                on_text(clean(words))
+        if not ended and not stop:                 # (it broke off)
+            raise http.client.IncompleteRead(b'')
+        return {'choices': [{'message': {'content': words}, 'finish_reason': stop}], 'usage': used}
 
     @staticmethod
     def slow():
@@ -256,15 +293,16 @@ class Cloudflare:
 class Fake:
     """Rules instead of a model. The word it finds in your message decides; 'think' takes 3 s, 'crash' fails."""
     name, FREE = 'fake', None
-    PLANS = [{'mood': 'happy', 'steps': [{'do': 'stroll'}, {'do': 'lean', 'seconds': 25}, {'do': 'climb'}, {'do': 'sit', 'seconds': 40}, {'do': 'gesture'}], 'say': 'Nice up here.', 'say_at': 4},
+    PLANS = [{'mood': 'happy', 'steps': [{'do': 'stroll'}, {'do': 'lean', 'seconds': 25}, {'do': 'climb'}, {'do': 'sit', 'seconds': 40}, {'do': 'gesture'}], 'ja': 'ここ、いい眺め。', 'en': 'Nice up here.', 'how': 'pleased', 'say_at': 4},
              {'mood': 'relaxed', 'steps': [{'do': 'look', 'at': 'you'}, {'do': 'dangle', 'seconds': 40}, {'do': 'fly'}, {'do': 'stand', 'seconds': 25}, {'do': 'emote'}]},
              {'mood': 'happy', 'steps': [{'do': 'visit', 'seconds': 45}, {'do': 'greet'}, {'do': 'peek', 'seconds': 12}, {'do': 'dance'}, {'do': 'sitfloor', 'seconds': 40}]}]
     RULES = [            # (words in your message, what it answers)
-        (('wave', 'hello', 'hi ', 'hallo'), '[greet, happy] Hi hi! *waves*'), (('dance',), '[dance, happy] Watch this!'), (('jump',), '[jump, happy] Hop!'),
-        (('climb',), '[climb, happy] Up I go.'), (('fly',), '[fly, happy] Wheee!'), (('sleep',), '[sleep, tired] Mmh... good night.'), (('sit',), '[sit, relaxed] A little break.'),
-        (('walk', 'left'), '[stroll left, happy] A few steps, then.'), (('floor', 'down'), '[go_to floor, neutral] Coming down.'), (('bar',), '[go_to bar, happy] To the bar!'),
-        (('hand',), '[holdhand, happy] Here, take it.'), (('sad',), '[none, sad] Oh... (sigh)'), (('juggle',), '[climb roof, happy] Look, I juggle!'), (('nowhere',), '[go_to nowhere, happy] Off I go!'),
-        (('i like ',), '[none, happy] Me too!\n[note: They like {rest}]'), (('remember', 'know about me'), '[none, happy] {memory}'),
+        (('wave', 'hello', 'hi ', 'hallo'), '[greet, happy] ja: やっほー！ | en: Hi hi! *waves* | how: bright, teasing\nja: 遅かったじゃん。 | en: You took your time. | how: mock scolding'), (('dance',), '[dance, happy] ja: 見ててね！ | en: Watch this! | how: excited'),
+        (('jump',), '[jump, happy] ja: よっと！ | en: Hop! | how: lively'), (('climb',), '[climb, happy] ja: 登っちゃお。 | en: Up I go. | how: playful'), (('fly',), '[fly, happy] ja: わーい！ | en: Wheee! | how: joyful'),
+        (('sleep',), '[sleep, tired] ja: んー…おやすみ。 | en: Mmh... good night. | how: sleepy, quiet'), (('sit',), '[sit, relaxed] ja: ちょっと休憩。 | en: A little break. | how: calm'),
+        (('walk', 'left'), '[stroll left, happy] ja: ちょっと歩くね。 | en: A few steps, then. | how: light'), (('floor', 'down'), '[go_to floor, neutral] ja: 降りるよ。 | en: Coming down. | how: plain'), (('bar',), '[go_to bar, happy] ja: 上まで行くよ！ | en: To the bar! | how: lively'),
+        (('hand',), '[holdhand, happy] ja: はい、手。 | en: Here, take it. | how: soft'), (('sad',), '[none, sad] ja: そっか… | en: Oh... (sigh) | how: gentle'), (('juggle',), '[climb roof, happy] Look, I juggle!'), (('nowhere',), '[go_to nowhere, happy] ja: いってきます！ | en: Off I go! | how: lively'),
+        (('i like ',), '[none, happy] ja: 私も！ | en: Me too! | how: happy\n[note: They like {rest}]'), (('remember', 'know about me'), '[none, happy] en: {memory}'),
     ]
 
     def __init__(self, sleep=lambda s: None):
@@ -289,7 +327,7 @@ class Fake:
             if not m['content'].strip():
                 no('an empty text')
 
-    def ask(self, messages, tool=None, how='may'):
+    def ask(self, messages, tool=None, how='may', on_text=None):
         self.check(messages)
         self.n += 1
         if tool:
@@ -302,12 +340,18 @@ class Fake:
             raise Problem('(pretend mind) no answer.', 'http-500')
         used = (tokens(messages), 40)
         if 'Speak first' in note:
-            return Answer("[look, happy] I just had a thought.", None, 'done', used)
+            return self.write('[look, happy] ja: ねえ、ちょっと考えてたんだけど。 | en: Hey, I just had a thought. | how: teasing', on_text, used)
         rule = next((given for words, given in self.RULES if any(w in word for w in words)), None)
         if rule:
             memory = re.search(r'You remember[^\n]*', note)
-            return Answer(rule.replace('{rest}', word.partition('i like ')[2].strip(' .!')).replace('{memory}', memory[0] if memory else "I don't remember anything yet."), None, 'done', used)
-        return Answer("I'm only the pretend mind, so I don't understand much. Try: wave, dance, sit, jump, fly, climb, sleep, walk left.", None, 'done', used)
+            return self.write(rule.replace('{rest}', word.partition('i like ')[2].strip(' .!')).replace('{memory}', memory[0] if memory else "I don't remember anything yet."), on_text, used)
+        return self.write("ja: 今の私はただの練習用。 | en: I'm only the pretend mind. Try: wave, dance, sit, jump, fly, climb, sleep, walk left. | how: flat", on_text, used)
+
+    def write(self, words, on_text, used):
+        """a piece at a time, as a real one does"""
+        for i in range(12, len(words), 12) if on_text else ():
+            on_text(words[:i]); self.sleep(0.03)
+        return Answer(words, None, 'done', used)
 
 
 def before_role(m):

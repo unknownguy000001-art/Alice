@@ -9,6 +9,7 @@ import json, os, queue, re, threading, time
 from gi.repository import GLib
 
 from .. import settings as cfg
+from ..senses import PRIVATE_APP
 from . import apps, character, feel, pad, providers, tools
 from .budget import Budget
 from .first import First
@@ -19,9 +20,9 @@ from .talk import NO_BODY, Talk
 BODY_S = 3                                      # she answers an order at once; a page that doesn't is gone
 
 
-def situation_text(clock, part, app, back, kind=None):
+def situation_text(clock, part, app, back, kind=None, title='', song=''):
     """what may be told about you and the moment (docs/decisions.md)"""
-    return ' '.join(x for x in (clock and f'It is {clock} ({part}).', app and f"They are in {app}{f' ({kind})' if kind else ''}.", back and 'They have just come back to the computer.') if x)
+    return ' '.join(x for x in (clock and f'It is {clock} ({part}).', app and f"They are in {app}{f' ({kind})' if kind else ''}{f', its window says "{title}"' if title else ''}.", song and f'Playing: "{song}".', back and 'They have just come back to the computer.') if x)
 
 
 class Mind:
@@ -32,6 +33,7 @@ class Mind:
         self.round = 0                           # 'New' starts another one: what still comes from the one before is dropped
         self.budget = Budget(os.path.join(cfg.STATE_DIR, 'mind-requests.json'))
         self.talked = -1e9                       # when you last wrote, or she answered
+        self.told = [None, None]                 # the title and the song her last plan heard of
         self.stores = {}                         # her memory, of the personality she has now
         self.mood, self.mood_of, self.shown_mood, self.pokes = pad.Mood(), None, None, []        # how she feels (pad.py)
         self.life = Life(self)                   # her own plans
@@ -198,17 +200,32 @@ class Mind:
             self.thread = threading.Thread(target=self.work, name='mind', daemon=True); self.thread.start()
 
     def in_private(self):
-        return (self.host.senses.now().get('app') or {}).get('name') == 'a private app'
+        return (self.host.senses.now().get('app') or {}).get('name') == PRIVATE_APP
 
-    def situation(self):
-        """What may be told about the moment (docs/decisions.md): the time, the app you are in (never a private one, never a
-        title), whether you have just come back."""
+    def situation(self, plan=False):
+        """What may be told about the moment (docs/decisions.md): the time, the app you are in with its window's title, the song that
+        plays, whether you have just come back. Never of a private app or title (senses.py), nor of mail and messages (apps.py).
+        plan: for a plan of hers a title or a song only the first time."""
         now = self.host.senses.now()
-        app, away = (now.get('app') or {}).get('name'), now.get('away') or {}
-        app = None if app == 'a private app' else re.sub(r'[^\w .+-]', '', app or '')[:40]
-        cls = (self.host.senses.app or {}).get('cls') if app else None
+        a, away, media = now.get('app') or {}, now.get('away') or {}, now.get('media') or {}
+        show = lambda x: x.show() if x else ''
+        app, title, song, known = a.get('name'), show(a.get('title')), '', self.host.senses.app or {}
+        cls = known.get('cls') if app else None
+        if app == PRIVATE_APP or apps.yours(cls, known.get('title')) or apps.yours(app):
+            app = cls = None; title = ''
+        app, title = re.sub(r'[^\w .+-]', '', app or '')[:40], apps.plain(title)
+        if title.lower() in (app.lower(), (cls or '').lower()):
+            title = ''
+        if media.get('status') == 'playing' and media.get('app') != PRIVATE_APP and not apps.yours(media.get('app'), show(media.get('title'))):
+            song = apps.plain(show(media.get('title')))
+        if song and (song in title or title and title in song):          # (a video in the window you look at)
+            title = ''
+        if plan:
+            new = [title, song]
+            title, song = [x if x != y else '' for x, y in zip(new, self.told)]
+            self.told = new
         back = away.get('on') is False and away.get('since') and time.time() - away['since'] < 600
-        return self.mood.words() + ' ' + situation_text(now.get('time') and time.strftime('%H:%M'), (now.get('time') or {}).get('part'), app, back, apps.kind(cls) or apps.kind(app))
+        return self.mood.words() + ' ' + situation_text(now.get('time') and time.strftime('%H:%M'), (now.get('time') or {}).get('part'), app, back, apps.kind(cls) or apps.kind(app), title, song)
 
     def window(self, name):
         """the class of an open window she may name, or None"""
@@ -220,7 +237,9 @@ class Mind:
         return None
 
     def tell(self, who, text):
-        self.host.send('chat', said={'who': who, 'text': text}, view=self.view())
+        """text: a line of hers, {en, ja, how}, or a note of the app's own"""
+        said = {'text': text['en'], 'ja': text['ja'], 'how': text['how']} if isinstance(text, dict) else {'text': text}
+        self.host.send('chat', said={'who': who, **said}, view=self.view())
 
     def refresh(self):
         if self.spec and self.mood_of != self.who().key:       # another personality: her own mood

@@ -65,7 +65,7 @@ def buttons(*names):
 
 
 def characters():
-    """her personalities, by name ('': your personality.md, or the example)"""
+    """her personalities, by name ('': the first, character.py)"""
     from .mind import character
     return [('' if n == 0 else w.key, w.name if w.key == character.slug(w.name) else f'{w.name} ({w.key})') for n, w in enumerate(character.all_of_them().values())]
 
@@ -118,7 +118,7 @@ TABS = [
         ('Her mind', [('mind.provider', 'Who answers', 'When you talk to her. Cloudflare: free, needs your two keys; what you type goes to Cloudflare. What is left today stands in the chat box.',
                        {'choices': [('off', 'Nobody'), ('fake', 'Pretend'), ('cloudflare', 'Cloudflare')]}),
                        ('mind.personality', 'Who she is', 'Your files in ~/.config/alice/: personality.md and personality-NAME.md. Each has its own memory and mood. Switches at once.', {'choices': characters}),
-                       ('mind.own_life', 'Her own life', 'Her mind plans what she does next, every few minutes and when something happens. At most 80 requests a day, none while you are away.',
+                       ('mind.own_life', 'Her own life', 'Her mind plans what she does next, every few minutes and when something happens. None while you are away.',
                         {'min': 0, 'max': 1, 'step': 0.1, 'ends': ['calm', 'lively'], 'names': {0: 'off'}}),
                        ('mind.talk_first', 'Starts talking', 'When you come back, when it is late, or when she has a thought. So often an hour at most. Never in fullscreen, quiet hours, private apps or a focus session.',
                         {'min': 0, 'max': 6, 'step': 1, 'unit': '× / hour', 'names': {0: 'never'}})]),
