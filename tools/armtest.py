@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Do her hands and forearms go into her body and clothes when the cursor is about? Unseen, no mouse, no keyboard, no windows.
 
-    python3 tools/armtest.py [--model models/x.vrm ...] [--before] [--phases look all ...] [--jobs 2]      every model unless you name some; about 4 minutes (more than 2 copies of her at once strain the laptop)
+    python3 tools/armtest.py [--model models/x.vrm ...] [--phases look all ...] [--jobs 2]      every model unless you name some; about 4 minutes (more than 2 copies of her at once strain the laptop)
 
 An invisible copy of her (ALICE_GHOST) wears each model; a made-up cursor (app/web/js/armbench.js) circles her at three distances, comes to
 her hand and leads it across her, races about, rubs her head and picks her up. In every frame her forearms, hands and fingers are measured
-against her mesh as it is drawn. All depths in cm on a 1.5 m model. --before: without the fixes, to compare. Pictures of the worst moment
-of each phase, and the numbers: spike/results/arms-after (arms-before)."""
+against her mesh as it is drawn. All depths in cm on a 1.5 m model. Pictures of the worst moment
+of each phase, and the numbers: spike/results/arms."""
 import argparse, json, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -21,8 +21,8 @@ SPIN, HEM, HEM_LAND, HAIR, HAIR_LAND, FRONT = 2.2, 15, 30, 25, 35, 8      # her 
 OFTEN, MUCH, FAST = 4.5, 0.04, 10                    # 95% of the frames no deeper than this (cm); 5 cm and more in at most this share; m/s, against her hips
 
 
-def one(model, how, phases):
-    out, n = os.path.join(ROOT, 'spike', 'results', f'arms-{how}'), re.sub(r'\W+', '-', os.path.basename(model)[:-4])
+def one(model, phases, folder='arms'):
+    out, n = os.path.join(ROOT, 'spike', 'results', folder), re.sub(r'\W+', '-', os.path.basename(model)[:-4])
     d = os.path.join(out, n[-14:]); os.makedirs(d, exist_ok=True)
     for f in os.listdir(d):
         if f.endswith('.png'):
@@ -30,7 +30,7 @@ def one(model, how, phases):
     with springtest.her(model, d, look_at_cursor='true', idle=IDLE, hand_holding='true') as (do, find, _log):
         e = find('clips', 60)
         if 'error' not in e:
-            time.sleep(1.5); do('test:hold 90'); do(f"test:springs {how.split('-')[0]}"); do(f'test:arms {how} ' + ' '.join(phases)); e = find('arms', 90); find('picture-saved', 5)
+            time.sleep(1.5); do('test:hold 90'); do('test:arms test ' + ' '.join(phases)); e = find('arms', 90); find('picture-saved', 5)
     for f in os.listdir(d):
         if f.endswith('.png'):
             os.replace(os.path.join(d, f), os.path.join(out, n + '.png'))
@@ -41,13 +41,13 @@ def one(model, how, phases):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--model', nargs='*'); ap.add_argument('--before', action='store_true'); ap.add_argument('--phases', nargs='*', default=[]); ap.add_argument('--jobs', type=int, default=2)
-    a = ap.parse_args(); a.jobs = min(a.jobs, 2); ok, how = [], 'before' if a.before else 'after'
+    ap.add_argument('--model', nargs='*'); ap.add_argument('--phases', nargs='*', default=[]); ap.add_argument('--jobs', type=int, default=2)
+    a = ap.parse_args(); a.jobs = min(a.jobs, 2); ok = []
 
     def check(name, good, detail=''):
         ok.append(good); print(f"  {'PASS' if good else 'FAIL'}  {name}" + (f'   ({detail})' if detail else ''), flush=True)
     with ThreadPoolExecutor(a.jobs) as pool:
-        for n, e in pool.map(lambda m: one(m, how, a.phases), a.model or [p for p, _t, _a in cfg.models()]):
+        for n, e in pool.map(lambda m: one(m, a.phases), a.model or [p for p, _t, _a in cfg.models()]):
             r = e.get('res'); order = r.pop('order', None) if r else None
             if not r:
                 check(f'{n}: measured', False, str(e.get('msg') or e.get('error'))[:300]); continue
@@ -59,14 +59,14 @@ def main():
             bad = [f"{p} {x['much']:.1%}" for p, x in judged.items() if x['much'] > MUCH]; check(f'{n}: 5 cm and more only for a moment (at most {MUCH:.0%} of a phase)', not bad, ', '.join(bad))
             for _again in range(2):                                                # (a stutter in those moments: all in one frame, no order to see)
                 if order and order['gap'] > 0.08:
-                    order = (one(next(m for m in a.model or [p for p, _t, _a in cfg.models()] if re.sub(r'\W+', '-', os.path.basename(m)[:-4]) == n), how + '-again', ['stay'])[1].get('res') or {}).get('order') or order
+                    order = (one(next(m for m in a.model or [p for p, _t, _a in cfg.models()] if re.sub(r'\W+', '-', os.path.basename(m)[:-4]) == n), ['stay'], 'arms-again')[1].get('res') or {}).get('order') or order
             if order:
                 o = [order['eyes'], order['head'], order['body']]; check(f'{n}: your hand goes off to one side: first her eyes, then her head, then her body', None not in o and o[0] < o[1] < o[2], f"after {o[0]}, {o[1]}, {o[2]} s; {order['then']}")
             bad = [f"{p} {x['front']} ({x.get('frontAt')})" for p, x in r.items() if x['front'] > FRONT]; check(f'{n}: long hair stays behind her', not bad, ', '.join(bad))
             bad = [f"{p} {x['spin']}" for p, x in r.items() if x['spin'] > SPIN]; check(f'{n}: her body never snaps round after the cursor', not bad, ', '.join(bad))
             bad = [f"{p}: hem {x['hem']}, hair {x['hair']}" for p, x in r.items() if x['hem'] > (HEM_LAND if p == 'drag' else HEM) or x['hair'] > (HAIR_LAND if p == 'drag' else HAIR)]; check(f'{n}: skirt and long hair stay down', not bad, ', '.join(bad))
             bad = [f"{p} {x['speed']} ({x.get('fast')})" for p, x in r.items() if p != 'drag' and x['speed'] > FAST]; check(f'{n}: her hands never jump', not bad, ', '.join(bad))
-    print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})   pictures: {os.path.join(ROOT, 'spike', 'results', 'arms-' + how)}")
+    print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})   pictures: {os.path.join(ROOT, 'spike', 'results', 'arms')}")
     sys.exit(not all(ok))
 
 

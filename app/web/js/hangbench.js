@@ -60,12 +60,11 @@ export function picture(av, list, name) {
   return c.toDataURL('image/png');
 }
 
-export function hang(av, label = '') {
-  if (label === 'before' || label === 'after') av.springs.setBefore(label === 'before');
+export function hang(av) {
   const sp = av.springs, was = { ...sp.weights }, keep = av.root.position.clone(), rot = av.root.rotation.clone(), at = new THREE.Vector3(), prev = new THREE.Vector3(), move = new THREE.Vector3();
   const all = strands(av), hair = all.filter((s) => isHair(s) && s.len >= LONG), dt = 1 / 72;
   av.vrm.humanoid.resetNormalizedPose();                          // (not on top of whatever idle she was in)
-  sp.setToday(false); sp.setLevel(0); sp.set({ hair: 1, clothes: 1, breeze: 0 });
+  sp.setLevel(0); sp.set({ hair: 1, clothes: 1, breeze: 0 });
   pose(av, 0, at, T); av.vrm.update(0); av.root.updateMatrixWorld(true); sp.reset(); av.root.updateMatrixWorld(true); prev.copy(av.root.position);
   hair.forEach((s) => { s.made = measure(av, s); s.still = {}; s.top = 0; });
   const todo = Object.entries(STILL); let img = null;
@@ -77,7 +76,7 @@ export function hang(av, label = '') {
   }
   for (const s of hair) s.now = deg(Math.max(...Object.values(s.still).map((x) => x[0])));
   hair.sort((a, b) => b.now - a.now).forEach((s, i) => { s.no = String(i + 1); });
-  img = picture(av, hair, `${av.info?.name || ''}  ${label}: long strands, still (green 0 degrees from straight down, red 50 and more; dashed: no weight)`);
+  img = picture(av, hair, `${av.info?.name || ''}: long strands, still (green 0 degrees from straight down, red 50 and more; dashed: no weight)`);
   const rows = hair.map((s) => ({ no: s.no, name: s.name, tip: s.tip, kind: s.kind, tuned: s.tuned, on: s.on, cm: +(s.len * 100).toFixed(1), n: s.ids.length, made: s.made.map(deg), top: deg(s.top),
     still: Object.fromEntries(Object.entries(s.still).map(([k, x]) => [k, x.map(deg)])) }));
   const none = sp.list.filter((o) => !o.tuned).map((o) => { const s = all.find((q) => q.ids.some((k) => sp.list[k] === o)); return [o.j.bone.userData.name ?? o.j.bone.name, s?.on]; });

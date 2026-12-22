@@ -19,7 +19,7 @@ const THICK = { arm: 0.013, hand: 0.009 }, GIVES = 0.014, AIR = 0.012, FASTEST =
 
 const SIDES = ['left', 'right'];
 const _w = new THREE.Vector3(), _k = new THREE.Vector3(), _t = new THREE.Vector3(), _s = new THREE.Vector3(), _hint = new THREE.Vector3(),
-  _u0 = new THREE.Quaternion(), _l0 = new THREE.Quaternion(), _h0 = new THREE.Quaternion(), _q = new THREE.Quaternion(), _I = new THREE.Quaternion(), _s0 = new THREE.Vector3();
+  _q = new THREE.Quaternion(), _I = new THREE.Quaternion(), _s0 = new THREE.Vector3();
 const _S = new THREE.Vector3(), _E = new THREE.Vector3(), _W = new THREE.Vector3(), _K = new THREE.Vector3(), _E2 = new THREE.Vector3(), _W2 = new THREE.Vector3(), _p = new THREE.Vector3(), _need = new THREE.Vector3(), _pole = new THREE.Vector3(),
   _d = new THREE.Vector3(), _h = new THREE.Vector3(), _hq = new THREE.Quaternion(), _F = new THREE.Vector3(), _way = new THREE.Vector3(), _u = new THREE.Vector3(), _rq = new THREE.Quaternion(), _g = new THREE.Vector3(), _goal = new THREE.Vector3();
 
@@ -35,7 +35,6 @@ export class UpperBody {
     this.allowed = true;
     this.arms = {};
     for (const s of SIDES) this.arms[s] = { on: false, w: 0, v: 0, goal: new THREE.Vector3(), at: new THREE.Vector3(), vel: new THREE.Vector3(), curl: 0, curlTo: 0, follow: 14, miss: 0, fresh: true, push: new THREE.Vector3(), pushV: new THREE.Vector3(), pole: new THREE.Vector3(), poleV: new THREE.Vector3() };
-    this.guarded = true;                                      // (off: to compare, test:springs before)
     this.bend = { x: 0, y: 0, z: 0 }; this.bendV = { x: 0, y: 0, z: 0 }; this.bendTo = { x: 0, y: 0, z: 0 };
   }
 
@@ -94,15 +93,14 @@ export class UpperBody {
       _s0.copy(a.at);
       for (const ax of ['x', 'y', 'z']) [a.at[ax], a.vel[ax]] = damp(a.at[ax], a.vel[ax], a.goal[ax], a.follow, dt);
       // on its way there it goes round her, not through her
-      if (this.guarded && av.shell?.ok) for (let i = 0; i < 3; i++) { const d = av.shell.depth(a.at, (THICK.hand + AIR) * av.height); if (d <= 0) break; a.at.addScaledVector(av.shell.out, d); }
+      if (av.shell?.ok) for (let i = 0; i < 3; i++) { const d = av.shell.depth(a.at, (THICK.hand + AIR) * av.height); if (d <= 0) break; a.at.addScaledVector(av.shell.out, d); }
       const most = FASTEST * av.height * dt, went = _w.subVectors(a.at, _s0).length();       // (last: the way round her must not make it jump either)
-      if (this.guarded && went > most) { a.at.copy(_s0).addScaledVector(_w, most / went); a.vel.clampLength(0, FASTEST * av.height); }     // (a cursor that races about)
+      if (went > most) { a.at.copy(_s0).addScaledVector(_w, most / went); a.vel.clampLength(0, FASTEST * av.height); }     // (a cursor that races about)
       [a.curl] = damp(a.curl, 0, a.curlTo, 10, dt);
       const w = a.w * a.w * (3 - 2 * a.w);
-      _u0.copy(u.quaternion); _l0.copy(l.quaternion); _h0.copy(hand.quaternion);
       // Fading in and out, the place of her hand and the way her elbow points are blended, not the turns of the bones: with the clip's arm and the
       // reaching one far apart, the shorter way between two turns flips from one frame to the next, and her hand with it (up to 40 m/s).
-      const mixes = this.guarded && w < 1; _hint.set(s === 'left' ? 0.5 : -0.5, -1, -0.35).applyQuaternion(av.root.quaternion);   // elbow out, down, back
+      const mixes = w < 1; _hint.set(s === 'left' ? 0.5 : -0.5, -1, -0.35).applyQuaternion(av.root.quaternion);   // elbow out, down, back
       _goal.copy(a.at);
       if (mixes) {
         u.getWorldPosition(_S); l.getWorldPosition(_E); hand.getWorldPosition(_W); k.getWorldPosition(_k); _goal.lerpVectors(_k, a.at, w);
@@ -114,10 +112,6 @@ export class UpperBody {
       for (let i = 0; i < 2; i++) {                                  // (twice: the hand turns with the forearm)
         hand.getWorldPosition(_w); k.getWorldPosition(_k);
         a.miss = twoBone(h, ARM[s], _t.copy(_goal).sub(_k).add(_w), _hint, 1);
-      }
-      if (w < 1 && !mixes) {
-        u.quaternion.copy(_q.copy(_u0).slerp(u.quaternion, w)); l.quaternion.copy(_q.copy(_l0).slerp(l.quaternion, w));
-        hand.quaternion.copy(_q.copy(_h0).slerp(hand.quaternion, w));
       }
       poseFingers(h, s, a.curl, w, av.vrm.meta?.metaVersion === '0');
       u.updateMatrixWorld(true);
@@ -135,7 +129,7 @@ export class UpperBody {
   // Can that hand go to a point on the screen (goal, world; its z may change: toward you, in front of her) without crossing her body?
   // Her arm is long enough, it is not far over on her other side or behind her, and her forearm finds a way round her.
   canReach(av, side, goal) {
-    const sh = av.shell, H = av.height; if (!sh?.ok || !this.guarded) return true;
+    const sh = av.shell, H = av.height; if (!sh?.ok) return true;
     const L = this.shoulder(av, side, _S); if (!L) return false;
     sh.update();
     for (let i = 0; i < 10; i++) { const d = sh.depth(goal, (THICK.hand + AIR) * H); if (d <= 0) break; goal.z += Math.max(d, 0.004 * H); }
@@ -158,7 +152,6 @@ export class UpperBody {
   // is in her body goes out of it, its elbow outward; into cloth only as far as that gives way. on: false lets go again, gently.
   guard(dt, av, on) {
     const sh = av.shell, h = av.vrm.humanoid, H = av.height; if (!sh?.ok) return;
-    on &&= this.guarded;
     if (!on && SIDES.every((s) => this.arms[s].push.lengthSq() < 1e-8 && this.arms[s].pole.lengthSq() < 1e-8)) return;
     av.root.updateMatrixWorld(true); sh.update(); _rq.copy(av.root.quaternion);
     for (const s of SIDES) {

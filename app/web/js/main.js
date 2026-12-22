@@ -674,11 +674,9 @@ on('command', (m) => {
 //   jump DX     a jump on the spot, DX px to the side
 //   drag DX S   picked up by the chest without a mouse, swung DX px to each side for S seconds, let go
 //   dead 0|1, drape 0|1   dead blending, the hair-and-skirt ledge off or on (to compare)
-//   springs today|new      hair and clothes as before 2026-12-22, or as now (to compare)
 //   springs bench         springbench.js: the same movement at 16, 36, 72, 144 frames per second ('springs' event)
 //   springs hang          hangbench.js: how far her long strands hang from straight down once she is still ('hang' event and a picture)
 //   arms [LABEL PHASE ..]  armbench.js: a made-up cursor round her, how deep her hands and forearms go into her ('arms' event and a picture)
-//   springs before|after   her hair and her hands as before the fixes of 2026-12-22's second round, or as now (to compare)
 //   ui NAME     where that part of the settings panel is (a 'ui' event; panel.js probe)
 //   set KEY V    change a setting as the panel does (V: JSON)
 //   hold S      her brain does nothing for S seconds (she stays where she is: a hang goes on)
@@ -734,14 +732,12 @@ function testCommand([cmd, a, b, ...more]) {
   if (cmd === 'springs') {
     if (a === 'bench') Promise.all([import('./springbench.js'), import('./whipbench.js')]).then(([m, w]) => { const whip = w.whip(av); if (b === 'whip') { send('evt', { kind: 'springs', whip }); return; } send('evt', { kind: 'springs', ...m.bench(av, PPM, b), whip }); prevRoot.copy(av.root.position); hairOf = null; })
       .catch((e) => send('error', { where: 'springbench', msg: String(e?.stack || e) }));
-    else if (a === 'hang') import('./hangbench.js').then((m) => { const { img, ...r } = m.hang(av, b || ''); send('evt', { kind: 'hang', ...r }); send('picture', { data: img }); prevRoot.copy(av.root.position); hairOf = null; })
+    else if (a === 'hang') import('./hangbench.js').then((m) => { const { img, ...r } = m.hang(av); send('evt', { kind: 'hang', ...r }); send('picture', { data: img }); prevRoot.copy(av.root.position); hairOf = null; })
       .catch((e) => send('error', { where: 'hangbench', msg: String(e?.stack || e) }));
     else if (a === 'hangs') import('./hangs.js').then(async (m) => {        // (her clip held at its first pose: hair falls in front of an arm or behind it, as she happens to stand)
       const act = anim.loop?.action; if (act) { act.time = 0; act.paused = true; } const hold = setInterval(() => { lastActivity = performance.now(); sched.wake(); }, 100);
       await new Promise((r) => setTimeout(r, 2500)); const rows = await m.hangs(av); if (b) send('picture', { data: (await import('./hangbench.js')).picture(av, [], [b, ...more].join(' ')) }); clearInterval(hold); if (act) act.paused = false; send('evt', { kind: 'hangs', url: boot.model, measured: m.measured(av), rows });
     }).catch((e) => send('error', { where: 'hangs', msg: String(e?.stack || e) }));
-    else if (a === 'before' || a === 'after') { av.springs.setBefore(a === 'before'); upper.guarded = a === 'after'; }
-    else av.springs.setToday(a === 'today');
     lastActivity = performance.now(); return;
   }
   if (cmd === 'arms') { armTest(a || '', [b, ...more].filter(Boolean)).catch((e) => send('error', { where: 'armbench', msg: String(e?.stack || e) })); lastActivity = performance.now(); return; }
@@ -1105,7 +1101,7 @@ async function armTest(label, phases) {
     cursor: (x, y) => { last = [x, y]; cursor = { x, y, t: performance.now() }; mouse('mousemove', x, y); }, press: (x, y) => { last = [x, y]; mouse('mousedown', x, y); if (press) press.t -= 1000; }, release: () => mouse('mouseup', ...last), clip: () => anim.shotName || `${anim.loopName} ${hands.active ? hands.state : ''}`,
     only: (look, hold, pats) => { LIFE.look_at_cursor = look; S = { ...was.S, interact: { ...was.S.interact, hand_holding: hold, head_pat: pats, shy_hover: pats, window_sit_drag: false, edge_hide_drag: false, random_messages: false } }; },
     settle: () => { if (hands.active) hands.letGo(null); hands.coolUntil = 0; hands.armed = true; cursor = null; mouseAt = null; hovering = false; hoverReactAt = 0; brain.holdUntil = performance.now() + 60000; if (body.state !== 'ground') { body.place(x0, floor); body.state = 'ground'; body.platform = 'floor'; } },
-    done: (res, img) => { S = was.S; LIFE.look_at_cursor = was.look; armBench = null; cursor = null; if (hands.active) hands.letGo(null); send('evt', { kind: 'arms', model: av.info?.name, res }); if (img) send('picture', { data: img }); } }, label, phases);
+    done: (res, img) => { S = was.S; LIFE.look_at_cursor = was.look; armBench = null; cursor = null; if (hands.active) hands.letGo(null); send('evt', { kind: 'arms', model: av.info?.name, res }); send('picture', { data: img }); } }, label, phases);
 }
 function stripStep(dt, cx, cy) {
   const s = strip, w = Math.round(H * 1.1), hh = Math.round(H * 1.25), cols = 10, k = canvas.width / CW;

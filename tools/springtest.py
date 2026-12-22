@@ -2,16 +2,15 @@
 """Hair and clothes test: unseen, no mouse, no keyboard, no windows.
 
     python3 tools/springtest.py [--model models/x.vrm ...] [--jobs 2] [--trace]      every model in models/ unless you name some
-    python3 tools/springtest.py --hang [--before] [--model models/x.vrm ...]     how far her long strands hang from straight down once she is still
+    python3 tools/springtest.py --hang [--model models/x.vrm ...]     how far her long strands hang from straight down once she is still
                                                                     (standing, after a walk, a turn, a jump), which have no weight; pictures
     python3 tools/springtest.py --moves [--model models/x.vrm ...]  her real moves instead (walk, sit, lie, hang, climb, fly, dragged, dropped):
-                                                                    pictures of today and new, whether hair and skirt stay on the edge,
+                                                                    pictures, whether hair and skirt stay on the edge,
                                                                     and that the limit on long cloth is off there; ~1.5 min a model
 
 An invisible copy of her (ALICE_GHOST) wears each model and makes one made-up movement (stand, turn, walk, stop, jump, land:
-app/web/js/springbench.js) at 16, 36, 72 and 144 frames per second, with the springs as they are and as they were before
-2026-12-22 ("today"). Checked: the same motion at every frame rate, calm soon after a stop, still when she is still, her rest shape
-kept, nothing deeper in her legs and trunk than before, what it costs; and (whipbench.js) that a long skirt and long hair don't whip
+app/web/js/springbench.js) at 16, 36, 72 and 144 frames per second, with her springs. Checked: the same motion at every frame rate, calm soon after a stop, still when she is still, her rest shape
+kept, nothing deep in her legs and trunk, what it costs; and (whipbench.js) that a long skirt and long hair don't whip
 up when she turns quickly or lands, while a short skirt still swings. All lengths in px at her size there."""
 import argparse, contextlib, json, os, re, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +22,8 @@ from lifetest import IGPU, run  # noqa: E402
 from alice import modelcheck, settings as cfg  # noqa: E402
 
 OUT = os.path.join(ROOT, 'spike', 'results', 'springtest')
+DEEP, COST = 3, 35                                   # a tail in her legs or trunk, px (measured 2026-12-22: at most 2.3); ms of a core per second at 72 fps (13.4, on a busy laptop 33)
+SEAT = {'green-hair-hat-girl': 10}                   # px in what she sits on: 3, and her big tail, which always was that deep
 
 
 # (name, commands with the seconds after each, seconds between two pictures)
@@ -32,10 +33,10 @@ MOVES = [('walk', [('test:place 500 {h}', 1.2), ('strip', 0), ('test:walk 230', 
          ('hang', [('hang to=bar', 'hang'), ('strip', 2.2)], 0.1), ('climb', [('test:place 640 {h}', 1.2), ('climb route=screen', 'climb'), ('strip', 4.2)], 0.2)]
 
 
-def film(model, how, half):
-    """her real moves, unseen; pictures in OUT/moves/<model>-<how><half>/<move>.png; what she lies on, and how much of the limit on long cloth is on (springs.js, WHIP)"""
+def film(model, half):
+    """her real moves, unseen; pictures in OUT/moves/<model>-<half>/<move>.png; what she lies on, and how much of the limit on long cloth is on (springs.js, WHIP)"""
     n = re.sub(r'\W+', '-', os.path.basename(model)[:-4])
-    d = os.path.join(OUT, 'moves', f'{n}-{how}{half}')
+    d = os.path.join(OUT, 'moves', f'{n}-{half}')
     os.makedirs(d, exist_ok=True)
     for f in os.listdir(d):
         os.remove(os.path.join(d, f))
@@ -43,7 +44,7 @@ def film(model, how, half):
     with her(model, d, jumps='true') as (do, find, log):
         if 'error' in find('clips', 45):
             return {}, ['she did not load']
-        time.sleep(1); do(f'test:springs {how}'); do('test:set life.breeze 0')
+        time.sleep(1); do('test:set life.breeze 0')
         h = json.loads(next(x for x in open(log) if '"webgl"' in x))['css'][1] - 1
         for name, steps, every in MOVES[4 * half:4 * half + 4]:
             do('test:hold ' + ('0' if name in ('sitfloor', 'dangle', 'hang', 'climb') else '60')); seen = os.path.getsize(log); have = set(os.listdir(d))
@@ -119,24 +120,24 @@ def one(model, trace=False):
         return model, e
 
 
-def hang(model, how):
-    """app/web/js/hangbench.js: its event; the picture in spike/results/hang-<how>/"""
-    out, n = os.path.join(ROOT, 'spike', 'results', f'hang-{how}'), re.sub(r'\W+', '-', os.path.basename(model)[:-4])
+def hang(model):
+    """app/web/js/hangbench.js: its event; the picture in spike/results/hang/"""
+    out, n = os.path.join(ROOT, 'spike', 'results', 'hang'), re.sub(r'\W+', '-', os.path.basename(model)[:-4])
     d = os.path.join(out, n[-14:]); os.makedirs(d, exist_ok=True)
     with her(model, d) as (do, find, _log):
         e = find('clips', 45)
         if 'error' not in e:
-            time.sleep(1); do(f'test:springs hang {how}'); e = find('hang', 60); find('picture-saved', 5)
+            time.sleep(1); do('test:springs hang'); e = find('hang', 60); find('picture-saved', 5)
     for f in os.listdir(d):
         if f.endswith('.png'):
             os.replace(os.path.join(d, f), os.path.join(out, n + '.png'))
     return model, e
 
 
-def hang_all(models, how, check, jobs=2):
+def hang_all(models, check, jobs=2):
     rows, none = [], []
     with ThreadPoolExecutor(jobs) as pool:
-        for model, e in pool.map(lambda m: hang(m, how), models):
+        for model, e in pool.map(hang, models):
             n = os.path.basename(model)[:-4]
             if 'rows' not in e:
                 check(f'{n}: measured', False, str(e.get('msg') or e.get('error'))[:300]); continue
@@ -157,30 +158,29 @@ def hang_all(models, how, check, jobs=2):
             if m == n:
                 by.setdefault(on, []).append(a)
         print(f'  no weight, {n}: ' + '; '.join(f'on her {on}: {len(v)} ({", ".join(v[:3])}{", ..." if len(v) > 3 else ""})' for on, v in by.items()))
-    print(f"  pictures: {os.path.join(ROOT, 'spike', 'results', 'hang-' + how)}")
+    print(f"  pictures: {os.path.join(ROOT, 'spike', 'results', 'hang')}")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--model', nargs='*'); ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--trace', action='store_true')
-    ap.add_argument('--moves', action='store_true'); ap.add_argument('--hang', action='store_true'); ap.add_argument('--before', action='store_true')
+    ap.add_argument('--moves', action='store_true'); ap.add_argument('--hang', action='store_true')
     a = ap.parse_args(); a.jobs = min(a.jobs, 2)                      # (more copies of her at once strain the laptop)
     ok = []
 
     def check(name, good, detail=''):
         ok.append(good); print(f"  {'PASS' if good else 'FAIL'}  {name}" + (f'   ({detail})' if detail else ''), flush=True)
     if a.hang:
-        hang_all(a.model or [p for p, _t, _a in cfg.models()], 'before' if a.before else 'after', check, a.jobs)
+        hang_all(a.model or [p for p, _t, _a in cfg.models()], check, a.jobs)
         print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})"); sys.exit(not all(ok))
     if a.moves:
         with ThreadPoolExecutor(a.jobs) as pool:
             for model in a.model or [p for p, _t, _a in cfg.models()]:
-                (o0, e1), (o1, e3), (n0, e2), (n1, e4) = pool.map(lambda x: film(model, *x), (('today', 0), ('today', 1), ('new', 0), ('new', 1)))
-                old, new, bad = {**o0, **o1}, {**n0, **n1}, e1 + e2 + e3 + e4
-                print(f'== {os.path.basename(model)[:-4]}', flush=True)
+                (r0, e0), (r1, e1) = pool.map(lambda half: film(model, half), (0, 1)); new, bad, who = {**r0, **r1}, e0 + e1, os.path.basename(model)[:-4]
+                print(f'== {who}', flush=True)
                 for name in ('sitfloor', 'dangle'):
-                    o, n = (old.get(name) or [None])[0], (new.get(name) or [None])[0]
-                    check(f'{name}: hair and skirt stay on it', n is not None and n <= max(3, o or 0), 'nothing to lie on' if n is None else f'deepest in what she is on: {o} -> {n} px')
+                    n = (new.get(name) or [None])[0]
+                    check(f'{name}: hair and skirt stay on it', n is not None and n <= SEAT.get(who, 3), 'nothing to lie on' if n is None else f'deepest in what she is on: {n} px')
                 on = {m: new.get(m + ' whip') for m, _s, _e in MOVES}
                 if any(x is not None for x in on.values()):
                     check('the limit on long cloth is off when she sits, hangs, climbs or flies', all(on[m] == 0 for m in ('fly', 'sitfloor', 'dangle', 'hang', 'climb')), str(on))
@@ -196,17 +196,16 @@ def main():
             print('   ', e['count'] or 'no springs', '| capsules, px:', e['body'], '| pairs and largest:', e['pairs'])
             with_name = modelcheck.springs(cfg.vrm_json(os.path.join(ROOT, model))[0], modelcheck.own_names(model))[0]
             check('the model check counts the same', with_name == e['count'], '' if with_name == e['count'] else f'{with_name}')
-            for k, r in e['kinds'].items():
-                n, t = r['new'], r['today']
-                print(f"    {k:9} swing {t['swing']:5} -> {n['swing']:5} px | from 144 fps, mean/most: 72 {n['72']} 36 {n['36']} 16 {n['16']} (today {t['72']} {t['36']} {t['16']}) | "
-                      f"calm after stop {t['stop']} -> {n['stop']}, landing {t['land']} -> {n['land']} | still {t['still']} -> {n['still']} | shape {t['shape']} -> {n['shape']} | breeze {e['breeze'][k]}")
+            for k, n in e['kinds'].items():
+                print(f"    {k:9} swing {n['swing']:5} px | from 144 fps, mean/most: 72 {n['72']} 36 {n['36']} 16 {n['16']} | "
+                      f"calm after stop {n['stop']}, landing {n['land']} | still {n['still']} | shape {n['shape']} | breeze {e['breeze'][k]}")
             for k in e['kinds']:
                 if a.trace and k in e['tip']:
-                    print(f'    {k} new  ', e['tip'][k]['new']); print(f'    {k} today', e['tip'][k]['today'])
-            print(f"    cost, ms per second: today {e['cost'].get('today')}, new {e['cost'].get('new')}; deepest in her {e['deep_today']} -> {e['deep_new']} px")
+                    print(f'    {k}', e['tip'][k])
+            print(f"    cost, ms per second: {e['cost']}; deepest in her {e['deep']} px")
             if not e['kinds']:
                 continue
-            tuned = {k: r['new'] for k, r in e['kinds'].items() if k != 'other'}
+            tuned = {k: r for k, r in e['kinds'].items() if k != 'other'}
             if not tuned:
                 continue
             check('the same at 16, 36, 72 and 144 fps', all(n['16'][0] <= 0.5 and n['36'][0] <= 0.4 and n['72'][0] <= 0.2 for n in tuned.values()), 'mean difference in px, worst kind at 16 fps: ' + str(max(n['16'][0] for n in tuned.values())))
@@ -214,7 +213,7 @@ def main():
             check('no wobble while she is still', all(n['still'] <= 0.3 for n in tuned.values()), str(max(n['still'] for n in tuned.values())) + ' px')
             rest = {k: v for k, v in e['restless'].items() if k != 'other'}
             check('comes to rest when she leans and tilts her head, too', all(v <= 1 for v in rest.values()), ', '.join(f'{k} {v} px' for k, v in rest.items()))
-            check('nothing deeper in her than before', e['deep_new'][0] <= max(1.0, e['deep_today'][0] + 0.3), f"{e['deep_today'][0]} -> {e['deep_new'][0]} px")
+            check('nothing deep in her', e['deep'][0] <= DEEP, f"{e['deep'][0]} px")
             for move, w in ((m, e['whip'][m]) for m in ('turn', 'land')):
                 long, up = e['whip']['long'], {k: w[k] for k in ('skirt', 'hair') if k in w}
                 print(f'    {move}: ' + ', '.join(f"{k} ({long[k]} cm) up {x['up']} cm, calm after {x['calm']} s" for k, x in up.items()) + (f", hair in front {w['front']} cm" if 'front' in w else ''))
@@ -223,7 +222,7 @@ def main():
                     check(f'{move}: long hair stays behind her', w['front'] <= 10, f"{w['front']} cm")
             if 20 <= e['whip']['long']['skirt'] <= 36:
                 check('a short skirt still swings', e['whip']['turn']['skirt']['top'] >= 8, f"{e['whip']['turn']['skirt']['top']} cm")
-            check('cheap', e['cost']['new']['72'] <= max(12, e['cost']['today']['72'] * 1.3), f"{e['cost']['new']['72']} ms per second at 72 fps, today {e['cost']['today']['72']}")
+            check('cheap', e['cost']['72'] <= COST, f"{e['cost']['72']} ms per second at 72 fps")
     print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})")
     sys.exit(not all(ok))
 

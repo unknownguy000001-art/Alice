@@ -118,13 +118,13 @@ export class Springs {
   // names: this model's own list (app/defaults/springs/<model>.json): Map(joint -> its kind), for joints whose names say nothing
   constructor(vrm, rules, height, names = new Map()) {
     this.vrm = vrm; this.height = height; this.R = compile(rules); this.rules = rules;
-    this.mgr = vrm.springBoneManager; this.today = false; this.before = false; this.names = names;
+    this.mgr = vrm.springBoneManager; this.names = names;
     this.weights = { hair: 1, clothes: 1, breeze: 1 }; this.level = 0; this.wind = 0; this.windTo = 0; this.vx = this.vy = this.vz = 0;
     this.acc = 0; this.t = 0; this.cx = this.cy = this.cz = 0; this.lx = this.ly = this.lz = 0; this.fresh = true;
     this.list = [];
     this.shell = null;
     if (!this.mgr) { this.shell = new Shell(vrm, height); return; }
-    this.theirs = this.mgr.update.bind(this.mgr); this.mgr.update = () => {};        // (vrm.update() no longer moves them)
+    this.mgr.update = () => {};        // (vrm.update() no longer moves them)
     vrm.scene.updateWorldMatrix(true, true);
     // two joints for one bone (a bone group whose roots hang on each other): the last one is the one that shows
     const depth = (n) => { let d = 0; for (let x = n; x; x = x.parent) d++; return d; };
@@ -166,7 +166,6 @@ export class Springs {
     const L = this.list, R = this.R;
     for (const o of L) {
       const name = o.j.bone.userData.name ?? o.j.bone.name, k = this.names.get(name) ?? kindOf(name, R);
-      o.named = this.names.has(name) || (o.parent >= 0 && L[o.parent].named);
       o.kind = k ?? (o.parent >= 0 ? L[o.parent].kind : kindOf(this.mgr.groupNames?.get(o.j.bone), R)) ?? 'other';
       const up = o.parent >= 0 && L[o.parent].kind === o.kind ? L[o.parent] : null;
       o.up = up; o.down = (up ? up.down : 0) + o.len; o.n = up ? up.n + 1 : 0; o.below = 0; o.more = 0;
@@ -234,8 +233,6 @@ export class Springs {
     if (!cols.has(p)) { const q = new THREE.Quaternion(), t = new THREE.Vector3(), s = new THREE.Vector3(); p.rest.decompose(t, q, s); cols.set(p, { type: 5, part: p, node: this.anchor(p.node), q, t, s: s.x }); }
     return cols.get(p);
   }
-  // (to compare: test:springs before) hair and clothes as they were on 2026-12-22: no gravity in the shape she was made in, nothing of shell.js
-  setBefore(on) { this.before = on; this.tune(); }
 
   // hair, clothes: 0 (the model's own numbers) .. 1 (TUNE) .. 2 (heavy). breeze: 0 .. 2.
   set({ hair, clothes, breeze }) {
@@ -248,18 +245,18 @@ export class Springs {
 
   tune() {
     const h = STEP, HT = this.height / 1.5, W = this.weights, lvl = this.level;
-    this.whip = this.list.map((o) => { const W1 = WHIP[o.kind]; return W1 && o.made && !this.before ? smooth(clamp((o.total / HT - W1.from) / (W1.all - W1.from), 0, 1)) * Math.min(1, this.rules.hair_weight.includes(o.kind) ? W.hair : W.clothes) : 0; });
+    this.whip = this.list.map((o) => { const W1 = WHIP[o.kind]; return W1 && o.made ? smooth(clamp((o.total / HT - W1.from) / (W1.all - W1.from), 0, 1)) * Math.min(1, this.rules.hair_weight.includes(o.kind) ? W.hair : W.clothes) : 0; });
     this.whips = this.whip.some((x) => x > 0); this.fall = this.list.map((o, i) => mix(o.falls[0], WHIP[o.kind]?.falls ?? o.falls[0], this.whip[i]));
     this.list.forEach((o, i) => {
       const whip = this.whip[i], W1 = WHIP[o.kind], s = o.own, a = o.axis, ownS = s.stiff * h, ownG = s.grav * h;
       let S = ownS, G = ownG, P = 0, keep = 1 - s.drag, air = 0, dir = s.dir;
-      const w = !o.tuned || (this.before && o.named) ? 0 : this.rules.hair_weight.includes(o.kind) ? W.hair : W.clothes;
+      const w = !o.tuned ? 0 : this.rules.hair_weight.includes(o.kind) ? W.hair : W.clothes;
       if (w > 0) {
         const lng = smooth(clamp((o.total / HT - LONG[0]) / (LONG[1] - LONG[0]), 0, 1));
         const pick = (f) => (o.kind === 'hair' ? mix(f(TUNE.short), f(TUNE.long), lng) : f(TUNE[o.kind]));
         const heavy = Math.max(1, w);
         // a chain of many short bones bends at each of them: every one a little stiffer, so that the whole bends as much
-        const hangs = o.kind === 'hair' && !this.before ? smooth(clamp((o.total / HT - FREE[0]) / (FREE[1] - FREE[0]), 0, 1)) : 0;
+        const hangs = o.kind === 'hair' ? smooth(clamp((o.total / HT - FREE[0]) / (FREE[1] - FREE[0]), 0, 1)) : 0;
         const many = clamp((o.n + o.more + 1) / 4, 1, 2.5);
         let acc = mix(pick((t) => t.spring[0]), pick((t) => t.spring[1]), o.t) * HT * (o.n ? many : 1) * clamp(Math.sqrt(s.stiff / 0.7), 0.6, 1.5) / Math.sqrt(heavy);
         let g = pick((t) => t.weight) * HT * heavy;
@@ -294,7 +291,7 @@ export class Springs {
   }
   // back to the rest shape, and then as it hangs after a while in the pose she is in now: all at once, before anybody sees her
   settle(secs = 2) {
-    this.reset(); if (!this.list.length || this.today) return;
+    this.reset(); if (!this.list.length) return;
     this.readNodes(this.n1); if (this.shell.ok) { this.shell.update(); this.armsNear = armsNear(this); }
     for (const a of [this.n0, this.nn, this.np]) a.set(this.n1);
     this.fresh = false; this.vx = this.vy = this.vz = 0; this.sink = 0; this.capped = this.upright !== false && (this.level === 0 || this.level === 3) ? 1 : 0; this.wind = this.windTo = 0; this.lx = this.cx; this.ly = this.cy; this.lz = this.cz;
@@ -315,7 +312,6 @@ export class Springs {
   // they feel (0..1; the rest carries them along), jump: a change of place that is no movement.
   update(dt, move, felt, jump, calm) {
     if (!this.list.length || dt <= 0) return;
-    if (this.today) { this.updateToday(dt, move, jump ? 0 : felt); return; }
     this.readNodes(this.n1);
     if (this.shell.ok) { this.shell.update(); this.armsNear = armsNear(this); }
     if (this.fresh) { this.n0.set(this.n1); this.nn.set(this.n1); this.fresh = false; }
@@ -437,10 +433,10 @@ export class Springs {
       }
       const fx = x, fy = y, fz = z; let hit = false;
       for (const { col, r, slack } of this.cols[i]) {
-        if (col.arm && (this.before || !this.armsNear)) continue;
+        if (col.arm && !this.armsNear) continue;
         let d, nx, ny, nz;
         if (col.type === 5) {
-          if (this.before || (col.part === this.shell.lower && !this.shell.standing)) continue;
+          if (col.part === this.shell.lower && !this.shell.standing) continue;
           const a = col.node * 8, s = nn[a + 7] || 1, q = col.q; rot(T3, -nn[a + 3], -nn[a + 4], -nn[a + 5], nn[a + 6], x + px - nn[a], y + py - nn[a + 1], z + pz - nn[a + 2]);
           const f0 = col.s / s; rot(T3, q.x, q.y, q.z, q.w, T3[0] * f0, T3[1] * f0, T3[2] * f0);
           const P = col.part, Y = T3[1] + col.t.y; if (Y < P.lo || Y > P.lo + P.step * P.cz.length) continue;
@@ -468,7 +464,7 @@ export class Springs {
       // pushed out: a push is no swing (else they would tremble on her legs)
       const push = hit && o.tuned && this.air[i] ? 0.9 : 0;
       let vx = x + px - c0 - (x - fx) * push, vy = y + py - c1 - (y - fy) * push, vz = z + pz - c2 - (z - fz) * push;
-      if (hit && o.kind === 'hair' && o.tuned && !this.before) {                  // hair lying on her sticks a little: below GRIP it comes to rest (else it creeps down her side for seconds)
+      if (hit && o.kind === 'hair' && o.tuned) {                  // hair lying on her sticks a little: below GRIP it comes to rest (else it creeps down her side for seconds)
         const mx = x + px - c0, my = y + py - c1, mz = z + pz - c2, q = Math.sqrt(mx * mx + my * my + mz * mz) / (GRIP * STEP);
         if (q < 1) { x = c0 + mx * q - px; y = c1 + my * q - py; z = c2 + mz * q - pz; f = len / (Math.sqrt(x * x + y * y + z * z) || 1); x *= f; y *= f; z *= f; vx *= q; vy *= q; vz *= q; }
       }
@@ -506,23 +502,6 @@ export class Springs {
       const k = i * 3;
       if (!o.j.center) { o.j._currentTail.set(this.cur[k], this.cur[k + 1], this.cur[k + 2]); o.j._prevTail.set(this.prv[k], this.prv[k + 1], this.prv[k + 2]); }      // (drape.js measures them)
     });
-  }
-
-  // --- as it was before 2026-12-22 (to compare: test:springs today) ---
-  setToday(on) {
-    if (this.today === on) return;
-    this.today = on;
-    for (const o of this.list) { const s = o.j.settings, w = o.own; s.stiffness = w.stiff; s.gravityPower = w.grav; s.dragForce = w.drag; }
-    if (!on) this.fromJoints();
-  }
-  updateToday(dt, move, felt) {
-    const lvl = this.level === 3 ? 1 : this.level, k = 1 - felt;
-    for (const j of this.mgr.joints) {
-      const o = j._own ??= { s: j.settings.stiffness, g: j.settings.gravityPower, d: j.settings.dragForce }, s = j.settings;
-      s.dragForce = lvl ? Math.max(o.d, 0.45) : o.d; s.gravityPower = lvl ? Math.max(o.g, lvl * 0.8) : o.g; s.stiffness = lvl === 2 ? o.s * 0.4 : o.s;
-      if (!j.center) { j._currentTail.addScaledVector(move, k); j._prevTail.addScaledVector(move, k); }
-    }
-    this.theirs(Math.min(dt, 1 / 30));
   }
 
   // how many of what, for the logs and the model check
