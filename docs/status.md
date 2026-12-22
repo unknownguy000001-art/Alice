@@ -6,11 +6,32 @@ The handoff file. At the end of every round: replace what is finished here (each
 ## Now
 
 - `main` has Phases 0–3. Phase 4 (Mind) is paused: planned (`docs/phase4-plan.md`), nothing built; next there: round 4.1.
-- **Polish phase, branch `polish-feel`, round 1 (movement).** Part A done: `tools/motiongen` works (q4, RTX 3050) and made 3 takes each
-  of start, stop, turn left and turn right (`assets/animations/generated/`, films in `preview/`). **Waiting for the user's choice.**
-  Then Part B: ease the walk in and out with the clips and turn before walking off; 6-8 calm idles held 20-40 s (show the list
-  first); planted feet with leg IK; eye jumps and lids; a mouse-free test for foot sliding and walk speed.
-- Found on the way: idle 3 stands ~2 cm deeper than her walk, so she dips when she stops (Part B, feet).
+- **Polish phase, branch `polish-feel` (not pushed, not merged), round 1: movement.** Part A is done; Part B is not started.
+  **Next: the user picks one take each of start, stop, turn left, turn right. Ask first; do not start Part B without it.**
+
+## Round 1 handoff: the motion tool and the takes
+
+- **Tool:** `tools/motiongen` (Kimodo, q4, ~2 GB of the RTX 3050; installed on this PC only). `./alice stop` first. `run start` (or
+  `stop`, `turn_left`, `turn_right`) makes 24 candidates and keeps the best 3, ~1 min per kind; then `preview.py start` films them.
+  It overwrites the takes of that kind. Rest: its README.
+- **Takes:** `assets/animations/generated/{start,stop,turn_left,turn_right}_{1,2,3}.vrma` (`test.vrma`: the first try). **Films:** `preview/*.mp4`
+  in there, a row per take plus "today" (imitated, not recorded). All git-ignored: only on this PC. Scores: `work/report.json`.
+- **They start from** Mate Engine's idle 3 (`PET_IDLE/PET_IDLE_3.vrma`, first frames) and her walk (`walk_cycle_sexy_02_light.vrma`,
+  0.73 m/s on Aldina). So idle 3 belongs on the Part B idle list. Turns are 63° (1.1 rad, `yawFor`); left = her left = screen right.
+- **Claude's suggestion, not the user's choice:** start 3, stop 1, turn left 3, turn right 3 (quick ones; calmer: turn takes 1).
+- **For wiring them up** (where the walk loop joins each take, travel, turn): `tools/motiongen/README.md`, "The takes of 2026-12-22".
+
+Measured on Aldina: planted feet slide 0.0 cm, limbs turn at most 12° a frame (her walk: 11°), ends match her poses. Checked by
+Claude on still frames only: nobody has judged them in motion or on the other models yet.
+
+Problems found:
+- Idle 3 stands ~2 cm deeper than her walk, so she dips when she stops (Part B, feet).
+- Some takes hesitate before the first step: start 1 0.7 s, start 2 0.9 s, turn right 2 0.9 s. Trim them if she feels slow.
+- The tool's own problems (no fingers, bf16 fails, `setup.sh` not yet run in one go): its README.
+
+Part B, after the choice: the walk eased in and out with the clips, clip speed matched to her real speed, turning before she walks off;
+6-8 calm idles held 20-40 s (show the list before changing `animations.json`); planted feet with leg IK (`ik.js`); quick eye jumps, lids
+closing faster than they open; one mouse-free test for foot sliding and walk speed. Don't break dragging, climbing, sitting, hand holding.
 
 ## Last test results
 
