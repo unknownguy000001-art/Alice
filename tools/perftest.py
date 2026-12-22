@@ -15,6 +15,8 @@ the pointer (a virtual one: needs the zwlr_virtual_pointer protocol, which Hyprl
 import argparse, json, math, os, subprocess, sys, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import copies  # noqa: E402
 OUT = os.path.join(ROOT, 'spike', 'results', 'perftest')
 LOG = os.path.join(OUT, 'alice.jsonl')
 SETTINGS = os.path.join(OUT, 'settings.toml')
@@ -28,7 +30,7 @@ sys.path.insert(0, os.path.join(ROOT, 'spike', 'tools'))
 
 
 def run(cmd):
-    return subprocess.run(cmd, capture_output=True, text=True)
+    return subprocess.run(copies.ready(cmd), capture_output=True, text=True)
 
 
 def read(p, default=''):

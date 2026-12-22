@@ -20,6 +20,8 @@ counts for the whole unit (its "memory peak": that, plus files kept in the cache
 import argparse, collections, json, os, re, subprocess, sys, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import copies  # noqa: E402
 OUT = os.path.join(ROOT, 'spike', 'results', 'memtest')
 LOG = os.path.join(OUT, 'alice.jsonl')
 SETTINGS = os.path.join(OUT, 'settings.toml')
@@ -30,7 +32,7 @@ from alice import memory  # noqa: E402
 
 
 def run(cmd):
-    return subprocess.run(cmd, capture_output=True, text=True)
+    return subprocess.run(copies.ready(cmd), capture_output=True, text=True)
 
 
 def read(p, default=''):

@@ -11,6 +11,8 @@ every 3 s). The pointer moves once per phase (poke and drag)."""
 import argparse, json, os, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import copies  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, 'spike', 'tools'))
 OUT = os.path.join(ROOT, 'spike', 'results', 'staytest')
 LOG = os.path.join(OUT, 'alice.jsonl')
@@ -22,7 +24,7 @@ DO_IDS = {'stroll': 20, 'sit': 22, 'sleep': 23}
 
 def run(cmd, timeout=None):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(copies.ready(cmd), capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(cmd, 124, '', 'timeout')
 

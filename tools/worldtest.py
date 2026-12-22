@@ -16,6 +16,8 @@ The cursor moves during the test. Hyprland rules used are runtime-only (`hyprctl
 import json, os, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import copies  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, 'spike', 'tools'))
 from vpointer import VirtualPointer  # noqa: E402
 
@@ -32,7 +34,7 @@ IGPU = ['--setenv=__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/5
 
 
 def run(cmd):
-    return subprocess.run(cmd, capture_output=True, text=True)
+    return subprocess.run(copies.ready(cmd), capture_output=True, text=True)
 
 
 def events(kind=None, typ=None, since=0.0):

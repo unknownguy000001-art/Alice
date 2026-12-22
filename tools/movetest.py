@@ -12,6 +12,8 @@ One step pokes her (the cursor moves). Hyprland rules used are runtime-only (`hy
 import argparse, glob, json, os, shutil, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import copies  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, 'spike', 'tools'))
 OUT = os.path.join(ROOT, 'spike', 'results', 'movetest')
 LOG = os.path.join(OUT, 'alice.jsonl')
@@ -29,7 +31,7 @@ DO_IDS = {'stroll': 20, 'gesture': 21, 'sit': 22, 'sleep': 23, 'wake': 24, 'jump
 
 
 def run(cmd):
-    return subprocess.run(cmd, capture_output=True, text=True)
+    return subprocess.run(copies.ready(cmd), capture_output=True, text=True)
 
 
 def events(kind=None, typ=None, since=0.0):

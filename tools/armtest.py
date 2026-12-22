@@ -42,7 +42,7 @@ def one(model, how, phases):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--model', nargs='*'); ap.add_argument('--before', action='store_true'); ap.add_argument('--phases', nargs='*', default=[]); ap.add_argument('--jobs', type=int, default=2)
-    a = ap.parse_args(); ok, how = [], 'before' if a.before else 'after'
+    a = ap.parse_args(); a.jobs = min(a.jobs, 2); ok, how = [], 'before' if a.before else 'after'
 
     def check(name, good, detail=''):
         ok.append(good); print(f"  {'PASS' if good else 'FAIL'}  {name}" + (f'   ({detail})' if detail else ''), flush=True)
