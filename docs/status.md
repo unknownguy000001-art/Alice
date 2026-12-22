@@ -9,7 +9,8 @@ The handoff file. At the end of every round: replace what is finished here (each
 - **Polish phase, branch `polish-feel` (not pushed, not merged), round 1: movement**, in steps; stop after each for the user's look.
   1. Walking: done, approved by the user (2026-12-22).
   1.5 **Hair and clothes with weight: not approved yet.** Built in: long skirts and hair don't whip, Raiden's braid stays behind her, her
-     body follows the cursor calmly, eyes first (`docs/animations.md`). **Waiting for the user's test with the real mouse.** Once
+     body follows the cursor calmly, eyes first (`docs/animations.md`). Their bug, a skirt stuck to one side after a model switch, is
+     fixed. **Waiting for the user's next test: switching models while she idles, walks and is dragged.** Once
      approved: remove the "today" and "before" ways (`setToday`, `updateToday`, `setBefore`, `guarded`) and their use in the benches and
      tests, and put the model check's details above the cards.
   2. Standing: pick 6-8 calm idles that match in style, Mate Engine's idle 3 (`PET_IDLE/PET_IDLE_3.vrma`) among them; **show the list
@@ -38,6 +39,8 @@ Found in step 1:
 - 2026-12-22 (long cloth, calm turn), 7 models: armtest 49/49, springtest 65/65, springtest --hang 18/18, walktest 29/29, sensetest
   --rules 94/94, paneltest --static 7/7; springtest --moves 25/27
   (Raiden's skirt in the seat, twice; see above). The version before this fix, same tests: armtest 26/49.
+- 2026-12-22 (model switch), 7 models: switchtest 140/140 (the code before it: 4/8 on Raiden and aldina), with the user's own settings 4/4;
+  after the fix springtest 65/65, --hang 18/18, walktest 29/29.
 - Fast suite, 2026-12-21 (after the sound fix): sensetest 162/162, hosttest 31/31, acttest 20/20, soundcheck 140/140,
   privacy marker 0 hits.
 - Full suite, last run 2026-12-20 (end of Phase 2), all passed: clicktest 4/4, hosttest 18/18, paneltest 60/60,

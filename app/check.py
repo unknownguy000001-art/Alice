@@ -5,7 +5,8 @@ import json, os, re, subprocess, sys, time
 from gi.repository import Gio, GLib
 from alice import memory
 
-ASKEW = 3                        # looks in a row (one a second, while she stands still) at a skirt or hair that hangs wrong
+ASKEW = 8                        # looks in a row (one a second, while she stands still) at a skirt or hair that hangs wrong: a lively pose
+                                 # throws hair up for a second or two, what is stuck stays there
 LOADING = 25                     # s: the most that starting may take
 ASK = 0.5                        # s: the answer comes from her main loop, so a slow one means that it is stuck
 

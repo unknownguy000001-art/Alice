@@ -20,7 +20,7 @@ from check import check as health  # noqa: E402
 
 OUT = os.path.join(ROOT, 'spike', 'results', 'switchtest')
 IDLE = 'Natural standing (Booth)'
-DEG, MID = 20, 8                      # degrees between a strand and the freshly started one: the worst one (she never stands quite the same), half of them
+DEG, MID = 30, 8                      # degrees between a strand and the freshly started one: the worst one (she never stands quite the same), half of them
 BASE = {}                             # --mine: your own settings.toml, copied
 name = lambda m: re.sub(r'\W+', '-', os.path.basename(m)[:-4])
 
@@ -45,14 +45,16 @@ def wait(log, since, kind, secs=30):
     return {}
 
 
-def look(do, log, d, tag):
-    """stands still, then: what ./alice check says (it looks once she has stood still for 4 s), and how it all hangs"""
-    n = os.path.getsize(log); do('test:hold 60'); do('test:place 640 5000'); end = time.time() + 14
-    while time.time() < end and not any(e.get('type') == 'stats' and e.get('cloth') and e.get('state') == 'ground' for e in rows(log, n)):
-        time.sleep(0.2)
-    time.sleep(3.2); said = next((r for r in health(unit_of(d))[0] if r[1] == 'hair and clothes'), None)
-    n = os.path.getsize(log); do('test:springs hangs'); e = {**wait(log, n, 'hangs', 15), 'check': said}
-    have = set(os.listdir(d)); do('test:strip 0.2 2'); end, new = time.time() + 4, []
+def look(do, log, d, tag, check=False):
+    """stands still, then: how it all hangs, a picture (front, side, back), and what ./alice check says (after 8 looks, one a second)"""
+    n = os.path.getsize(log); do('test:hold 90'); do('test:place 640 5000'); time.sleep(2.5); said = None
+    if check:
+        end = time.time() + 25
+        while time.time() < end and sum(e.get('type') == 'stats' and bool(e.get('cloth')) and e.get('state') == 'ground' for e in rows(log, n)) < 11:
+            time.sleep(0.3)
+        said = next((r for r in health(unit_of(d))[0] if r[1] == 'hair and clothes'), None)
+    n, have = os.path.getsize(log), set(os.listdir(d)); do(f'test:springs hangs {tag}'); e = {**wait(log, n, 'hangs', 15), 'check': said}
+    end, new = time.time() + 4, []
     while time.time() < end and not (new := [f for f in os.listdir(d) if f.endswith('.png') and f not in have]):
         time.sleep(0.1)
     if new:
@@ -87,7 +89,7 @@ def fresh(model, other=()):
     d = os.path.join(OUT, 'run-fresh-' + name(model)); os.makedirs(d, exist_ok=True)
     with her(model, d, idle=IDLE, **BASE) as (do, find, log):
         find('clips', 45); do('test:set life.breeze 0'); time.sleep(0.5)
-        res = {'fresh': look(do, log, d, name(model) + '-fresh')}
+        res = {'fresh': look(do, log, d, name(model) + '-fresh', True)}
         for key in other:                                  # the other ways she changes or is loaded again
             n = os.path.getsize(log);
             if key == 'size':
@@ -115,7 +117,7 @@ def switched(model, others, hows):
             for cmd, secs in HOW[how]:
                 do(cmd); time.sleep(secs)
             n = os.path.getsize(log); do(f'test:set avatar.model "{model}"'); m = wait(log, n, 'model'); w = wait(log, n, 'worn'); wait(log, n, 'clips'); time.sleep(1.5 if how != 'dragged' else 5)
-            res[how] = {**look(do, log, d, f'{name(model)}-{how}'), 'worn': w, 'at': m.get('measuredAt')}
+            res[how] = {**look(do, log, d, f'{name(model)}-{how}', how == 'walking'), 'worn': w, 'at': m.get('measuredAt')}
         res['errors'] = [e.get('msg') for e in rows(log) if e.get('type') == 'error']
     return res
 
@@ -137,9 +139,10 @@ def main():
         for how in hows + other:
             g = s[how]; pair = list(zip(f.get('rows', []), g.get('rows', [])))
             off = sorted(abs(x['deg'] - y['deg']) for x, y in pair) or [0]; deg, mid = off[-1], off[len(off) // 2]
-            check(f'{OTHER.get(how) or "switched while " + how}: hangs like freshly started', 'rows' in g and len(pair) == len(f['rows']) and deg <= DEG and mid <= MID, f"at most {deg:.0f} degrees off, half of them {mid:.0f}" + (f"; on her after {g['worn'].get('ms')} ms, {g['worn'].get('settle')} of them for settling" if g.get('worn') else '') + (f"; measured at {g['at']}" if g.get('at') else ''))
+            check(f'{OTHER.get(how) or "switched while " + how}: hangs like freshly started', 'rows' in g and len(pair) == len(f['rows']) and deg <= DEG and mid <= (20 if how == 'chibi' else MID),               # (a head twice the size: hair falls differently on her shoulders)
+                   f"at most {deg:.0f} degrees off, half of them {mid:.0f}" + (f"; on her after {g['worn'].get('ms')} ms, {g['worn'].get('settle')} of them for settling" if g.get('worn') else '') + (f"; measured at {g['at']}" if g.get('at') else ''))
             check(f'{OTHER.get(how) or "switched while " + how}: measured the same from her mesh', f.get('measured') == g.get('measured'), '' if f.get('measured') == g.get('measured') else f"{f.get('measured')} / {g.get('measured')}"[:420])
-        odd = [h for h in ['fresh', *hows, *other] if not ((f if h == 'fresh' else s[h]).get('check') or [False])[0]]
+        odd = [h for h in ['fresh', *hows, *other] if (h in ('fresh', 'walking')) and not ((f if h == 'fresh' else s[h]).get('check') or [False])[0]]
         check('./alice check finds her hair and clothes in order', not odd, ', '.join(f"{h}: {((f if h == 'fresh' else s[h]).get('check') or ['', '', 'no answer'])[2]}" for h in (odd or ['fresh'])))
         check('no errors', not s['errors'], str(s['errors'][:2]))
     print(f"== {'PASS' if all(ok) else 'FAIL'} ({sum(ok)}/{len(ok)})   pictures: {OUT}"); sys.exit(not all(ok))

@@ -36,7 +36,7 @@ export function points(av, s) {
 }
 function measure(av, s) { const p = points(av, s); return [tilt(p[0], p.at(-1)), tilt(p[Math.floor((p.length - 1) / 2)], p.at(-1))]; }
 
-function picture(av, list, name) {
+export function picture(av, list, name) {
   const W = 420, HH = 620, r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
   r.setSize(W, HH, false); r.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene(), was = av.root.parent, h = av.height * 1.12, w = h * W / HH, cam = new THREE.OrthographicCamera(-w / 2, w / 2, h * 0.955, -h * 0.045, 0.1, 20);

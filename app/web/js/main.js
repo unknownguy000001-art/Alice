@@ -738,7 +738,7 @@ function testCommand([cmd, a, b, ...more]) {
       .catch((e) => send('error', { where: 'hangbench', msg: String(e?.stack || e) }));
     else if (a === 'hangs') import('./hangs.js').then(async (m) => {        // (her clip held at its first pose: hair falls in front of an arm or behind it, as she happens to stand)
       const act = anim.loop?.action; if (act) { act.time = 0; act.paused = true; } const hold = setInterval(() => { lastActivity = performance.now(); sched.wake(); }, 100);
-      await new Promise((r) => setTimeout(r, 2500)); const rows = await m.hangs(av); clearInterval(hold); if (act) act.paused = false; send('evt', { kind: 'hangs', url: boot.model, measured: m.measured(av), rows });
+      await new Promise((r) => setTimeout(r, 2500)); const rows = await m.hangs(av); if (b) send('picture', { data: (await import('./hangbench.js')).picture(av, [], [b, ...more].join(' ')) }); clearInterval(hold); if (act) act.paused = false; send('evt', { kind: 'hangs', url: boot.model, measured: m.measured(av), rows });
     }).catch((e) => send('error', { where: 'hangs', msg: String(e?.stack || e) }));
     else if (a === 'before' || a === 'after') { av.springs.setBefore(a === 'before'); upper.guarded = a === 'after'; }
     else av.springs.setToday(a === 'today');
