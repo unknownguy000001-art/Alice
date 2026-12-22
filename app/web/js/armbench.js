@@ -55,8 +55,8 @@ export class ArmBench {
     if (n === 'pat') { const [hx, hy] = c.head(); if (t < 2) c.cursor(hx + Math.sin(t * 16) * H * 0.07, hy); return; }
     if (n === 'stay') {
       // she has it; then it goes far out to that side and stays there: her eyes go first, then her head, then her body turns and she comes
-      if (t < 2.2) { const [hx, hy] = c.hand('left'), f = Math.min(1, t / 1.2); this.hold = [hx + (1 - f) * H * 0.3, hy]; c.cursor(...this.hold); return; }
-      const f = Math.min(1, (t - 2.2) / 0.25); c.cursor(this.hold[0] + Math.sign(this.hold[0] - x || 1) * f * H * 0.42, this.hold[1] - f * H * 0.12); return;
+      if (t < 2.2) { const [hx, hy] = c.hand('left'), f = Math.min(1, t / 1.2); this.hold = [hx + (1 - f) * H * 0.3, hy]; this.off = Math.sign(hx - x) || 1; c.cursor(...this.hold); return; }
+      const f = Math.min(1, (t - 2.2) / 0.25); c.cursor(this.hold[0] + this.off * f * H * 0.42, this.hold[1] - f * H * 0.12); return;
     }
     if (n === 'lead') {
       // to her hand, wait until she has it (or 2.2 s), then across her body to the other side, up to her face, down over her skirt
@@ -115,7 +115,7 @@ export class ArmBench {
     const T = ['hands', 'all', 'lead'].map((n) => this.out[n]).filter(Boolean);
     if (T.length > 1) { const top = T.reduce((p, q) => (q.deep > p.deep ? q : p)), quick = T.reduce((p, q) => (q.speed > p.speed ? q : p)), sum = (k) => T.reduce((s, o) => s + o[k], 0);
       this.out.taking = { ...top, speed: quick.speed, fast: quick.fast, ...Object.fromEntries(['spin', 'hem', 'hair', 'front'].map((k) => [k, Math.max(...T.map((o) => o[k]))])), jerk: Math.max(...T.map((o) => o.jerk)), all: T.flatMap((o) => o.all), frames: sum('frames'), in: sum('in'), much: sum('much') }; }
-    if (this.out.stay?.turns) { const T = this.out.stay.turns, side = Math.sign(T.filter((r) => r[0] < 0.6).at(-1)[1] - T[0][1]) || 1, first = (i) => { const r = T.find((r) => (r[i] - T[0][i]) * side > 0.12); return r ? +r[0].toFixed(2) : null; }; res.order = { eyes: first(1), head: first(2), body: first(3), was: T[0][4], then: [...new Set(T.map((r) => r[4]))].join(' > ') }; }
+    if (this.out.stay?.turns) { const T = this.out.stay.turns, side = Math.sign(T.filter((r) => r[0] < 0.6).at(-1)[1] - T[0][1]) || 1, first = (i) => { const r = T.find((r) => (r[i] - T[0][i]) * side > 0.12); return r ? +r[0].toFixed(2) : null; }; res.order = { eyes: first(1), head: first(2), body: first(3), gap: +Math.max(...T.filter((r) => r[0] < 0.7).map((r, i, l) => (i ? r[0] - l[i - 1][0] : 0))).toFixed(2), then: [...new Set(T.map((r) => r[4]))].join(' > ') }; }
     for (const [n, o] of Object.entries(this.out)) { const a = o.all.sort((x, y) => x - y); res[n] = { spin: +o.spin.toFixed(2), hem: +o.hem.toFixed(1), hair: +o.hair.toFixed(1), front: +o.front.toFixed(1), frontAt: o.frontAt, deep: cm(o.deep), p95: cm(a[Math.floor(a.length * 0.95)] || 0), mean: cm(a.reduce((s, x) => s + x, 0) / (a.length || 1)), in: +(o.in / (o.frames || 1)).toFixed(2), much: +(o.much / (o.frames || 1)).toFixed(3), what: o.what, at: o.at, frames: o.frames, speed: +o.speed.toFixed(2), fast: o.fast, jerk: +o.jerk.toFixed(2) }; }
     const N = Object.keys(this.shots), c = document.createElement('canvas'); c.width = W * 8; c.height = (HH + 22) * Math.max(1, Math.ceil(N.length / 4)); const g = c.getContext('2d'); g.fillStyle = '#22262b'; g.fillRect(0, 0, c.width, c.height); g.font = '13px sans-serif';
     N.forEach((n, i) => { const x = (i % 4) * W * 2, y = Math.floor(i / 4) * (HH + 22); g.drawImage(this.shots[n].c, x, y + 22); g.fillStyle = '#fff'; g.fillText(`${this.label} ${n}: ${cm(this.shots[n].d)} cm, ${this.shots[n].what}`, x + 4, y + 15); });

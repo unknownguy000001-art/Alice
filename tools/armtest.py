@@ -30,7 +30,7 @@ def one(model, how, phases):
     with springtest.her(model, d, look_at_cursor='true', idle=IDLE, hand_holding='true') as (do, find, _log):
         e = find('clips', 60)
         if 'error' not in e:
-            time.sleep(1.5); do('test:hold 90'); do(f'test:springs {how}'); do(f'test:arms {how} ' + ' '.join(phases)); e = find('arms', 90); find('picture-saved', 5)
+            time.sleep(1.5); do('test:hold 90'); do(f"test:springs {how.split('-')[0]}"); do(f'test:arms {how} ' + ' '.join(phases)); e = find('arms', 90); find('picture-saved', 5)
     for f in os.listdir(d):
         if f.endswith('.png'):
             os.replace(os.path.join(d, f), os.path.join(out, n + '.png'))
@@ -57,6 +57,9 @@ def main():
             judged = {p: x for p, x in r.items() if 'taking' not in r or p not in ('hands', 'all', 'lead')}       # (those three as one: 'taking')
             bad = [f"{p} {x['p95']}" for p, x in judged.items() if x['p95'] > OFTEN]; check(f'{n}: hands and forearms stay out of her (95% of the time under {OFTEN} cm)', not bad, ', '.join(bad))
             bad = [f"{p} {x['much']:.1%}" for p, x in judged.items() if x['much'] > MUCH]; check(f'{n}: 5 cm and more only for a moment (at most {MUCH:.0%} of a phase)', not bad, ', '.join(bad))
+            for _again in range(2):                                                # (a stutter in those moments: all in one frame, no order to see)
+                if order and order['gap'] > 0.08:
+                    order = (one(next(m for m in a.model or [p for p, _t, _a in cfg.models()] if re.sub(r'\W+', '-', os.path.basename(m)[:-4]) == n), how + '-again', ['stay'])[1].get('res') or {}).get('order') or order
             if order:
                 o = [order['eyes'], order['head'], order['body']]; check(f'{n}: your hand goes off to one side: first her eyes, then her head, then her body', None not in o and o[0] < o[1] < o[2], f"after {o[0]}, {o[1]}, {o[2]} s; {order['then']}")
             bad = [f"{p} {x['front']} ({x.get('frontAt')})" for p, x in r.items() if x['front'] > FRONT]; check(f'{n}: long hair stays behind her', not bad, ', '.join(bad))
