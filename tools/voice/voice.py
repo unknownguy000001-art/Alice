@@ -20,7 +20,7 @@ os.environ.setdefault('TOKENIZERS_PARALLELISM', 'false')
 W = lambda *p: os.path.join(HERE, 'weights', *p)  # noqa: E731
 INT8 = os.path.join('int8', 'int8-weight-only')
 RATE = 48000                                           # what her player plays (app/alice/sound.py)
-LONG = 45                                              # more characters than this: sentence by sentence
+LONG = 30                                              # more characters than this: sentence by sentence, so that she starts within 2 s
 
 
 def clip_of(voice):
@@ -81,7 +81,7 @@ def sentences(ja):
         m = TAG.fullmatch(bit)
         if bit == '' or m is None and re.search(r'[。！？!?」]$', plain(now)) and plain(bit).strip():
             words = len(plain(now))
-            if words >= 12 and (not pieces or words + len(bit) > LONG):
+            if words >= 8 and (not pieces or words + len(bit) > LONG):
                 pieces.append(now + ''.join(f'</{x}>' for x in reversed(open_)))
                 now = manner + ''.join(f'<{x}>' for x in open_)
         if m and m[1] is not None and not SOUND.search(m[1]):
