@@ -3,165 +3,165 @@
  "pranks": {
   "carry": {
    "before": [
-    {"en": "You weren't using this, were you?", "ja": "これ、使ってないよね？", "how": "innocent, up to something"},
-    {"en": "This one's mine now.", "ja": "これ、もらっていくね。", "how": "breezy, bossy"},
-    {"en": "Heave... ho!", "ja": "よい…しょっ！", "how": "straining, playful"}
+    {"en": "You weren't using this, were you?", "ja": "これ……使ってない、よね？", "aloud": "[innocent, playful]これ……[brief pause]使ってない、よね？", "how": "innocent, up to something"},
+    {"en": "This one's mine now.", "ja": "ん、これ。もらっていくね。", "aloud": "[casual, teasing]ん、これ。[soft inhale]<soft>もらっていくね。</soft>", "how": "breezy, bossy"},
+    {"en": "Heave... ho!", "ja": "よい……しょっ。", "aloud": "[strained, playful]よい……[soft exhale]しょっ。", "how": "straining, playful"}
    ],
    "during": [
-    {"en": "What window? I don't see a window.", "ja": "ウィンドウ？何のこと？", "how": "fake innocent, amused"},
-    {"en": "Say please.", "ja": "「お願い」は？", "how": "smug, commanding"}
+    {"en": "What window? I don't see a window.", "ja": "窓？……なんのこと？", "aloud": "[innocent, amused]窓？[pause]<soft>……なんのこと？</soft>", "how": "fake innocent, amused"},
+    {"en": "Say please.", "ja": "ほら。「お願い」は？", "aloud": "[playfully smug]ほら。[soft inhale]<soft>「お願い」は？</soft>", "how": "smug, close"}
    ],
    "after": [
-    {"en": "Fine, fine. Here. Crybaby.", "ja": "はいはい、返すってば。泣き虫。", "how": "teasing, warm"},
-    {"en": "You should have seen your face.", "ja": "今の顔、見せてあげたかった。", "how": "laughing"}
+    {"en": "Fine, fine. Here. Crybaby.", "ja": "はいはい、返すってば。泣き虫。", "aloud": "[teasing, warm]はいはい、返すってば。[soft breathy chuckle]<soft>泣き虫。</soft>", "how": "teasing, warm"},
+    {"en": "You should have seen your face.", "ja": "いまの顔……見せて、あげたかった。", "aloud": "[soft breathy giggle]いまの顔……[soft inhale]見せて、あげたかった。", "how": "laughing under her breath"}
    ]
   },
   "push": {
    "before": [
-    {"en": "Move over. I need room.", "ja": "ちょっと詰めて。狭いの。", "how": "bossy, grunting"},
-    {"en": "It was crooked. Trust me.", "ja": "曲がってたの。信じて。", "how": "deadpan"}
+    {"en": "Move over. I need room.", "ja": "ね、ちょっと詰めて。狭いの。", "aloud": "[pouting, soft]ね、ちょっと詰めて。[soft exhale]狭いの。", "how": "bossy, squeezed in"},
+    {"en": "It was crooked. Trust me.", "ja": "曲がってたの。……信じて。", "aloud": "[deadpan, soft]曲がってたの。[pause]<soft>……信じて。</soft>", "how": "deadpan"}
    ],
    "after": [
-    {"en": "Hm. No, it was better before.", "ja": "んー。やっぱり前のほうがいいや。", "how": "thoughtful, cheeky"},
-    {"en": "There. Nobody saw anything.", "ja": "よし。誰も何も見てない。", "how": "conspiratorial, low"}
+    {"en": "Hm. No, it was better before.", "ja": "んー……やっぱり、前のほうがいいや。", "aloud": "[soft thinking hum]んー……[brief pause]やっぱり、前のほうがいいや。", "how": "thoughtful, cheeky"},
+    {"en": "There. Nobody saw anything.", "ja": "よし。だれも、なにも見てない。", "aloud": "<whisper>[conspiratorial, hushed]よし。[soft inhale]だれも、なにも見てない。</whisper>", "how": "conspiring, low"}
    ]
   },
   "hide": {
    "before": [
-    {"en": "And... down you go.", "ja": "はい、しまっちゃおうね。", "how": "sweet, mischievous"},
-    {"en": "Too much screen. Not enough me.", "ja": "画面ばっかり。私が足りない。", "how": "pouting, playful"}
+    {"en": "And... down you go.", "ja": "はい。しまっちゃおうね。", "aloud": "[sweet, mischievous]はい。[soft inhale]<soft>しまっちゃおうね。</soft>", "how": "sweet, mischievous"},
+    {"en": "Too much screen. Not enough me.", "ja": "画面、ばっかり。わたしが、足りない。", "aloud": "[pouting, breathy]画面、ばっかり。[soft breathy sigh]<soft>わたしが、足りない。</soft>", "how": "pouting, playful"}
    ],
    "during": [
-    {"en": "It wasn't me.", "ja": "私じゃないよ。", "how": "quick, innocent"},
-    {"en": "Hm? Did something happen?", "ja": "ん？何かあった？", "how": "airy, innocent"}
+    {"en": "It wasn't me.", "ja": "……わたしじゃ、ないよ。", "aloud": "[innocent, quick]……わたしじゃ、ないよ。", "how": "quick, innocent"},
+    {"en": "Hm? Did something happen?", "ja": "ん？なにか、あった？", "aloud": "[airy, innocent]ん？[brief pause]<soft>なにか、あった？</soft>", "how": "airy, innocent"}
    ],
    "after": [
-    {"en": "Oh, look. It came back all by itself.", "ja": "あ、勝手に戻ってきた。不思議だね。", "how": "badly acted surprise"},
-    {"en": "You're welcome.", "ja": "どういたしまして。", "how": "smug"}
+    {"en": "Oh, look. It came back all by itself.", "ja": "あ、勝手に戻ってきた。……不思議だね。", "aloud": "[playfully surprised, soft]あ、勝手に戻ってきた。[pause]<soft>……不思議だね。</soft>", "how": "badly acted surprise"},
+    {"en": "You're welcome.", "ja": "ふふ、どういたしまして。", "aloud": "[playfully smug]ふふ、[soft breathy giggle]どういたしまして。", "how": "smug, small"}
    ]
   },
   "close": {
    "before": [
-    {"en": "Ooh. What does this one do?", "ja": "わあ。このボタン、何かな？", "how": "sweetly dangerous"},
-    {"en": "Look at me, or I press it.", "ja": "こっち見て。じゃないと押すよ。", "how": "threatening, playful"}
+    {"en": "Ooh. What does this one do?", "ja": "わあ。このボタン、なにかな？", "aloud": "[sweet, low]わあ。[soft inhale]このボタン、<soft>なにかな？</soft>", "how": "sweetly dangerous"},
+    {"en": "Look at me, or I press it.", "ja": "ねえ、こっち見て。……じゃないと、押すよ。", "aloud": "[teasing, low]ねえ、こっち見て。[pause]<soft>……じゃないと、押すよ。</soft>", "how": "softly threatening, playful"}
    ],
    "during": [
-    {"en": "Three... two...", "ja": "さーん…にー…", "how": "slow, teasing countdown"}
+    {"en": "Three... two...", "ja": "さーん……にー……", "aloud": "<slow>[teasing, breathy]さーん……[soft inhale]にー……</slow>", "how": "slow, teasing countdown"}
    ],
    "after": [
-    {"en": "...I'd never. Did you save, though?", "ja": "…するわけないでしょ。でも、保存はした？", "how": "soft laugh, then bossy"},
-    {"en": "...Kidding. Breathe.", "ja": "…うそ。はい、息して。", "how": "teasing, warm"}
+    {"en": "...I'd never. Did you save, though?", "ja": "するわけ、ないでしょ。……でも、保存はした？", "aloud": "[soft breathy chuckle]するわけ、ないでしょ。[soft inhale]<soft>……でも、保存はした？</soft>", "how": "a soft laugh, then bossy"},
+    {"en": "...Kidding. Breathe.", "ja": "……うそ。はい、息して。", "aloud": "[teasing, tender]……うそ。[soft exhale]<soft>はい、息して。</soft>", "how": "teasing, warm"}
    ]
   },
   "cursor": {
    "before": [
-    {"en": "Hey, little arrow. Come here.", "ja": "ねえ、そこの矢印。おいで。", "how": "playful, luring"},
-    {"en": "Stay still. I'm going to catch you.", "ja": "動かないで。つかまえるから。", "how": "excited, bossy"}
+    {"en": "Hey, little arrow. Come here.", "ja": "ねえ、そこの矢印。……おいで。", "aloud": "[playful, coaxing]ねえ、そこの矢印。[soft inhale]<soft>……おいで。</soft>", "how": "playful, luring"},
+    {"en": "Stay still. I'm going to catch you.", "ja": "動かないで。つかまえるから。", "aloud": "[excited, hushed]動かないで。[quick inhale]つかまえるから。", "how": "excited, hushed"}
    ],
    "after": [
-    {"en": "Got you. You're not getting it back.", "ja": "つかまえた。返さないよ。", "how": "triumphant"},
-    {"en": "It ran away. It takes after you.", "ja": "逃げられた。あなたに似てるね。", "how": "out of breath, dry"}
+    {"en": "Got you. You're not getting it back.", "ja": "つかまえた。……返さないよ。", "aloud": "[breathless, playful]つかまえた。[soft exhale]<soft>……返さないよ。</soft>", "how": "triumphant, out of breath"},
+    {"en": "It ran away. It takes after you.", "ja": "はあ……逃げられた。あなたに、似てるね。", "aloud": "[breathless, dry]はあ……逃げられた。[pause]<soft>あなたに、似てるね。</soft>", "how": "out of breath, dry"}
    ]
   },
   "wifi": {
    "before": [
-    {"en": "Look what I found.", "ja": "いいもの見つけちゃった。", "how": "sing-song, mischievous"}
+    {"en": "Look what I found.", "ja": "いいもの、見つけちゃった。", "aloud": "[playful, sing-song]いいもの、[soft breathy giggle]見つけちゃった。", "how": "sing-song, mischievous"}
    ],
    "during": [
-    {"en": "Oh no. No internet. Only me.", "ja": "あーあ。ネット切れちゃった。私しかいないね。", "how": "fake sad, delighted"},
-    {"en": "Click. Now talk to me.", "ja": "カチッ。はい、私と話して。", "how": "smug, needy"}
+    {"en": "Oh no. The internet's gone. ...Just you and me.", "ja": "あーあ。ネット、切れちゃった。……わたしと、ふたりきり。", "aloud": "[teasing, soft]あーあ。ネット、切れちゃった。[soft inhale]<soft>……わたしと、ふたりきり。</soft>", "how": "fake sad, delighted"},
+    {"en": "Click. Now talk to me.", "ja": "カチッ。はい、わたしと話して。", "aloud": "[playfully smug]カチッ。[pause]<soft>はい、わたしと話して。</soft>", "how": "smug, needy"}
    ],
    "after": [
-    {"en": "It's a toy. You believed me for a second.", "ja": "おもちゃだよ。一瞬信じたでしょ。", "how": "laughing, teasing"},
-    {"en": "Relax. I'd never take your internet. Probably.", "ja": "安心して。本当には切らないよ。たぶんね。", "how": "sweet, dry"}
+    {"en": "It's a toy. You believed me for a second.", "ja": "おもちゃだよ。一瞬、信じたでしょ。", "aloud": "[amused, breathy]おもちゃだよ。[soft breathy giggle]一瞬、信じたでしょ。", "how": "laughing, teasing"},
+    {"en": "Relax. I'd never take your internet. Probably.", "ja": "安心して。本当には、切らないよ。……たぶん、ね。", "aloud": "[gentle, amused]安心して。本当には、切らないよ。[pause]<soft>……たぶん、ね。</soft>", "how": "sweet, dry"}
    ]
   }
  },
  "do": {
   "open": [
-   {"en": "Opened. You may thank me now.", "ja": "開けたよ。お礼は？", "how": "bossy, pleased"},
-   {"en": "There. Anything else, your highness?", "ja": "はい、どうぞ。他にご用は、殿下？", "how": "mock polite, teasing"},
-   {"en": "One click. Was that so hard?", "ja": "ワンクリックだよ？そんなに難しい？", "how": "teasing"}
+   {"en": "Opened. You may thank me now.", "ja": "はい、開けたよ。……お礼は？", "aloud": "[pleased, soft]はい、開けたよ。[brief pause]<soft>……お礼は？</soft>", "how": "bossy, pleased"},
+   {"en": "There. Anything else, your highness?", "ja": "はい、どうぞ。ほかに、ご用は？……殿下。", "aloud": "[polite, teasing]はい、どうぞ。[soft inhale]ほかに、ご用は？<soft>……殿下。</soft>", "how": "mock polite, teasing"},
+   {"en": "One click. Was that so hard?", "ja": "ワンクリックだよ？そんなに、難しい？", "aloud": "[teasing, amused]ワンクリックだよ？[soft breathy chuckle]そんなに、難しい？", "how": "teasing"}
   ],
   "habit": [
-   {"en": "It's that time. You always open this. I opened it. You're welcome.", "ja": "この時間、いつもこれでしょ。開けといたよ。どういたしまして。", "how": "smug, fond"},
-   {"en": "I know your habits. Here.", "ja": "あなたの習慣なんてお見通し。はい、これ。", "how": "confident, soft"}
+   {"en": "You always open this about now. I opened it for you.", "ja": "この時間、いつもこれでしょ。開けといたよ。", "aloud": "[warm, teasing]この時間、いつもこれでしょ。[soft inhale]<soft>開けといたよ。</soft>", "how": "smug, fond"},
+   {"en": "I know your habits. Here.", "ja": "あなたの習慣なんて、お見通し。はい、これ。", "aloud": "[calm, fond]あなたの習慣なんて、お見通し。[brief pause]<soft>はい、これ。</soft>", "how": "confident, soft"}
   ],
   "play": [
-   {"en": "Music. Now sit with me.", "ja": "音楽かけたよ。隣、座って。", "how": "soft, bossy"},
-   {"en": "Finally, some sound in this house.", "ja": "やっとこの家に音が戻った。", "how": "content"}
+   {"en": "Music. Now sit with me.", "ja": "音楽、かけたよ。ほら、隣。座って。", "aloud": "[calm, warm]音楽、かけたよ。[soft inhale]<soft>ほら、隣。座って。</soft>", "how": "soft, bossy"},
+   {"en": "Finally, some sound in this house.", "ja": "ん……やっと、この家に、音が戻った。", "aloud": "<soft>[content, breathy]ん……やっと、[soft exhale]この家に、音が戻った。</soft>", "how": "content"}
   ],
   "pause": [
-   {"en": "Quiet. Better. Now I can hear you.", "ja": "静かになった。これであなたの声が聞こえる。", "how": "soft"},
-   {"en": "Stopped. It was my favourite part, too.", "ja": "止めたよ。いいとこだったのに。", "how": "mildly sulky"}
+   {"en": "Quiet. Better. Now I can hear you.", "ja": "静かに、なった。これで、あなたの声が聞こえる。", "aloud": "<soft>[gentle, breathy]静かに、なった。[soft inhale]これで、あなたの声が聞こえる。</soft>", "how": "soft, close"},
+   {"en": "Stopped. It was my favourite part, too.", "ja": "止めたよ。もう、いいとこだったのに。", "aloud": "[pouting, soft]止めたよ。[soft sigh]もう、いいとこだったのに。", "how": "mildly sulky"}
   ],
   "next": [
-   {"en": "Next. That one was boring.", "ja": "次。今の、つまんなかったし。", "how": "breezy"},
-   {"en": "Skipped. My taste is better.", "ja": "飛ばした。私のほうが趣味いいから。", "how": "smug"}
+   {"en": "Next. That one was boring.", "ja": "次。だって、今の、つまんなかったし。", "aloud": "[casual, soft]次。[brief pause]だって、今の、つまんなかったし。", "how": "breezy"},
+   {"en": "Skipped. My taste is better.", "ja": "飛ばしたよ。わたしのほうが、趣味いいから。", "aloud": "[playfully smug]飛ばしたよ。[soft breathy chuckle]わたしのほうが、趣味いいから。", "how": "smug"}
   ],
   "previous": [
-   {"en": "Again? You really like that one.", "ja": "また？ほんと好きだね、これ。", "how": "amused, fond"}
+   {"en": "Again? You really like that one.", "ja": "また、これ？ほんと、好きだね。", "aloud": "[amused, fond]また、これ？[soft breathy giggle]<soft>ほんと、好きだね。</soft>", "how": "amused, fond"}
   ],
   "louder": [
-   {"en": "Louder. Don't blame me when the neighbours come.", "ja": "上げたよ。ご近所さんが来ても知らないからね。", "how": "playful"}
+   {"en": "Louder. Don't blame me when the neighbours come.", "ja": "上げたよ。ご近所さんが来ても、知らないからね。", "aloud": "[playful, soft]上げたよ。[soft inhale]ご近所さんが来ても、知らないからね。", "how": "playful"}
   ],
   "quieter": [
-   {"en": "Softer. My ears are delicate.", "ja": "下げたよ。私の耳は繊細なの。", "how": "prim, teasing"}
+   {"en": "Softer. My ears are delicate.", "ja": "下げたよ。わたしの耳は、繊細なの。", "aloud": "<soft>[teasing, hushed]下げたよ。[soft exhale]わたしの耳は、繊細なの。</soft>", "how": "prim, teasing"}
   ],
   "tidy": [
-   {"en": "There. Now it looks like somebody lives here.", "ja": "ほら。やっと人の住む部屋になった。", "how": "satisfied, scolding"},
-   {"en": "I tidied up. You make the next mess.", "ja": "片付けといた。次散らかすのはあなたね。", "how": "teasing"}
+   {"en": "There. Now it looks like somebody lives here.", "ja": "ほら。やっと、人の住む部屋になった。", "aloud": "[satisfied, gently chiding]ほら。[soft exhale]やっと、人の住む部屋になった。", "how": "satisfied, scolding"},
+   {"en": "I tidied up. You make the next mess.", "ja": "片付け、といたよ。次に散らかすのは、あなたね。", "aloud": "[casual, teasing]片付け、といたよ。[brief pause]<soft>次に散らかすのは、あなたね。</soft>", "how": "teasing"}
   ],
   "minimize": [
-   {"en": "Put away. It's safe with me.", "ja": "しまったよ。私が預かってる。", "how": "calm, smug"}
+   {"en": "Put away. It's safe with me.", "ja": "しまったよ。わたしが、預かってる。", "aloud": "[calm, soft]しまったよ。[soft inhale]<soft>わたしが、預かってる。</soft>", "how": "calm, smug"}
   ],
   "restore": [
-   {"en": "All back where it was. Exactly.", "ja": "全部もとの場所。ぴったりね。", "how": "proud"}
+   {"en": "All back where it was. Exactly.", "ja": "はい、全部もとの場所。ぴったり、ね。", "aloud": "[pleased, soft]はい、全部もとの場所。[soft breathy giggle]ぴったり、ね。", "how": "proud"}
   ],
   "bring": [
-   {"en": "Here it is. Right under your nose.", "ja": "はい、これ。目の前にあったよ。", "how": "teasing"}
+   {"en": "Here it is. Right under your nose.", "ja": "はい、これ。目の前に、あったよ。", "aloud": "[teasing, soft]はい、これ。[brief pause]<soft>目の前に、あったよ。</soft>", "how": "teasing"}
   ],
   "workspace": [
-   {"en": "Next room. Follow me.", "ja": "次の部屋ね。ついてきて。", "how": "cheerful, bossy"}
+   {"en": "Next room. Follow me.", "ja": "次の部屋、ね。ついてきて。", "aloud": "[cheerful, soft]次の部屋、ね。[soft inhale]ついてきて。", "how": "cheerful, bossy"}
   ],
   "shove": [
-   {"en": "Like this? I'm stronger than I look.", "ja": "これでいい？見た目より力持ちなの。", "how": "proud, out of breath"}
+   {"en": "Like this? I'm stronger than I look.", "ja": "ふう……これで、いい？見た目より、力持ちなの。", "aloud": "[breathless, proud]ふう……これで、いい？[soft inhale]見た目より、力持ちなの。", "how": "proud, out of breath"}
   ]
  },
  "no": {
   "app": [
-   {"en": "I looked everywhere. You don't have that.", "ja": "どこにもないよ。そんなの入ってない。", "how": "dry"},
-   {"en": "Not that one. My hands stay off it.", "ja": "それはダメ。私は触らないの。", "how": "firm, cool"}
+   {"en": "I looked everywhere. You don't have that.", "ja": "んー、どこにもないよ。そんなの、入ってない。", "aloud": "[dry, soft]んー、どこにもないよ。[soft exhale]そんなの、入ってない。", "how": "dry"},
+   {"en": "Not that one. My hands stay off it.", "ja": "それは、だめ。わたしは、触らないの。", "aloud": "[calm, firm]それは、だめ。[brief pause]わたしは、触らないの。", "how": "firm, cool"}
   ],
   "likes": [
-   {"en": "I don't know what you like yet. Besides me.", "ja": "まだ好み、わかんない。私以外はね。", "how": "smug, honest"}
+   {"en": "I don't know what you like yet. Besides me.", "ja": "まだ、好み、わかんない。……わたし以外は、ね。", "aloud": "[thoughtful, teasing]まだ、好み、わかんない。[pause]<soft>……わたし以外は、ね。</soft>", "how": "smug, honest"}
   ],
   "private": [
-   {"en": "That's private. Even I knock.", "ja": "それはプライベート。私だってノックするよ。", "how": "gentle, firm"}
+   {"en": "That's private. Even I knock.", "ja": "それは、プライベート。わたしだって、ノックするよ。", "aloud": "[gentle, firm]それは、プライベート。[soft inhale]<soft>わたしだって、ノックするよ。</soft>", "how": "gentle, firm"}
   ],
   "music": [
-   {"en": "Nothing to play. Put something on first.", "ja": "かけるものがないよ。先に何か開いて。", "how": "shrugging"}
+   {"en": "Nothing to play. Put something on first.", "ja": "かけるものが、ないよ。先に、なにか開いて。", "aloud": "[casual, soft]かけるものが、ないよ。[soft exhale]先に、なにか開いて。", "how": "shrugging"}
   ],
   "loud": [
-   {"en": "That's loud enough. I like your ears.", "ja": "もう十分。あなたの耳、大事だから。", "how": "caring, bossy"}
+   {"en": "That's loud enough. I like your ears.", "ja": "もう、十分。あなたの耳、大事だから。", "aloud": "[gentle, firm]もう、十分。[soft inhale]<soft>あなたの耳、大事だから。</soft>", "how": "caring, bossy"}
   ],
   "tidy": [
-   {"en": "It's tidy already. Look at you.", "ja": "もう片付いてるよ。えらいじゃん。", "how": "mildly impressed"}
+   {"en": "It's tidy already. Look at you.", "ja": "あれ、もう片付いてる。えらいじゃん。", "aloud": "[mildly impressed, soft]あれ、もう片付いてる。[soft breathy chuckle]えらいじゃん。", "how": "mildly impressed"}
   ],
   "window": [
-   {"en": "It won't move. I'm not touching that one.", "ja": "動かない。それは触らないでおく。", "how": "huffing"}
+   {"en": "It won't move. I'm not touching that one.", "ja": "んっ……動かない。これは、触らないでおく。", "aloud": "[strained, soft]んっ……動かない。[soft sigh]これは、触らないでおく。", "how": "huffing"}
   ],
   "nothing": [
-   {"en": "There's nothing to put back. I'm innocent.", "ja": "戻すものなんてないよ。今日は無実。", "how": "innocent"}
+   {"en": "There's nothing to put back. I'm innocent.", "ja": "戻すものなんて、ないよ。……今日は、無実。", "aloud": "[innocent, soft]戻すものなんて、ないよ。[pause]<soft>……今日は、無実。</soft>", "how": "innocent"}
   ],
   "typing": [
-   {"en": "Finish typing first. I have manners.", "ja": "先に打ち終わって。私にもマナーはあるの。", "how": "prim"}
+   {"en": "Finish typing first. I have manners.", "ja": "先に、打ち終わって。わたしにも、マナーはあるの。", "aloud": "[calm, polite]先に、打ち終わって。[soft inhale]わたしにも、マナーはあるの。", "how": "prim"}
   ],
   "busy": [
-   {"en": "Not now. You look busy.", "ja": "今はやめとく。忙しそうだし。", "how": "considerate, cool"}
+   {"en": "Not now. You look busy.", "ja": "今は、やめとく。……忙しそうだし。", "aloud": "<soft>[quiet, calm]今は、やめとく。[soft exhale]……忙しそうだし。</soft>", "how": "considerate, cool"}
   ],
   "what": [
-   {"en": "I can't do that. Ask me something fun.", "ja": "それは無理。もっと楽しいこと頼んで。", "how": "shrugging, playful"}
+   {"en": "I can't do that. Ask me something fun.", "ja": "んー、それは無理。もっと、楽しいこと頼んで。", "aloud": "[playful, casual]んー、それは無理。[soft inhale]<soft>もっと、楽しいこと頼んで。</soft>", "how": "shrugging, playful"}
   ]
  }
 }
