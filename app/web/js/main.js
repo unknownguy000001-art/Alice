@@ -285,7 +285,7 @@ function onBodyEvent(ev) {
     if (!ev.soft && !ev.low && ev.impact > 450) send('sound', { kind: ev.impact > 1100 ? 'landing_hard' : 'landing' });
     if (!ev.soft && !ev.low && ev.impact > 250 && G.brain.pose === 'stand') {
       const hard = ev.impact > 1100 && !G.brain.expectFall && G.anim.has('land_hard');
-      G.anim.once(hard ? 'land_hard' : 'land', { fade: ev.slid ? 0.16 : 0.05, fadeOut: hard ? 0.5 : 0.35 });
+      G.anim.once(hard ? 'land_hard' : 'land', { fade: ev.slid ? 0.16 : 0.05, dead: ev.slid ? 0 : 0.18, fadeOut: hard ? 0.5 : 0.35 });      // (dead: her arms and hair come down with her, no step at the touch)
       if (hard) mood('surprised', 0.7, 900, 0);
     }
     mood('surprised', 0);

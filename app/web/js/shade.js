@@ -5,8 +5,8 @@ import { G } from './state.js';
 import { scene } from './stage.js';
 
 // how wide the spot is, and up to how far above the surface the bone still makes one (shares of her height)
-const SPOTS = { leftFoot: [0.15, 0.1], rightFoot: [0.15, 0.1], hips: [0.34, 0.17], upperChest: [0.3, 0.15], leftLowerLeg: [0.17, 0.09], rightLowerLeg: [0.17, 0.09] };
-const FLAT = 0.034, DARK = 0.42, REST = 0.055;        // how high it is; how dark; a bone this close to the surface lies on it
+const SPOTS = { leftFoot: [0.21, 0.1], rightFoot: [0.21, 0.1], hips: [0.46, 0.17], upperChest: [0.38, 0.15], leftLowerLeg: [0.22, 0.09], rightLowerLeg: [0.22, 0.09] };
+const FLAT = 0.06, DARK = 0.6, REST = 0.055;        // how high it is; how dark; a bone this close to the surface lies on it
 const _p = new THREE.Vector3(); let spots = null, on = 0;
 
 function make() {

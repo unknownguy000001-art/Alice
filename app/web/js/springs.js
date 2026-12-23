@@ -31,8 +31,8 @@ const GRIP = 0.012;                      // m/s
 const FREE = [0.18, 0.32];              // hair of this length starts to hang by its own weight, from here on all of it does
 // WITH_HER: how much of the damping is against her own way across the screen, not against the air: less trailing on a steady walk
 // Up and down: she falls faster than anything they feel (21 m/s²), and what falls with her is not left behind. [how much of it carries
-// them along, how much of the damping is against it]: hair streams up when she falls, a skirt only flares (it doesn't turn inside out).
-const FALLS = { clothes: [0.7, 0.86], hair: [0.3, 0.3] };
+// them along, how much of the damping is against it]: hair lifts a little when she falls (not straight up, like horns), a skirt only flares.
+const FALLS = { clothes: [0.7, 0.86], hair: [0.74, 0.6] };
 // what the air is like: spring, gravity and damping times this, and WITH_HER. 0: standing, sitting, ... 1: flying (thicker air: it trails
 // and doesn't whirl). 2: floating on her back (it all hangs). 3: held (she is swung about: it hangs and swings, it doesn't fly out).
 const LEVEL = [[1, 1, 1, 0.5], [1, 1, 1.4, 0.5], [0.5, 2, 1.4, 0.5], [1, 1.7, 0.9, 0.8]];
