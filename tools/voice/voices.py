@@ -128,7 +128,7 @@ def _takes(name, takes):
     for aloud, how, path in json.load(sys.stdin):
         for s in range(int(takes)):
             if not os.path.exists(f'{path}.take{s}'):
-                x = eng.make(aloud, how, name, seed=100 + s); torch.save({'z': eng.last.float().cpu(), 'length': eng.length}, f'{path}.take{s}.pt'); save(f'{path}.take{s}', x)
+                x = eng.make(aloud, how, name, seed=100 + s + int(os.environ.get('SEED', 0))); torch.save({'z': eng.last.float().cpu(), 'length': eng.length}, f'{path}.take{s}.pt'); save(f'{path}.take{s}', x)
 
 
 def clear(codec, take):
