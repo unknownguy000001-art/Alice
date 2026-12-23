@@ -81,6 +81,7 @@ def voices():
 VOICE = [('voice.on', 'Her voice', 'She speaks Japanese, with English subtitles.', {}),
          ('voice.volume', 'How loud', '', {'min': 0, 'max': 1, 'step': 0.05})]
 WHICH = ('voice.name', 'Which voice', 'Hear all six: open ~/.local/share/alice/voices/index.html', {'choices': voices()})
+STOP = ('control.stop_key', 'Stop key', 'Ends everything at once: her voice, music she started, pranks, walking. Taken by something else: she uses the next free one (Advanced > Behaviour shows which).', {'kind': 'text', 'placeholder': 'SUPER + ESCAPE'})
 PRANKS = ('control.pranks', 'Pranks', 'Now and then. Everything is put back.', {})
 CORNER = ('corner.show', 'Her corner', 'Bed, desk, lamp and shelf.', {'choices': [('auto', 'When she needs it'), ('always', 'Always'), ('never', 'Never')]})
 
@@ -88,7 +89,7 @@ CORNER = ('corner.show', 'Her corner', 'Bed, desk, lamp and shelf.', {'choices':
 SHORT = [
     *VOICE,
     ('awareness.strength', 'How often she wants you', 'Always quiet in fullscreen, in calls and in focus time.', {'choices': [('focus', 'Rarely'), ('cozy', 'Normal'), ('playful', 'Often')]}),
-    SIZE, PRANKS, CORNER, AUTOSTART,
+    SIZE, PRANKS, STOP, CORNER, AUTOSTART,
 ]
 
 TABS = [
@@ -144,7 +145,7 @@ TABS = [
                              ('behavior.hang', 'Hang from edges', '', {}),
                              ('behavior.fly', 'Fly', '', {}),
                              ('behavior.sleep', 'Sleep', 'Naps when she is tired, and at night.', {})]),
-        ('What she did on the computer', [('control.stop_key', 'Stop key', 'Ends everything at once: her voice, music she started, pranks, walking. Taken by something else: she uses the next free one, shown below.', {'kind': 'text', 'placeholder': 'SUPER + ESCAPE'}),
+        ('What she did on the computer', [STOP,
                                           {'kind': 'did'}]),
         ('Speeds', [('behavior.walk_speed', 'Walking', 'Auto: the speed of the clip, so that her feet don’t slide.', {'min': 0, 'max': 200, 'step': 5, 'unit': 'px/s', 'names': {0: 'auto'}}),
                     ('behavior.climb_speed', 'Climbing', 'Auto: the speed of the clip, so that her hands don’t slip.', {'min': 0, 'max': 200, 'step': 5, 'unit': 'px/s', 'names': {0: 'auto'}}),

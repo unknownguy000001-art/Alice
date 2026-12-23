@@ -22,7 +22,7 @@ const _s = new THREE.Vector3(), _g = new THREE.Vector3(), _w = new THREE.Vector3
 
 export function start(G) {
   const br = G.brain, body = G.body, last = new Map();
-  let lines = { pranks: {}, do: {}, no: {} }, J = null, seq = 0, quietUntil = 0, handsUp = 0;
+  let lines = { pranks: {}, do: {}, no: {} }, J = null, seq = 0, quietUntil = 0, handsUp = 0, up = 0;
   const asked = new Map();
   fetch(LINES).then((r) => r.json()).then((d) => { lines = d; }).catch((e) => send('error', { where: 'pranks.json', msg: String(e) }));
 
@@ -45,7 +45,10 @@ export function start(G) {
   const handPx = (side) => { const k = G.upper.knuckle(G.av, side); if (!k) return null; k.getWorldPosition(_k); return [_k.x * G.PPM, G.world.h - _k.y * G.PPM]; };
 
   // --- one thing at a time: what she holds, how she stands to it ---
-  const begin = () => { J = { arms: false, follow: null, glide: null, walk: null, brace: 0, grip: null, each: null, free: null, el: null, moved: 0 }; };
+  const begin = () => { J = { arms: false, follow: null, glide: null, walk: null, brace: 0, grip: null, each: null, free: null, el: null, moved: 0 };
+    const f = G.anim.forced ||= {}, walk = G.anim.list('walk')?.[0]?.label;
+    if (!f.walk && walk) { f.walk = walk; J.walks = true; }          // (her calm walk, never the jog that comes up now and then)
+  };
   function letGo() {
     if (!J) return;
     if (J.win) send('control', { what: J.keep ? 'leave' : 'back' });
@@ -57,7 +60,8 @@ export function start(G) {
       body.peek = null;
     }
     if (J.el) { const e = J.el; e.classList.remove('on'); setTimeout(() => e.remove(), 250); }
-    G.anim.setCalm?.(false);
+    G.anim.setCalm?.(false); if (J.walks) G.anim.forced.walk = '';
+    if (body.state === 'fly' && body.fly?.upright && !body.fly.platform) rise(body.x, body.world.h, 'floor');      // (interrupted up there: down the same way)
     J = null;
   }
   const put = (x, y) => { if (!J.moved) J.moved = performance.now(); J.at = [x, y]; send('control', { what: 'move', x, y }); };
@@ -67,11 +71,24 @@ export function start(G) {
     J.win = { a, x: t.at[0], y: t.at[1], w: t.at[2], h: t.at[3] }; J.at = [t.at[0], t.at[1]];
     return true;
   }
+  // straight up or down through the air, upright, as if she stood on nothing (pose.js, physics.js: fly.upright)
+  function rise(x, y, platform = null) {
+    body.flyTo(x, y, platform); const f = body.fly; if (!f) return;
+    const [a, , , d] = f.P, at = (k) => [a[0] + (d[0] - a[0]) * k, a[1] + (d[1] - a[1]) * k];
+    f.P = [a, at(1 / 3), at(2 / 3), d]; f.speed = Math.min(f.speed, G.H * 0.36); f.upright = true; body.measurePath(f);
+  }
+  const land = br.do_land;
+  br.do_land = function* (...a) {
+    if (!body.fly?.upright) { yield* land.apply(this, a); return; }
+    this.expectFall = true; yield { until: () => body.state !== 'fly', timeout: 6000 }; this.expectFall = false;
+  };
   // over there on foot; also partly past the side of the screen
   function* to(x) {
     if (body.platform !== 'floor') yield* br.do_go_to(true, { surface: 'floor' });
     if (body.state !== 'ground' || Math.abs(x - body.x) < 3) return;
-    body.peek = { edge: x < body.x ? 0 : G.world.w }; body.walkTo(x, true);
+    const out = (v) => v < body.halfWidth || v > G.world.w - body.halfWidth;
+    if (out(x) || out(body.x)) body.peek = { edge: x < body.x ? 0 : G.world.w };
+    body.walkTo(x, true);
     yield { until: () => body.walkTarget === null || body.state !== 'ground', timeout: 12000 };
   }
   // she walks with the window (J.follow) until x, facing dir
@@ -206,18 +223,23 @@ export function start(G) {
         yield* br.walkTo(q.x2 - G.H * 0.29); yield* br.sitDown();
       } else {
         if (br.pose !== 'stand') yield* br.getUp();
-        body.flyTo(at()[0] - G.H * 0.3, at()[1] + G.H * 0.86, null); br.expectFall = true;
-        yield { until: () => body.state !== 'fly' || !body.fly?.moving, timeout: 12000 }; br.expectFall = false;
-        if (body.state !== 'fly') return false;
-        const v = G.anim.list('idle')?.[0];             // (upright: the floating clips sprawl, legs toward you)
-        if (v) { G.anim.loopName = null; G.anim.play('float', 0.5, { v }); }
+        yield* to(clamp(at()[0] - G.H * 0.3, body.halfWidth, W() - body.halfWidth));
+        if (body.state !== 'ground') return false;
+        look('up', 1.4); yield { until: () => Math.abs(G.anim.yaw) < 0.25, timeout: 1200 }; yield 350;
+        G.anim.setCalm?.(true);
+        const y = at()[1] + G.H * 0.86;
+        if (y < body.y - 12) {                          // too high for her arm
+          br.expectFall = true; rise(body.x, y);
+          yield { until: () => body.state !== 'fly' || !body.fly?.moving, timeout: 6000 }; br.expectFall = false;
+          if (body.state !== 'fly') return false;
+        }
       }
       const e = prop('x', [el('b', '×')]);
       let down = 0;
       J.each = () => {
         const [x, y] = at(), k = down ? 0 : 0.05 * G.H;
         e.style.transform = `translate(${Math.round(x - 12)}px, ${Math.round(y - 12)}px)`;
-        if (p) { hand('left', x - 2, y - 7 - k, 0.12, { curl: 0.45, follow: 14 }); G.upper.lean({ z: -0.24, x: 0.1 }); } else J.free = { side: 'left', x: x - 2, y: y - k, curl: 0.5 };
+        if (p) { hand('left', x - 2, y - 7 - k, 0.12, { curl: 0.45, follow: 14 }); G.upper.lean({ z: -0.24, x: 0.1 }); } else if (body.state === 'ground') hand('left', x - 2, y - k, 0.12, { curl: 0.45, follow: 14 }); else J.free = { side: 'left', x: x - 2, y: y - k, curl: 0.5 };
       };
       say(lines.pranks.close?.before); face('smug', 4); look('you', 2.5); yield 2700;
       if (!J) return false;
@@ -226,7 +248,7 @@ export function start(G) {
       e.classList.remove('down'); down = 0; face('happy', 4); say(lines.pranks.close?.after); yield 1500;
       if (!J) return false;
       J.each = null; J.free = null; G.upper.drop(); G.upper.lean({}); e.classList.remove('on'); yield 700;
-      if (!p) yield* br.landSomewhere(body.plat('floor')); else yield 1200;
+      if (!p && body.state === 'fly') { rise(body.x, body.world.h, 'floor'); yield* br.do_land(); yield 500; } else yield 1200;
       return true;
     },
     // after your cursor, one arm out
@@ -363,7 +385,8 @@ export function start(G) {
       br.requested = null; if (br.task && !br.asleep) br.abort('stop');
       letGo(); body.stopWalking(); G.hands.active && G.hands.letGo(null, now); G.talk.clear();
       G.react.steps = []; G.react.scr = G.react.waiting = G.react.then = null;
-      if (!br.asleep && body.state === 'ground') { handsUp = now + 2600; face('surprised', 1.2); setTimeout(() => face('shy', 2.5), 1250); }
+      const air = body.state === 'fly' && body.fly?.upright;           // (hands up as soon as she is down)
+      if (!br.asleep && (body.state === 'ground' || air)) { handsUp = now + (air ? 4400 : 2600); face('surprised', 1.2); setTimeout(() => face('shy', 2.5), 1250); }
     }
   });
   const busyWas = G.react.c.busy; G.react.c.busy = (urgent) => busyWas(urgent) || (performance.now() < quietUntil ? 'stopped' : null);
@@ -383,7 +406,7 @@ export function start(G) {
   return {
     before(dt, now) {
       if (now < quietUntil) { br.next = Math.max(br.next, quietUntil); br.musicAt = quietUntil; G.talk.nextAt = Math.max(G.talk.nextAt, quietUntil); }
-      if (handsUp) {
+      if (handsUp && !(body.state === 'fly' && body.fly?.upright && now < handsUp)) {
         if (now > handsUp || body.state !== 'ground' || J) { handsUp = 0; if (!J) G.upper.drop(); } else for (const s of ['left', 'right']) {
           const own = s === 'left' ? 1 : -1, [x, y, L] = shoulderPx(s);
           G.upper.reach(s, world(x + own * L * 0.42, y - L * 0.72, 0.14, _g), { curl: 0, follow: 18 });
@@ -395,6 +418,12 @@ export function start(G) {
       if (J?.grip) gripSide(now);
     },
     after(dt, now) {
+      // in the air her toes point down and one knee is a little bent: she hangs in the air, she does not stand on it
+      up = clamp(up + (body.state === 'fly' && body.fly?.upright && (!body.fly.platform || body.world.h - body.y > G.H * 0.1) ? dt : -dt) / 0.5, 0, 1);
+      if (up > 0) {
+        const h = G.av.vrm.humanoid, k = ease(up) * (G.av.vrm.meta?.metaVersion === '0' ? -1 : 1), slow = Math.sin(now / 900) * 0.05;
+        for (const [name, x] of [['leftFoot', 0.6 + slow], ['rightFoot', 0.75 - slow], ['rightUpperLeg', -0.2], ['rightLowerLeg', 0.5 + slow]]) h.getNormalizedBoneNode(name)?.rotateX(k * x);
+      }
       if (!J) return;
       if (J.follow !== null && J.win) put(body.x + body.lag[0] + J.follow, J.win.y);
       if (J.glide) {
