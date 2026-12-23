@@ -218,8 +218,6 @@ export function start(G) {
     get items() { return things.length; }, shelved: () => slots.slice(0, 6).map((q) => q.t.id),
     get sulky() { return ['annoyed', 'hurt'].includes(G.feelings?.mood); },
     can: () => allowed() && !G.hidden && !G.panel.open,
-    // a quiet step of a plan becomes her diary, once in a while
-    diary(step) { return ['sitfloor', 'dangle'].includes(step.what) && corner.can() && performance.now() - st.wrote > 35 * 60000 ? { what: 'desk', options: step.options } : step; },
 
     // off to bed: sits down on its edge, lies down, pulls the blanket up; and up again in the morning
     *bed(b) {
@@ -259,7 +257,7 @@ export function start(G) {
     // writes her diary: bent over it, her hand goes along the lines; now and then she looks up and thinks, or at you
     *desk(b) {
       if (!(yield* come(b, walkIn()))) return;
-      st.lamp = true; st.wrote = performance.now(); enter('desk'); go('deep', 0.58, 0.5); go('up', 0.27, 1.3, 0.1); yield 350;
+      st.lamp = true; enter('desk'); go('deep', 0.58, 0.5); go('up', 0.27, 1.3, 0.1); yield 350;
       yield* b.walkTo(px(F.DESK.x)); if (G.body.state !== 'ground') return;
       yield 350; yield* sit(b, 0.58, 0.29); layAt(0.3, true);           // (deep: her skirt hangs down behind the desk, not out over its top)
       if (!pen) { pen = F.pen(); pen.group.traverse((m) => { if (m.isMesh) m.material.uniforms.slant.value = 0; }); scene.add(pen.group); }

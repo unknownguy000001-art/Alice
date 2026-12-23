@@ -183,8 +183,7 @@ export class Brain {
       this.idleSince = now; this.api.act.do('sleep', {}, 'her'); return;
     }
     if (!B.wander || this.stayPut || this.asleep || body.state !== 'ground' || now < this.next) return;
-    const step = this.api.life?.take();           // a move of her mind's plan (life.js), else her own choice
-    const s = step && (this.api.corner?.diary(step) || step);
+    const s = this.api.life?.take();           // a move of her mind's plan (life.js), else her own choice
     if (s) { this.api.act.do(s.what, s.options, 'life'); if (this.requested) this.requested.why = `her plan${s.why ? ': ' + s.why : ''}`; return; }
     const c = this.choose(now);
     if (typeof c === 'string') this.request(c, {}, 'her', this.focus ? 'your focus session' : 'content'); else this.request(c.what, c.options, 'her', c.why, c.key);

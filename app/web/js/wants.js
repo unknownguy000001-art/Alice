@@ -21,6 +21,7 @@ export function startWants() {
   const h = () => hour ?? new Date().getHours() + new Date().getMinutes() / 60;
   const part = () => br.night() ? 'night' : h() < 11 && h() >= 4 ? 'morning' : h() >= 18 || h() < 4 ? 'evening' : 'day';
   const active = () => { const id = br.activeId; return id && (G.world.windows || []).some((w) => w.id === id) ? id : null; };      // (the window you use, also a tiled one she can't sit on)
+  const tappable = () => { const id = active(), w = id && (G.world.windows || []).find((q) => q.id === id); return !!w && w.w < G.world.w * 0.85; };      // (one that fills the screen has no side to tap at)
   const talks = () => G.S.interact.random_messages !== false && !G.focusing && G.S.awareness?.strength !== 'focus';
   const minds = () => G.S.mind?.talk_first > 0 && !['off', undefined].includes(G.S.mind?.provider);        // (then the words are her mind's: mind/first.py, and here she only comes)
   const clip = (state, label) => br.api.anim.list(state)?.some((v) => v.label === label);
@@ -62,11 +63,11 @@ export function startWants() {
     want('proud', ['thrilled', 'glad'].includes(G.feelings?.mood) && p !== 'night' && high() ? 0.5 : 0, 'she is pleased with herself: up where you can see her', [{ do: 'high', how: 'high', options: { seconds: 70 } }]);
     const missed = (now - touched) / (20 * MIN), here = cursor() && now - cursor().t < 20000;
     want('misses you', here && room !== 'game' ? Math.min(0.7, missed * 0.6) : 0, `you have not looked at her for ${Math.round((now - touched) / MIN)} minutes`,
-      [{ do: 'close', how: 'sit', options: { pose: 'sit', seconds: 50 } }, { do: 'close', how: 'stand', options: { pose: 'stand', seconds: 14, ...(minds() ? {} : { say: 'close' }) } }, win && room === 'browse' && { do: 'nudge', how: 'miss' }]);
+      [{ do: 'close', how: 'sit', options: { pose: 'sit', seconds: 50 } }, { do: 'close', how: 'stand', options: { pose: 'stand', seconds: 14, ...(minds() ? {} : { say: 'close' }) } }, win && room === 'browse' && { do: 'nudge', how: 'miss', ok: tappable() }]);
     want('diary', can && since('desk') > 100 * MIN && now - began > 12 * MIN ? (p === 'evening' ? 0.5 : 0.3) : 0, p === 'evening' ? 'the day is over: she writes it down' : 'she writes down what happened', [{ do: 'desk', how: 'diary' + Math.round(now / HOUR), options: { seconds: 75 } }]);
     want('bored', br.boredom > 0.55 && !night ? 0.45 * br.boredom : 0, 'nothing has happened for a while', [
       ...(can && c.shelved ? c.shelved().map((id) => ({ do: 'shelf', how: 'thing ' + id, options: { item: String(id) } })) : []),
-      win && ['browse', 'music'].includes(room) && { do: 'nudge', how: 'bored' },
+      win && ['browse', 'music'].includes(room) && { do: 'nudge', how: 'bored', ok: tappable() },
       floor && room !== 'code' && { do: 'peek', how: 'hide', ok: br.peekSpots().length > 0 && !!br.api.anim.has('peek_left'), options: { seconds: 14 } },
       e > 0.5 && room !== 'code' && high() && { do: 'high', how: 'view', options: { seconds: 60 } }]);
     return out;
@@ -123,7 +124,7 @@ export function startWants() {
     // ms of just standing there before the next one
     small: () => { small = 0; little(); },
     pause: () => (now_() - bigAt < 3 * MIN ? rand(60, 90) : rand(20, 40)) * 1000 / clamp(br.B.activity, 0.4, 1.5),
-    high: () => !!high(), nudges: () => !!active(),
+    high: () => !!high(), nudges: () => tappable(),
   };
 
   // --- what only this file makes her do ---
@@ -140,7 +141,7 @@ export function startWants() {
   };
   // taps at the edge of your window, then looks whether you noticed
   br.do_nudge = function* () {
-    const at = active(); if (!at) return;
+    const at = active(); if (!at || !tappable()) return;
     yield* this.do_watch(false, { at, seconds: 0.4 });
     if (b.state !== 'ground' || !active()) return;
     G.act.set_mood('teasing', { level: 0.7, seconds: 9 }, 'her');
