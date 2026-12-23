@@ -174,6 +174,9 @@ class Part:
             step = str(options.get('step', '1'))
             self.mind.first_words.show(options.get('clip', 'pat'), int(step) if step.isdigit() else 1)
             return True
+        if what == 'diary':                      # the chat box, open at her diary
+            self.mind.show(); self.host.send('chat', open='diary')
+            return True
         if what != 'surprise':
             return False
         kind, name = options.get('clip'), options.get('name')
