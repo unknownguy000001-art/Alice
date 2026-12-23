@@ -314,7 +314,8 @@ export function start(G) {
       else if (sulked) { corner.yaw = null; yield 50; b.pose = 'corner_sit'; b.seat = 'corner'; layAt(EDGE, true); go('deep', SEAT[0], 1.4); go('up', SEAT[1], 1.4); shadow(F.PLACES.bed, F.TOP + 0.09, 0.62); yield 1700; }
       if (b.pose !== 'stand') {
         b.pose = 'stand'; b.seat = null; corner.lies = null; under.style.opacity = 0; go('flat', 1, 1.1, 0.9);
-        const d = an.has('corner_up') ? an.once('corner_up', { then: 'idle', fade: 0.3, fadeOut: 0.5 }) : 0; if (what !== 'desk') { go('deep', 0, 0.8, 0.5); go('up', 0, 0.8, 0.5); } else go('up', BEHIND * SLANT, 0.8, 0.4); if (d) yield shot('corner_up'); else yield 700;
+        if (what === 'desk') G.upper.lean({ x: -0.4 });                     // (her back straighter than in the clip, and up a little early: else her face goes into the book)
+        const d = an.has('corner_up') ? an.once('corner_up', { then: 'idle', fade: 0.3, fadeOut: 0.5 }) : 0; if (what !== 'desk') { go('deep', 0, 0.8, 0.5); go('up', 0, 0.8, 0.5); } else { go('up', BEHIND * SLANT + 0.15, 0.3); yield 550; go('up', BEHIND * SLANT, 0.7); } if (d) yield shot('corner_up'); else yield 700; G.upper.lean({});
       }
       if (what === 'desk' && body.state === 'ground') { yield* b.walkTo(px(walkIn())); go('deep', 0, 0.6); go('up', 0, 0.6); yield 650; }          // (out of the gap, toward you)
       yield { until: () => !st.moves.deep && !st.moves.up && !st.moves.flat, timeout: 1500 };
