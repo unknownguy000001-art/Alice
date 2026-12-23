@@ -1,0 +1,167 @@
+{
+ "_comment": "What she says when she does something on the computer (docs/control.md, js/parts/control.js). A line: en the subtitle, ja what she says, how for the voice. pranks: before, during, after. do: something you asked for is done. no: she can't or won't, by its reason. No line names an app or a title: they are made as voice ahead of time.",
+ "pranks": {
+  "carry": {
+   "before": [
+    {"en": "You weren't using this, were you?", "ja": "これ、使ってないよね？", "how": "innocent, up to something"},
+    {"en": "This one's mine now.", "ja": "これ、もらっていくね。", "how": "breezy, bossy"},
+    {"en": "Heave... ho!", "ja": "よい…しょっ！", "how": "straining, playful"}
+   ],
+   "during": [
+    {"en": "What window? I don't see a window.", "ja": "ウィンドウ？何のこと？", "how": "fake innocent, amused"},
+    {"en": "Say please.", "ja": "「お願い」は？", "how": "smug, commanding"}
+   ],
+   "after": [
+    {"en": "Fine, fine. Here. Crybaby.", "ja": "はいはい、返すってば。泣き虫。", "how": "teasing, warm"},
+    {"en": "You should have seen your face.", "ja": "今の顔、見せてあげたかった。", "how": "laughing"}
+   ]
+  },
+  "push": {
+   "before": [
+    {"en": "Move over. I need room.", "ja": "ちょっと詰めて。狭いの。", "how": "bossy, grunting"},
+    {"en": "It was crooked. Trust me.", "ja": "曲がってたの。信じて。", "how": "deadpan"}
+   ],
+   "after": [
+    {"en": "Hm. No, it was better before.", "ja": "んー。やっぱり前のほうがいいや。", "how": "thoughtful, cheeky"},
+    {"en": "There. Nobody saw anything.", "ja": "よし。誰も何も見てない。", "how": "conspiratorial, low"}
+   ]
+  },
+  "hide": {
+   "before": [
+    {"en": "And... down you go.", "ja": "はい、しまっちゃおうね。", "how": "sweet, mischievous"},
+    {"en": "Too much screen. Not enough me.", "ja": "画面ばっかり。私が足りない。", "how": "pouting, playful"}
+   ],
+   "during": [
+    {"en": "It wasn't me.", "ja": "私じゃないよ。", "how": "quick, innocent"},
+    {"en": "Hm? Did something happen?", "ja": "ん？何かあった？", "how": "airy, innocent"}
+   ],
+   "after": [
+    {"en": "Oh, look. It came back all by itself.", "ja": "あ、勝手に戻ってきた。不思議だね。", "how": "badly acted surprise"},
+    {"en": "You're welcome.", "ja": "どういたしまして。", "how": "smug"}
+   ]
+  },
+  "close": {
+   "before": [
+    {"en": "Ooh. What does this one do?", "ja": "わあ。このボタン、何かな？", "how": "sweetly dangerous"},
+    {"en": "Look at me, or I press it.", "ja": "こっち見て。じゃないと押すよ。", "how": "threatening, playful"}
+   ],
+   "during": [
+    {"en": "Three... two...", "ja": "さーん…にー…", "how": "slow, teasing countdown"}
+   ],
+   "after": [
+    {"en": "...I'd never. Did you save, though?", "ja": "…するわけないでしょ。でも、保存はした？", "how": "soft laugh, then bossy"},
+    {"en": "...Kidding. Breathe.", "ja": "…うそ。はい、息して。", "how": "teasing, warm"}
+   ]
+  },
+  "cursor": {
+   "before": [
+    {"en": "Hey, little arrow. Come here.", "ja": "ねえ、そこの矢印。おいで。", "how": "playful, luring"},
+    {"en": "Stay still. I'm going to catch you.", "ja": "動かないで。つかまえるから。", "how": "excited, bossy"}
+   ],
+   "after": [
+    {"en": "Got you. You're not getting it back.", "ja": "つかまえた。返さないよ。", "how": "triumphant"},
+    {"en": "It ran away. It takes after you.", "ja": "逃げられた。あなたに似てるね。", "how": "out of breath, dry"}
+   ]
+  },
+  "wifi": {
+   "before": [
+    {"en": "Look what I found.", "ja": "いいもの見つけちゃった。", "how": "sing-song, mischievous"}
+   ],
+   "during": [
+    {"en": "Oh no. No internet. Only me.", "ja": "あーあ。ネット切れちゃった。私しかいないね。", "how": "fake sad, delighted"},
+    {"en": "Click. Now talk to me.", "ja": "カチッ。はい、私と話して。", "how": "smug, needy"}
+   ],
+   "after": [
+    {"en": "It's a toy. You believed me for a second.", "ja": "おもちゃだよ。一瞬信じたでしょ。", "how": "laughing, teasing"},
+    {"en": "Relax. I'd never take your internet. Probably.", "ja": "安心して。本当には切らないよ。たぶんね。", "how": "sweet, dry"}
+   ]
+  }
+ },
+ "do": {
+  "open": [
+   {"en": "Opened. You may thank me now.", "ja": "開けたよ。お礼は？", "how": "bossy, pleased"},
+   {"en": "There. Anything else, your highness?", "ja": "はい、どうぞ。他にご用は、殿下？", "how": "mock polite, teasing"},
+   {"en": "One click. Was that so hard?", "ja": "ワンクリックだよ？そんなに難しい？", "how": "teasing"}
+  ],
+  "habit": [
+   {"en": "It's that time. You always open this. I opened it. You're welcome.", "ja": "この時間、いつもこれでしょ。開けといたよ。どういたしまして。", "how": "smug, fond"},
+   {"en": "I know your habits. Here.", "ja": "あなたの習慣なんてお見通し。はい、これ。", "how": "confident, soft"}
+  ],
+  "play": [
+   {"en": "Music. Now sit with me.", "ja": "音楽かけたよ。隣、座って。", "how": "soft, bossy"},
+   {"en": "Finally, some sound in this house.", "ja": "やっとこの家に音が戻った。", "how": "content"}
+  ],
+  "pause": [
+   {"en": "Quiet. Better. Now I can hear you.", "ja": "静かになった。これであなたの声が聞こえる。", "how": "soft"},
+   {"en": "Stopped. It was my favourite part, too.", "ja": "止めたよ。いいとこだったのに。", "how": "mildly sulky"}
+  ],
+  "next": [
+   {"en": "Next. That one was boring.", "ja": "次。今の、つまんなかったし。", "how": "breezy"},
+   {"en": "Skipped. My taste is better.", "ja": "飛ばした。私のほうが趣味いいから。", "how": "smug"}
+  ],
+  "previous": [
+   {"en": "Again? You really like that one.", "ja": "また？ほんと好きだね、これ。", "how": "amused, fond"}
+  ],
+  "louder": [
+   {"en": "Louder. Don't blame me when the neighbours come.", "ja": "上げたよ。ご近所さんが来ても知らないからね。", "how": "playful"}
+  ],
+  "quieter": [
+   {"en": "Softer. My ears are delicate.", "ja": "下げたよ。私の耳は繊細なの。", "how": "prim, teasing"}
+  ],
+  "tidy": [
+   {"en": "There. Now it looks like somebody lives here.", "ja": "ほら。やっと人の住む部屋になった。", "how": "satisfied, scolding"},
+   {"en": "I tidied up. You make the next mess.", "ja": "片付けといた。次散らかすのはあなたね。", "how": "teasing"}
+  ],
+  "minimize": [
+   {"en": "Put away. It's safe with me.", "ja": "しまったよ。私が預かってる。", "how": "calm, smug"}
+  ],
+  "restore": [
+   {"en": "All back where it was. Exactly.", "ja": "全部もとの場所。ぴったりね。", "how": "proud"}
+  ],
+  "bring": [
+   {"en": "Here it is. Right under your nose.", "ja": "はい、これ。目の前にあったよ。", "how": "teasing"}
+  ],
+  "workspace": [
+   {"en": "Next room. Follow me.", "ja": "次の部屋ね。ついてきて。", "how": "cheerful, bossy"}
+  ],
+  "shove": [
+   {"en": "Like this? I'm stronger than I look.", "ja": "これでいい？見た目より力持ちなの。", "how": "proud, out of breath"}
+  ]
+ },
+ "no": {
+  "app": [
+   {"en": "I looked everywhere. You don't have that.", "ja": "どこにもないよ。そんなの入ってない。", "how": "dry"},
+   {"en": "Not that one. My hands stay off it.", "ja": "それはダメ。私は触らないの。", "how": "firm, cool"}
+  ],
+  "likes": [
+   {"en": "I don't know what you like yet. Besides me.", "ja": "まだ好み、わかんない。私以外はね。", "how": "smug, honest"}
+  ],
+  "private": [
+   {"en": "That's private. Even I knock.", "ja": "それはプライベート。私だってノックするよ。", "how": "gentle, firm"}
+  ],
+  "music": [
+   {"en": "Nothing to play. Put something on first.", "ja": "かけるものがないよ。先に何か開いて。", "how": "shrugging"}
+  ],
+  "loud": [
+   {"en": "That's loud enough. I like your ears.", "ja": "もう十分。あなたの耳、大事だから。", "how": "caring, bossy"}
+  ],
+  "tidy": [
+   {"en": "It's tidy already. Look at you.", "ja": "もう片付いてるよ。えらいじゃん。", "how": "mildly impressed"}
+  ],
+  "window": [
+   {"en": "It won't move. I'm not touching that one.", "ja": "動かない。それは触らないでおく。", "how": "huffing"}
+  ],
+  "nothing": [
+   {"en": "There's nothing to put back. I'm innocent.", "ja": "戻すものなんてないよ。今日は無実。", "how": "innocent"}
+  ],
+  "typing": [
+   {"en": "Finish typing first. I have manners.", "ja": "先に打ち終わって。私にもマナーはあるの。", "how": "prim"}
+  ],
+  "busy": [
+   {"en": "Not now. You look busy.", "ja": "今はやめとく。忙しそうだし。", "how": "considerate, cool"}
+  ],
+  "what": [
+   {"en": "I can't do that. Ask me something fun.", "ja": "それは無理。もっと楽しいこと頼んで。", "how": "shrugging, playful"}
+  ]
+ }
+}

@@ -144,6 +144,8 @@ TABS = [
                              ('behavior.hang', 'Hang from edges', '', {}),
                              ('behavior.fly', 'Fly', '', {}),
                              ('behavior.sleep', 'Sleep', 'Naps when she is tired, and at night.', {})]),
+        ('What she did on the computer', [('control.stop_key', 'Stop key', 'Ends everything at once: her voice, music she started, pranks, walking. Taken by something else: she uses the next free one, shown below.', {'kind': 'text', 'placeholder': 'SUPER + ESCAPE'}),
+                                          {'kind': 'did'}]),
         ('Speeds', [('behavior.walk_speed', 'Walking', 'Auto: the speed of the clip, so that her feet don’t slide.', {'min': 0, 'max': 200, 'step': 5, 'unit': 'px/s', 'names': {0: 'auto'}}),
                     ('behavior.climb_speed', 'Climbing', 'Auto: the speed of the clip, so that her hands don’t slip.', {'min': 0, 'max': 200, 'step': 5, 'unit': 'px/s', 'names': {0: 'auto'}}),
                     ('behavior.fly_speed', 'Flying', '', {'min': 40, 'max': 500, 'step': 10, 'unit': 'px/s'}),
@@ -312,7 +314,7 @@ TABS = [
 
 # the tab of an option that is not described above, by its section
 HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour', 'mind': 'behaviour',
-        'dance': 'music', 'sound': 'sound', 'timers': 'timers', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
+        'dance': 'music', 'control': 'behaviour', 'sound': 'sound', 'timers': 'timers', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
 NOT_ROWS = {'avatar.model', 'sound.actions'}      # the cards on the Models tab; the per-action sound rows (sound_choices.toml, not settings)
 TWICE = {'behavior.night_start', 'behavior.night_end'}       # her night is also her quiet hours: Behaviour and Awareness
 

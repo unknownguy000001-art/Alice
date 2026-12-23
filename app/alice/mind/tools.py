@@ -16,6 +16,9 @@ WHAT = {
     'lean': "lean on a window's or the screen's side", 'peek': 'hide behind a side and peek out', 'sleep': 'sit down and sleep', 'wake': 'wake up',
     'holdhand': 'come to the cursor and hold out a hand', 'jump': 'jump to another window in reach', 'climb': 'climb a window and get onto it',
     'climbdown': 'get down a wall', 'hang': 'hang from an edge', 'fly': 'fly around, or to a place', 'visit': 'sit on the window the user is using',
+    'open_app': 'open an installed app, or `something` they like', 'media': 'play, pause, next, previous, louder, quieter', 'tidy': 'put their windows side by side',
+    'minimize': 'put a window away', 'restore': 'put the windows back', 'bring': 'bring a window to the front', 'shove': 'push a window with your shoulder',
+    'workspace': 'go to workspace 1 to 10', 'prank': 'play a prank: carry, push, hide (a window), close, cursor, wifi',
     'go_to': 'go to a place your own way (needs `to`)', 'look': 'look somewhere for a moment, over what you are doing',
 }
 PLACES, SIDES, LOOKS = ('floor', 'bar', 'active'), ('left', 'right'), ('you', 'cursor', 'left', 'right', 'up', 'down',
@@ -40,7 +43,10 @@ def moves(spec):
 
 # --- what the model wrote: "[move, face] words", perhaps a last line "[note: ...]" ---
 _MOVES = {'wave': 'greet', 'waves': 'greet', 'hide': 'peek', 'walk': 'stroll', 'stretch': 'gesture', 'think': 'gesture', 'look around': 'gesture', 'sit down': 'sit', 'lie down': 'lie', 'lay': 'lie', 'go to': 'go_to', 'climb down': 'climbdown',
-          'sit on floor': 'sitfloor', 'sit floor': 'sitfloor', 'hold hand': 'holdhand', 'hold hands': 'holdhand', 'nap': 'sleep', 'hop': 'jump', 'poke': 'react', 'come': 'visit'}
+          'sit on floor': 'sitfloor', 'sit floor': 'sitfloor', 'hold hand': 'holdhand', 'hold hands': 'holdhand', 'nap': 'sleep', 'hop': 'jump', 'poke': 'react', 'come': 'visit',
+          'open': 'open_app', 'launch': 'open_app', 'music': 'media', 'volume': 'media', 'play music': 'media play', 'pause music': 'media pause', 'next song': 'media next', 'skip': 'media next', 'louder': 'media louder', 'quieter': 'media quieter',
+          'tidy up': 'tidy', 'hide window': 'prank hide', 'put back': 'restore', 'push': 'shove'}
+_HAND = {'open_app': 'app', 'media': 'press', 'workspace': 'number', 'prank': 'which'}         # (their one option, written after the name)
 # faces: the names every part may use (docs/architecture.md), other words for them, and the nearest one if act.js does not have it (yet)
 FACES = ('happy', 'smug', 'teasing', 'pout', 'angry', 'shy', 'love', 'surprised', 'shocked', 'worried', 'sad', 'crying', 'bored', 'sleepy', 'relaxed', 'neutral')
 _ALSO = {'happy': 'excited playful smile smiling cheerful warm proud delighted', 'teasing': 'amused mischievous grin grinning wink curious', 'smug': 'confident cocky bossy smirk', 'pout': 'pouting sulky sulking grumpy annoyed irritated jealous', 'angry': 'mad defensive indignant furious',
@@ -83,6 +89,8 @@ def tag(spec, inner):
             given['dir'] = more
         elif more and move == 'look':
             given['at'] = more
+        elif more and move in _HAND:
+            given[_HAND[move]] = {'up': 'louder', 'down': 'quieter', 'stop': 'pause'}.get(more, more)
         elif more and ('to' in spec['actions'][move] or move in ('go_to', 'visit')):
             given['to'] = more
     return given if known else None

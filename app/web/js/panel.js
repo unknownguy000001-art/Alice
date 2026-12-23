@@ -347,7 +347,7 @@ export class Panel {
 
   row(r) {
     const make = { switch: 'asSwitch', slider: 'asSlider', hue: 'asSlider', choice: 'asChoice', clip: 'asClip', color: 'asColor', list: 'asList', text: 'asText' }[r.kind];
-    if (!make) return { buttons: () => this.asButtons(r), models: () => this.asModels(), preset: () => this.asPreset(r), live: () => this.asLive(), aware: () => this.asAware(), timers: () => this.asTimers(), state: () => this.asState(r), sound_actions: () => this.asSoundActions(r) }[r.kind]();
+    if (!make) return { buttons: () => this.asButtons(r), models: () => this.asModels(), preset: () => this.asPreset(r), live: () => this.asLive(), aware: () => this.asAware(), timers: () => this.asTimers(), did: () => this.asDid(), state: () => this.asState(r), sound_actions: () => this.asSoundActions(r) }[r.kind]();
     const ctl = this[make](r);                   // { el, update(), wide, leave() }
     const back = h('button', { class: 'back', title: 'Back to how it came', t: `reset:${r.key}`, onclick: () => {
       const was = this.get(r.key); this.save(r.key, r.default); this.say(`${r.label || 'List'}: back to how it came`, { undo: { [r.key]: was } }); } }, icon('reset'));
@@ -547,6 +547,23 @@ export class Panel {
         clock, h('button', { class: 'btn', t: 'button:alarm', onclick: () => this.c.send('panel-do', { name: 'alarm', what: clock.value }) }, 'Set the alarm'), focus));
     return h('div', {}, list, start);
   }
+  // what she did on the computer, and the apps she knows you like (the host's parts/control.py)
+  asDid() {
+    const box = h('div', { class: 'aware', t: 'did' }), ask = (what) => this.c.send('panel-do', { name: 'did', what });
+    this.paintDid = (m) => {
+      const days = (t) => (t.slice(0, 10) === new Date().toLocaleDateString('sv') ? t.slice(11, 16) : t.slice(5, 16));
+      box.replaceChildren(
+        h('div', { class: 'now' }, h('span', {}, 'Stop key'), h('div', {}, h('b', {}, m.key || 'none')), h('small', {}, 'everything ends at once, 5 minutes of quiet')),
+        ...m.apps.map((a) => h('div', { class: 'now', t: `app:${a.id}` }, h('span', {}, 'You like'), h('div', {}, h('b', {}, a.name), h('small', {}, a.hour === null ? '' : `usually around ${a.hour}:00`)),
+          h('button', { class: 'btn', title: 'She forgets that you use it', onclick: () => ask(`forget ${a.id}`) }, 'Forget'))),
+        h('div', { class: 'lately' }, m.list.length ? m.list.map((x) => h('div', { class: 'past' }, h('small', {}, days(x.t)), h('span', {}, x.what), h('small', {}, x.why))) : h('small', {}, 'She has not done anything yet.')),
+        ...(m.list.length ? [h('div', {}, h('button', { class: 'btn', t: 'button:did-clear', onclick: () => ask('clear') }, 'Clear this list'))] : []));
+    };
+    this.rows.push({ any: true, update() {}, leave: () => { this.paintDid = null; } });
+    ask('show');
+    return box;
+  }
+  setDid(m) { this.paintDid?.(m); }
   setTimers(m) { this.timers = m; this.timersAt = performance.now(); this.paintTimers?.(); }
   // --- the Sound tab: one row per action (the host's sound_choices.toml, saved at once); Edit opens a drawer, one at a time ---
   asSoundActions(r) {
