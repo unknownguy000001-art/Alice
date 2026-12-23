@@ -181,7 +181,7 @@ const _pv = new THREE.Vector3();
 /**
  * Put a retargeted clip where it belongs on this model, by shifting its hips track up or down:
  *   'floor': its lowest joint (over the whole clip) a body's thickness above the ground (floor sits, lying);
- *   'feet':  standing: the foot she stands on as high as in her rest pose (every idle gets this one);
+ *   'feet':  standing: the foot she stands on as high as in her rest pose (motion.js UPRIGHT: idles, gestures, dances ...);
  *   'seat':  its mean hips height at 0.6 of the standing hips height (edge sits; the seat drop then puts
  *            the seat on the edge).
  * Returns the shift (metres).

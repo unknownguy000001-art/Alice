@@ -148,8 +148,7 @@
       {
         "file": "assets/animations/booth/natural_standing_idle.vrma",
         "weight": 3,
-        "label": "Natural standing (Booth)",
-        "calm": true
+        "label": "Natural standing (Booth)"
       },
       {
         "file": "assets/animations/cc0/quaternius/edited/stand_relaxed.vrma",
@@ -1056,9 +1055,6 @@
       {
         "file": "assets/animations/cc0/ai77/standing/standing_close_gently_waving_with_both_hands_and_smiling_wa.vrma",
         "to": 4.5
-      },
-      {
-        "file": "assets/animations/mixamo/waving.fbx"
       }
     ],
     "sit_gesture": [

@@ -247,7 +247,7 @@ export class HandHold {
     if (!how || !this.allowed()) return;
     if (how === 'wave') {
       // (with the hand that held yours: the other one would come up while this one falls)
-      const ok = brain.pose === 'stand' ? a.once('greet', { fade: 0.3, fadeOut: 0.6, match: this.side === 'left' ? /rightwave1/ : /mixamo\/waving/ })
+      const ok = brain.pose === 'stand' ? a.once('greet', { fade: 0.3, fadeOut: 0.6, match: this.side === 'left' ? /rightwave1/ : /large_wave/ })
         : brain.pose === 'sit' ? a.once('sit_gesture', { fade: 0.3, fadeOut: 0.6, match: /wave/ }) : 0;
       if (ok) setTimeout(() => { if (a.shotName === 'greet' || a.shotName === 'sit_gesture') a.endShot(0.6); }, 3200);
       this.say('hand_wave', 0.5);
