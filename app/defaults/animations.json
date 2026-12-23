@@ -770,8 +770,9 @@
     ],
     "land_hard": [
       {
-        "file": "assets/animations/mixamo/hard_landing.fbx",
-        "from": 0.68
+        "file": "assets/animations/mixamo/falling_to_landing.fbx",
+        "from": 0.3,
+        "speed": 0.62
       }
     ],
     "poke": [

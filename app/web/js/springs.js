@@ -32,6 +32,8 @@ const FREE = [0.18, 0.32];              // hair of this length starts to hang by
 // WITH_HER: how much of the damping is against her own way across the screen, not against the air: less trailing on a steady walk
 // Up and down: she falls faster than anything they feel (21 m/s²), and what falls with her is not left behind. [how much of it carries
 // them along, how much of the damping is against it]: hair lifts a little when she falls (not straight up, like horns), a skirt only flares.
+// SINKS: how much of her hips' drop as she lands carries short hair along (long: WHIP.drop), else her side locks stay up in the air.
+const SINKS = 0.75;
 const FALLS = { clothes: [0.7, 0.86], hair: [0.74, 0.6] };
 // what the air is like: spring, gravity and damping times this, and WITH_HER. 0: standing, sitting, ... 1: flying (thicker air: it trails
 // and doesn't whirl). 2: floating on her back (it all hangs). 3: held (she is swung about: it hangs and swings, it doesn't fly out).
@@ -474,8 +476,8 @@ export class Springs {
     let w = h1 === null || h0 === null ? 0 : Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0)); if (Math.abs(w) > 0.3) w = 0;
     if (!w && !this.sink) return;
     this.list.forEach((o, i) => {
-      const s = this.whip[i]; if (!s || o.center >= 0) return;
-      const W1 = WHIP[o.kind], cs = Math.cos(w * s * W1.turn), sn = Math.sin(w * s * W1.turn), y = this.sink * s * W1.drop, k = i * 3;
+      const s = this.whip[i], sinks = Math.max(s * (WHIP[o.kind]?.drop ?? 0), o.kind === 'hair' ? SINKS * this.with[i] : 0); if (!sinks || o.center >= 0) return;
+      const a1 = s ? w * s * WHIP[o.kind].turn : 0, cs = Math.cos(a1), sn = Math.sin(a1), y = this.sink * sinks, k = i * 3;
       for (const v of [cur, prv]) { const x = v[k] - N[a], z = v[k + 2] - N[a + 2]; v[k] = N[a] + x * cs + z * sn; v[k + 1] += y; v[k + 2] = N[a + 2] - x * sn + z * cs; }
     });
   }
