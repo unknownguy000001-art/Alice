@@ -96,6 +96,7 @@ export class Body {
     // the bar's lower edge: a ledge to hang from (never to stand on: no room above it)
     if ((world.top || 0) > 4) this.plats.set(BAR, { id: BAR, x1: world.bar?.x1 ?? 0, x2: world.bar?.x2 ?? world.w, y: world.top, ledge: true });
     for (const p of world.platforms || []) this.plats.set(p.id, p);
+    for (const p of this.own || []) this.plats.set(p.id, p);        // her corner's (parts/corner.js): only where its own activities put her
     // Window tops just under the bar (maximized and tiled windows start a few px below it): with the bar
     // shown she hangs from the bar's edge instead, not from the strip under it.
     const bar = this.plats.get(BAR);
@@ -658,7 +659,7 @@ export class Body {
       let hit = null;
       for (const p of this.plats.values()) {
         if (this.jumping && p.id === this.jumping.from && p.id !== this.jumping.to) continue;
-        if (p.ledge) continue;                               // the bar's edge: catch it (release), never land on it
+        if (p.ledge || p.own) continue;                      // the bar's edge: catch it (release), never land on it
         if (!p.floor && !this.fits(p, 'lie')) continue;     // no room on it: she passes in front of it
         if (p.id === this.skipPlat) continue;                // slid off it
         if (prevY <= p.y + 0.5 && this.y >= p.y && this.x >= p.x1 - this.footTol && this.x <= p.x2 + this.footTol) {

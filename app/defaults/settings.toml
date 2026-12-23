@@ -281,6 +281,7 @@ jumps = false         # log every frame her hips jump (tests only)
 
 [corner]                      # parts/corner: her bed, desk, lamp and shelf
 show = "auto"                 # auto (an empty workspace, or while she uses it) | always | never
+side = "right"                # which side of the screen: right | left
 
 [control]                     # parts/control: what she may do on the computer
 pranks = true                 # at most two a day, everything is put back

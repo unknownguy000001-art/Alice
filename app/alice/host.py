@@ -1205,7 +1205,7 @@ class Alice:
                 k, eq, v = w.partition('=')
                 options[k if eq else {'go_to': 'surface', 'set_mood': 'name', 'say': 'text', 'look': 'at', 'timer': 'minutes', 'alarm': 'at',
                                       'cancel': 'what', 'preview_sound': 'path'}.get(what, 'clip')] = v if eq else w
-        said = {k: senses.Private(v) if k in ('text', 'ja', 'project') else v for k, v in options.items()}        # (what she is to say may hold a title)
+        said = {k: senses.Private(v) if k in ('text', 'ja', 'project', 'why') else v for k, v in options.items()}        # (what she is to say may hold a title)
         self.log('evt', kind='do', what=what, **({'options': said} if said else {}))
         if what == 'settings':                   # 'settings', 'settings tab=models', 'settings close'
             how = options.get('tab') or options.get('clip') or ''

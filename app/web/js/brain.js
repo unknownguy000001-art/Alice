@@ -117,8 +117,11 @@ export class Brain {
     if (this.asleep) { anim.closeEyes(0); this.asleep = false; this.sleepUntil = 0; }
     this.sleepPose = null;
     this.endPeek();
+    const corner = this.api.corner;
+    if (corner?.using && body.state !== 'ground') corner.drop();
     if (this.pose === 'lean' || this.pose === 'peek' || this.pose === 'dance') { this.pose = 'stand'; this.leanDir = 0; this.peekDir = 0; }
     if (body.state !== 'ground') { this.pose = 'stand'; this.seat = null; }      // picked up, knocked off
+    else if (corner?.using) { if (why !== 'request') this.requested ??= { what: 'corner_out', options: {}, by: 'her' }; }      // (out of bed, up from the desk: in her own time)
     else if (why === 'woken' && this.pose !== 'stand') this.standUp(!lying);
     // on 'request' she keeps her pose: the next task stands up first if it needs to
     body.stopWalking?.();
@@ -177,7 +180,8 @@ export class Brain {
     }
     if (!B.wander || this.stayPut || this.asleep || body.state !== 'ground' || now < this.next) return;
     const step = this.api.life?.take();           // a move of her mind's plan (life.js), else her own choice
-    if (step) this.api.act.do(step.what, step.options, 'life'); else this.api.act.do(this.choose(now), {}, 'her');
+    const s = step && (this.api.corner?.diary(step) || step);
+    if (s) this.api.act.do(s.what, s.options, 'life'); else this.api.act.do(this.choose(now), {}, 'her');
   }
 
   start(what, now, forced, options = {}, by = 'her') {
@@ -186,7 +190,8 @@ export class Brain {
     const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated', 'pulling', 'holdhand'].includes(what) ||
       (what === 'climbdown' && this.api.body.state !== 'ground');
     const gen = (function* () {
-      if (!seated && self.pose !== 'stand') yield* self.getUp();
+      if (self.api.corner?.using) yield* self.api.corner.out(self);
+      else if (!seated && self.pose !== 'stand') yield* self.getUp();
       yield* fn.call(self, forced, options);
     })();
     this.task = gen; this.taskName = what; this.taskBy = by; this.wait = null; this.options = options;
@@ -240,6 +245,8 @@ export class Brain {
     if (!onWindow && this.api.anim.has('sit')) opts.push(['dangle', 0.1 + (1 - e) * 0.35]);
     if (this.leanSpots().length && this.api.anim.has('lean')) opts.push(['lean', (0.15 + bo * 0.4) * act]);
     if (!onWindow && this.peekSpots().length && this.api.anim.has('peek_left')) opts.push(['peek', (0.12 + bo * 0.5) * act * Math.max(0.5, life)]);
+    const corner = this.api.corner;                       // her own place: the diary, her things, a sulk
+    if (corner?.can()) opts.push(['desk', (0.15 + bo * 0.3) * act], ['shelf', corner.items ? (0.06 + bo * 0.2) * act : 0], ['sulk', corner.sulky ? 1.5 : 0]);
     if (B.sleep) opts.push(['sleep', this.night() ? 4 : e < 0.2 ? 2.5 : e < 0.35 ? 0.4 : 0]);
     if (B.jump && this.jumpTargets().length) opts.push(['jump', bo * e * 1.0 * act]);
     if (B.climb && this.climbTargets().length) opts.push(['climb', bo * e * 0.8 * act]);
@@ -254,7 +261,7 @@ export class Brain {
   }
 
   // --- where she can go ---
-  platforms() { return [...this.api.body.plats.values()].filter((p) => !p.ledge); }
+  platforms() { return [...this.api.body.plats.values()].filter((p) => !p.ledge && !p.own); }
   activePlatform() {
     const b = this.api.body, ps = this.platforms().filter((p) => p.active && b.fits(p, 'sit'));
     return ps.sort((a, b) => (b.x2 - b.x1) - (a.x2 - a.x1))[0] || null;
@@ -482,9 +489,17 @@ export class Brain {
   }
 
   *do_sleep() {
+    if (this.pose === 'stand' && this.api.corner?.can()) return yield* this.api.corner.bed(this);
     if (this.pose === 'stand') { yield* this.sitDown(); yield 1500; }
     yield* this.sleepHere();
   }
+
+  // her own place at the edge of the screen (parts/corner.js has what she does there); without it: the nearest thing to it
+  *do_bed() { if (this.api.corner?.can()) yield* this.api.corner.bed(this); else yield* this.do_sleep(); }
+  *do_desk() { if (this.api.corner?.can()) yield* this.api.corner.desk(this); else yield* this.do_sitfloor(); }
+  *do_sulk() { if (this.api.corner?.can()) yield* this.api.corner.sulk(this); else yield* this.do_sitfloor(); }
+  *do_shelf(_f, o = {}) { if (this.api.corner?.can()) yield* this.api.corner.shelf(this, o.item); }
+  *do_corner_out() { /* (start() got her out) */ yield 400; }
 
   *do_jump(forced, o = {}) {
     const b = this.api.body, anim = this.api.anim, want = o.to && this.surface(o.to);
@@ -862,6 +877,7 @@ export class Brain {
       yield* this.walkTo(b.x + d * Math.max(0, b.room(d)));
       return;
     }
+    if (o.surface === 'bed' || o.surface === 'desk') { yield* this['do_' + o.surface](); return; }
     const p = this.surface(o.surface);
     if (!p) { this.api.log('brain', { go_to: 'no such surface' }); return; }
     yield* this.travel(p, true);

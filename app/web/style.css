@@ -18,3 +18,24 @@ canvas { position: fixed; left: 0; top: 0; display: block; will-change: transfor
   20%  { opacity: 1; transform: translate(calc(var(--dx) * 0.2), calc(var(--dy) * 0.2)) scale(1.1) rotate(30deg); }
   100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.6) rotate(120deg); }
 }
+
+/* her corner (parts/corner.js): still pictures under her, a warm light over her */
+.corner, .corner-glow, .corner-tag { position: fixed; left: 0; top: 0; pointer-events: none; }
+.corner { opacity: 0; transition: opacity 0.7s ease; }
+.corner.on { opacity: 1; }
+.corner[hidden], .corner-glow[hidden], .corner-tag[hidden] { display: none; }
+.corner canvas { position: absolute; will-change: auto; }
+.corner-cover { transform-origin: 3% 80%; opacity: 0; }
+.corner-soft { transition: opacity 0.12s; }
+.corner-shadow { position: absolute; opacity: 0; transition: opacity 0.6s; background: radial-gradient(closest-side, #2c1d4a8c, #2c1d4a4d 55%, #2c1d4a00); }
+.corner-item { position: absolute; pointer-events: auto; transition: transform 0.18s ease-out; transform-origin: 50% 87%; cursor: pointer; }
+.corner-item canvas { position: static; }
+.corner-item:hover { transform: scale(1.18) rotate(-3deg); }
+.corner-item.fresh { animation: corner-fresh 1.5s ease-out; }
+@keyframes corner-fresh { 0% { opacity: 0; transform: translateY(-26px) scale(0.5); } 45% { opacity: 1; transform: translateY(0) scale(1.25, 0.9); } 65% { transform: scale(0.95, 1.08); } 100% { transform: none; } }
+.corner-bulb { position: absolute; opacity: 0; transition: opacity 1.4s; background: radial-gradient(closest-side, #ffe3a0b0, #ffcf8040 45%, #ffcf8000); }
+.corner.lit .corner-bulb { opacity: 1; }
+.corner-glow { opacity: 0; transition: opacity 1.2s; background: radial-gradient(closest-side, #fff1cfb0, #ffdf9f4d 9%, #ffc98326 36%, #ffb8700d 70%, #ffb87000); }
+.corner-glow.on { opacity: 1; }
+.corner-tag { max-width: 230px; font: 500 14px/1.4 sans-serif; color: #fff; background: #1d1826e6; border-radius: 12px; padding: 7px 12px; text-align: center; text-wrap: balance; }
+.corner-date { font-size: 11px; color: #c9b8ee; margin-top: 2px; }
