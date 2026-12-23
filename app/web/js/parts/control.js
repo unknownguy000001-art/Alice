@@ -187,11 +187,11 @@ export function start(G) {
     },
     // she sits on its corner (or floats beside it, when there is no room above), her finger on the close button, and counts
     *close(w, { p }) {
-      const at = () => { const n = win(w.id) || w; return [n.x + n.w - 18, n.y + 18]; };
+      const at = () => { const n = win(w.id) || w; return p ? [n.x + n.w - 13, n.y + 5] : [n.x + n.w - 18, n.y + 18]; };
       if (p) {
         yield* br.travel(p, true);
         const q = body.plat(p.id); if (body.state !== 'ground' || body.platform !== p.id || !q) return false;
-        yield* br.walkTo(q.x2 - G.H * 0.2); yield* br.sitDown();
+        yield* br.walkTo(q.x2 - G.H * 0.29); yield* br.sitDown();
       } else {
         if (br.pose !== 'stand') yield* br.getUp();
         body.flyTo(at()[0] - G.H * 0.3, at()[1] + G.H * 0.86, null); br.expectFall = true;
@@ -203,7 +203,7 @@ export function start(G) {
       J.each = () => {
         const [x, y] = at(), k = down ? 0 : 0.05 * G.H;
         e.style.transform = `translate(${Math.round(x - 12)}px, ${Math.round(y - 12)}px)`;
-        if (p) { hand('left', x - 2, y - k, 0.14, { curl: 0.5, follow: 14 }); G.upper.lean({ z: -0.2, x: 0.12 }); } else J.free = { side: 'left', x: x - 2, y: y - k, curl: 0.5 };
+        if (p) { hand('left', x - 2, y - 7 - k, 0.12, { curl: 0.45, follow: 14 }); G.upper.lean({ z: -0.24, x: 0.1 }); } else J.free = { side: 'left', x: x - 2, y: y - k, curl: 0.5 };
       };
       say(lines.pranks.close?.before); face('smug', 4); look('you', 2.5); yield 2700;
       if (!J) return false;
@@ -300,7 +300,7 @@ export function start(G) {
     };
     yield both ? 760 : 640;
   }
-  const order = (what, data, line, both) => function* (_f, o = {}) {
+  const order = (what, data, line, both) => Object.assign(function* (_f, o = {}) {
     const by = this.taskBy;
     begin();
     try {
@@ -315,7 +315,7 @@ export function start(G) {
       if (what === 'open_app') { yield 500; look('active', 1.8); yield 1300; }
       look('you', 2); yield 900;
     } finally { letGo(); }
-  };
+  }, { seated: true });                                   // (also where she sits: no standing up first)
   const target = (o) => { const p = br.surface(o.to || 'active'), a = p?.win || (G.world.windows || []).find((w) => w.id === o.to || (o.to && (w.cls || '').toLowerCase().includes(String(o.to).toLowerCase())))?.id; return a ? { at: a } : null; };
   br.do_open_app = order('open_app', (o) => ({ app: o.app || '' }), (_o, by) => (by === 'idea' ? 'habit' : 'open'));
   br.do_media = order('media', (o) => ({ press: o.press || 'play' }), (o) => o.press || 'play');
