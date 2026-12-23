@@ -59,6 +59,10 @@ _WORN = re.compile(r"\b(i'?m|i am|im|feel(ing)?|so|really|too|dead) (\w+ ){0,2}(
                    r"\bi (failed|messed up|cried|give up)\b|\bheadache\b|\b(bin|so) (\w+ )?(müde|traurig|kaputt|fertig|krank)\b|疲れた|つかれた|しんどい|つらい|悲しい", re.I)
 
 
+# they ask about the days before: left alone, a small model teases instead ("Did you already forget?")
+YESTERDAY = re.compile(r"\b(what|which|do you|did (we|i)|remember|tell me)\b.*\b(yesterday|last night|the other day)\b|\b(yesterday|last night)\b.*\?|\b(was|weißt du|erinnerst)\b.*\bgestern\b|\bhier\b.*\?|昨日.*[?？]|きのう.*[?？]", re.I)
+
+
 def worn(you):
     return bool(_WORN.search(you)) and not re.search(r"\bnot (\w+ )?(tired|sad|sick)|\b(tired|sick) of\b", you, re.I)
 
