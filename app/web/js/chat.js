@@ -22,6 +22,8 @@ const CSS = `
 #chat .book div { display: flex; gap: 4px; align-items: flex-start; }
 #chat .book div p { flex: 1; min-width: 0; max-width: none; padding: 4px 8px; border: 1px solid transparent; outline: none; }
 #chat .book div p:focus { border-color: var(--acc); background: var(--bg2); }
+#chat .log p.day { padding: 4px 8px 0; color: var(--acc); font-size: 11.5px; }
+#chat .book .page p { font: 400 18px/1.25 Caveat, cursive; }
 #chat .you { align-self: flex-end; background: var(--bg2); }
 #chat .she { align-self: flex-start; border: 1px solid var(--line); }
 #chat .she .ja { display: block; color: var(--dim); font-size: 12px; }
@@ -30,19 +32,20 @@ const CSS = `
   resize: none; outline: none; -webkit-user-select: text; user-select: text; }
 #chat textarea:focus { border-color: var(--acc); }
 #chat textarea::placeholder { color: var(--dim); }`;
-const KEEP = 60, W = 320, AFTER_MS = 6000, THINKS_MS = 1700, TYPING_MS = 9000;       // after her answer she waits so long for your next one, then her own life goes on
+const KEEP = 60, W = 320, AFTER_MS = 6000, THINKS_MS = 1500, TYPING_MS = 9000;       // after her answer she waits so long for your next one, then her own life goes on
+const HMM = { en: 'Hmm…', ja: 'んー…', how: 'thinking, drawn out' };        // (as in days.json, so the voice has it ready)
 const STAYS = new Set(['sit', 'sitfloor', 'dangle', 'lie', 'lean', 'stand', 'visit', 'peek']);      // moves that last: in a talk not for minutes
 
 // c: { act, settings(), box(): her rect, world, held(): is she being dragged, left(): the pointer is not on her, talk, stay(ms): nothing of her own for so long }
 export function startChat(c) {
   const el = document.createElement('div'), make = (tag, cls = '', text = '') => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
   el.id = 'chat'; el.hidden = true;
-  const head = make('header'), info = make('span'), fresh = make('button', '', 'New'), mem = make('button', '', 'Memory'), close = make('button', '', 'Close');
+  const head = make('header'), info = make('span'), fresh = make('button', '', 'New'), mem = make('button', '', 'Memory'), dia = make('button', '', 'Diary'), close = make('button', '', 'Close');
   const log = make('div', 'log'), field = make('textarea'), wait = make('p', 'note', '...');
-  fresh.title = 'A new conversation. What she remembers about you stays'; mem.title = 'What she remembers about you: change it, delete it'; field.maxLength = 1000; field.placeholder = 'Say something to her (Enter sends)';
+  fresh.title = 'A new conversation. What she remembers about you stays'; mem.title = 'What she remembers about you: change it, delete it'; dia.title = 'Her diary. She would rather you didn\'t'; field.maxLength = 1000; field.placeholder = 'Say something to her (Enter sends)';
   const book = make('div', 'log book'); book.hidden = true;
-  head.append(info, fresh, mem, close); el.append(head, book, log, field);
-  let at = [0, 0], moved = null, styled = false, thinks = 0, typed = -1e9;
+  head.append(info, fresh, mem, dia, close); el.append(head, book, log, field);
+  let at = [0, 0], moved = null, styled = false, thinks = 0, typed = -1e9, thinking = false;
 
   const rect = () => (el.hidden ? null : { x: at[0], y: at[1], width: el.offsetWidth, height: el.offsetHeight });
   const tellRect = () => send('mind', { what: 'rect', rect: rect() });
@@ -125,8 +128,24 @@ export function startChat(c) {
     c.act.do('look', { at: 'you', seconds: 4 }, 'mind');
     c.act.set_mood('surprised', { level: 0.3, seconds: 0.7 }, 'mind');        // she heard you: at once, whatever the network does
     clearTimeout(thinks);
-    thinks = setTimeout(() => { if (!c.talk.talking) c.talk.say('…', performance.now(), { firm: true, own: true }); }, THINKS_MS);
+    thinks = setTimeout(think, THINKS_MS);
     send('mind', { what: 'say', text, body });
+  }
+  // no answer yet: you see her think it over (up, a hand at her chin, "んー…"), never frozen
+  function think() {
+    const br = c.act.c.brain(), b = br.api.body;
+    if (br.asleep || c.held() || br.api.hands?.active) return;
+    thinking = true;
+    c.act.do('look', { at: 'up', seconds: 5 }, 'mind');
+    if (b.state === 'ground' && br.pose === 'stand' && !br.requested && !cannot('gesture')) c.act.do('gesture', { clip: 'Thinking (Mixamo)' }, 'mind');
+    if (!c.talk.talking) c.talk.say(HMM, performance.now(), { firm: true });
+  }
+  function thought() {
+    clearTimeout(thinks); if (!thinking) return;
+    thinking = false;
+    const br = c.act.c.brain();
+    if (br.taskName === 'gesture' && br.taskBy === 'mind' && br.api.anim.shotName === 'gesture') br.api.anim.endShot(0.5);
+    c.act.do('look', { at: 'you', seconds: 4 }, 'mind');
   }
   function view(v) {
     info.textContent = v.provider === 'cloudflare' ? `Left today (estimate): ${v.left.toLocaleString('en')} of ${v.free.toLocaleString('en')} neurons`
@@ -151,7 +170,31 @@ export function startChat(c) {
     all.addEventListener('click', () => { if (sure) memory({ do: 'clear' }); else { sure = true; all.textContent = 'Really delete everything? Click again'; } });
     book.replaceChildren(make('p', 'note', m.facts.length ? `What ${m.name} remembers about you, and ${m.chats} messages` : `${m.name} remembers nothing about you yet (${m.chats} messages)`), ...rows, ...(m.facts.length || m.chats ? [all] : []));
   }
-  mem.addEventListener('click', () => { book.hidden = !book.hidden; log.hidden = !book.hidden; mem.textContent = book.hidden ? 'Memory' : 'Chat'; if (!book.hidden) memory({ do: 'list' }); });
+  // her diary (diary.py), newest day first, and the jokes that run between you two: the same way to change and delete
+  function showDiary(d) {
+    const row = (text, title, keep, drop) => {
+      const r = make('div'), p = make('p', '', text), x = make('button', '', 'Delete');
+      if (keep) {
+        p.contentEditable = 'plaintext-only'; p.title = title;
+        p.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); p.blur(); } });
+        p.addEventListener('blur', () => { const t = p.textContent.trim(); if (t && t !== text) keep(t); else p.textContent = text; });
+      }
+      x.addEventListener('click', drop); r.append(p, x); return r;
+    };
+    const day = (s) => new Date(s + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    const n = make('p', 'note', d.entries.length ? `${d.name}'s secret diary. "You" is you.` : `${d.name} has not written anything yet. She does it in the evening.`);
+    book.replaceChildren(n, ...d.entries.flatMap((e) => { const r = row(e.text, 'Click to change it, Enter keeps it', (t) => memory({ do: 'edit_diary', id: e.id, text: t }), () => memory({ do: 'delete_diary', id: e.id })); r.className = 'page'; return [make('p', 'day', day(e.day)), r]; }),
+      ...(d.jokes.length ? [make('p', 'day', 'Your running jokes'), ...d.jokes.map((j) => row(`${j.text}${j.used > 1 ? ` (${j.used}×)` : ''}`, '', null, () => memory({ do: 'delete_joke', id: j.id })))] : []));
+    if (!hand) { hand = new FontFace('Caveat', 'url(fonts/Caveat.woff2)', { weight: '400 700' }); hand.load().then((f) => document.fonts.add(f), () => {}); }
+  }
+  let page = null, hand = null;                   // which book is open: null (the talk), 'memory' or 'diary'
+  function open(which) {
+    page = page === which ? null : which;
+    book.hidden = !page; log.hidden = !!page; book.replaceChildren(); mem.textContent = page === 'memory' ? 'Chat' : 'Memory'; dia.textContent = page === 'diary' ? 'Chat' : 'Diary';
+    if (page) memory({ do: page === 'diary' ? 'diary' : 'list' });
+  }
+  mem.addEventListener('click', () => open('memory'));
+  dia.addEventListener('click', () => open('diary'));
 
   // what happens on the box is not on her (unless you are dragging her across it)
   for (const type of ['mousedown', 'mousemove', 'mouseup', 'contextmenu', 'wheel']) {
@@ -182,11 +225,14 @@ export function startChat(c) {
   // itself (c.talk.queues) gets each at once, so it can prepare it.
   let waiting = [], nextAt = 0, timer = 0;
   function speak(line) { waiting.push(line); if (!timer) utter(); }
+  let patient = 0;
   function utter() {
     timer = 0;
     const now = performance.now();
     if (!waiting.length) return;
     if (!c.talk.queues && now < nextAt) { timer = setTimeout(utter, nextAt - now); return; }
+    if (waiting[0].after && c.talk.talking && patient++ < 30) { timer = setTimeout(utter, 250); return; }      // (she is still saying what this one follows)
+    patient = 0;
     const { text, ja = '', how = '' } = waiting.shift();
     nextAt = now + Math.max(1400, ja.length * 150 + 500, text.length * 55 + 500);
     c.act.do('say', { text: text || ja, ja, how }, 'mind');
@@ -197,11 +243,15 @@ export function startChat(c) {
     if (m.show === true) show(); else if (m.show === false) hide();
     if (m.view) view(m.view);
     if (m.typed) say(m.typed);
-    if (m.memory) showMemory(m.memory);
+    if (m.memory && page === 'memory') showMemory(m.memory);
+    if (m.diary && page === 'diary') showDiary(m.diary);
+    if (m.open && (page || null) !== m.open) open(m.open);
     if (m.said) {
       add(m.said.who === 'she' ? 'she' : 'note', m.said.text || m.said.ja, m.said.ja);
-      clearTimeout(thinks);
-      if (m.said.who === 'she') speak(m.said); else if (c.talk.text === '…') c.talk.clear();
+      if (m.said.who !== 'she' && thinking) c.talk.clear();
+      thought();
+      if (m.said.face) c.act.set_mood(m.said.face, { level: 0.9, seconds: 7 }, 'mind');
+      if (m.said.who === 'she' && !m.said.silent) speak(m.said);
       c.stay(m.said.who === 'she' ? AFTER_MS : 1500);
     }
     if (m.first) {                                // she would like to speak first (first.py): is she free, and are you not just writing to her?
@@ -209,6 +259,7 @@ export function startChat(c) {
       if (!br.asleep && !br.focus && !c.held() && !field.value.trim() && !c.talk.visible) send('mind', { what: 'first', kind: m.first, body: bodyNow() });
     }
     if (m.order) {
+      if (thinking && m.order.what !== 'set_mood') { thinking = false; clearTimeout(thinks); }      // (her answer begins with a move)
       const { what } = m.order, options = STAYS.has(what) ? { seconds: 12 + Math.round(Math.random() * 10), ...m.order.options } : m.order.options, no = ACTIONS[what] ? cannot(what, options) : null;       // (the world may have changed since you wrote)
       const r = no ? { ok: false, error: no } : c.act.do(what, options, 'mind');
       send('mind', { what: 'did', id: m.order.id, error: r.ok ? null : r.error });

@@ -32,8 +32,8 @@ def told(day, chats):
     c = day.get('counts', {})
     times = lambda n: '' if n == 1 else ' twice' if n == 2 else f' {n} times'
     out = [f'They {what}{times(c[k])}.' for k, what in COUNTED.items() if c.get(k)]
-    if used := sorted(day.get('apps', {}).items(), key=lambda x: -x[1])[:4]:
-        out.append('They were in: ' + ', '.join(f"{a} ({m} min)" if m < 90 else f'{a} ({round(m / 60)} h)' for a, m in used if m >= 5) + '.')
+    if used := sorted([x for x in day.get('apps', {}).items() if x[1] >= 5], key=lambda x: -x[1])[:4]:
+        out.append('They were in: ' + ', '.join(f"{a} ({m} min)" if m < 90 else f'{a} ({round(m / 60)} h)' for a, m in used) + '.')
     if day.get('from') and day.get('to'):
         out.append(f"They were here from {day['from']} to {day['to']}.")
     out += [f'You gave them a surprise, a {k}: {a}.' for k, a in day.get('given', [])]
@@ -84,6 +84,10 @@ class Diary:
             c[what] = c.get(what, 0) + 1
             self.dirty = True
 
+    def forget(self):
+        """you have deleted everything"""
+        self.today, self.whose, self.dirty = {}, None, False
+
     def gave(self, kind, about):
         self._now().setdefault('given', []).append([kind, about]); self.dirty = True
 
@@ -119,7 +123,7 @@ class Diary:
     # --- the entry ---
     def due(self):
         """is there a day to write about? Yesterday's (or an older one) at once, today's in the evening"""
-        if self.busy or self.mind.busy or not self.mind.on():
+        if self.busy or self.mind.busy:
             return
         st, today = self.mind.store(), day_of()
         old = [k[4:] for k in st.metas('day:') if k[4:] < today]
@@ -132,7 +136,7 @@ class Diary:
             self.save(True)
         self.busy, self.tried = True, time.monotonic()
         self.tries += 1
-        threading.Thread(target=self._write, args=(self.mind.option('provider'), Store(st.path), day, day == today, self.tries > 3 or day != today and memory.days_ago(day) > 7, self.mind.who()), name='diary', daemon=True).start()
+        threading.Thread(target=self._write, args=(self.mind.option('provider'), Store(st.path), day, day == today, not self.mind.on() or self.tries > 3 or day != today and memory.days_ago(day) > 7, self.mind.who()), name='diary', daemon=True).start()
 
     def _write(self, provider, st, day, still_today, give_up, who):
         try:

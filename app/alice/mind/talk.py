@@ -124,6 +124,8 @@ class Talk:
             self.hint = f'You have no move for "{self.stunt}" and must not act as if you did it.' + (f' You could offer to {self.offer}.' if self.offer else '')
         elif self.free and self.can:
             self.hint = f"They leave it to you. Choose one of these moves: {', '.join(self.can)}."
+        elif not body['can']:
+            self.hint = 'Only your face and your words this time: [none, face].'
         elif no := [f"You can't {a} right now: {body['why'][a]}." for a in asked if a not in body['can'] and a in body['why']]:
             self.hint = ' '.join(no[:2])
         elif no := [a for a in self.spec['actions'] if a in feel.REAL and a not in body['can'] and a not in ('wake', 'climbdown', 'react')]:
@@ -221,14 +223,14 @@ class Talk:
         """Your message, up to the end of her answer. body: feel.usable() (None: anything is possible).
         newer(): have you written something else meanwhile? private: you are in a private app, so nothing of this is kept.
         first: she speaks first, about this (first.py); you is ''. If that fails nothing is said.
-        patience: seconds until her first line has to be there (it is about this moment); None: PATIENCE, speaking first as long as it takes."""
+        patience: seconds until her first line has to be there (it is about this moment, and one line is enough); None: PATIENCE, speaking first as long as it takes."""
         self.report = {'she': [], 'orders': [], 'requests': 0, 'tokens_in': 0, 'tokens_out': 0, 'problem': None}
         self.about(body, you)
         if self.store and self.store.changed():
             self.remember()
         self.until = time.monotonic() + (patience or (60 if first else PATIENCE))
         remembers = f'{self.store.past()} {self.store.words(you or first, [t.id for t in self.turns])}'.strip() if self.store else ''
-        note = self.note(situation, feel.words(self.body) if body else '', self.hint, remembers, first)
+        note = self.note(situation, feel.words(self.body) if body and body['can'] else '', self.hint, remembers, first)
         you, free = you.strip(), self.room() - providers.tokens([{'role': 'user', 'content': note}])
         if free < YOU_LEAST:
             self.report['problem'] = 'personality-too-long'

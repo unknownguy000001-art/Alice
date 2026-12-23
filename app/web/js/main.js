@@ -306,7 +306,7 @@ function onBodyEvent(ev) {
 // "z z z" while she sleeps (changes only on the slow rest frames)
 let bubbleText = '';
 function updateBubble(b) {
-  if (G.talk?.visible) { bubbleText = ''; G.talk.place(G.headAt, b, G.world.w, G.world.top ?? 0, [G.panel.rect(), G.chat?.rect()].filter(Boolean), G.world.h); return; }
+  if (G.talk?.visible) { bubbleText = ''; G.talk.place(G.headAt, b, G.world.w, G.world.top ?? 0, [G.panel.rect(), G.chat?.rect(), G.cardAt].filter(Boolean), G.world.h); return; }
   const want = G.brain.asleep && G.anim.eyes > 0.9 ? ['z', 'z z', 'z z Z'][Math.floor(performance.now() / 1500) % 3] : '';
   if (want !== bubbleText) { bubbleText = want; bubble.textContent = want; bubble.hidden = !want; }
   if (want) bubble.style.transform = `translate(${Math.round(b.x2 - G.H * 0.05)}px, ${Math.round(b.y1 - G.H * 0.02)}px)`;

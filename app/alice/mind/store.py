@@ -194,7 +194,8 @@ class Store:
         """one of them came up again?"""
         s = stems(said)
         for i, text, _n in self.jokes():
-            if len(s & stems(text)) >= 2:
+            t = stems(text)
+            if len(s & t) >= 2 or len(t) <= 2 and any(len(w) > 5 for w in s & t):       # (a short one: by its one odd word)
                 self._do(lambda db: db.execute('UPDATE jokes SET used=used+1, at=? WHERE id=?', (clock(), i)))
 
     def delete_joke(self, i):
