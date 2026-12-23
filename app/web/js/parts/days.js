@@ -1,13 +1,13 @@
 // The day's surprise (app/alice/parts/days.py): she carries it in, holds it out, it unfolds beside her, and she waits for what you say, a bit
 // embarrassed. Also what her body does when you ignore her for long (mind/first.py: three wishes, then she sulks), and her habit of the week.
-// (js/parts.js says how a part works.) What the model made is only ever text, or shapes from the list in art(): never markup.
+// (js/parts.js says how a part works.) What the model made is only ever text, or a picture put together from ours (art()): never markup.
 import { send, on } from '../bridge.js';
 import * as THREE from 'three';
 
 const CSS = `
 .day-hand { position: fixed; left: 0; top: 0; z-index: 4; pointer-events: none; will-change: transform; filter: drop-shadow(0 2px 3px #0005); }
-.day-card { position: fixed; left: 0; top: 0; z-index: 5; width: 292px; box-sizing: border-box; padding: 26px 24px 16px; color: #2b2833; background: #fffaf0; border-radius: 3px 3px 14px 3px;
-  box-shadow: 0 1px 2px #0004, 0 12px 28px #0006; font: 500 23px/1.22 Caveat, Yomogi, cursive; transform-origin: 50% 60%; }
+.day-card { position: fixed; left: 0; top: 0; z-index: 5; width: 316px; box-sizing: border-box; padding: 26px 22px 16px; color: #2b2833; background: #fffaf0; border-radius: 3px 3px 14px 3px;
+  box-shadow: 0 1px 2px #0004, 0 12px 28px #0006; font: 500 22px/1.22 Caveat, Yomogi, cursive; transform-origin: 50% 60%; }
 .day-card[hidden] { display: none; }
 .day-card::before { content: ""; position: absolute; left: 50%; top: -11px; width: 86px; height: 23px; margin-left: -43px; background: #b9a3e3c0; transform: rotate(-2deg); box-shadow: 0 1px 2px #0002; }
 .day-card.note, .day-card.mission, .day-card.mission_ask { background: repeating-linear-gradient(#fffaf0 0 27px, #cfd6ea 27px 28px); line-height: 28px; padding-top: 28px; }
@@ -51,7 +51,7 @@ const WISH = {
   break: [['worried', 'gesture', 'Stretches her arms (Mixamo)'], ['pout', 'gesture', 'Hand on her cheek (CC0)'], ['angry', 'gesture', 'Calls out (Quaternius)']],
 };
 
-// shapes on a sheet of 100 x 100 (days.py: SHAPES; days.json: art, gifts) as a picture
+// shapes on a sheet of 100 x 100 (days.json: art, gifts, motifs) as a picture
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
 const STAR = [...Array(10)].map((_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.22 : 0.5; return `${(Math.cos(a) * r).toFixed(3)},${(Math.sin(a) * r).toFixed(3)}`; }).join(' ');
@@ -128,7 +128,7 @@ export function start(G) {
     c.animate([{ transform: `translate(${from[0] - w / 2}px, ${from[1] - h / 2}px) scale(0.16) rotate(${-right * 9}deg)`, opacity: 0.6 }, { opacity: 1, offset: 0.35 }, { transform: `translate(${x}px, ${y}px) rotate(${job.tilt}deg)`, opacity: 1 }], { duration: 620, easing: 'cubic-bezier(.2,.9,.25,1.12)' });
     tell();
   }
-  function fold(end = performance.now()) {         // back to her, and gone
+  function fold() {                                // back to her, and gone
     const j = job; if (!j) return;
     job = null; drop(j);
     if (j.card) {
@@ -136,7 +136,7 @@ export function start(G) {
       const a = j.card.animate([{ transform: `translate(${x}px, ${y}px) rotate(${j.tilt}deg)`, opacity: 1 }, { transform: `translate(${to[0]}px, ${to[1]}px) scale(0.12)`, opacity: 0 }], { duration: 420, easing: 'ease-in', fill: 'forwards' });
       a.onfinish = a.oncancel = () => j.card.remove();
     }
-    tell(); send('days', { what: 'closed', at: end - j.since });
+    tell(); send('days', { what: 'closed', id: j.id });
   }
   function drop(j) { if (j.carry) { j.carry = false; G.upper.drop(); } j.held?.remove(); j.held = null; }
 
@@ -169,6 +169,7 @@ export function start(G) {
     G.act.do('look', { at: 'you', seconds: 7 }, 'days'); j.up = 1;
     say(j.c.line); send('days', { what: 'shown' }); j.shown = true;
     yield 1700; yield until(quietNow, 6000);
+    if (job !== j) return;                         // (another one came in between)
     open();
     if (j.c.kind === 'story') {
       j.up = 0; yield 700;
@@ -200,7 +201,7 @@ export function start(G) {
   // --- from the host ---
   on('days', (m) => {
     const now = performance.now(); G.sched.wake();
-    if (m.what === 'surprise') { if (job?.card) fold(); job = { c: m.card, lines: m.lines || {}, since: now, last: now + 15000 }; }
+    if (m.what === 'surprise') { if (job) fold(); job = { id: m.id, c: m.card, lines: m.lines || {}, since: now, last: now + 15000 }; }
     else if (m.what === 'want') wish = { ...m, until: now + 14000 };
     else if (m.what === 'made_up') { const was = sulk; sulk = 0; wish = null; if (m.line) { face(was ? 'shy' : 'happy', 8); say(m.line); } else G.act.set_mood('neutral', {}, 'days'); }
     else if (m.what === 'habit' && free()) {
@@ -233,7 +234,7 @@ export function start(G) {
       const j = job; if (!j) return;
       if (!j.began) {
         if (free() && !G.talk.talking && G.anim.shotName !== 'intro') { j.began = now; G.brain.request('present', {}, 'days'); }
-        else if (now > j.last) { job = null; send('days', { what: 'busy' }); }
+        else if (now > j.last) { job = null; send('days', { what: 'busy', id: j.id }); }
         return;
       }
       const mine = G.brain.taskName === 'present' && !!G.brain.task || G.brain.requested?.what === 'present';
@@ -244,7 +245,7 @@ export function start(G) {
       } else if (!mine) { drop(j); if (j.c.kind === 'story') for (const p of j.card.querySelectorAll('p')) p.classList.add('now'); }
       if (j.foldAt && now > j.foldAt || j.card && !j.answer && now - j.opened > STAYS_MS) { if (!j.answer) send('days', { what: 'reacted', how: 'ignored' }); fold(); return; }
       if (j.carry && G.av) {                         // both hands in front of her; held out to you: higher and further
-        const h = G.av.height, up = j.up ? 0.72 : 0.63, out = j.up ? 0.24 : 0.17;
+        const h = G.av.height, up = j.up ? 0.64 : 0.6, out = j.up ? 0.25 : 0.17;
         for (const [side, s] of [['left', 1], ['right', -1]]) { _g.set(s * 0.055 * h, up * h, out * h).applyQuaternion(G.av.root.quaternion).add(G.av.root.position); G.upper.reach(side, _g, { curl: 0.45, follow: 20 }); }
       }
     },

@@ -78,6 +78,7 @@ blendtest). Warn the user and wait for an OK before running them:
 | `ALICE_SOUND_LIBRARY` | another sound library folder (default `~/Music/alice-sounds/`) |
 | `MATE_ENGINE_DIR`, `ALICE_BLENDER_LOG=1` | where the Mate Engine clone is; show Blender's own output |
 | `ALICE_GHOST=1` | draws her too faint to see and lets clicks through: tests nobody has to watch |
+| `ALICE_DAY_SHIFT=1` | she believes it is tomorrow (her diary, the day's surprise) |
 | `ALICE_PICTURES` | where pictures of her go (tests; default `~/Pictures/Alice`) |
 | `ALICE_PTRACE=1` | lets gdb attach to a hang: `gdb -p PID -batch -ex "thread apply all bt"` |
 

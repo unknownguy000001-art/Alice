@@ -5,7 +5,7 @@ A surprise is a dict: kind, name, about (what she remembers of it), line {ja, en
     note      text, text_ja        gift   item, why, art      story     title, sentences [line, ...]     drawing  caption, art
     mission   text                 habit  on, clip, face, text   question  (the line)                    quiz     text, options, right
 It is made the evening before or at the next quiet moment: by her mind (one request, from your last days), else one of the 40 in
-app/defaults/days.json. What the model gives is checked piece by piece: shapes from a list, moves from a list, short plain texts.
+app/defaults/days.json. What the model gives is checked piece by piece: motifs from a list, moves from a list, short plain texts.
 
 Kept in her memory's file (store.py): given (what you have had), meta days_ready (the next one), days_last (the last one), mission, habit.
 Never in a log: any text of it. Orders: 'surprise' (the last one again), 'surprise note' (a ready-made one of a kind, to look at; it doesn't
@@ -23,11 +23,12 @@ EVENING = 20                         # from this hour on tomorrow's is made
 KINDS = ('note', 'gift', 'story', 'drawing', 'mission', 'habit', 'question', 'quiz')
 MISSION_ASKS = 3 * 3600              # so long after you took it she asks
 HABIT_DAYS, HABIT_GAP = 7, 1200
-SHAPES = ('circle', 'box', 'triangle', 'heart', 'star', 'line', 'curve')
+SKY = ('moon', 'sun', 'heart', 'star', 'cloud')
 HABITS = {'heart': ('emote:Small heart (CC0)', 'love'), 'clap': ('emote:Clap and jump (CC0)', 'happy'), 'stretch': ('gesture:Stretches her arms (Mixamo)', 'relaxed'), 'yawn': ('gesture:Yawn (Mixamo)', 'sleepy'),
           'fist pump': ('emote:Fist pump (CC0)', 'happy'), 'peace sign': ('emote:Peace sign (VRoid)', 'smug'), 'spin': ('emote:Spin (VRoid)', 'happy')}
 WHEN = {'back': 'they come back to the computer', 'music': 'they put music on', 'hour': 'a full hour strikes', 'charger': 'they plug the charger in'}
-ITEMS = tuple(ready.DAYS.get('gifts', {}))
+DOES = {'heart': 'you get a small heart', 'clap': 'I clap for you', 'stretch': 'I stretch, and you should too', 'yawn': 'I yawn at you', 'fist pump': 'I cheer', 'peace sign': 'you get a peace sign', 'spin': 'I spin around once'}
+ITEMS, MOTIFS = tuple(ready.DAYS.get('gifts', {})), tuple(ready.DAYS.get('motifs', {}))
 
 RULES = """You are the character below, and you live on the desktop of the person you love. Every day you surprise them with one small thing you made. Today it is {what}. Call `surprise` with it.
 
@@ -47,11 +48,9 @@ FIELDS = {
     'note': {'text': _text('the note: 2 to 4 short lines, 30 words at most'), 'text_ja': _text('a tiny Japanese signature line, at most 12 characters')},
     'gift': {'item': ({'type': 'string', 'enum': list(ITEMS)}, 'which one'), 'why': _text('the reason, written on its tag, 12 words at most')},
     'story': {'title': _text('its title'), 'sentences': ({'type': 'array', 'minItems': 5, 'maxItems': 5, 'items': _line}, 'exactly 5 short sentences with a beginning and a funny or sweet end; ja at most 30 characters each')},
-    'drawing': {'caption': _text('a short cheeky caption'), 'shapes': ({'type': 'array', 'minItems': 8, 'maxItems': 26, 'items': {'type': 'object', 'properties': {
-        'shape': {'type': 'string', 'enum': list(SHAPES)}, 'x': {'type': 'number'}, 'y': {'type': 'number'}, 'w': {'type': 'number'}, 'h': {'type': 'number'}, 'color': {'type': 'string'}}, 'required': ['shape', 'x', 'y', 'w', 'h', 'color']}},
-        'what is drawn, from back to front, on paper of 100 x 100 with y down. x, y: the middle of the shape, w, h: its size. line: from x, y, w and h say how far it goes. curve: a smile w wide and h deep (h negative: a frown). color: #rrggbb')},
+    'drawing': {'caption': _text('a short cheeky caption, 8 words at most'), 'things': ({'type': 'array', 'minItems': 2, 'maxItems': 4, 'items': {'type': 'string', 'enum': list(MOTIFS)}}, 'what you drew, from left to right, to fit the caption. you: them; me: yourself; moon, sun, heart, star and cloud are in the sky, a cloud means rain')},
     'mission': {'text': _text('the mission, 25 words at most, harmless, takes a few minutes, away from work')},
-    'habit': {'on': ({'type': 'string', 'enum': list(WHEN)}, 'when you do it: ' + '; '.join(f'{k}: when {v}' for k, v in WHEN.items())), 'move': ({'type': 'string', 'enum': list(HABITS)}, 'what you do then'), 'text': _text('the announcement of it, "For one week I ...", 20 words at most')},
+    'habit': {'on': ({'type': 'string', 'enum': list(WHEN)}, 'when you do it: ' + '; '.join(f'{k}: when {v}' for k, v in WHEN.items())), 'move': ({'type': 'string', 'enum': list(HABITS)}, 'what you do then'), 'text': _text('why you do it, one short sentence, 12 words at most; no other promise')},
     'question': {},
     'quiz': {'text': _text('the question, 12 words at most'), 'options': ({'type': 'array', 'minItems': 3, 'maxItems': 3, 'items': {'type': 'string'}}, 'three short answers, one of them right, the wrong ones funny'), 'right': ('integer', 'which one is right: 0, 1 or 2')},
 }
@@ -68,17 +67,20 @@ def plain(x, most, lines=1):
     return t if 1 < len(t) <= most and not SECRET.search(t) and not re.search(r'https?:|www\.', t) else None
 
 
-def shapes(x):
-    """the model's shapes as [shape, x, y, w, h, colour]"""
-    out = []
-    for s in x if isinstance(x, list) else ():
-        try:
-            n = [float(s[k]) for k in ('x', 'y', 'w', 'h')]
-            if s['shape'] in SHAPES and all(-100 <= v <= 200 for v in n) and re.fullmatch(r'#[0-9a-fA-F]{6}', s['color']):
-                out.append([s['shape'], *(round(v, 1) for v in n), s['color']])
-        except (KeyError, TypeError, ValueError):
-            continue
-    return out[:26] if len(out) >= 6 else None
+def picture(things):
+    """the motifs she chose, side by side on the grass, the sky above them, as shapes on 100 x 100. (Shapes placed by the model itself: only a heap, tried 2026-12-23.)"""
+    things = list(dict.fromkeys(t for t in things if isinstance(t, str) and t in MOTIFS))[:4] if isinstance(things, list) else []
+    ground, sky = [t for t in things if t not in SKY], [t for t in things if t in SKY]
+    if len(things) < 2 or not ground:
+        return None
+    out = [['line', 4, 93, 92, 0, '#7dbb7a']]
+    for row, size, at in ((sky, 22, 16), (ground, {1: 58, 2: 46}.get(len(ground), 96 / len(ground) - 3), None)):
+        for i, t in enumerate(row):
+            mid, k = 100 * (i + 0.5) / len(row) if at is None or len(row) > 1 else 76 if ground[0] != 'me' else 24, size / 100
+            x0, y0 = mid - size / 2, 93 - size if at is None else at - size / 2
+            for what, x, y, w, h, *rest in ready.DAYS['motifs'][t]:
+                out.append([what, round(x0 + x * k, 1), round(y0 + y * k, 1), round(w * k, 1), round(h * k, 1), *rest])
+    return out
 
 
 def checked(kind, got):
@@ -100,12 +102,13 @@ def checked(kind, got):
         s['sentences'] = ls[:6] if 4 <= len([x for x in ls if x and x['ja'] and x['en'] and len(x['en']) < 160]) == len(ls) else None
         s['name'] = s['title']; s['about'] = f"a story called \"{s['title']}\""
     elif kind == 'drawing':
-        s['caption'], s['art'] = plain(got.get('caption'), 70), shapes(got.get('shapes'))
+        s['caption'], s['art'] = plain(got.get('caption'), 70), picture(got.get('things'))
         s['name'] = s['caption']; s['about'] = f"a drawing: {s['caption']}"
     elif kind == 'mission':
         s['text'] = plain(got.get('text'), 200, 3); s['name'] = s['text']; s['about'] = f"the mission: {s['text']}"
     elif kind == 'habit':
-        s['on'], move, s['text'] = got.get('on') if got.get('on') in WHEN else None, HABITS.get(got.get('move')) if isinstance(got.get('move'), str) else None, plain(got.get('text'), 160, 3)
+        s['on'], move, s['text'] = got.get('on') if got.get('on') in WHEN else None, HABITS.get(got.get('move')) if isinstance(got.get('move'), str) else None, plain(got.get('text'), 160)
+        s['text'] = s['text'] and s['on'] and move and f"For one week: when {WHEN[s['on']].replace('they ', 'you ')},\n{DOES[got['move']]}.\n{s['text']}"
         s['clip'], s['face'] = move or (None, None)
         s['name'] = f"{s['on']} {got.get('move')}"; s['about'] = f"your new habit for a week: {s['text']}"
     elif kind == 'question':
@@ -114,6 +117,7 @@ def checked(kind, got):
         o = [plain(x, 60) for x in got['options']] if isinstance(got.get('options'), list) else []
         s['text'], s['options'], s['right'] = plain(got.get('text'), 120), o if len(o) == 3 and all(o) and len(set(o)) == 3 else None, got.get('right') if got.get('right') in (0, 1, 2) and not isinstance(got.get('right'), bool) else None
         s['name'] = s['text']; s['about'] = f"a quiz: {s['text']}"
+    s['about'] = ' '.join(s['about'].split())
     return s if all(v is not None for v in s.values()) else None
 
 
@@ -137,7 +141,7 @@ def make(mind, provider, st, who, rand=random):
         had = '; '.join(a for _d, k, _n, a in given if k == kind)[:600]
         known = f'{past} You know about them: {" / ".join(facts) or "nothing yet"}.'.strip()
         got, _why = fill(mind, provider, RULES.format(what=WHAT[kind]) + tools.as_tags(character.text(who)), f'<memory>{known}\nAlready given: {had or "nothing"}.</memory>\nMake {WHAT[kind]}.',
-                         form('surprise', WHAT[kind], {**FIELDS[kind], **SAYS}), 'surprise', max_out=1500 if kind == 'drawing' else 700 if kind == 'story' else 300, patience=30, what=kind)
+                         form('surprise', WHAT[kind], {**FIELDS[kind], **SAYS}), 'surprise', max_out=700 if kind == 'story' else 300, patience=30, what=kind)
         s = got and checked(kind, got)
         if s and not any(k == kind and len(stems(n) & stems(s['name'])) >= 0.6 * max(1, len(stems(s['name']))) for _d, k, n, _a in given):
             return {**s, 'by': 'her mind'}
@@ -148,6 +152,7 @@ def make(mind, provider, st, who, rand=random):
 class Part:
     def __init__(self, host):
         self.host, self.mind = host, host.mind
+        self.n = 0
         self.rect, self.page_at, self.busy, self.sent, self.hour = None, None, False, -1e9, None
         self.day, self.who, self.done, self.next, self.showing, self.habit_at = None, None, False, None, None, -1e9
         self.tried, self._mission, self.day_mission = -1e9, None, None        # (the mission you took today)
@@ -249,8 +254,8 @@ class Part:
     def show(self, s, again=False):
         self.sent = time.monotonic()
         art = s.get('art') or (ready.DAYS.get('gifts', {}).get(s['item']) if s['kind'] == 'gift' else None)
-        self.showing = {**s, 'again': again}
-        self.host.send('days', what='surprise', card={**s, 'art': art}, lines={k: ready.one(k) for k in ('waiting', 'kept', 'closed', 'right', 'wrong', 'mission_yes', 'mission_no', 'mission_done', 'mission_missed')})
+        self.n += 1; self.showing = {**s, 'again': again}
+        self.host.send('days', what='surprise', id=self.n, card={**s, 'art': art}, lines={k: ready.one(k) for k in ('waiting', 'kept', 'closed', 'right', 'wrong', 'mission_yes', 'mission_no', 'mission_done', 'mission_missed')})
 
     # --- the page (days.js) ---
     def heard(self, m):
@@ -262,14 +267,14 @@ class Part:
         elif what == 'wanted':
             self.mind.first_words.shown(m.get('kind'), m.get('step'))
         elif what == 'busy':                     # (she can't right now: again in a while)
-            self.showing = None
+            self.showing = self.showing if m.get('id') != self.n else None
         elif what == 'shown' and s and s['kind'] != 'mission_ask':
             self.host.log('mind', event='surprise', what=s['kind'], by=s.get('by', 'asked for'), again=s['again'])
             if not s['again']:
                 self.given(s)
         elif what == 'reacted' and s:
             self.reacted(s, m.get('how'))
-        elif what == 'closed':
+        elif what == 'closed' and m.get('id') == self.n:       # (not one that this one has replaced)
             self.showing = None
 
     def given(self, s):

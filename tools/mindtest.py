@@ -517,10 +517,10 @@ def her_days(sp):
     clips = open(os.path.join(ROOT, 'app/defaults/animations.json')).read()
     moves = [*(c for c, _f in days.HABITS.values()), *(s['clip'] for s in ready.DAYS['surprises'] if s['kind'] == 'habit')]
     check('every habit is a clip she has', all(f'"{c.split(":", 1)[1]}"' in clips for c in moves), len(moves))
-    say = {'ja': 'はい。', 'en': 'Here.', 'how': 'shy'}; shape = {'shape': 'circle', 'x': 5, 'y': 5, 'w': 9, 'h': 9, 'color': '#ff0000'}
-    good = {'note': {'text': 'Eat.\nNow.', 'text_ja': ''}, 'gift': {'item': 'star jar', 'why': 'for you'}, 'drawing': {'caption': 'us', 'shapes': [shape] * 8}, 'habit': {'on': 'back', 'move': 'clap', 'text': 'For one week I clap.'},
+    say = {'ja': 'はい。', 'en': 'Here.', 'how': 'shy'}
+    good = {'note': {'text': 'Eat.\nNow.', 'text_ja': ''}, 'gift': {'item': 'star jar', 'why': 'for you'}, 'drawing': {'caption': 'us', 'things': ['you', 'pot', 'heart']}, 'habit': {'on': 'back', 'move': 'clap', 'text': 'For one week I clap.'},
             'quiz': {'text': 'Who?', 'options': ['a cat', 'you', 'me'], 'right': 2}, 'mission': {'text': 'Drink water.'}, 'question': {}, 'story': {'title': 'Moon', 'sentences': [say] * 5}}
-    bad = {'note': {'text': 'my password is x'}, 'gift': {'item': 'a car', 'why': 'x y'}, 'drawing': {'caption': 'us', 'shapes': [{**shape, 'color': 'url(x)'}] * 9}, 'habit': {'on': 'back', 'move': 'rm -rf', 'text': 'For a week'}, 'quiz': {'text': 'Who?', 'options': ['you'], 'right': 0},
+    bad = {'note': {'text': 'my password is x'}, 'gift': {'item': 'a car', 'why': 'x y'}, 'drawing': {'caption': 'us', 'things': ['a car', 'heart']}, 'habit': {'on': 'back', 'move': 'rm -rf', 'text': 'For a week'}, 'quiz': {'text': 'Who?', 'options': ['you'], 'right': 0},
            'mission': {'text': 'see https://x.y'}, 'story': {'title': 'Moon', 'sentences': 'x'}}
     check('what the model makes is taken if it is whole', all(days.checked(k, {**v, **say}) for k, v in good.items()), [k for k, v in good.items() if not days.checked(k, {**v, **say})])
     check('... and dropped if not', not any(days.checked(k, {**v, **say}) for k, v in bad.items()) and not days.checked('note', good['note']))
