@@ -1786,7 +1786,14 @@ class Alice:
 def main():
     app = Gtk.Application(application_id='dev.alice.companion', flags=Gio.ApplicationFlags.NON_UNIQUE)
     app.connect('activate', lambda a: setattr(a, 'alice', Alice(a)))
+
+    def end():                                   # (stopped, or the laptop shuts down: what happened today is kept first)
+        try:
+            app.alice.quit()
+        finally:
+            app.quit()
+        return False
     for sig in (signal.SIGINT, signal.SIGTERM):
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: (app.quit(), False)[1])
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, end)
     app.run([])
     sys.exit(0)

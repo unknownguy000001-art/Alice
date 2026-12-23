@@ -74,8 +74,8 @@ class Mind:
         return {'provider': p, 'busy': self.busy, **self.budget.view(p, providers.FREE.get(p))}
 
     def show(self, on=True, text=None):
-        """'chat' (menu, D-Bus). text: as if typed, with a pretend mind or server only (tests), so no program can talk in your name."""
-        if text is not None and self.option('provider') != 'fake' and not providers.test_port():
+        """'chat' (menu, D-Bus). text: as if typed, with a pretend mind or server or on the hidden test desktop only, so no program can talk in your name."""
+        if text is not None and self.option('provider') != 'fake' and not providers.test_port() and not os.environ.get('ALICE_LAB'):
             text = None
         self.host.send('chat', show=on, view=self.view(), typed=text)
 
@@ -85,6 +85,7 @@ class Mind:
         if what == 'spec':
             self.spec = tools.usable(m)
             self.feels()
+            GLib.timeout_add_seconds(2, lambda: (self.diary.due(), False)[1])       # (the day before, if it is not written yet: you may ask about it at once)
         elif what == 'rect':                    # open, moved, or (no rect) closed
             r = m.get('rect')
             was, self.open, self.rect = self.open, bool(r), r

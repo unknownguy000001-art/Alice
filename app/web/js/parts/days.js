@@ -116,17 +116,45 @@ export function start(G) {
     return card;
   }
   const tell = () => { G.cardAt = job?.card && !job.card.hidden ? job.at : null; send('days', { what: 'rect', rect: G.cardAt }); };
-  // out of her hands, unfolding, to its place beside her: where there is more room
+  // where the card goes: beside her, where there is more room, and never over the chat box (then beside, above or below that one)
+  const over = (x, y, w, h, r, m) => Math.max(0, Math.min(x + w, r.x + r.width + m) - Math.max(x, r.x - m)) * Math.max(0, Math.min(y + h, r.y + r.height + m) - Math.max(y, r.y - m));
+  const GAP = 12;                                  // (it lies a little crooked)
+  function spot(w, h) {
+    const H = G.H, W = G.world.w, b = G.body, chat = G.chat?.rect(), her = { x: b.x - H * 0.24, y: b.y - H, width: H * 0.48, height: H };
+    const keepX = (x) => Math.round(Math.max(10, Math.min(W - w - 10, x))), keepY = (y) => Math.round(Math.max((G.world.top || 0) + 16, Math.min(G.world.h - h - 14, y)));
+    const side = W - b.x > b.x ? 1 : -1, y0 = keepY(b.y - H * 0.55 - h * 0.5), xs = [b.x + H * 0.36, b.x - H * 0.36 - w], ys = [y0];
+    if (side < 0) xs.reverse();
+    if (chat) { xs.push(chat.x + chat.width + GAP + 2, chat.x - GAP - 2 - w); ys.push(keepY(chat.y - GAP - 2 - h), keepY(chat.y + chat.height + GAP + 2)); }
+    let best = null;
+    for (const [i, x0] of xs.entries()) for (const y of ys) {
+      const x = keepX(x0), cost = (chat ? over(x, y, w, h, chat, GAP) * 1000 : 0) + over(x, y, w, h, her, 0) * 0.2 + Math.abs(x + w / 2 - b.x) + Math.abs(y - y0) + i;
+      if (!best || cost < best.cost) best = { x, y, cost };
+    }
+    return best;
+  }
+  // out of her hands, unfolding, to its place
   function open() {
     if (!job || job.card) return;
-    const c = job.card = build(job.c), H = G.H, W = G.world.w, b = G.body;
+    const c = job.card = build(job.c), H = G.H, b = G.body;
     document.body.append(c);
-    const w = c.offsetWidth, h = c.offsetHeight, right = W - b.x > b.x ? 1 : -1, from = job.hand || [b.x, b.y - H * 0.65];
-    const x = Math.round(Math.max(10, Math.min(W - w - 10, right > 0 ? b.x + H * 0.36 : b.x - H * 0.36 - w))), y = Math.round(Math.max((G.world.top || 0) + 16, Math.min(G.world.h - h - 14, b.y - H * 0.55 - h * 0.5)));
+    const w = c.offsetWidth, h = c.offsetHeight, from = job.hand || [b.x, b.y - H * 0.65], { x, y } = spot(w, h), right = x + w / 2 > b.x ? 1 : -1;
     job.at = { x, y, width: w, height: h }; job.tilt = right * 1.6; job.opened = performance.now();
     c.style.transform = `translate(${x}px, ${y}px) rotate(${job.tilt}deg)`;
     c.animate([{ transform: `translate(${from[0] - w / 2}px, ${from[1] - h / 2}px) scale(0.16) rotate(${-right * 9}deg)`, opacity: 0.6 }, { opacity: 1, offset: 0.35 }, { transform: `translate(${x}px, ${y}px) rotate(${job.tilt}deg)`, opacity: 1 }], { duration: 620, easing: 'cubic-bezier(.2,.9,.25,1.12)' });
     tell();
+  }
+  // the chat box has opened, grown or been pulled onto it: it slides out of the way
+  function dodge(now) {
+    const j = job, chat = G.chat?.rect();
+    if (!chat || now < (j.dodged || 0) + 200 || now - j.opened < 650) return;
+    j.dodged = now;
+    const { x, y, width: w, height: h } = j.at, was = over(x, y, w, h, chat, 6);
+    if (!was) return;
+    const to = spot(w, h);
+    if (over(to.x, to.y, w, h, chat, 6) >= was) return;
+    const at = (p) => `translate(${p.x}px, ${p.y}px) rotate(${j.tilt}deg)`;
+    j.card.style.transform = at(to); j.card.animate([{ transform: at({ x, y }) }, { transform: at(to) }], { duration: 260, easing: 'ease-out' });
+    j.at = { ...j.at, x: to.x, y: to.y }; tell();
   }
   function fold() {                                // back to her, and gone
     const j = job; if (!j) return;
@@ -232,6 +260,7 @@ export function start(G) {
       if (wish) wanted(now);
       if (sulk) { if (now > sulk) sulk = 0; else if (now > sulkFace && !G.talk.talking) { sulkFace = now + 14000; face('pout', 15, 0.85); } }
       const j = job; if (!j) return;
+      if (j.card && !j.card.hidden) dodge(now);
       if (!j.began) {
         if (free() && !G.talk.talking && G.anim.shotName !== 'intro') { j.began = now; G.brain.request('present', {}, 'days'); }
         else if (now > j.last) { job = null; send('days', { what: 'busy', id: j.id }); }

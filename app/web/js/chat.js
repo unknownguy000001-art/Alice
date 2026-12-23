@@ -45,7 +45,7 @@ export function startChat(c) {
   fresh.title = 'A new conversation. What she remembers about you stays'; mem.title = 'What she remembers about you: change it, delete it'; dia.title = 'Her diary. She would rather you didn\'t'; field.maxLength = 1000; field.placeholder = 'Say something to her (Enter sends)';
   const book = make('div', 'log book'); book.hidden = true;
   head.append(info, fresh, mem, dia, close); el.append(head, book, log, field);
-  let at = [0, 0], moved = null, styled = false, thinks = 0, typed = -1e9, thinking = false;
+  let at = [0, 0], moved = null, styled = false, thinks = 0, typed = -1e9, thinking = false, settle = 0, pulled = false;
 
   const rect = () => (el.hidden ? null : { x: at[0], y: at[1], width: el.offsetWidth, height: el.offsetHeight });
   const tellRect = () => send('mind', { what: 'rect', rect: rect() });
@@ -55,14 +55,24 @@ export function startChat(c) {
     el.style.transform = `translate(${at[0]}px, ${at[1]}px)`;
     tellRect();
   };
+  const beside = (b) => { const right = b.x + b.width + 12; pulled = false; put(right + W + 8 <= c.world.w ? right : b.x - W - 12, b.y + b.height * 0.35); };
   function show() {
     if (!styled) { const s = new CSSStyleSheet(); s.replaceSync(CSS); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; document.body.append(el); styled = true; }
     const p = c.settings().panel, b = c.box();
     el.style.setProperty('--h', p.hue); el.style.setProperty('--s', p.saturation); el.classList.toggle('light', p.theme === 'light');
     if (el.hidden) {
       el.hidden = false;
-      const right = b.x + b.width + 12;
-      put(right + W + 8 <= c.world.w ? right : b.x - W - 12, b.y + b.height * 0.35);
+      beside(b); clearInterval(settle);
+      const until = performance.now() + 6000;      // (she was on her way: once she stands, the box is beside her and not on her)
+      let last = b.x;
+      settle = setInterval(() => {
+        const h = c.box(), still = Math.abs(h.x - last) < 6; last = h.x;
+        if (el.hidden || pulled || performance.now() > until) { clearInterval(settle); return; }
+        if (still && Math.min(at[0] + W, h.x + h.width) - Math.max(at[0], h.x) > 14 && at[1] < h.y + h.height) {
+          const was = el.style.transform; beside(h);
+          el.animate([{ transform: was }, { transform: el.style.transform }], { duration: 240, easing: 'ease-out' });
+        }
+      }, 400);
     }
     field.focus();
   }
@@ -206,7 +216,7 @@ export function startChat(c) {
     }, { passive: type !== 'contextmenu' });
   }
   head.addEventListener('pointerdown', (e) => { if (e.target.tagName !== 'BUTTON') { moved = [e.clientX - at[0], e.clientY - at[1]]; head.setPointerCapture(e.pointerId); } });
-  head.addEventListener('pointermove', (e) => { if (moved) put(e.clientX - moved[0], e.clientY - moved[1]); });
+  head.addEventListener('pointermove', (e) => { if (moved) pulled = true, put(e.clientX - moved[0], e.clientY - moved[1]); });
   for (const type of ['pointerup', 'pointercancel']) head.addEventListener(type, () => { moved = null; });
   field.addEventListener('input', () => {
     c.stay(TYPING_MS);

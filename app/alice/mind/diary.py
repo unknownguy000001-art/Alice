@@ -126,7 +126,8 @@ class Diary:
         if self.busy or self.mind.busy:
             return
         st, today = self.mind.store(), day_of()
-        old = [k[4:] for k in st.metas('day:') if k[4:] < today]
+        since = max(st.meta('wrote') or '', day_of(clock() - 7 * memory.DAY))
+        old = sorted({d for d in (*(k[4:] for k in st.metas('day:')), *(x for x in (day_of(at) for _i, at, _y, _s in st.chats(60)) if x > since)) if d < today})      # (talks count even if the laptop went off before the day was kept)
         t = time.localtime(clock())
         late = (t.tm_hour, t.tm_min) >= EVENING or t.tm_hour < memory.NIGHT // 3600
         day = old[0] if old else today if late and not st.meta('wrote') == today else None

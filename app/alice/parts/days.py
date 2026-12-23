@@ -220,7 +220,7 @@ class Part:
         if self.page_at is None or now - self.page_at < 2 or not self.mind.spec:
             return
         t = time.localtime(clock())
-        if not self.next and not self.busy and now - self.tried > 60 and not self.mind.busy and (not self.done or t.tm_hour >= EVENING) and self.mind.first_words.most() > 0:
+        if not self.next and not self.busy and now - self.tried > 60 and not self.mind.busy and not self.mind.diary.busy and (not self.done or t.tm_hour >= EVENING) and self.mind.first_words.most() > 0:
             self.busy, self.tried = True, now
             threading.Thread(target=self._make, args=(self.mind.option('provider'), Store(self.mind.store().path), self.mind.who()), name='surprise', daemon=True).start()
         if now - self.page_at < SETTLE or self.showing or self.host.ghost or now - self.sent < 20:
