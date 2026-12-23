@@ -214,14 +214,13 @@ export function startWants() {
     yield* this.playOnce('greet', { fade: 0.35, fadeOut: 0.7 });
   };
 
-  // --- the first minute of your day: asleep in her bed, she wakes, sees you, tidies her hair and comes to say good morning. n: which of its ways ---
+  // --- the first minute of your day: asleep in her bed, she wakes, sees you, comes to say good morning and tidies her hair. n: which of its ways ---
   br.do_goodmorning = function* (_f, o = {}) { try { yield* firstMinute.call(this, o); } finally { canvasShown(true); send('corner', { what: 'greeted' }); } };      // (then today's surprise: parts/days.py)
   function* firstMinute(o) {
     const n = Math.floor(+o.n || 0), a = br.api.anim, waves = (a.list('greet') || []).filter((v) => v.real && v.weight > 0), tidy = ['Through her hair (Mate Engine)', 'Hand on her cheek (CC0)'].filter((l) => clip('gesture', l));
     if (G.corner?.can()) yield* G.corner.wakeup(this, { from: 'bed', quiet: true }); else if (clip('gesture', 'Yawn (Mixamo)')) yield* this.playOnce('gesture', { fade: 0.5, fadeOut: 0.7, match: 'Yawn (Mixamo)' });
     this.taskName = 'goodmorning'; morning = null; upAt = now_(); canvasShown(true);
     if (b.state !== 'ground') return;
-    if (tidy.length) { yield 500; yield* this.playOnce('gesture', { fade: 0.6, fadeOut: 0.8, match: tidy[n % tidy.length] }); }
     const P = cursor(), x = P && n % 2 === 0 ? P.x + (Math.sign(b.x - P.x) || 1) * G.H * 0.55 : G.world.w * (n % 3 === 1 ? 0.5 : 0.62);
     if (Math.abs(x - b.x) > G.H * 0.4) yield* this.walkTo(clamp(x, b.x - b.room(-1), b.x + b.room(1)));
     if (b.state !== 'ground') return;
@@ -229,6 +228,7 @@ export function startWants() {
     say(part() === 'morning' ? 'morning' : part() === 'day' ? 'midday' : part() === 'evening' ? 'evening' : 'night');
     const v = waves[n % (waves.length || 1)]; if (v) yield* this.playOnce('greet', { fade: 0.4, fadeOut: 0.8, match: new RegExp(v.file.split('/').pop().replace(/[^\w.]/g, '.')) });
     yield 1500;
+    if (tidy.length && b.state === 'ground') yield* this.playOnce('gesture', { fade: 0.6, fadeOut: 0.8, match: tidy[n % tidy.length] });      // (only now: you don't wait for her hair)
   }
   const canvasShown = (yes) => { canvas.style.opacity = yes ? '' : '0'; };
   function login(m, tries = 60) {                     // (her bed and her clips take a moment to load: until then nothing of her is seen)
