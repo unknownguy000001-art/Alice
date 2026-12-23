@@ -295,7 +295,7 @@ export class Brain {
       }
     }
     // the screen sides, from the floor up to the bar's lower edge
-    if (cur.floor && b.plat('bar') && route !== 'front') {
+    if (cur.floor && b.plat('bar') && !b.low(b.plat('bar')) && route !== 'front') {
       const off = b.halfWidth * 0.55, W = b.world.w;
       out.push({ screen: -1, side: 1, x: off }, { screen: 1, side: -1, x: W - off });
     }
@@ -570,7 +570,7 @@ export class Brain {
       if (b.platform !== 'floor' && b.hangHere()) yield 900;
       else {
         const opts = this.climbTargets().filter((o) => o.p);
-        if (!opts.length) { this.api.log('brain', { climbdown: 'nothing to climb' }); return; }
+        if (!opts.length) { if (b.platform !== 'floor') yield* this.travel(b.plat('floor'), true); else this.api.log('brain', { climbdown: 'nothing to climb' }); return; }
         const t = pick(opts);
         yield* this.walkTo(t.x);
         if (b.state !== 'ground' || !b.plat(t.p.id)) return;
@@ -594,7 +594,7 @@ export class Brain {
     if (b.state === 'climb' && b.climbDir === 0) {
       yield { until: () => b.state !== 'climb', timeout: rand(4, 9) * 1000 };
       if (b.state !== 'climb') return;
-      b.climbDir = Math.random() < 0.75 || !b.plat('bar') ? 1 : -1;
+      b.climbDir = Math.random() < 0.75 || !b.plat('bar') || b.low(b.plat('bar')) ? 1 : -1;
       this.api.log('brain', { cling: b.climbDir > 0 ? 'down' : 'up' });
     }
     yield* this.climbing();
@@ -614,7 +614,7 @@ export class Brain {
     if (b.platform === 'floor' || (to && to.id !== b.platform)) {
       if (!forced) return;
       // asked for from the floor: fly up to the nearest window top with room to hang under it
-      const ok = this.platforms().filter((p) => (!to || p.id === to.id) && !p.floor && !p.underBar && b.fits(p, 'stand') && p.x2 - p.x1 > b.H * 0.5 && p.y + b.hangReach < b.world.h)
+      const ok = this.platforms().filter((p) => (!to || p.id === to.id) && !p.floor && !p.underBar && b.fits(p, 'stand') && p.x2 - p.x1 > b.H * 0.5 && !b.low(p))
         .sort((p, q) => Math.abs((p.x1 + p.x2) / 2 - b.x) - Math.abs((q.x1 + q.x2) / 2 - b.x))[0];
       if (!ok) { this.api.log('brain', { hang: 'no window to hang from' }); return; }
       yield* this.do_fly(true, { to: ok.id });
@@ -632,6 +632,7 @@ export class Brain {
   *toBar(p) {
     const b = this.api.body;
     if (b.platform === p.id) return;
+    if (b.low(p)) { this.api.log('brain', { hang: 'she reaches it from the floor' }); return; }
     const m = b.H * 0.6;
     b.flyTo(Math.max(p.x1 + m, Math.min(p.x2 - m, b.x)), p.y + b.hangReach, null);
     yield* this.flying();

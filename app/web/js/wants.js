@@ -108,6 +108,16 @@ export function startWants() {
       const c = calm(now);
       return { what: c.do, options: c.options, why: `calm: ${c.why}`, key: c.key };
     },
+    // a step of her mind's plan (life.js): why she would do it now, in a sentence; null: no reason, so she doesn't. (Greeting, hiding, climbing, looking from high up: wants of her own, above)
+    reason(what, { says = false } = {}) {
+      const at = br.activePlatform();
+      if (what === 'look') return 'something to look at';
+      if (what === 'visit') return !at || at.id === b.platform || room === 'private' ? null : br.attention > 0.3 ? 'you have just changed to this window' : ABOUT[room] || 'you are using this window: she keeps you company';
+      if (what === 'dance') return br.music ? 'music is playing' : null;
+      if (what === 'gesture' || what === 'emote') return says ? 'it goes with what she says' : null;
+      if (['sit', 'sitfloor', 'dangle', 'lie', 'lean', 'stand'].includes(what)) return br.energy < 0.4 ? 'she is tired: she sits quietly' : ABOUT[room] || 'nothing is going on: she stays near you, quietly';
+      return null;
+    },
     // (brain.js: everything she starts, whoever wanted it)
     did(what, key) { const now = now_(); done.push({ what, key: key || what, at: now }); if (done.length > 200) done.shift(); if (BIG.has(what)) { bigAt = now; calmUntil = Math.max(calmUntil, now + 2 * MIN); } },
     // ms of just standing there before the next one

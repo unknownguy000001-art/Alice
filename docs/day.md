@@ -11,7 +11,8 @@ No dice: `app/web/js/wants.js` (called by `brain.js` `choose()`), with `app/alic
   second `high` for 15. Climbing, jumping and flying are only ways to get somewhere.
 - `calm()`: every other time she just stands (25 to 45 s, one of eight idles), else the seat she used longest ago (floor, edge, window, beside you).
 - Small things on top (`little()`): she pulls her sleeve straight, or sighs when it has been quiet for long.
-- The plans of her mind (`life.js`) still come first, at the same pace; a walk to nowhere, a gesture without a line or a feeling, and a second big move are left out.
+- The plans of her mind (`life.js`) still come first, at the same pace; each step needs a reason of the moment (`reason()`: a window you use, music, a line it goes with), else it is left out and logged as `skipped`.
+- An edge she reaches from the floor (she is big, or it is low) is none to climb to or hang from: `low()` in `physics.js`, asked at every way in.
 
 ## Rooms
 

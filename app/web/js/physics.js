@@ -124,7 +124,7 @@ export class Body {
         if (c.floor || this.x < c.x1 - this.footTol || this.x > c.x2 + this.footTol || Math.abs(c.y - was.y) > this.H * 0.3) continue;
         if (!q || Math.abs(c.y - was.y) < Math.abs(q.y - was.y)) q = c;
       }
-      if (q) { this.hangFrom(q.underBar && bar ? bar : q, 'regrip', 0, was.id); return; }
+      if (q && this.hangFrom(q.underBar && bar ? bar : q, 'regrip', 0, was.id)) return;
     }
     if (!now) { this.fall('platform-gone'); return; }
     if (was) {
@@ -142,7 +142,7 @@ export class Body {
       if (this.state === 'ground' && (this.x < now.x1 - this.footTol || this.x > now.x2 + this.footTol) && !this.peek) this.fall('edge-moved');
     }
     // hanging from a window top that is now just under the shown bar: over to the bar's edge
-    if (this.state === 'hang' && now.underBar && bar && this.platform !== BAR) this.hangFrom(bar, 'regrip', 0, now.id);
+    if (this.state === 'hang' && now.underBar && bar && this.platform !== BAR && !this.hangFrom(bar, 'regrip', 0, now.id)) this.letGo();
   }
 
   fall(reason) {
@@ -238,7 +238,7 @@ export class Body {
       this.events.push({ kind: 'land', impact: 0, platform: s.id, soft: true, seated: true });
       return;
     }
-    if (s?.kind === 'hide') {                                    // clings to the screen side, peeking out
+    if (s?.kind === 'hide' && !this.low(this.plats.get(BAR))) {                                    // clings to the screen side, peeking out
       const W = this.world.w;
       this.state = 'ground';
       this.startClimb({ x: s.x, side: -s.side, top: 'bar', bottom: this.world.h, screen: true, edge: s.side < 0 ? 0 : W, peek: s.side }, 0);
@@ -273,6 +273,7 @@ export class Body {
   // side: 0 in front of the window (facing it); -1/1 braced at its top corner on that side (after a side climb)
   hangFrom(p, why, side = 0, from = null) {
     if (p.underBar && this.plats.has(BAR)) { p = this.plats.get(BAR); side = 0; }      // the bar's edge, not the strip under it
+    if (this.low(p)) return false;
     this.state = 'hang'; this.platform = p.id; this.walkDir = 0; this.walkTarget = null; this.vx = this.vy = 0;
     this.jumping = null; this.fly = null; this.thrown = false; this.hangSide = side; this.pull = null;
     this.hangOff = side && p.wx1 !== undefined ? this.x - (side < 0 ? p.wx1 : p.wx2) : 0;
@@ -334,9 +335,12 @@ export class Body {
     return x < hw || x > this.world.w - hw ? (side < 0 ? edge + off : edge - off) : x;
   }
 
+  // An edge she could take hold of from the floor (she is big, or it is low): hanging there would be standing with both arms up. No climb, no hang.
+  low(p) { return !!p && p.y > this.world.h - this.hangReach * 1.15; }
+
   // Lower herself over the front of the platform she stands on and hang from its edge.
   hangHere() {
-    if (this.state !== 'ground' || this.platform === FLOOR) return false;
+    if (this.state !== 'ground' || this.platform === FLOOR || this.low(this.plat(this.platform))) return false;
     this.state = 'hang'; this.walkDir = 0; this.walkTarget = null; this.vx = this.vy = 0; this.hangSide = 0;
     const p = this.plat(this.platform);
     const ny = p.y + this.hangReach;
@@ -418,7 +422,7 @@ export class Body {
 
   // Climb a screen side (-1 left, 1 right) from the floor up to the bar's lower edge.
   climbScreenSide(side) {
-    if (this.state !== 'ground' || !this.plats.has(BAR)) return false;
+    if (this.state !== 'ground' || !this.plats.has(BAR) || this.low(this.plats.get(BAR))) return false;
     const off = this.halfWidth * 0.55, x = side < 0 ? off : this.world.w - off;
     return this.startClimb({ x, side: -side, top: BAR, bottom: this.world.h, screen: true, edge: side < 0 ? 0 : this.world.w }, -1);
   }
@@ -576,7 +580,7 @@ export class Body {
         const p = this.plat(this.platform);
         // (braced at a window's corner she is beside it, not under it: that is fine)
         const tol = this.footTol + (this.hangSide ? this.halfWidth * 1.5 : 0);
-        if (!p || this.x < p.x1 - tol || this.x > p.x2 + tol) { this.letGo(); return; }
+        if (!p || this.low(p) || this.x < p.x1 - tol || this.x > p.x2 + tol) { this.letGo(); return; }        // (low: she grew, or the window came down)
         if (this.hangSide && p.wx1 !== undefined) this.x = (this.hangSide < 0 ? p.wx1 : p.wx2) + (this.hangOff ?? 0);   // rides the corner
         this.y = p.y + this.hangReach;
         return;
@@ -695,7 +699,8 @@ export class Body {
     if (!pose) {
       const nx = w.screen || w.face ? this.x : side < 0 ? Math.max(p.x1 + this.halfWidth * 0.6, this.x) : Math.min(p.x2 - this.halfWidth * 0.6, this.x);
       if (!side) { this.lag[0] += this.x - nx; this.lagTau = 0.3; this.x = nx; }
-      return this.hangFrom(p, 'hanging', side);
+      if (!this.hangFrom(p, 'hanging', side)) this.letGo();
+      return;
     }
     this.hangSide = side; this.state = 'hang';
     this.startPull(side ? 'side' : 'front');

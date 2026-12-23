@@ -76,10 +76,9 @@ export function startLife(c) {
       while (plan && i < plan.steps.length) {
         const s = plan.steps[i], n = i++;
         let no = !chat.allowed(s.do) ? 'switched off' : chat.cannot(s.do, s.options);          // (then she lets it be: no other big move just to move)
-        // no steps to nowhere; a gesture or something cute only with a line or a feeling to go with it; one big move in a plan
-        if (!no && s.do === 'stroll') no = 'a walk to nowhere';
-        if (!no && ['gesture', 'emote'].includes(s.do) && !plan.say && ['neutral', 'relaxed', undefined, null].includes(plan.mood)) no = 'no reason for it';
-        if (!no && BIG.includes(s.do) && s.do !== 'visit') { if (plan.big) no = 'one big move is enough'; else plan.big = true; }
+        // a step needs a reason of this moment, one you can say in a sentence (wants.js); a mood is none
+        const why = plan.why || c.reason?.(s.do, { says: !!plan.say && n >= plan.say_at }) || '';
+        if (!no && !why) no = 'no reason for it';
         if (n >= plan.steps.length - 1) ask();
         if (no) { c.log('life', { skipped: s.do, why: no }); continue; }
         face();
@@ -87,9 +86,9 @@ export function startLife(c) {
           if (c.settings().interact.random_messages !== false && !c.focus()) act.do('say', { text: plan.say.en || plan.say.ja, ja: plan.say.ja, how: plan.say.how }, 'life');
           plan.say = null;
         }
-        c.log('life', { step: s.do, n: n + 1, of: plan.steps.length });
+        c.log('life', { step: s.do, n: n + 1, of: plan.steps.length, why });
         glances(s);
-        if (s.do !== 'look') return { what: s.do, options: s.options, why: plan.mood || '' };
+        if (s.do !== 'look') return { what: s.do, options: s.options, why };
         act.do('look', { at: s.options.at === 'active' && !c.brain().surface('active') ? 'you' : s.options.at, seconds: 4 }, 'life');
         return { what: 'stand', options: { seconds: 4 }, why: 'she looks at something' };
       }
@@ -103,7 +102,7 @@ export function startLife(c) {
       if (away || c.brain().asleep || c.brain().focus) return;
       const a = m.answer === 'greet' ? null : m.answer, more = { visit: { seconds: 40 }, gesture: { clip: 'Yawn (Mixamo)' } }[a] || {};       // (you are back: wants.js greets; late or early: a yawn)
       if (a && last[last.length - 1] !== a && c.brain().requested?.what !== a && !(a === 'dance' && c.brain().music) && chat.allowed(a) && !chat.cannot(a)) {
-        plan = { mood: a === 'gesture' ? 'relaxed' : 'happy', say: null, steps: [{ do: a, options: more }] }; i = 0; next = null; c.log('life', { answer: a }); letGo(); if (m.ask) ask(a);
+        plan = { mood: a === 'gesture' ? 'relaxed' : 'happy', say: null, why: m.why || 'something has just happened', steps: [{ do: a, options: more }] }; i = 0; next = null; c.log('life', { answer: a, why: m.why }); letGo(); if (m.ask) ask(a);
       } else { if (a === 'dance' && c.brain().music) letGo(); if (m.ask) ask('look'); }        // (the music itself makes her dance)
       return;
     }

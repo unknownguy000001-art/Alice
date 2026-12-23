@@ -107,17 +107,18 @@ export function startChat(c) {
       case 'climbdown': return up || ['hang', 'climb'].includes(b.state) || br.climbTargets().some((t) => t.p) ? null : 'you are down already';
       case 'hang': {
         const p = at(o.to);
-        if (p?.ledge) return b.platform === p.id ? 'you hang there already' : null;
-        if (up && (!p || p.id === b.platform)) return null;
-        return br.platforms().some((q) => (!p || q.id === p.id) && !q.floor && !q.underBar && b.fits(q, 'stand') && q.x2 - q.x1 > b.H * 0.5 && q.y + b.hangReach < b.world.h) ? null : 'there is no window to hang from';
+        if (p?.ledge) return b.platform === p.id ? 'you hang there already' : b.low(p) ? 'you reach it from the floor' : null;
+        if (up && (!p || p.id === b.platform) && !b.low(on)) return null;
+        return br.platforms().some((q) => (!p || q.id === p.id) && !q.floor && !q.underBar && b.fits(q, 'stand') && q.x2 - q.x1 > b.H * 0.5 && !b.low(q)) ? null : 'there is no window to hang from';
       }
       case 'visit': return br.activePlatform() ? null : 'the window they use has no free top edge';
       case 'go_to': {
         if (!o.surface) return null;
         if (o.surface === 'left' || o.surface === 'right') return b.room(o.surface === 'left' ? -1 : 1) > b.H * 0.1 ? null : 'you are there already';
         const p = at(o.surface);
-        return !p ? (o.surface === 'active' ? 'the window they use has no free top edge' : 'there is no such place now') : p.id === b.platform ? 'you are there already' : null;
+        return !p ? (o.surface === 'active' ? 'the window they use has no free top edge' : 'there is no such place now') : p.id === b.platform ? 'you are there already' : p.ledge && b.low(p) ? 'you reach it from the floor' : null;
       }
+      case 'fly': return at(o.to)?.ledge && b.low(at(o.to)) ? 'you reach it from the floor' : null;
       default: return null;
     }
   }

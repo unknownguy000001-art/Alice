@@ -261,7 +261,7 @@ export function start(G) {
       if (!(yield* come(b, walkIn()))) return;
       st.lamp = true; st.wrote = performance.now(); enter('desk'); go('deep', 0.58, 0.5); go('up', 0.27, 1.3, 0.1); yield 350;
       yield* b.walkTo(px(F.DESK.x)); if (G.body.state !== 'ground') return;
-      yield 350; yield* sit(b, 0.58, 0.29); layAt(EDGE, true);
+      yield 350; yield* sit(b, 0.58, 0.29); layAt(0.3, true);           // (deep: her skirt hangs down behind the desk, not out over its top)
       if (!pen) { pen = F.pen(); pen.group.traverse((m) => { if (m.isMesh) m.material.uniforms.slant.value = 0; }); scene.add(pen.group); }
       const end = performance.now() + b.stay(45, 90); st.arms = { how: 'write', line: 0, at: 0, still: false }; pen.group.visible = true;
       while (performance.now() < end) {
@@ -367,7 +367,7 @@ export function start(G) {
       if (st.made && key !== st.made && now >= st.wantAt && st.seen) { make(); }
       if (steps) make(); else if (now >= st.tick || st.near !== null || st.hideAt) { st.tick = now + 400; seen(now); if (st.seen) { const w = `${G.world.w} ${G.world.h} ${G.S.corner?.side}`; if (w !== st.at) { st.at = w; place(); } } }
       moves(dt); if (corner.using || st.cover > 0) showCover();
-      if (corner.using && G.body.state !== 'ground') corner.drop();
+      if (corner.using && G.body.state !== 'ground') { if (G.brain.task) G.brain.abort('taken out of her corner'); if (corner.using) corner.drop(); }
     },
     after(dt, now) { if (!corner.using) { head = 0; return; } arms(dt, now); held(); },
     busy: () => Object.keys(st.moves).length > 0 || st.near !== null || !!steps || !!st.arms || head > 0.02 || !!st.yawn || !!st.nod,
