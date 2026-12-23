@@ -236,7 +236,7 @@ def talking(sp):
     check('you wrote something new meanwhile: the old order is not done', not r.did and r.said == [('she', 'ok')])
     s = Script(providers.Problem('later', 'http-503', 0.5)); r = Run(sp, s, name='g.json')
     r.talk.say('x')
-    check('a hiccup: one more try, both counted', len(s.bodies) == 2 == r.budget.view('fake')['requests'] and r.slept == [0.5] and r.said == [('note', 'later')] and not r.talk.turns)
+    check('a hiccup: one more try, both counted', len(s.bodies) == 2 == r.budget.view('fake')['requests'] and r.slept == [0.5] and [x[0] for x in r.said] == ['she'] and not r.talk.turns)
     s = Script(providers.Problem('slow', 'timeout', unknown=True)); r = Run(sp, s, name='h.json')
     r.talk.say('x')
     full = r.budget.seen['fake']['neurons']
@@ -679,12 +679,12 @@ def https(sp):
     for name, answers, tries, want in (
             ("today's free amount is used up (3036)", [(429, err(3036))], 1, None), ('the same as 4006', [(429, err(4006))], 1, None),
             ('... and it goes on after that', [(200, srv.words('Hello'))], 1, 'Hello'),
-            ('full (3040), then fine', [(429, err(3040)), (200, srv.words('Hello'))], 2, 'Hello'), ('503 twice', [(503, b'x'), (503, b'x')], 2, '503'),
+            ('full (3040), then fine', [(429, err(3040)), (200, srv.words('Hello'))], 2, 'Hello'), ('503 twice', [(503, b'x'), (503, b'x')], 2, None),
             ('wrong key', [(401, err(10000))], 1, 'does not accept the keys'), ('wrong account', [(404, err(7003))], 1, 'does not accept the keys'),
             ('the model costs money now (5035)', [(403, err(5035))], 1, 'paid plan'), ('the model is gone', [(410, err(5028))], 1, 'any more'),
-            ('too many at once', [(429, {'error': {'message': KEY, 'code': None}})], 1, '429'), ('a redirect is not followed', [(307, b'', 'redirect')], 1, '307'),
-            ('no JSON', [(200, b'<html>')], 1, 'makes no sense'), ('JSON of another shape', [(200, {'choices': [{'message': 7}]})], 1, 'makes no sense'), ('no choices', [(200, {'choices': []})], 1, 'makes no sense'),
-            ('an answer that breaks off', [(200, srv.words('Hello'), 'half')], 1, 'broke off'), ('no answer', [(200, b'', 'slow')], 1, ''), ('an answer that drips in', [(200, srv.words('Hello'), 'drip')], 1, ''),
+            ('too many at once', [(429, {'error': {'message': KEY, 'code': None}})], 1, None), ('a redirect is not followed', [(307, b'', 'redirect')], 1, None),
+            ('no JSON', [(200, b'<html>')], 1, None), ('JSON of another shape', [(200, {'choices': [{'message': 7}]})], 1, None), ('no choices', [(200, {'choices': []})], 1, None),
+            ('an answer that breaks off', [(200, srv.words('Hello'), 'half')], 1, None), ('no answer', [(200, b'', 'slow')], 1, ''), ('an answer that drips in', [(200, srv.words('Hello'), 'drip')], 1, ''),
             ('empty', [(200, srv.words(''))], 1, 'nothing to say'), ('no token numbers in it', [(200, {k: v for k, v in srv.words('Hello').items() if k != 'usage'})], 1, 'Hello'),
             ('marks of the model left in it', [(200, srv.words('<|channel>thought\nhm<channel|>Hello<|tool_call>call:act{}'))], 1, 'Hello')):
         plan[:] = answers; n, before, t = len(seen), view()['requests'], time.time()
@@ -697,7 +697,7 @@ def https(sp):
     srv.stop()
     c.line.get()[0].close()                      # (the one that is still open)
     r.talk.say('x')
-    check('offline', 'can not be reached' in r.said[-1][1], r.said[-1][1])
+    check('offline: she makes a small sound, no error on the screen', r.said[-1][0] == 'she', r.said[-1])
     txt = json.dumps([r.said, r.log, r.talk.report]) + ''.join(open(os.path.join(TMP, f)).read() for f in os.listdir(TMP) if f.endswith('.json'))
     check('the token, the account id, the address and the text of errors are in no message, log line or count', not any(x in txt for x in (KEY, ID, MARK, '/accounts/', 'api.cloudflare.com', 'Bearer')), f'{len(txt)} characters searched')
     src = open(providers.__file__).read()

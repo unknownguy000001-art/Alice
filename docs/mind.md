@@ -107,7 +107,8 @@ A tag for her body, then one or two lines; each has the Japanese she speaks, the
 - The only limit: 9,500 neurons in a UTC day (`budget.py`). One file, `~/.local/state/alice/mind-requests.json`, counts every request before it
   is sent, retries and failed ones too. Her plans and first words stop at 8,000 and get that evenly over the day (600 at midnight UTC, all from 23:00);
   the last 1,500 are only for answering you. Together ~320 plans, or ~350 messages.
-- Nothing left: her body lives on, your message gets a small move and a small sound of ours, and she says nothing about it. The chat box shows 0 left.
+- Nothing left, no internet or Cloudflare ill: her body lives on, your message gets a small move and a small sound of ours, no error on the screen (it is in the log).
+  Only what you can mend (the keys, the plan) is said in the chat box. It shows 0 left.
 - "Left today" is **our estimate** from the tokens in each answer; without one, the most it can have cost. Cloudflare's own
   number is on its dashboard; other programs on the same account are not in ours.
 - 8 s to connect. After 1.5 s without a line she thinks visibly (looks up, hand at her chin, "んー…"); after 7 s she says a ready line ("...Say that again?") and the late
