@@ -32,27 +32,6 @@ SCOPES = ('soft', 'whisper', 'slow', 'fast', 'emphasis')
 SOUND = re.compile(r'pause|hesitation|inhal|exhal|breath\b|breath |sigh|gasp|giggle|chuckle|laugh(?!ing through)|hum\b|smack|yawn|sniff')      # (a sound, not a manner)
 
 
-# The same line, each voice in her own way: (a tag in it, what she does instead). Her words never change, only how they sound.
-WAYS = {
-    'pearl': (                                         # playful when she teases, fire when she is bossy, real laughs
-        (r'soft breathy (?:giggle|chuckle)', 'amused giggle'), (r'\[amused, (?:smiling|soft|breathy|quiet)\]', '[laughing]'),
-        (r'\[(?:calm, )?(?:playfully )?(?:commanding|scolding|stern|firm)(?:, (?:soft|quiet|calm|low|teasing|amused))?\]', '[firm, playful]'),
-        (r'\[(teasing|playful|coy|smug|proud|cheerful|playfully smug|pleased)(?:, (?:soft|quiet|breathy|low|calm|amused))?\]', r'[\1, mischievous]')),
-    'opal': (                                          # quicker, warmer, a smile in it, lighter pauses
-        (r'\[pause\]', '[brief pause]'), (r'\[long pause\]', '[pause]'), (r'\[(?:soft|faint|gentle|quiet) (?:breathy )?(?:sigh|exhale)\]', '[quick inhale]'),
-        (r'soft inhale', 'quick inhale'), (r'soft breathy (?:giggle|chuckle)', 'light breathy giggle'), (r'\[calm\b', '[warm'),
-        (r'\[(teasing|playful|coy|amused|gentle|warm|tender|sweet|fond|pleased|delighted|cheerful|proud|content)(?:, (?:soft|quiet|breathy|low|calm|hushed|amused))?\]', r'[\1, smiling]'),
-        (r', (?:quiet|breathy|low|hushed|calm)\]', ']'), (r'(?<=[\]>])……', ''), (r'……(?=.)', '、')),
-}
-PACE = {'opal': 0.94}                                  # (1: as long as the model thinks a line takes)
-
-
-def her_way(ja, voice):
-    for tag, instead in WAYS.get(voice, ()):
-        ja = re.sub(tag, instead, ja)
-    return ja
-
-
 def spoken(ja, how=''):
     """Her words as the model wants them. Tags inside them stay ("[gentle, relieved]おかえり。[soft inhale]今日もがんばったね。[pause]<soft>ほら、おいで。</soft>"):
     only what is broken is put right. Words without any get their manner in front: "[soft giggle] teasing, smug" -> "[soft giggle][teasing, smug]..." """
@@ -194,8 +173,7 @@ class Engine:
             more['ref_latents'] = self.known(voice)
         if not self.rt.is_meanflow:
             more.setdefault('num_steps', self.steps)
-        more.setdefault('duration_scale', PACE.get(voice, 1.0))
-        r = self.rt.synthesize(SamplingRequest(text=ja if raw else her_way(spoken(ja, how), voice), **more))
+        r = self.rt.synthesize(SamplingRequest(text=ja if raw else spoken(ja, how), **more))
         x = r.audio.detach().float().cpu(); self.length = x.shape[-1] / r.sample_rate
         if r.sample_rate != RATE:
             x = torchaudio.functional.resample(x, r.sample_rate, RATE)

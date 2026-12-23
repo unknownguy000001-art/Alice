@@ -19,7 +19,7 @@ GAP_S = 0.15                 # between two lines, and between the sentences of o
 STREAM_S = 0.05              # from "play" to what you hear (her stream is open); STREAM_NEW_S: it has to be opened first
 STREAM_NEW_S = 0.2
 NEEDS_MB = 3000              # memory that must be free before the voice process starts
-VERSION = 4                  # another number: every ready-made line is made again
+VERSION = 5                  # another number: every ready-made line is made again
 
 
 def ready_made():
@@ -52,13 +52,13 @@ def files(name):
     return {ja: (aloud, how, os.path.join(folder, hashlib.sha256(json.dumps([VERSION, aloud, how]).encode()).hexdigest()[:20] + '.wav')) for ja, (aloud, how) in ready_made().items()}
 
 
-NAMES = ('pearl', 'opal', 'rose')            # hers, all three designed here (tools/voice/voices.py)
+NAMES = ('opal', 'pearl', 'rose')            # hers, all three designed here (tools/voice/voices.py)
 SAMPLE = 'ねえ、見とれてるでしょ。認めちゃえば？'     # what she says when you give her another voice
 
 
 def voices():
     """[(name, title)] for the panel"""
-    return [(n, n.capitalize()) for n in NAMES if os.path.exists(os.path.join(HOME, 'voices', n + '.wav'))] or [('pearl', 'Pearl (not installed)')]
+    return [(n, n.capitalize()) for n in NAMES if os.path.exists(os.path.join(HOME, 'voices', n + '.wav'))] or [('opal', 'Opal (not installed)')]
 
 
 def free_mb():

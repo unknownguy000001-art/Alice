@@ -1,112 +1,4 @@
 {
- "pearl": {
-  "first": {
-   "text": "[playful, teasing, confident]ねえ、いつまで画面ばっかり見てるの？[soft breathy chuckle]わたしのほうが、ずっと面白いのに。[warm, gentle]ほら、こっち向いて。……うん、よくできました。",
-   "seed": 1002,
-   "voice_caption": "Young adult woman in her early twenties, mid pitch, light, airy resonance, soft, lightly breathy texture.",
-   "style_caption": "A confident, teasing, affectionate character performance in a natural anime style: lively intonation, clear articulation, relaxed pace, close to the microphone."
-  },
-  "teasing-3": {
-   "text": "[playful, mischievous]ふふん、[amused giggle]さては、見とれてたでしょ。[quick inhale]いいよ、もっと見て。",
-   "seed": 3,
-   "after": "first",
-   "ref": [
-    "first"
-   ],
-   "cfg_scale_speaker": 4.0
-  },
-  "teasing-1": {
-   "text": "[playful, mischievous]ふふん、[amused giggle]さては、見とれてたでしょ。[quick inhale]いいよ、もっと見て。",
-   "seed": 1,
-   "after": "first",
-   "ref": [
-    "first"
-   ],
-   "cfg_scale_speaker": 4.0
-  },
-  "laughing-7": {
-   "text": "[laughing]あははっ、[laughing through speech]なにそれ、変なの。[quick inhale]もう、お腹いたい。",
-   "seed": 7,
-   "after": "first",
-   "ref": [
-    "first"
-   ],
-   "cfg_scale_speaker": 4.0
-  },
-  "proud-7": {
-   "text": "[confident, cheerful]ね、すごいでしょ。[amused giggle]ほめてくれても、いいんだよ？",
-   "seed": 7,
-   "after": "first",
-   "ref": [
-    "first"
-   ],
-   "cfg_scale_speaker": 4.0
-  },
-  "bossy-1": {
-   "text": "[firm, playful]こら。[quick inhale]また夜ふかし？今すぐ、寝なさい。<soft>……見張ってるからね。</soft>",
-   "seed": 1,
-   "after": "first",
-   "ref": [
-    "first"
-   ],
-   "cfg_scale_speaker": 4.0
-  },
-  "sweet-7": {
-   "text": "[affectionate, smiling]おかえり。[quick inhale]もう、待ってたんだから。[soft breathy giggle]",
-   "seed": 7,
-   "after": "first",
-   "ref": [
-    "first"
-   ],
-   "cfg_scale_speaker": 4.0
-  },
-  "lively": {
-   "join": [
-    "teasing-3",
-    "teasing-1",
-    "laughing-7",
-    "proud-7",
-    "bossy-1",
-    "sweet-7"
-   ],
-   "air": true
-  },
-  "proud": {
-   "text": "[confident, cheerful]ね、すごいでしょ。[amused giggle]ほめてくれても、いいんだよ？",
-   "seed": 40,
-   "ref": [
-    "lively"
-   ]
-  },
-  "laughing": {
-   "text": "[laughing]あははっ、[laughing through speech]なにそれ、変なの。[quick inhale]もう、お腹いたい。",
-   "seed": 40,
-   "ref": [
-    "lively"
-   ]
-  },
-  "bossy": {
-   "text": "[firm, playful]こら。[quick inhale]また夜ふかし？今すぐ、寝なさい。<soft>……見張ってるからね。</soft>",
-   "seed": 42,
-   "ref": [
-    "lively"
-   ]
-  },
-  "first-clear": {
-   "join": [
-    "first"
-   ],
-   "air": true
-  },
-  "voice": {
-   "join": [
-    "first-clear",
-    "proud",
-    "laughing",
-    "bossy"
-   ]
-  }
- },
  "opal": {
   "first": {
    "text": "[hesitant, shy]あの……[soft inhale]これ、受け取ってもらえますか。",
@@ -122,91 +14,38 @@
    "seed": 0,
    "after": "first"
   },
-  "firm": {
+  "bossy": {
    "text": "[calm, playfully scolding]はい、そこまで。[soft inhale]ちゃんと休んで。[pause]<soft>……うん、いい子。</soft>",
    "seed": 2,
    "after": "first"
   },
-  "greet-1": {
-   "text": "[warm, smiling, low]あ、おかえり。[quick inhale]ね、今日はどうだった？",
-   "seed": 1,
-   "ref": [
-    "gentle",
-    "teasing",
-    "firm"
-   ],
-   "duration_scale": 0.92
+  "sulky": {
+   "text": "[sulky, quiet]べつに、怒ってないし。[soft exhale]<soft>……ちょっとだけ、さみしかっただけ。</soft>",
+   "seed": 4,
+   "after": "first"
   },
-  "laughing-0": {
-   "text": "[amused, smiling]ふふっ、[breathy chuckle]だって、その顔。",
-   "seed": 0,
-   "ref": [
-    "gentle",
-    "teasing",
-    "firm"
-   ],
-   "duration_scale": 0.92
-  },
-  "sweet-1": {
-   "text": "[warm, smiling, low]うん、えらい。[quick inhale]よく、がんばりました。",
-   "seed": 1,
-   "ref": [
-    "gentle",
-    "teasing",
-    "firm"
-   ],
-   "duration_scale": 0.92
-  },
-  "greet-3": {
-   "text": "[warm, smiling, low]あ、おかえり。[quick inhale]ね、今日はどうだった？",
-   "seed": 3,
-   "ref": [
-    "gentle",
-    "teasing",
-    "firm"
-   ],
-   "duration_scale": 0.92
-  },
-  "bossy-5": {
-   "text": "[playfully scolding, low]はい、休憩。[quick inhale]こっち来て、ほら。",
-   "seed": 5,
-   "ref": [
-    "gentle",
-    "teasing",
-    "firm"
-   ],
-   "duration_scale": 0.92
-  },
-  "sweet-3": {
-   "text": "[warm, smiling, low]うん、えらい。[quick inhale]よく、がんばりました。",
-   "seed": 3,
-   "ref": [
-    "gentle",
-    "teasing",
-    "firm"
-   ],
-   "duration_scale": 0.92
-  },
-  "greet-0": {
-   "text": "[warm, smiling]あ、おかえり。[quick inhale]ね、今日はどうだった？",
-   "seed": 0,
-   "ref": [
-    "gentle",
-    "teasing",
-    "firm"
-   ],
-   "duration_scale": 0.92
+  "sleepy": {
+   "text": "[sleepy, breathy]ん……[soft breathy sigh]もう、こんな時間。[soft inhale]<soft>そろそろ、寝よっか。</soft>",
+   "seed": 2,
+   "after": "first"
   },
   "voice": {
    "join": [
-    "greet-1",
-    "laughing-0",
-    "sweet-1",
-    "greet-3",
-    "bossy-5",
-    "sweet-3",
-    "greet-0"
+    "first",
+    "gentle",
+    "teasing",
+    "bossy",
+    "sulky",
+    "sleepy"
    ]
+  }
+ },
+ "pearl": {
+  "voice": {
+   "text": "[playful, teasing, confident]ねえ、いつまで画面ばっかり見てるの？[soft breathy chuckle]わたしのほうが、ずっと面白いのに。[warm, gentle]ほら、こっち向いて。……うん、よくできました。",
+   "seed": 1002,
+   "voice_caption": "Young adult woman in her early twenties, mid pitch, light, airy resonance, soft, lightly breathy texture.",
+   "style_caption": "A confident, teasing, affectionate character performance in a natural anime style: lively intonation, clear articulation, relaxed pace, close to the microphone."
   }
  },
  "rose": {
@@ -214,49 +53,38 @@
    "text": "[soft breathy giggle]もう、そんなこと言って。<whisper>ここだけの話だよ。</whisper>",
    "seed": 5
   },
-  "second": {
-   "text": "[soft breathy giggle]もう、そんなこと言って。<whisper>ここだけの話だよ。</whisper>",
-   "seed": 10
-  },
-  "laughing": {
-   "text": "[amused, breathy]ふふっ、[soft breathy giggle]だって、その顔。[soft inhale]<soft>ずるいよ、もう。</soft>",
-   "seed": 2,
-   "after": "second",
-   "ref": [
-    "first",
-    "second"
-   ]
+  "teasing": {
+   "text": "[teasing, amused]ふふ、[soft breathy giggle]もう、なにそれ。[soft inhale]<soft>変なの。</soft>",
+   "seed": 4,
+   "after": "first"
   },
   "bossy": {
-   "text": "[playfully scolding]はい、そこまで。[soft inhale]ちゃんと休んで。<soft>……うん、えらい。</soft>",
-   "seed": 0,
+   "text": "[calm, playfully scolding]はい、そこまで。[soft inhale]ちゃんと休んで。[pause]<soft>……うん、いい子。</soft>",
+   "seed": 3,
    "after": "first"
   },
   "sulky": {
-   "text": "[sulky, breathy]べつに、怒ってないし。[soft exhale]<soft>……ちょっとだけ、さみしかっただけ。</soft>",
-   "seed": 2,
-   "after": "second",
-   "ref": [
-    "first",
-    "second"
-   ]
+   "text": "[sulky, quiet]べつに、怒ってないし。[soft exhale]<soft>……ちょっとだけ、さみしかっただけ。</soft>",
+   "seed": 5,
+   "after": "first"
+  },
+  "gentle": {
+   "text": "[gentle, breathy]ねえ、[soft inhale]今日はどんな一日だった？[pause]<soft>……うん、聞かせて。</soft>",
+   "seed": 3,
+   "after": "first"
   },
   "sleepy": {
    "text": "[sleepy, breathy]ん……[soft breathy sigh]もう、こんな時間。[soft inhale]<soft>そろそろ、寝よっか。</soft>",
-   "seed": 5,
-   "after": "first",
-   "ref": [
-    "first",
-    "second"
-   ]
+   "seed": 0,
+   "after": "first"
   },
   "voice": {
    "join": [
     "first",
-    "second",
-    "laughing",
+    "teasing",
     "bossy",
     "sulky",
+    "gentle",
     "sleepy"
    ]
   }

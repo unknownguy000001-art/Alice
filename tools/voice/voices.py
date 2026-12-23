@@ -1,4 +1,4 @@
-"""Her three voices, Pearl, Opal and Rose: designed here (never a real person or character). Each is about 30 s in several moods, kept as one
+"""Her three voices, Opal, Pearl and Rose: designed here (never a real person or character). Each is about 30 s in several moods, kept as one
 clip that every line is spoken after. voices.json is their recipe: what is said, with which seed, after which other clip (docs/voice.md).
 
     .venv/bin/python voices.py clips [FOLDER]      the clips that are missing, made after the recipe (a fresh checkout: setup.sh)
@@ -80,24 +80,8 @@ def level(x, db=-20):
     return x * (10 ** (db / 20) / np.sqrt(np.mean(talk ** 2)))
 
 
-def air(x):
-    """A clip whose sound ends at 11 kHz makes every line after it dull, because the model copies the recording too. So the part above its end is filled from the
-    octave below, and the consonants come up a little. Only the model ever hears this: what she says comes out clean"""
-    N, H = 2048, 512; win = np.hanning(N + 1)[:-1]; hz = np.fft.rfftfreq(N, 1 / RATE); rng = np.random.default_rng(1)
-    x = np.pad(x, (N, N)); S = np.fft.rfft(np.lib.stride_tricks.sliding_window_view(x, N)[::H] * win, axis=1)
-    m = 20 * np.log10(np.sqrt((np.abs(S) ** 2).mean(0)) + 1e-9); mid = m[(hz > 6000) & (hz < 9000)].mean()
-    cut = hz[np.where((m > mid - 25) & (hz < 16000))[0].max()]; c = int(np.searchsorted(hz, cut - 300)); w = len(hz) - c
-    S *= 10 ** (5 * np.clip((hz - 4500) / 2500, 0, 1) / 20)
-    up = np.concatenate([np.abs(S[:, c - 160:c])] * (w // 160 + 1), 1)[:, :w] * 10 ** (-(1 + 5 * np.arange(w) / w * (24000 - cut) / 6000) / 20)
-    fade = np.minimum(1, np.arange(w) / 12); S[:, c:] = S[:, c:] * (1 - fade) + up * fade * np.exp(2j * np.pi * rng.random((len(S), w)))
-    y = np.zeros(len(x) + N); s = np.zeros(len(x) + N)
-    for i, q in enumerate(np.fft.irfft(S, N, axis=1) * win):
-        y[i * H:i * H + N] += q; s[i * H:i * H + N] += win ** 2
-    return (y / np.maximum(s, 0.1))[N:len(x) - N].astype(np.float32)
-
-
 def clips(folder=os.path.join(HERE, 'voices')):
-    """voices.json, step by step: {text, seed, ref: [steps], after: the step it goes on from, ...}, or {join: [steps], air} one after the other, equally loud"""
+    """voices.json, step by step: {text, seed, ref: [steps], after: the step it goes on from, ...}, or {join: [steps]}: one after the other, equally loud"""
     with open(os.path.join(HERE, 'voices.json')) as f:
         todo = {n: steps for n, steps in json.load(f).items() if not os.path.exists(os.path.join(folder, n + '.wav'))}
     if not todo:
@@ -109,7 +93,7 @@ def clips(folder=os.path.join(HERE, 'voices')):
         for step, k in steps.items():
             k = dict(k)
             if 'join' in k:
-                parts = [y for j in k['join'] for y in (level(air(read(at(j))) if k.get('air') else read(at(j))), np.zeros(int(0.3 * RATE), np.float32))]
+                parts = [y for j in k['join'] for y in (level(read(at(j))), np.zeros(int(0.35 * RATE), np.float32))]
                 x = np.concatenate(parts); x = x / max(1, np.abs(x).max() / 0.98)
             else:
                 if 'ref' in k:
@@ -121,7 +105,7 @@ def clips(folder=os.path.join(HERE, 'voices')):
         os.replace(at('voice'), os.path.join(folder, name + '.wav')); print(name, 'is here', flush=True)
 
 
-def lines(name='pearl', takes=3, most=9999):
+def lines(name='opal', takes=3, most=9999):
     """the ready-made lines, by this voice, chosen from several takes; app/alice/parts/voice.py knows them and where each belongs"""
     ask = "import json; from alice.parts import voice; print(json.dumps([v for v in voice.files(%r).values()]))" % name
     todo = json.loads(subprocess.run(['python3', '-c', ask], cwd=os.path.join(HERE, '..', '..', 'app'), capture_output=True, text=True, check=True).stdout)

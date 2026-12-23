@@ -51,19 +51,18 @@ she opens. Sent once with the start: `[[t, 'aa', 0.8], ...]`, `''` closes. `part
 
 ## Her voices
 
-Pearl (the user's favourite), Opal and Rose: designed here, never a real person or character. Each is one clip of about 30 s in several moods
+Opal (she speaks with it unless you choose another), Pearl and Rose: designed here, never a real person or character. Each is one clip
 (`tools/voice/voices/`), and every line is spoken after it. `tools/voice/voices.json` is their recipe; `voices.py clips` builds what is missing.
-`WAYS` in `voice.py`: the same line, each in her own way (Pearl: playful, fire, real laughs; Opal: quicker, a smile, lighter pauses).
+Opal and Rose: one shy line and one giggle, each continued in five moods to 36 s; Pearl: one clip of 11 s.
 
-**What decides how she sounds** (measured 2026-12-23 over about 500 takes):
+**The user chose these versions by ear (2026-12-23).** The same day all three were rebuilt after measurements (livelier takes, one timbre, more treble) and tags
+swapped per voice; every number was better, and all three sounded worse. So:
 
-- **The clip is copied whole:** the voice, the manner and the recording. A calm clip gives calm lines whatever the tags say; takes that go on from another one
-  (`continuation`) are twice as lively as takes that only have it as a reference.
-- **Its parts must be one voice.** Rose's first clip joined moods that were almost three voices (likeness 0.77 between them; two takes of one line: 0.94),
-  and her sharpness jumped by 21 dB from line to line. Now all parts are at 0.89 or more, and it is 4 dB.
-- **A dull clip makes dull lines for ever.** Pearl's own clip has nothing above 11 kHz. `air()` in `voices.py` fills it, for the model only.
-- **Who she is stays in the clip:** Pearl's old clip is still a third of her new one; without it her shy line was 0.87 like her, with it 0.91.
-- **Not** the size of the model (FP32, half precision and INT8 come out alike) and **no judge of "naturalness"**: UTMOS22 calls the samples the user loves the worst.
+- **Numbers may throw a take out (wrong words, too young), never choose a voice.** UTMOS22 calls the samples the user loves the worst; likeness, pitch movement
+  and brightness didn't predict the user's ear either. A new version of a voice goes on a page, before and after, and the user decides.
+- The clip is copied whole: the voice, the manner and the recording.
+- FP32, half precision and INT8 come out alike.
+- No limiter, no trimmed breaths: `tidy()` is one plain gain.
 
 ## The model, and what it costs (RTX 3050 Laptop, 5 s of sound, measured 2026-12-23)
 
