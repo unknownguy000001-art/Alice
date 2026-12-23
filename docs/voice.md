@@ -2,8 +2,7 @@
 
 She speaks Japanese; the subtitle is English. Irodori-TTS v5 Small (MIT) makes the sound on the NVIDIA card, in a process of its own.
 Everything heavy is git-ignored under `tools/voice/` (`.venv`, `src`, `weights`, `voices`, `work`). Install: `tools/voice/setup.sh`
-(packages, the model as INT8, her voices; about 2.5 GB). `setup.sh judge` adds what compares takes: a speech-to-text and a judge
-of likeness. Both stop on a phone hotspot before any download (`ANYWAY=1` goes on).
+(packages, the model as INT8, her voices; about 2.5 GB). It stops on a phone hotspot before any download (`ANYWAY=1` goes on).
 
 ## How a line is written (this decides whether she sounds real)
 
@@ -55,11 +54,9 @@ Opal (she speaks with it unless you choose another), Pearl and Rose: designed he
 (`tools/voice/voices/`), and every line is spoken after it. `tools/voice/voices.json` is their recipe; `voices.py clips` builds what is missing.
 Opal and Rose: one shy line and one giggle, each continued in five moods to 36 s; Pearl: one clip of 11 s.
 
-**The user chose these versions by ear (2026-12-23).** The same day all three were rebuilt after measurements (livelier takes, one timbre, more treble) and tags
-swapped per voice; every number was better, and all three sounded worse. So:
+**The user chose these versions by ear (2026-12-23).** A livelier rebuild of all three sounded worse to them. So:
 
-- **Numbers may throw a take out (wrong words, too young), never choose a voice.** UTMOS22 calls the samples the user loves the worst; likeness, pitch movement
-  and brightness didn't predict the user's ear either. A new version of a voice goes on a page, before and after, and the user decides.
+- A new version of a voice goes on a page, before and after, and the user decides.
 - The clip is copied whole: the voice, the manner and the recording.
 - FP32, half precision and INT8 come out alike.
 - No limiter, no trimmed breaths: `tidy()` is one plain gain.
@@ -68,11 +65,11 @@ swapped per voice; every number was better, and all three sounded worse. So:
 
 | | time | memory on the card |
 |---|---|---|
-| full model, 40 steps, clear decoder (ready-made lines, several takes) | 8.5 s | 5.2 GB |
+| full model, 40 steps, clear decoder (ready-made lines) | 8.5 s | 5.2 GB |
 | full model, 40 steps, fast decoder | 4.5 s | 3.4 GB |
 | full model, 16 steps, fast decoder (what she says live) | 2.0 s, 1.6 s for a 3 s line | 3.4 GB |
 | the INT8 file run as it is | 16 s | 1.7 GB |
 | MF (4 steps) | 0.3-0.5 s | 3.3 GB |
 
 The full model comes as the INT8 file (1.4 GB to download) and is turned back into half precision while it loads: only then PyTorch can replay its
-graphs on the card. `voices.py lines` makes every ready-made line, 3 takes each, and keeps the best; without it she makes them herself while idle.
+graphs on the card. `voices.py lines` makes every ready-made line; without it she makes them herself while idle.

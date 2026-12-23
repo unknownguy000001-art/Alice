@@ -47,7 +47,7 @@ def ready_made():
 
 
 def files(name):
-    """{ja: (aloud, how, the file of its sound)} for this voice (tools/voice/voices.py makes the same files, choosing from several takes)"""
+    """{ja: (aloud, how, the file of its sound)} for this voice (tools/voice/voices.py makes the same files)"""
     folder = os.path.join(cfg.DATA_DIR, 'voice', name)
     return {ja: (aloud, how, os.path.join(folder, hashlib.sha256(json.dumps([VERSION, aloud, how]).encode()).hexdigest()[:20] + '.wav')) for ja, (aloud, how) in ready_made().items()}
 

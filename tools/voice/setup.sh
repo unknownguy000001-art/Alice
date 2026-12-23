@@ -3,12 +3,11 @@
 # git and an NVIDIA card with 6 GB. Safe to run again. docs/voice.md says how it works. On a phone hotspot it stops before any download.
 #   setup.sh          what she needs to speak: the INT8 model (1.4 GB), a fast decoder (0.15 GB) for what she says live and a clearer one (0.4 GB)
 #                     for lines made ahead of time, the packages; then her voices, designed here once from the descriptions in voices.py
-#   setup.sh judge    also what chooses the best of several takes: a speech-to-text (1 GB) and a judge of likeness (0.4 GB)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 IRODORI=149d17f3a45d6c81c132c79c5f17d7bd4780af2b
 for t in uv git; do command -v "$t" >/dev/null || { echo "missing: $t" >&2; exit 1; }; done
-step=weights/.complete${1:+-$1}
+step=weights/.complete
 if [[ ! -e $step && -z ${ANYWAY:-} ]] && nmcli -t -f GENERAL.METERED dev show 2>/dev/null | grep -q ':yes'; then
   echo "this is a phone hotspot or another metered connection, and there are gigabytes to download: run it again on Wi-Fi, or with ANYWAY=1" >&2; exit 4
 fi
@@ -34,10 +33,6 @@ get() { [[ -e "weights/$1/.done-$3" ]] || { uvx -q --from huggingface-hub==1.23.
 get int8 Aratako/Irodori-TTS-v5-Small-Quantized 2863dc44857293adfc90f3a54fb1480f38d6adea int8-weight-only/model.safetensors tokenizer/tokenizer.json tokenizer/tokenizer_config.json
 get codec-fast Aratako/Semantic-DACVAE-Japanese-32dim-Fast-Decoder 07a777cadedefe89c69a542abf3299b9f90e98c0 weights.pth
 get codec Aratako/Semantic-DACVAE-Japanese-32dim 2ad9673b0a5e8c81a387e50fe5a83b5d9af97444 weights.pth
-if [[ ${1:-} == judge ]]; then
-  get whisper openai/whisper-small 973afd24965f72e36ca33b3055d56a652f456b4d model.safetensors config.json generation_config.json merges.txt normalizer.json preprocessor_config.json special_tokens_map.json added_tokens.json tokenizer.json tokenizer_config.json vocab.json
-  get judge-voice microsoft/wavlm-base-plus-sv feb593a6c23c1cc3d9510425c29b0a14d2b07b1e pytorch_model.bin config.json preprocessor_config.json
-fi
 wait "$packages"
 touch "$step"
 .venv/bin/python -c 'import torch, transformers, pyopenjtalk; print("ready:", torch.__version__, torch.cuda.get_device_name(0) if torch.cuda.is_available() else "no NVIDIA card: subtitles only")'

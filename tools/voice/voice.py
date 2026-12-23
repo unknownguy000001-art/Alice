@@ -132,12 +132,6 @@ class Engine:
         inference_runtime.load_checkpoint = unpacked if precision == 'bf16' else load
         self.rt = InferenceRuntime.from_key(RuntimeKey(checkpoint=W(model, 'model.safetensors'), model_device='cuda', model_precision=precision,
                                                        codec_repo=W(codec, 'weights.pth'), codec_device='cuda', codec_precision=codec_precision))
-        decode = self.rt._decode
-
-        def remember(plan, latents):
-            self.last = latents                            # (voices.py: the best take once more, through the clear decoder)
-            return decode(plan, latents)
-        self.rt._decode = remember
         import gc
         gc.collect(); torch.cuda.empty_cache(); torch.cuda.reset_peak_memory_stats()     # (loading takes 1.7 GB more than speaking: give it back)
 
@@ -174,7 +168,7 @@ class Engine:
         if not self.rt.is_meanflow:
             more.setdefault('num_steps', self.steps)
         r = self.rt.synthesize(SamplingRequest(text=ja if raw else spoken(ja, how), **more))
-        x = r.audio.detach().float().cpu(); self.length = x.shape[-1] / r.sample_rate
+        x = r.audio.detach().float().cpu()
         if r.sample_rate != RATE:
             x = torchaudio.functional.resample(x, r.sample_rate, RATE)
         return tidy(x.reshape(-1).numpy().astype(np.float32))

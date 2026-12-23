@@ -26,8 +26,7 @@ chosen by the user by ear: don't rebuild them (`docs/voice.md`). Films: `~/.loca
 
 ## What is broken or weak
 
-- Point 4 above. Live lines start 1.6-2.6 s late; no ready-made line exists for the three voices yet (she makes them herself while idle, or `voices.py lines opal`),
-  and none is checked for a too young sound yet.
+- Point 4 above. Live lines start 1.6-2.6 s late; no ready-made line exists for the three voices yet (she makes them herself while idle, or `voices.py lines opal`).
 - `hosttest` and `sensetest` were not run in full after the merge.
 - In the hidden lab her picture can stall for minutes; never seen on the real screen. Rising from the desk her skirt lies on its edge for half a second.
 - Faces: bored and sleepy look alike at real size, worried and shocked too.
