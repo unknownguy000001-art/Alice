@@ -30,8 +30,6 @@ def clip_of(voice):
 TAG = re.compile(r'\[([^\[\]]*)\]|<(/?)([^<>/]*)>')
 SCOPES = ('soft', 'whisper', 'slow', 'fast', 'emphasis')
 SOUND = re.compile(r'pause|hesitation|inhal|exhal|breath\b|breath |sigh|gasp|giggle|chuckle|laugh(?!ing through)|hum\b|smack|yawn|sniff')      # (a sound, not a manner)
-CLOSE = 'Quiet and close, as if talking to someone right beside her: natural, unhurried, small pitch movements, real breaths between short phrases, ending softer than it began.'
-LIVELY = 'Close to the microphone, natural and lively, real breaths between short phrases, never like an announcer.'
 
 
 def spoken(ja, how=''):
@@ -63,12 +61,6 @@ def spoken(ja, how=''):
 def plain(ja):
     """only the words"""
     return TAG.sub('', ja)
-
-
-def style(how):
-    """the whole line's manner, as the model's Style caption"""
-    how = re.sub(r'\[[^\[\]]*\]', '', how or '').strip(' ,.')
-    return (f'{how[0].upper()}{how[1:]}. ' if how else '') + (LIVELY if re.search(r'alarm|excit|loud|panic|startl|shock|cheer|delight', how) else CLOSE)
 
 
 def sentences(ja):
@@ -166,14 +158,13 @@ class Engine:
         """the voice's clip, and NAME-more.wav if it has one: more of her moods"""
         return [self.latent(c) for c in (clip_of(voice), clip_of(f'{voice}-more')) if os.path.exists(c)]
 
-    def make(self, ja, how='', voice=None, styled=True, raw=False, **more):
-        """-> the sound: mono, 48 kHz, no silence around it, always as loud as the last one. raw: the tags just as they are (to try things)"""
+    def make(self, ja, how='', voice=None, raw=False, **more):
+        """-> the sound: mono, 48 kHz, no silence around it, always as loud as the last one. raw: the tags just as they are (to try things).
+        Only her words with their tags and her clip, like the samples on the model's card: no Style caption (docs/voice.md)"""
         import numpy as np, torchaudio
         from irodori_tts.inference_runtime import SamplingRequest
         if voice and 'ref_latents' not in more:
             more['ref_latents'] = self.known(voice)
-        if styled:
-            more.setdefault('style_caption', style(how))
         if not self.rt.is_meanflow:
             more.setdefault('num_steps', self.steps)
         r = self.rt.synthesize(SamplingRequest(text=ja if raw else spoken(ja, how), **more))
