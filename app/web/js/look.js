@@ -88,7 +88,18 @@ export function followYaw(dt, now, walking) {
   const free = L.look_at_cursor && L.liveliness > 0 && G.body.state === 'ground' && G.brain.pose === 'stand' && !G.brain.asleep && !walking && !G.gait.mode && !G.body.ledSpeed && !big.on && !G.portraitOf && !G.press && !G.body.peek
     && (!G.brain.task || ['rest', 'stand', 'stroll', 'gesture', 'emote', 'react', 'holdhand'].includes(G.brain.taskName)) && (!G.anim.shot || ['gesture', 'emote', 'hover', 'shy', 'greet'].includes(G.anim.shotName));
   const at = G.hands.active ? G.hands.p : G.cursor && now - G.cursor.t < 6000 ? G.cursor : null;
-  return G.follow.step(dt, at && !gaze && !G.hands.away && [at.x, at.y], G.headAt, G.H, free);
+  const yaw = G.follow.step(dt, at && !gaze && !G.hands.away && [at.x, at.y], G.headAt, G.H, free);
+  return G.anim.shotName === 'greet' ? besideFace(yaw) : yaw;
+}
+const waving = { shot: null, up: [false, false] };
+// Waving, she doesn't turn so far that the arm she waves with comes before her face: to that arm's side as far as she likes, not to the other.
+function besideFace(yaw) {
+  const h = G.av.vrm.humanoid, head = h.getRawBoneNode('head')?.getWorldPosition(_gv).y ?? 0;
+  if (waving.shot !== G.anim.shot) { waving.shot = G.anim.shot; waving.up = [false, false]; }
+  const up = waving.up; ['leftHand', 'rightHand'].forEach((b, i) => { up[i] ||= (h.getRawBoneNode(b)?.getWorldPosition(_gv).y ?? 0) > head - 0.14 * G.av.height; });
+  const to = Math.max(up[0] ? -0.04 : -9, Math.min(up[1] ? 0.04 : 9, yaw));
+  if (to !== yaw) G.follow.turning = true;               // (and back to your cursor as softly, once her arm is down)
+  return to;
 }
 
 // Sway spring: her upper body lags behind sideways acceleration (2.6 Hz, damping 0.35). Returns the

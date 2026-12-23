@@ -49,6 +49,9 @@ const coast = (vel, k, t) => vel / k * (1 - Math.exp(-k * t));
 
 const _qI = new THREE.Quaternion(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
+// states she stands in: every clip of them is put on her own feet (clips.js placeClip), or she floats in one and sinks in the next
+const UPRIGHT = /^(idle|greet|gesture|emote|poke|poke_annoyed|dance|shy|lean)(_m)?$/;
+
 export class Animator {
   constructor(vrm, log = () => {}) {
     this.vrm = vrm;
@@ -98,7 +101,7 @@ export class Animator {
         try {
           const src = await loadSource(new URL(d.file, root).href);
           const clip = retarget(src, this.vrm, { from: d.from, to: d.to, inPlaceY: !!d.inPlaceY, inPlace: d.inPlace, name: `${state}:${d.file}` });
-          const place = d.place || (state === 'idle' && 'feet');
+          const place = d.place || (UPRIGHT.test(state) && 'feet');
           if (place) placeClip(clip, this.vrm, place);
           const drift = clip.userData?.drift || [0, 0, 0], sp = d.speed ?? 1;
           out.push({ clip, weight: d.weight ?? 1, speed: sp, reverse: !!d.reverse, pingpong: !!d.pingpong, real: true,
@@ -148,7 +151,7 @@ export class Animator {
       list = this.variants.get(fb);
       if (!list?.length) return null;
     }
-    const quiet = this.calm && state === 'idle' && list.filter((v) => v.calm);
+    const quiet = this.calm && state === 'idle' && list.filter((v) => v.calm && v.weight);
     if (quiet?.length) return quiet[Math.floor(Math.random() * quiet.length)];
     const want = this.forced?.[state];
     if (want) { const v = list.find((x) => x.label === want); if (v) return v; }

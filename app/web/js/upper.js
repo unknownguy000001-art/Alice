@@ -15,7 +15,7 @@ import { twoBone, poseFingers, ARM } from './ik.js';
 
 // (shares of her height) how thick a forearm and a hand are; how far they may go into cloth that swings (springs.js: they push it aside);
 // air between a hand that reaches and her; how fast a hand that reaches may move, heights a second
-const THICK = { arm: 0.013, hand: 0.009 }, GIVES = 0.014, AIR = 0.012, FASTEST = 1.5, OUT = 2;        // OUT: how fast the guard moves a hand, heights a second
+const THICK = { arm: 0.013, hand: 0.009 }, GIVES = 0.014, AIR = 0.012, FASTEST = 1.5, BOW = 0.07, OUT = 2, SEATED = 0.035;        // OUT: how fast the guard moves a hand, heights a second
 
 const SIDES = ['left', 'right'];
 const _w = new THREE.Vector3(), _k = new THREE.Vector3(), _t = new THREE.Vector3(), _s = new THREE.Vector3(), _hint = new THREE.Vector3(),
@@ -104,6 +104,8 @@ export class UpperBody {
       _goal.copy(a.at);
       if (mixes) {
         u.getWorldPosition(_S); l.getWorldPosition(_E); hand.getWorldPosition(_W); k.getWorldPosition(_k); _goal.lerpVectors(_k, a.at, w);
+        // letting go it falls at her side in a bow outward, not straight across her chest
+        if (!a.on) { const up = Math.max(0, Math.min(1, (a.at.y - _k.y) / (0.2 * av.height))); _goal.addScaledVector(_t.set(s === 'left' ? 1 : -1, 0, 0.35).applyQuaternion(av.root.quaternion), BOW * av.height * up * 4 * w * (1 - w)); }
         _d.subVectors(_W, _S).normalize(); _p.subVectors(_E, _S).addScaledVector(_d, -_p.dot(_d));
         _hint.normalize(); if (_p.lengthSq() > 1e-7) _hint.lerpVectors(_p.normalize(), _t.copy(_hint), w);
       }
@@ -129,6 +131,14 @@ export class UpperBody {
   // How far to her own left (+) or right (-) of her middle a point on the screen is, as her upper body stands now (metres; null: unknown)
   aside(av, x, y) { const sh = av.shell; if (!sh?.ok) return null; sh.update(); const p = sh.upper; _g.setFromMatrixPosition(p.node.matrixWorld); _g.set(x, y, _g.z + 0.17 * av.height).applyMatrix4(p.to); return _g.x - p.x; }
 
+  // A hand that holds yours stays on its own side of her: beside her face, not before it; in front of her chest and waist up to her middle.
+  // Moves goal (world) out to there; how far it had to (metres).
+  keepSide(av, side, goal) {
+    const sh = av.shell, H = av.height; if (!sh?.ok) return 0; sh.update(); const p = sh.upper, sx = side === 'left' ? 1 : -1, top = p.lo + p.step * p.cz.length;
+    _g.copy(goal).applyMatrix4(p.to); const high = Math.max(0, Math.min(1, (_g.y - (top - 0.1 * H)) / (0.1 * H))), least = (0.02 + 0.1 * high) * H, own = (_g.x - p.x) * sx;
+    if (own >= least) return 0; _g.x = p.x + sx * least; goal.copy(_g.applyMatrix4(p.from)); return least - own;
+  }
+
   // Can that hand go to a point on the screen (goal, world; its z may change: toward you, in front of her) without crossing her body?
   // Her arm is long enough, it is not far over on her other side or behind her, and her forearm finds a way round her.
   // had: she has it already, or is on her way: then a little more is allowed (a clear end further out than the start: no flipping)
@@ -153,7 +163,7 @@ export class UpperBody {
   }
 
   // Last, over whatever posed her arms (a clip, turning toward the cursor, holding hands, the start of a drag): a forearm or hand that
-  // is in her body goes out of it, its elbow outward; into cloth only as far as that gives way. on: false lets go again, gently.
+  // is in her body goes out of it, its elbow outward; into cloth only as far as that gives way; and one in front of her face goes beside it. on: false lets go again, gently.
   guard(dt, av, on) {
     const sh = av.shell, h = av.vrm.humanoid, H = av.height; if (!sh?.ok) return;
     if (!on && SIDES.every((s) => this.arms[s].push.lengthSq() < 1e-8 && this.arms[s].pole.lengthSq() < 1e-8)) return;
@@ -167,19 +177,23 @@ export class UpperBody {
       _need.set(0, 0, 0); _pole.set(0, 0, 0);
       // near her middle every way out is as short as the other: then the one it is on already, else to the front on her own side (no flipping over)
       const held = arm.push.length() > 0.004 * H; if (held) _way.copy(arm.push).normalize(); else _way.set(s === 'left' ? 0.5 : -0.5, 0, 0.87); _way.applyQuaternion(_rq);
+      let faced = false;                                                                                  // (a hand in front of her face goes beside it)
       if (on) for (let i = 0; i < 6; i++) {
         _W2.copy(_W).add(_need); this.elbow(_E2, _S, _W2, a, b, _t.copy(bend).add(_pole));
-        let deep = 0, at = 0; _u.set(0, 0, 0);
+        let deep = 0, at = 0, face = false; _u.set(0, 0, 0);
         for (const f of [0.3, 0.55, 0.8, 1, 1.5, 2, 3, 4]) {                                // (2: knuckles, 3: fingers, 4: their tips)
           if (f <= 1) _p.lerpVectors(_E2, _W2, f); else if (f <= 2) _p.copy(_W2).addScaledVector(_K, f - 1); else _p.copy(_W2).add(_F).addScaledVector(_g.subVectors(_F, _K), f === 4 ? 0.35 : 0);
-          const d = sh.depth(_p, (f <= 1 ? THICK.arm : THICK.hand) * H, GIVES * H); if (d > deep) { deep = d; at = f; _u.copy(sh.out); }
+          const d = sh.depth(_p, (f <= 1 ? THICK.arm : THICK.hand) * H, GIVES * H); if (d > deep) { deep = d; at = f; face = false; _u.copy(sh.out); }
+          const e = sh.face(_p, s, _rq); if (e > deep) { deep = e; at = 1; _u.copy(sh.out); face = true; }
         }
         if (deep < 0.0005 * H) break;
+        if (face) { _need.addScaledVector(_u, deep); faced = true; continue; }
         // (a way that hardly leads out any more is dropped; the last tries go straight out)
         if (_way.dot(_u) < 0.35) _way.set(s === 'left' ? 0.5 : -0.5, 0, 0.87).applyQuaternion(_rq);
         if (i < 4 && _way.dot(_u) > -0.2) _u.addScaledVector(_way, Math.min(1.5, deep / (0.045 * H))).normalize();
         _need.addScaledVector(_u, deep * (at < 1 ? 0.6 : 1)); if (at < 1) _pole.addScaledVector(_u, Math.min(1.5, deep / (0.05 * H)) * (1.2 - at));
       }
+      if (!sh.standing) { if (!faced) _need.clampLength(0, SEATED * H); _pole.clampLength(0, 0.6); }                   // (hands in her lap belong there: only out of her skin, not out of her lap)
       // (in her own frame, on a spring: it comes and goes without a jump)
       _rq.invert(); _need.applyQuaternion(_rq); _pole.applyQuaternion(_rq); _rq.invert();
       // out quickly, back slowly; but what is left of an old push goes quickly, too, once it is what presses her hand into her
