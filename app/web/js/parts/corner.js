@@ -179,6 +179,7 @@ export function start(G) {
     // the pictures and the place need a moment when nothing of it is there yet
     if (!st.ppm) { const k = G.av.height / MADE_FOR; st.ppm = G.PPM * k; st.k = k; place(); st.near = px(x); }
     yield* b.walkTo(px(x));
+    if (!st.seen && allowed()) yield { until: () => st.seen, timeout: 5000 };          // (there before its pictures: a slow start)
     st.stay = performance.now() + 1500; const ok = body.state === 'ground' && Math.abs(body.x - px(x)) < G.H * 0.3; st.near = null;
     return ok && st.seen;
   }

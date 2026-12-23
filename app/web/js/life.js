@@ -75,11 +75,7 @@ export function startLife(c) {
       if (!plan || i >= plan.steps.length) { plan = next; next = null; i = 0; if (plan) c.log('life', { plan: plan.steps.map((s) => s.do), mood: plan.mood }); }
       while (plan && i < plan.steps.length) {
         const s = plan.steps[i], n = i++;
-        let no = !chat.allowed(s.do) ? 'switched off' : chat.cannot(s.do, s.options);
-        if (no && BIG.includes(s.do)) {               // she wanted to go somewhere: another way that works from here
-          const other = BIG.find((a) => a !== s.do && last[last.length - 1] !== a && !plan.steps.slice(i).some((x) => x.do === a) && chat.allowed(a) && !chat.cannot(a));
-          if (other) { c.log('life', { instead: s.do, now: other }); s.do = other; s.options = {}; no = null; }
-        }
+        let no = !chat.allowed(s.do) ? 'switched off' : chat.cannot(s.do, s.options);          // (then she lets it be: no other big move just to move)
         // no steps to nowhere; a gesture or something cute only with a line or a feeling to go with it; one big move in a plan
         if (!no && s.do === 'stroll') no = 'a walk to nowhere';
         if (!no && ['gesture', 'emote'].includes(s.do) && !plan.say && ['neutral', 'relaxed', undefined, null].includes(plan.mood)) no = 'no reason for it';
