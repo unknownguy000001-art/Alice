@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Alice launcher. She runs as a transient systemd user unit (never as a terminal child).
 #   ./alice [start]   start her            ./alice stop      stop her
+#   ./alice do "wave"  tell her something (docs/actions.md)
 #   ./alice restart                        ./alice status    unit status
 #   ./alice check     does everything work? (tray, windows, page, errors); exit code 1 if not
 #   ./alice log       follow her JSON log  ./alice settings  print the settings file path
@@ -35,9 +36,11 @@ case "${1:-start}" in
   restart) systemctl --user stop "$unit" 2>/dev/null || true; sleep 0.5; start ;;
   toggle) gdbus call --session --dest "dev.alice.${unit//[^A-Za-z0-9_]/_}" --object-path /dev/alice/Control \
             --method dev.alice.Control.Toggle >/dev/null ;;
+  do) shift; timeout 2 gdbus call --session --dest "dev.alice.${unit//[^A-Za-z0-9_]/_}" --object-path /dev/alice/Control \
+      --method dev.alice.Control.Do "$*" >/dev/null 2>&1 || true ;;            # (says nothing and never fails: for hooks)
   check) exec python3 "$root/app/check.py" "$unit" ;;
   status) systemctl --user status "$unit" --no-pager ;;
   log) exec tail -n 50 -f "${ALICE_LOG:-$state/alice.jsonl}" ;;
   settings) echo "${ALICE_SETTINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/alice/settings.toml}" ;;
-  *) sed -n '2,9p' "$0"; exit 1 ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
 esac

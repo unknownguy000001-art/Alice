@@ -26,7 +26,7 @@ and `herdr agent list` every 3 s while a `claude` process exists. An agent in an
 It can also be told: `Do "claude prompt|tool|needs|done|end project=NAME seconds=N"` (docs/actions.md says how to send one).
 
 The page (`web/js/parts/claude.js`): you ask -> she looks at the terminal, sits on it or in front of it; it works -> she waits, more and more bored (sits, sighs, lies down, yawns, a
-line about every 5 minutes), after 8 minutes she lives on and looks in now and then; it needs you -> she waves and calls, twice more if you don't look; done -> she jumps and says how long it took.
+line after a minute and then about every 4), after 8 minutes she lives on and looks in now and then; it needs you -> she waves and calls, twice more if you don't look; done -> she jumps and says how long it took.
 
 **Not there: hooks.** With only a title there is no "it needs you" (herdr has it: `blocked`). Hooks in Claude Code's settings that send the orders above would add it.
 

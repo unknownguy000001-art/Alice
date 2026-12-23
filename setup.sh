@@ -20,7 +20,7 @@ if ((${#missing[@]})); then
   echo "Install them with:  sudo pacman -S --needed ${missing[*]}"
   echo
 fi
-if ((${#missing_spike[@]})); then
+if [[ ${1:-} == --spikes ]] && ((${#missing_spike[@]})); then
   echo "Optional (Phase 0 spikes / tests only): sudo pacman -S --needed ${missing_spike[*]}"
   echo
 fi
@@ -33,6 +33,7 @@ echo "== npm packages (app/web)"
 (cd app/web && npm ci --no-audit --no-fund 2>/dev/null || npm install --no-audit --no-fund)
 (cd app/web && node build-html.mjs)
 
+if [[ ${1:-} == --spikes ]]; then      # the old comparison of Phase 0: nothing she needs
 echo "== npm packages (spike/web, Phase 0 reference)"
 (cd spike/web && npm ci --no-audit --no-fund 2>/dev/null || npm install --no-audit --no-fund)
 (cd spike/web && node build-html.mjs)
@@ -48,6 +49,7 @@ mkdir -p spike/godot/addons spike/godot/models
 ln -sfn ../_vendor/godot-vrm/addons/vrm spike/godot/addons/vrm
 ln -sfn ../_vendor/godot-vrm/addons/Godot-MToon-Shader spike/godot/addons/Godot-MToon-Shader
 ln -sfn ../../../models/samples/VRM1_Constraint_Twist_Sample.vrm spike/godot/models/sample.vrm
+fi
 
 echo "== sample VRM (pixiv Inc., VRM Public License 1.0, redistribution allowed)"
 mkdir -p models/samples
@@ -56,7 +58,7 @@ if [[ ! -s models/samples/VRM1_Constraint_Twist_Sample.vrm ]]; then
     https://raw.githubusercontent.com/pixiv/three-vrm/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm
 fi
 
-if command -v godot >/dev/null && [[ ! -d spike/godot/.godot ]]; then
+if [[ ${1:-} == --spikes ]] && command -v godot >/dev/null && [[ ! -d spike/godot/.godot ]]; then
   echo "== importing Godot project (first run only)"
   godot --headless --path spike/godot --import >/dev/null 2>&1 || echo "godot import failed (only needed for stack c)"
 fi
