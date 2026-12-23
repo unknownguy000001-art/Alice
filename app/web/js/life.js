@@ -105,9 +105,9 @@ export function startLife(c) {
     if (m.soft && ((plan && i < plan.steps.length) || next)) return;      // (you two have talked: what she had planned goes on)
     if (m.ask || m.answer) {                                  // something happened: her body answers it at once, her mind plans what comes after
       if (away || c.brain().asleep || c.brain().focus) return;
-      const a = m.answer, seconds = { visit: 12 }[a];
+      const a = m.answer === 'greet' ? null : m.answer, more = { visit: { seconds: 40 }, gesture: { clip: 'Yawn (Mixamo)' } }[a] || {};       // (you are back: wants.js greets; late or early: a yawn)
       if (a && last[last.length - 1] !== a && c.brain().requested?.what !== a && !(a === 'dance' && c.brain().music) && chat.allowed(a) && !chat.cannot(a)) {
-        plan = { mood: a === 'gesture' ? 'relaxed' : 'happy', say: null, steps: [{ do: a, options: seconds ? { seconds } : {} }] }; i = 0; next = null; c.log('life', { answer: a }); letGo(); if (m.ask) ask(a);
+        plan = { mood: a === 'gesture' ? 'relaxed' : 'happy', say: null, steps: [{ do: a, options: more }] }; i = 0; next = null; c.log('life', { answer: a }); letGo(); if (m.ask) ask(a);
       } else { if (a === 'dance' && c.brain().music) letGo(); if (m.ask) ask('look'); }        // (the music itself makes her dance)
       return;
     }
