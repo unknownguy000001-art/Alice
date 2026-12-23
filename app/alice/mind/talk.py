@@ -36,7 +36,7 @@ RULES = """You are the character below. You live on the user's Linux desktop as 
 
 Your answer has exactly this form, nothing before or after it:
 [move, face]
-ja: what you say, in Japanese | en: the same in English | how: how it sounds, 2 to 5 English words
+ja: [manner]a phrase、[sound]<soft>the last phrase</soft> | en: the same in English, no tags | how: how it sounds, 2 to 5 English words
 
 - One such line, or two if you really have more to say. Each is ONE short sentence, the way people talk: ja at most 25 characters, tags not counted.
 - ja is casual spoken Japanese, no です/ます, no romaji. It is always Japanese and en is always English, whatever language they write in. en sounds like natural English, not like a translation.
@@ -282,6 +282,10 @@ class Talk:
             self.keep(you, turn, self.notes)
         self.turns.append(turn)
 
+    def voiced(self, line):
+        """a line of the model's, with a manner if it has none: that of her face"""
+        return tools.in_voice(line, self.tag.strip('[]').rpartition(', ')[2], self.rand)
+
     def speak(self, line):
         """line: {en, ja, how}"""
         self.report['she'].append(line)
@@ -344,7 +348,7 @@ class Talk:
                 continue
             if not self.moved and feel.announces(line['en']):
                 self.own_choice(line['en'])
-            self.speak(line)
+            self.speak(self.voiced(line))
 
     def begin(self, given, line):
         """her move, her face and her first line. (What her words speak of is read from the English.)"""
@@ -352,7 +356,7 @@ class Talk:
         said, self.quiet = line['en'] if line else '', False    # quiet: her first line was replaced, so the ones after it make no sense
         if self.stunt and (feel.announces(said) or not line):
             todo = [x for x in todo if x[0] == 'set_mood']
-            line = {'ja': 'それは無理。体がついてこないもん。', 'en': f"A {self.stunt}? That is not something my body can do." + (f' But I could {self.offer}, if you like.' if self.offer else ''), 'how': 'sulky, teasing'}
+            line = tools.line('[sulky, quiet]んー、それは無理。[soft exhale]<soft>体が、ついてこないもん。</soft>', f"A {self.stunt}? That is not something my body can do." + (f' But I could {self.offer}, if you like.' if self.offer else ''), 'sulky, teasing')
             self.quiet = True
         done = []
         if why:                                                 # (a move that is not possible: her face and her words stay)
@@ -378,4 +382,4 @@ class Talk:
         did = next((x for x in done if x in feel.REAL or x == 'look'), 'none')
         self.tag = f"[{did}, {given.get('face') or given.get('mood', 'neutral')}]"
         if line:
-            self.speak(line)
+            self.speak(line if self.quiet else self.voiced(line))

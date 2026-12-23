@@ -107,7 +107,7 @@ def checked(spec, given, last, activity=0.5, can=()):
     say = tools.line(text('ja'), text('en') or text('say'), text('how'))
     at = given.get('say_at')
     return {'mood': tools.face(spec, text('mood').lower()) or 'neutral', 'steps': steps,
-            'say': say if say and len(say['en']) <= 120 and len(say['ja']) <= 60 else None, 'say_at': max(0, min(len(steps) - 1, int(at) - 1)) if isinstance(at, (int, float)) and at == at and abs(at) < 99 else 0}
+            'say': tools.in_voice(say, text('mood').lower()) if say and len(say['en']) <= 120 and len(say['ja']) <= 60 else None, 'say_at': max(0, min(len(steps) - 1, int(at) - 1)) if isinstance(at, (int, float)) and at == at and abs(at) < 99 else 0}
 
 
 class Life:

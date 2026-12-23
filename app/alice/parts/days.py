@@ -89,7 +89,7 @@ def checked(kind, got):
     say = tools.line(*(got.get(k) if isinstance(got.get(k), str) else '' for k in ('ja', 'en', 'how')))
     if not say or not say['ja'] or len(say['ja']) > 45 or len(say['en']) > 110:
         return None
-    s['line'] = say
+    s['line'] = tools.in_voice(say, 'shy')
     if kind == 'note':
         s['text'], s['text_ja'] = plain(got.get('text'), 260, 6), plain(got.get('text_ja'), 24) or ''
         s['name'] = s['text']; s['about'] = f"a note: {(s['text'] or '')[:120]}"
@@ -99,6 +99,7 @@ def checked(kind, got):
     elif kind == 'story':
         s['title'] = plain(got.get('title'), 60)
         ls = [tools.line(*(str(x.get(k) or '') for k in ('ja', 'en', 'how'))) for x in got.get('sentences') or () if isinstance(x, dict)] if isinstance(got.get('sentences'), list) else []
+        ls = [tools.in_voice(x, 'relaxed') for x in ls]
         s['sentences'] = ls[:6] if 4 <= len([x for x in ls if x and x['ja'] and x['en'] and len(x['en']) < 160]) == len(ls) else None
         s['name'] = s['title']; s['about'] = f"a story called \"{s['title']}\""
     elif kind == 'drawing':

@@ -5,7 +5,7 @@ smug] ja: ... | en: ... | how: ..." It can do what the menus can, nothing else: 
 Names from the model are never trusted: a place is a fixed word or one of your open windows (never a private app's), and
 act.js checks everything again and says why it refuses."""
 
-import json, re
+import json, random, re
 
 SKIP = {'say'}                                # her words are the tool's own `say`
 CODE_PICKS = {'clip', 'text', 'line', 'surface'}    # not offered: clips are picked by code; go_to's surface comes from `to`; text and line belong to `say`
@@ -97,7 +97,7 @@ LINES_MOST = 3                                # she is asked for one or two
 
 
 # How her voice does a phrase, written inside the Japanese (the user's choice, by ear, 2026-12-23). Said to the model in talk.py, life.py and parts/days.py
-VOICE = """ja carries tags for your voice, only these. One manner, at the start: [teasing, amused] [calm, playfully scolding] [pouting, breathy] [shy, hesitant] [gentle, breathy] [sulky, quiet] [sleepy, breathy] [flustered, breathy] [playful, soft]. One sound between two phrases, never two together: [soft inhale] [soft exhale] [soft breathy sigh] [soft breathy giggle] [soft breathy chuckle] [pause]. Around the last phrase, not every time: <soft>..</soft>, rarely <whisper>..</whisper>. None in en or how."""
+VOICE = """ja carries tags for your voice, only these. Always one manner at the start, the one that fits: [teasing, amused] [calm, playfully scolding] [pouting, breathy] [shy, hesitant] [gentle, breathy] [sulky, quiet] [sleepy, breathy] [flustered, breathy] [playful, soft]. One sound between two phrases, never two together: [soft inhale] [soft exhale] [soft breathy sigh] [soft breathy giggle] [soft breathy chuckle] [pause]. Around the last phrase, every second time: <soft>..</soft>, rarely <whisper>..</whisper>. None in en or how."""
 _ALOUD = re.compile(r"\[(?! *(?:none|note|move|face)\b) *[A-Za-z][A-Za-z ,'-]{1,50}\]|</?(?:soft|whisper|slow|fast|emphasis)>", re.I)
 _MARK = re.compile('[\ue000-\uf8ff]')           # (a tag's place while the rest is cleaned)
 _STUMP = re.compile(r"[\[<]/?[A-Za-z ,'-]*|(?:(?<![A-Za-z])[A-Za-z][A-Za-z ,'-]*)?[\]>]")        # (what is left of a broken one)
@@ -132,6 +132,24 @@ def aloud(raw):
         elif not was:
             out += t; was = t[1:]
     return ja, out + (f'</{was}' if was else '')
+
+
+_MANNER = {m: f for f, ms in {'[teasing, amused]': 'teasing smug happy', '[calm, playfully scolding]': 'angry', '[pouting, breathy]': 'pout bored crying', '[shy, hesitant]': 'shy', '[gentle, breathy]': 'love relaxed sad worried neutral',
+                                      '[flustered, breathy]': 'surprised shocked', '[sleepy, breathy]': 'sleepy'}.items() for m in ms.split()}
+
+
+def in_voice(said, face, rand=random):
+    """The small model gives the sounds but forgets how a line begins (0 of 11, 2026-12-23): then the manner comes from the face she makes with it,
+    and every second time the end is softer. The line, with `aloud`."""
+    if not said or not said.get('ja'):
+        return said
+    text = said.get('aloud') or said['ja']
+    first = re.match(r'(?:<\w+>)?(\[[^\]]+\])?', text)[1]
+    if '<' not in text and (cut := re.match(r'(.+\[[^\]]+\])([^\[]+)$', text)) and rand.random() < 0.5:
+        text = f'{cut[1]}<soft>{cut[2]}</soft>'
+    if not first:
+        text = _MANNER.get(face if face in _MANNER else _FACE.get(face, face), '[gentle, breathy]') + text
+    return {**said, 'aloud': text}
 
 
 def line(ja='', en='', how=''):
@@ -216,7 +234,7 @@ def spoken_part(words):
     words = _PAREN.sub(lambda m: ' ' if stage(m[1]) else m[0], words)
     words = re.sub(r'(?<=\S)\*+|\*+(?=\S)', '', words)
     words = re.sub(r'[\[【{][^\]】}]{0,40}$', '', words)               # (a tag that was cut off)
-    words = re.sub(r'\s+([,.!?…])', r'\1', re.sub(r'\s{2,}', ' ', words)).strip()
+    words = re.sub(r'\s+([,!?…]|\.(?!\.))', r'\1', re.sub(r'\s{2,}', ' ', words)).strip()
     return words[1:-1].strip() if len(words) > 2 and words[0] in '"“' and words[-1] in '"”' and not re.search(r'["“”]', words[1:-1]) else words
 
 
