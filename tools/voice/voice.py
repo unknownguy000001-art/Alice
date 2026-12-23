@@ -115,7 +115,7 @@ def old_torch():
 class Engine:
     """The full model (the faster MF one can't be guided and sounds flatter). 16 steps: a line starts within 2 s; 40 for lines made ahead of time (4 s a
     line). docs/voice.md: what each costs"""
-    def __init__(self, model=None, codec='codec-fast', precision='bf16', steps=16):
+    def __init__(self, model=None, codec='codec-fast', precision='bf16', steps=16, codec_precision='fp32'):
         self.model = model = model or INT8
         self.steps = steps
         import torch
@@ -131,7 +131,7 @@ class Engine:
             return c._replace(state={k: (t.dequantize() if hasattr(t, 'dequantize') and type(t) is not torch.Tensor else t).to(half) if t.is_floating_point() else t for k, t in c.state.items()})
         inference_runtime.load_checkpoint = unpacked if precision == 'bf16' else load
         self.rt = InferenceRuntime.from_key(RuntimeKey(checkpoint=W(model, 'model.safetensors'), model_device='cuda', model_precision=precision,
-                                                       codec_repo=W(codec, 'weights.pth'), codec_device='cuda'))
+                                                       codec_repo=W(codec, 'weights.pth'), codec_device='cuda', codec_precision=codec_precision))
         decode = self.rt._decode
 
         def remember(plan, latents):
