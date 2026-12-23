@@ -2,8 +2,8 @@
 
 She speaks Japanese; the subtitle is English. Irodori-TTS v5 Small (MIT) makes the sound on the NVIDIA card, in a process of its own.
 Everything heavy is git-ignored under `tools/voice/` (`.venv`, `src`, `weights`, `voices`, `work`). Install: `tools/voice/setup.sh`
-(packages, the model as INT8, her voices; about 2.5 GB). `setup.sh judge` adds what compares takes: a speech-to-text, a judge of naturalness, a judge
-of likeness, and the faster MF model (7 GB). Both stop on a phone hotspot before any download (`ANYWAY=1` goes on).
+(packages, the model as INT8, her voices; about 2.5 GB). `setup.sh judge` adds what compares takes: a speech-to-text and a judge
+of likeness. Both stop on a phone hotspot before any download (`ANYWAY=1` goes on).
 
 ## How a line is written (this decides whether she sounds real)
 
@@ -51,17 +51,19 @@ she opens. Sent once with the start: `[[t, 'aa', 0.8], ...]`, `''` closes. `part
 
 ## Her voices
 
-`tools/voice/voices.py`: each is a clip kept in `tools/voice/voices/`, and every line is spoken after it (reference audio). Never a real person or character.
-`voices.py page` makes the page to listen: `~/.local/share/alice/voices/index.html`, `[voice] name`.
+Pearl (the user's favourite), Opal and Rose: designed here, never a real person or character. Each is one clip of about 30 s in several moods
+(`tools/voice/voices/`), and every line is spoken after it. `tools/voice/voices.json` is their recipe; `voices.py clips` builds what is missing.
+`WAYS` in `voice.py`: the same line, each in her own way (Pearl: playful, fire, real laughs; Opal: quicker, a smile, lighter pauses).
 
-**What decides whether she sounds alive** (2026-12-23, 12 to 52 takes of the two samples on the model's card, against the originals):
+**What decides how she sounds** (measured 2026-12-23 over about 500 takes):
 
-- **The clip.** The model copies its manner as well as its voice: a calmly designed clip (Pearl) makes the same shy line 5 semitones lower and shorter. With no
-  clip the tags choose a voice that fits them. So a new voice starts from such a take, continued in several moods (`continuation`) to 30 s.
-- **The codec, a little.** The fast one ends at 12 kHz: a giggle or whisper loses its air. A clip made with it is dull for ever, because the model copies the sound of
-  the recording too. Clips and ready-made lines: the clear codec.
-- **Not** the size of the model (FP32, half precision and the INT8 file come out alike: 0.91, 0.90, 0.91 of the original's voice), nor `tidy()`.
-- **No program to choose by "naturalness"**: UTMOS22 calls the two samples the user loves the worst of all (2.1 and 1.5; Pearl 3.0).
+- **The clip is copied whole:** the voice, the manner and the recording. A calm clip gives calm lines whatever the tags say; takes that go on from another one
+  (`continuation`) are twice as lively as takes that only have it as a reference.
+- **Its parts must be one voice.** Rose's first clip joined moods that were almost three voices (likeness 0.77 between them; two takes of one line: 0.94),
+  and her sharpness jumped by 21 dB from line to line. Now all parts are at 0.89 or more, and it is 4 dB.
+- **A dull clip makes dull lines for ever.** Pearl's own clip has nothing above 11 kHz. `air()` in `voices.py` fills it, for the model only.
+- **Who she is stays in the clip:** Pearl's old clip is still a third of her new one; without it her shy line was 0.87 like her, with it 0.91.
+- **Not** the size of the model (FP32, half precision and INT8 come out alike) and **no judge of "naturalness"**: UTMOS22 calls the samples the user loves the worst.
 
 ## The model, and what it costs (RTX 3050 Laptop, 5 s of sound, measured 2026-12-23)
 
