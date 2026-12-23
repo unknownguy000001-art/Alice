@@ -10,13 +10,16 @@ from gi.repository import GLib
 
 from .. import settings as cfg
 from ..senses import PRIVATE_APP
-from . import apps, character, feel, pad, providers, tools
+from . import apps, character, feel, pad, providers, ready, tools
 from .budget import Budget
+from .diary import Diary
 from .first import First
 from .life import Life
-from .store import Store
+from .store import Store, clock
 from .talk import NO_BODY, Talk
 
+REMARK_S = 3                                    # her clever line about your screen comes this soon, or not at all
+STILL = {'can': [], 'own': [], 'why': {}, 'energy': 0.7, 'boredom': 0.2, 'night': False, 'pose': 'stand', 'on': 'floor', 'asleep': False}       # (she only speaks)
 BODY_S = 3                                      # she answers an order at once; a page that doesn't is gone
 
 
@@ -38,11 +41,21 @@ class Mind:
         self.mood, self.mood_of, self.shown_mood, self.pokes = pad.Mood(), None, None, []        # how she feels (pad.py)
         self.life = Life(self)                   # her own plans
         self.first_words = First(self)           # when she speaks first
+        self.diary, self.read_at = Diary(self), -1e9             # her days; when you last looked into it
+        self.keys = (-1e9, False)                # are your keys there? (looked at again after a while)
         GLib.timeout_add_seconds(60, self.fades)
 
     # --- main loop ---
     def option(self, k):
-        return str(self.host.settings.get('mind', {}).get(k, ''))
+        v = str(self.host.settings.get('mind', {}).get(k, ''))
+        if k == 'provider' and v == 'auto':      # Cloudflare as soon as both of your keys are there
+            if time.monotonic() - self.keys[0] > 20:
+                self.keys = time.monotonic(), providers.has_keys(cfg.CONFIG_DIR)
+            v = 'cloudflare' if self.keys[1] else 'off'
+        return v
+
+    def on(self):
+        return self.option('provider') in providers.NAMES
 
     def who(self):
         """the personality she has now (character.py)"""
@@ -61,8 +74,8 @@ class Mind:
         return {'provider': p, 'busy': self.busy, **self.budget.view(p, providers.FREE.get(p))}
 
     def show(self, on=True, text=None):
-        """'chat' (menu, D-Bus). text: as if typed, with a pretend mind or server only (tests), so no program can talk in your name."""
-        if text is not None and self.option('provider') != 'fake' and not providers.test_port():
+        """'chat' (menu, D-Bus). text: as if typed, with a pretend mind or server or on the hidden test desktop only, so no program can talk in your name."""
+        if text is not None and self.option('provider') != 'fake' and not providers.test_port() and not os.environ.get('ALICE_LAB'):
             text = None
         self.host.send('chat', show=on, view=self.view(), typed=text)
 
@@ -72,6 +85,7 @@ class Mind:
         if what == 'spec':
             self.spec = tools.usable(m)
             self.feels()
+            GLib.timeout_add_seconds(2, lambda: (self.diary.due(), False)[1])       # (the day before, if it is not written yet: you may ask about it at once)
         elif what == 'rect':                    # open, moved, or (no rect) closed
             r = m.get('rect')
             was, self.open, self.rect = self.open, bool(r), r
@@ -95,7 +109,7 @@ class Mind:
             self.first_words.ready(m.get('kind'), feel.usable(m.get('body'), self.spec['actions']))
         elif what == 'new':                      # a new conversation; what she remembers stays
             self.round += 1
-            self.store().meta('fresh', time.time())
+            self.store().meta('fresh', clock())
             self.inbox.put(None)
         elif what == 'memory':                   # the list in the chat box: look, change, delete
             self.memory(m)
@@ -103,8 +117,9 @@ class Mind:
     # --- her mood ---
     def felt(self, what, much=1.0):
         """something happened to her (pad.EVENTS)"""
+        self.diary.saw(what)
         self.feels(send=False)
-        if self.option('provider') in providers.NAMES:
+        if self.on():
             self.mood.feel(what, much); self.feels(keep=True)
 
     def feels(self, send=True, keep=False):
@@ -113,7 +128,7 @@ class Mind:
         if self.mood_of != who.key:              # (the start, or another personality: hers goes on where it was)
             self.mood_of = who.key
             self.mood.load(self.store(who).meta('mood'))
-        if send and self.option('provider') in providers.NAMES:
+        if send and self.on():
             v = self.mood.view()
             if v['mood'] != self.shown_mood:
                 self.host.log('mind', event='mood', now=v['mood'])
@@ -132,11 +147,15 @@ class Mind:
     def fades(self):
         if self.spec and self.mood.kind() != self.shown_mood:
             self.feels()
+        if self.host.page_ready and self.host.shown and not (self.host.senses.now().get('away') or {}).get('on'):
+            self.diary.minute()
         return True
 
     def touched(self, m):
         """what the page reports (host.py): your hand and your cursor on her"""
         k, now = m.get('kind'), time.monotonic()
+        if k in ('poke', 'headpat', 'dragend', 'holdhand'):
+            self.first_words.touched('pat' if k == 'headpat' or m.get('head') else k)
         if k == 'poke' and not m.get('head') and not m.get('asleep'):
             self.pokes = [t for t in self.pokes if now - t < 20] + [now]
             self.felt('poked_again' if len(self.pokes) >= 3 else 'poke')
@@ -167,8 +186,26 @@ class Mind:
         elif m.get('do') == 'delete' and isinstance(i, int):
             st.delete(i)
         elif m.get('do') == 'clear':
-            st.clear(); self.mood_of = None; self.feels()
+            self.diary.forget(); st.clear(); self.mood_of = None; self.feels()
+        elif m.get('do') in ('diary', 'edit_diary', 'delete_diary', 'delete_joke'):
+            self.her_diary(st, m['do'], i, m.get('text')); return
         self.host.send('chat', memory={'name': self.who().name, 'facts': [{'id': f[0], 'text': f[1]} for f in st.facts()], 'chats': len(st.chats())})
+
+    def her_diary(self, st, do, i, text):
+        """her diary in the chat box: you may read, change and delete it. She minds."""
+        if do == 'edit_diary' and isinstance(i, int) and isinstance(text, str):
+            st.edit_diary(i, text)
+        elif do == 'delete_diary' and isinstance(i, int):
+            st.delete_diary(i)
+        elif do == 'delete_joke' and isinstance(i, int):
+            st.delete_joke(i)
+        self.host.send('chat', diary={'name': self.who().name, 'entries': [{'id': n, 'day': d, 'text': t} for n, d, t in st.diary()], 'jokes': [{'id': n, 'text': t, 'used': u} for n, t, u in st.jokes()]})
+        if do == 'diary' and time.monotonic() - self.read_at > 600 and st.diary(1):
+            self.read_at = time.monotonic()
+            self.felt('read_diary')
+            line = ready.one('diary_read')
+            if line:
+                GLib.timeout_add(1300, lambda: (self.tell('she', line, face='shy'), False)[1])
 
     def warm(self):
         if self.option('provider') == 'cloudflare' and not providers.test_port():
@@ -177,24 +214,39 @@ class Mind:
     def hear(self, text, body=None):
         p = self.option('provider')
         if p not in providers.NAMES:
-            self.tell('note', 'Her mind is off. Switch it on in Settings > Behaviour > Her mind.'); return
+            self.tell('note', 'Her mind is off: Settings > Behaviour > Her mind. (By itself: on as soon as your two Cloudflare keys are in ~/.config/alice/secrets.env, docs/setup.md.)'); return
         if not self.spec:
             self.tell('note', 'She is still waking up. Try again in a moment.'); return
         self.feels(send=False)
         self.mood.heard(text); self.feels(keep=True)
+        longing = self.first_words.words()       # (she has been waiting for this)
         self.first_words.answered()
-        self.put(text, body)
+        self.put(text, body, longing=longing)
+
+    def remark(self, kind, title=''):
+        """she has just reacted to something on your screen with a line of ours (screen.py): one clever line more, soon or not at all"""
+        self.first_words.spoke()
+        why, known = self.first_words.why_not('remark'), self.host.senses.app or {}
+        if not why and (title and known.get('title') != title or apps.yours(known.get('cls'), known.get('title'))):
+            why = 'you have moved on'
+        if why:
+            self.host.log('mind', event='no remark', why=why); return
+        screen = self.host.senses.screen
+        said = (screen.said.get(kind) or [None])[-1]
+        said = screen.cards[kind]['lines'][said]['en'] if said is not None else ''
+        self.host.log('mind', event='remark', about=kind)
+        self.put('', STILL, remark=True, first=f"You have just noticed something on their screen ({kind.replace('_', ' ')}) and said about it: \"{said}\" Now add ONE short clever line that only fits this very thing: use a detail of the window's title if there is one. Don't repeat yourself, don't describe what they see, don't ask what they are doing.")
 
     def begin(self, kind, first, body):
         """she speaks first (first.py)"""
         self.host.log('mind', event='speaks first', why=kind)
         self.put('', body, first=first)
 
-    def put(self, text, body, first=''):
+    def put(self, text, body, first='', remark=False, longing=''):
         p = self.option('provider')
-        self.inbox.put({'text': text, 'first': first, 'provider': p, 'spec': self.spec, 'situation': self.situation(), 'body': body, 'round': self.round, 'at': time.monotonic(),
+        self.inbox.put({'text': text, 'first': first, 'provider': p, 'spec': self.spec, 'situation': f'{self.situation()} {longing}'.strip(), 'body': body, 'remark': remark, 'round': self.round, 'at': time.monotonic(),
                         'likes': self.mood.view()['likes'], 'who': self.who(), 'private': self.in_private()})
-        self.busy, self.talked = True, time.monotonic()
+        self.busy, self.talked = True, self.talked if remark else time.monotonic()
         self.refresh()
         if not self.thread:
             self.thread = threading.Thread(target=self.work, name='mind', daemon=True); self.thread.start()
@@ -236,10 +288,18 @@ class Mind:
                 return cls
         return None
 
-    def tell(self, who, text):
+    def voiced(self, line):
+        """a line goes to her page: her voice gets the one with the tags in it (parts/voice.py), nobody else does. Main loop."""
+        voice = self.host.parts.get('voice') if getattr(self.host, 'parts', None) else None
+        if line.get('aloud') and hasattr(voice, 'aloud'):
+            voice.aloud(line['ja'], line['aloud'])
+
+    def tell(self, who, text, **more):
         """text: a line of hers, {en, ja, how}, or a note of the app's own"""
+        if isinstance(text, dict):
+            self.voiced(text)
         said = {'text': text['en'], 'ja': text['ja'], 'how': text['how']} if isinstance(text, dict) else {'text': text}
-        self.host.send('chat', said={'who': who, **said}, view=self.view())
+        self.host.send('chat', said={'who': who, **said, **more}, view=self.view())
 
     def refresh(self):
         if self.spec and self.mood_of != self.who().key:       # another personality: her own mood
@@ -255,6 +315,7 @@ class Mind:
 
     def stop(self):
         self.page_gone()
+        self.diary.save(True)
         self.inbox.put('stop')                   # (a daemon thread: a request under way does not hold up the end)
 
     # --- the thread ---
@@ -292,9 +353,10 @@ class Mind:
                 at = f'{os.path.basename(tb.tb_frame.f_code.co_filename)}:{tb.tb_lineno}'
                 self.later(lambda n=type(e).__name__, at=at: self.host.log('error', where='mind', msg=n, at=at))
                 self.later(self.tell, 'note', 'Something went wrong in her mind (see ./alice log).')
-            self.busy, self.talked = not self.inbox.empty(), time.monotonic()
+            self.busy, self.talked = not self.inbox.empty(), self.talked if m['remark'] else time.monotonic()
             self.later(self.refresh)
-            self.later(self.life.talked)
+            if not m['remark']:
+                self.later(self.life.talked)
 
     def answer(self, m):
         who = m['who']
@@ -305,7 +367,8 @@ class Mind:
                              tell=self.said, log=lambda **kw: self.later(lambda: self.host.log('mind', **kw)), name=who.name, store=Store(self.store(who).path))
             self.key = key
         self.now, self.first, self.talk.likes = m, None, m['likes']
-        self.talk.say(m['text'], m['situation'], m['body'], newer=lambda: not self.inbox.empty(), private=m['private'], first=m['first'])
+        self.talk.say(m['text'], m['situation'], m['body'], newer=lambda: not self.inbox.empty(), private=m['private'], first=m['first'],
+                      patience=max(0.2, REMARK_S - (time.monotonic() - m['at'])) if m['remark'] else None)
         self.write_down(m)
         face = next((o.get('name') for o in self.talk.report['orders'] if o.get('what') == 'set_mood' and 'refused' not in o), None)
         if face:
@@ -314,7 +377,7 @@ class Mind:
     def said(self, who, text):
         if self.first is None and who == 'she':
             self.first = time.monotonic()
-        self.later(lambda m=self.now: m['round'] == self.round and self.tell(who, text))
+        self.later(lambda m=self.now: m['round'] == self.round and self.tell(who, text, **({'after': True} if m['remark'] else {})))
 
     def write_down(self, m):
         """the test version's list: one line per message of yours"""

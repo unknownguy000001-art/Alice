@@ -101,3 +101,7 @@ Alice uses the other clips.
 
 `kenney_interface-sounds.zip` (Kenney, "Interface Sounds", CC0: https://kenney.nl/assets/interface-sounds) in `~/Downloads`, then
 `python3 tools/import_sounds.py` (setup.sh does it). Without it she makes no sounds and everything else works.
+
+## Fonts in the repo
+
+`app/web/fonts/`: her handwriting, Caveat (English) and Yomogi (Japanese, a subset), both under the SIL Open Font License 1.1; each licence lies beside its file.

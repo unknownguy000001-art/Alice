@@ -121,6 +121,8 @@ gdbus call --session --dest dev.alice.alice --object-path /dev/alice/Control --m
 
 **Claude Code** (`docs/screen.md`): `claude prompt`, `claude tool`, `claude needs`, `claude done`, `claude end`, each with `project=NAME`; `done` also `seconds=N`.
 
+**Her days** (`docs/mind.md`): `diary` (opens it in the chat box), `surprise`, `surprise note` (any kind, also `name=...`), `want pat step=2`.
+
 ## Adding one
 
 Write `*do_name(forced, options)` in `brain.js` (`say` and `look` need nothing from her body: `act.js` does them itself), add it to `ACTIONS` in `act.js` with its options and to the table above,
