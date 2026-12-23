@@ -18,6 +18,8 @@ From a terminal: tools/mindalice memory (list, edit, delete, clear)."""
 import math, os, re, sqlite3, time
 from contextlib import closing
 
+from .tools import bare
+
 FACTS, CHATS = 6, 2              # how many go along with a message at most
 DAY = 86400
 NIGHT = 5 * 3600                 # her day ends this long after midnight
@@ -215,6 +217,9 @@ class Store:
         cut = lambda t: t if len(t) <= long else t[:long].rsplit(' ', 1)[0] + ' ...'
         out = [f'You wrote about {when(days_ago(d))}: "{cut(t)}"' for _i, d, t in self.diary(2) if days_ago(d) < 15]
         out = ['From your diary ("you" in it is them): ' + ' '.join(out)] if out else []
+        if not any(days_ago(d) == 1 for _i, d, _t in self.diary(2)):       # (not written yet, or it failed: what they said then)
+            said = [y for _i, at, y, _s in self.chats(40) if y and days_ago(day_of(at)) == 1][-5:]
+            out += ['Yesterday they told you: ' + ' / '.join(f'"{bare(y)[:100]}"' for y in said) + '.'] if said else []
         if j := self.jokes(5):
             out.append('Running jokes between you two: ' + '; '.join(t.rstrip('.') for _i, t, _n in j) + '.')
         g = [(k, a, days_ago(d)) for d, k, _n, a in self.given()[:2] if days_ago(d) in (0, 1)]

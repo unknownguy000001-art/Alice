@@ -150,7 +150,10 @@ class Diary:
             elif not chats and not log.get('counts'):         # (nobody was there)
                 None if still_today else st.drop_meta('day:' + day)
             else:
-                got, why = (None, 'too old') if give_up else fill(self.mind, provider, RULES + tools.as_tags(character.text(who)), f'<day>{told(log, chats)}</day>\nWrite your diary.', FORM, 'diary')
+                for _ in range(2):               # (now and then the model runs on until it is cut off: at once again, you may ask about yesterday any moment)
+                    got, why = (None, 'too old') if give_up else fill(self.mind, provider, RULES + tools.as_tags(character.text(who)), f'<day>{told(log, chats)}</day>\nWrite your diary.', FORM, 'diary')
+                    if got or why != 'no usable answer':
+                        break
                 entry = got and isinstance(got.get('entry'), str) and tools.bare(tools.spoken_part(got['entry']))
                 if entry and len(entry) > 30 or give_up or why in ('used up', 'no-key'):
                     if entry:

@@ -518,6 +518,9 @@ def her_days(sp):
         r = Run(sp, Script(words('[none, smug] ja: ラザニア。 | en: You burned the lasagna.')), name='yesterday.json', store=store.Store(path)); r.talk.say('what did we do yesterday?')
         sent = r.talk.provider.bodies[0][0][-1]['content']
         check('... and goes along with your next message, with your jokes and the surprise', 'You wrote about yesterday' in sent and 'burnt lasagna' in sent and 'Today you gave them a surprise' in sent, sent[:60])
+        check('... and she is told to answer, not to dodge; other questions are left alone', 'Do not dodge' in sent and not feel.YESTERDAY.search('i was tired yesterday') and not feel.YESTERDAY.search('what do you want?'))
+        st4 = store.Store(os.path.join(TMP, 'data', 'memory-nodiary.db')); st4.add_chat('i passed my maths exam', 'ja: うん。 | en: Yes.', at=store.clock() - 86400)
+        check('... no entry yet: what you said yesterday goes along instead', 'Yesterday they told you: "i passed my maths exam"' in st4.past(), st4.past())
         check('... a joke that comes up again counts', st.jokes()[0][2] == 2)
     finally:
         del os.environ['ALICE_DAY_SHIFT']
