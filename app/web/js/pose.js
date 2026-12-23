@@ -107,6 +107,7 @@ export function springStep(dt, walking) {
   const felt = G.body.state === 'air' || G.body.state === 'fly' ? Math.max(0.7, G.LIFE.hair_motion) : G.LIFE.hair_motion;
   sp.upright = G.brain.pose === 'stand' && !G.brain.asleep && (G.body.state === 'ground' || G.body.state === 'air' || (G.body.state === 'held' && !G.body.snap)) && !/^(sit|sleep|lie|floor|stand_up)/.test(G.anim.shotName || G.anim.loopName || '');       // (springs.js, WHIP)
   sp.afloat = G.body.state === 'fly';                    // (springs.js, TUCK)
+  sp.seated = (G.body.state === 'ground' && !!G.brain.seat) || (G.body.state === 'held' && G.body.snap?.kind === 'sit');
   sp.setLevel(G.body.state === 'fly' ? (G.anim.loopName === 'float' ? 2 : 1) : G.body.state === 'held' ? 3 : 0);
   if (first) {                                         // everything hangs still already when she is seen
     const t = performance.now(); G.av.root.updateMatrixWorld(true); sp.settle();
