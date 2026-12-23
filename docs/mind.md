@@ -39,9 +39,12 @@ A tag for her body, then one or two lines; each has the Japanese she speaks, the
 
 - It is **streamed**: `tools.read` looks at the text so far, and a line is said as soon as it is whole. `talk.py` sends `{ en, ja, how }`, `chat.js` passes it to
   `act.do('say', { text, ja, how })`. The next line waits until the one before can be read; a voice that keeps a waiting line itself sets `G.talk.queues = true` and gets each at once.
+- **Tags for her voice** (2026-12-23, `tools.VOICE`) stand inside the Japanese: `[teasing, amused]ねえ、[soft breathy chuckle]また。<soft>だめなの？</soft>`. `tools.line()` splits them:
+  `ja` is plain and goes everywhere (subtitle, memory, diary, page), `aloud` has the good tags and goes only to `parts/voice.py` (`mind.voiced`) and back to the model with the last exchanges.
+  The model gives the sounds but never the manner at the start (0 of 11), so `tools.in_voice()` takes it from her face and softens every second end.
 - A missing part is no problem: no `ja`, only the subtitle; words without a name are sorted by their letters. Tags, `[note: They like tea]`, `(sigh)` and `*looks away*` never reach the bubble.
 - Faces: she may name all of `docs/architecture.md`; one that `act.js` doesn't have yet becomes the nearest (`tools.face`).
-- Typical (2026-12-23, 19 messages): 1.0-2.3 s to the first line for 13 of them, 3.5-10 s for 4, and 2 gave up after 12 s (Cloudflare was slow at times); ~2,080 tokens in and 30-80 out, **~20 neurons**.
+- Typical (2026-12-23, 19 messages): 1.0-2.3 s to the first line for 13 of them, 3.5-10 s for 4, and 2 gave up after 12 s (Cloudflare was slow at times); ~2,080 tokens in and 30-80 out, ~20 neurons; with the voice tags ~2,800 in, **~27 neurons**, and as fast (0.9-1.9 s, 11 messages).
 
 ## What the code makes sure of (`talk.py`, `feel.py`)
 
@@ -88,13 +91,14 @@ A tag for her body, then one or two lines; each has the Japanese she speaks, the
 ## Her days (2026-12-23)
 
 - **Diary (`diary.py`):** pats, throws, programs (never a private one, no titles) and times are counted while they happen. In the evening (22:30), or at the
-  next start, one request turns them and your talks into 3-5 sentences; without a mind code writes it. Her day ends at 05:00. Every message carries
+  next start (2 s after her page is there, before the day's surprise is made), one request turns them and your talks into 3-5 sentences; without a mind code writes it. Her day ends at 05:00. What was counted is kept when she stops or the laptop shuts down; a day with talks gets its entry even if that failed. Every message carries
   the last two entries, five running jokes and the last surprises (`store.past()`). Chat box > Diary: read, change, delete. She minds.
 - **Running jokes:** come with the diary, only if they share a word with what you two said; how often each came up is counted.
 - **The day's surprise (`parts/days.py`, `js/parts/days.js`):** note, gift, story, drawing, mission, habit, question or quiz; not one of the last five kinds, none
   twice (`given` in her memory). Made after 20:00 for tomorrow, else at the first quiet moment (2-10 s), shown ~10 s after she is there. By her mind
   from your last days, else one of 40 in `days.json`; those used up and no mind: none.
   What the model gives is checked: gifts, moves and the motifs of a drawing are from lists, and code writes what a habit promises, so she can keep it.
+  The card lies beside her and never on the chat box: it slides away when that opens or is pulled onto it.
   Gifts go to the corner's shelf (`corner.add(item, why)`) once there is one. A mission you took: she asks after 3 hours.
 - **Orders:** `surprise` (the last one again), `surprise note [name=...]` (a ready-made one, to look at), `want pat step=2` (1-4). `ALICE_DAY_SHIFT=1`: she believes it is tomorrow.
 
@@ -102,7 +106,7 @@ A tag for her body, then one or two lines; each has the Japanese she speaks, the
 
 - The only limit: 9,500 neurons in a UTC day (`budget.py`). One file, `~/.local/state/alice/mind-requests.json`, counts every request before it
   is sent, retries and failed ones too. Her plans and first words stop at 8,000 and get that evenly over the day (600 at midnight UTC, all from 23:00);
-  the last 1,500 are only for answering you. Together ~320 plans, or ~470 messages.
+  the last 1,500 are only for answering you. Together ~320 plans, or ~350 messages.
 - Nothing left: her body lives on, your message gets a small move and a small sound of ours, and she says nothing about it. The chat box shows 0 left.
 - "Left today" is **our estimate** from the tokens in each answer; without one, the most it can have cost. Cloudflare's own
   number is on its dashboard; other programs on the same account are not in ours.
