@@ -42,7 +42,7 @@ export class HandHold {
   // the brain waits (her task keeps its place) while she is busy with your hand
   get holdsBrain() { return this.state === 'reach' || this.state === 'hold'; }
 
-  go(state, now) { this.state = state; this.bad = this.good = this.stay = 0; if (state === 'notice' || state === 'offer') this.last = null; this.since = now; this.c.log('hand', { state, side: this.side }); }
+  go(state, now) { if (state === 'reach' && this.p) this.took = [this.p.x, this.p.y]; this.state = state; this.bad = this.good = this.stay = 0; if (state === 'notice' || state === 'offer') this.last = null; this.since = now; this.c.log('hand', { state, side: this.side }); }
   screen(v) { return [v.x * this.c.ppm(), this.c.world.h - v.y * this.c.ppm()]; }
   knucklePx(side) {
     const k = this.c.upper.knuckle(this.c.av(), side); if (!k) return null;
@@ -194,6 +194,8 @@ export class HandHold {
     const on = ['reach', 'hold', 'notice'].includes(this.state) && P, own = on ? this.aside(P) : null;
     this.over = own !== null && own * (this.side === 'left' ? 1 : -1) < -OVER ? this.over + dt : 0;
     if (this.over < SWAP || now - this.swapped < 900) return;
+    // she took this one and your hand rests: she keeps it, however she turns or sways meanwhile
+    if (this.state !== 'notice' && this.took && Math.hypot(P.x - this.took[0], P.y - this.took[1]) < 0.09 * this.c.H()) return;
     this.c.upper.drop(this.side); this.stopWalk(); this.side = this.side === 'left' ? 'right' : 'left'; this.over = 0; this.swapped = now; this.last = null;
     // (it rushes: it may only be leaving. Her arm goes back at once, the other hand comes when it stays there: 'watch')
     if (this.state !== 'notice') this.go(Math.hypot(this.vx, this.vy) < 300 ? 'reach' : 'watch', now);
@@ -205,7 +207,8 @@ export class HandHold {
     const ppm = this.c.ppm(), gx = x / ppm, gy = (this.c.world.h - y) / ppm;
     const d = Math.hypot(gx - _s.x, gy - _s.y), want = reach * 0.86;
     _g.set(gx, gy, _s.z + clamp(Math.sqrt(Math.max(0, want * want - d * d)), 0.03, reach * 0.7));
-    const yes = d > reach || this.c.upper.canReach(this.c.av(), this.side, _g, this.state === 'reach' || this.state === 'hold');          // (only too far: she stretches toward it, and steps closer)
+    const past = this.state === 'offer' ? 0 : this.c.upper.keepSide(this.c.av(), this.side, _g) / this.c.av().height;       // (your hand goes over to her other side: hers waits at the border until the other one takes over)
+    const yes = past < 0.1 && (d > reach || this.c.upper.canReach(this.c.av(), this.side, _g, this.state === 'reach' || this.state === 'hold'));          // (only too far: she stretches toward it, and steps closer)
     if (yes) { this.good += dt; this.bad = 0; (this.last ||= new THREE.Vector3()).copy(_g); } else { this.bad += dt; this.good = 0; }
     return yes;
   }

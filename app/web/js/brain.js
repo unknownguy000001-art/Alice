@@ -848,6 +848,7 @@ export class Brain {
     const b = this.api.body;
     if (p.id === b.platform) return;
     if (p.ledge) { yield* this.toBar(p); return; }
+    if (p.floor && this.B.jump && b.state === 'ground' && this.jumpTargets().some((t) => t.p.floor)) { yield* this.do_jump(true, { to: p.id }); return; }      // a hop down
     if (p.floor) { b.flyTo(b.x, p.y, p.id); this.expectFall = true; yield { until: () => b.state === 'ground', timeout: 15000 }; this.expectFall = false; return; }
     if (this.B.jump && this.jumpTargets().some((t) => t.p.id === p.id)) yield* this.do_jump(true, { to: p.id });
     else if (this.B.climb && this.climbTargets().some((t) => t.p?.id === p.id)) yield* this.do_climb(true, { to: p.id });

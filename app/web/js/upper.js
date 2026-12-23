@@ -15,7 +15,7 @@ import { twoBone, poseFingers, ARM } from './ik.js';
 
 // (shares of her height) how thick a forearm and a hand are; how far they may go into cloth that swings (springs.js: they push it aside);
 // air between a hand that reaches and her; how fast a hand that reaches may move, heights a second
-const THICK = { arm: 0.013, hand: 0.009 }, GIVES = 0.014, AIR = 0.012, FASTEST = 1.5, OUT = 2;        // OUT: how fast the guard moves a hand, heights a second
+const THICK = { arm: 0.013, hand: 0.009 }, GIVES = 0.014, AIR = 0.012, FASTEST = 1.5, BOW = 0.07, OUT = 2;        // OUT: how fast the guard moves a hand, heights a second
 
 const SIDES = ['left', 'right'];
 const _w = new THREE.Vector3(), _k = new THREE.Vector3(), _t = new THREE.Vector3(), _s = new THREE.Vector3(), _hint = new THREE.Vector3(),
@@ -104,6 +104,8 @@ export class UpperBody {
       _goal.copy(a.at);
       if (mixes) {
         u.getWorldPosition(_S); l.getWorldPosition(_E); hand.getWorldPosition(_W); k.getWorldPosition(_k); _goal.lerpVectors(_k, a.at, w);
+        // letting go it falls at her side in a bow outward, not straight across her chest
+        if (!a.on) { const up = Math.max(0, Math.min(1, (a.at.y - _k.y) / (0.2 * av.height))); _goal.addScaledVector(_t.set(s === 'left' ? 1 : -1, 0, 0.35).applyQuaternion(av.root.quaternion), BOW * av.height * up * 4 * w * (1 - w)); }
         _d.subVectors(_W, _S).normalize(); _p.subVectors(_E, _S).addScaledVector(_d, -_p.dot(_d));
         _hint.normalize(); if (_p.lengthSq() > 1e-7) _hint.lerpVectors(_p.normalize(), _t.copy(_hint), w);
       }
@@ -128,6 +130,14 @@ export class UpperBody {
 
   // How far to her own left (+) or right (-) of her middle a point on the screen is, as her upper body stands now (metres; null: unknown)
   aside(av, x, y) { const sh = av.shell; if (!sh?.ok) return null; sh.update(); const p = sh.upper; _g.setFromMatrixPosition(p.node.matrixWorld); _g.set(x, y, _g.z + 0.17 * av.height).applyMatrix4(p.to); return _g.x - p.x; }
+
+  // A hand that holds yours stays on its own side of her: beside her face, not before it; in front of her chest and waist up to her middle.
+  // Moves goal (world) out to there; how far it had to (metres).
+  keepSide(av, side, goal) {
+    const sh = av.shell, H = av.height; if (!sh?.ok) return 0; sh.update(); const p = sh.upper, sx = side === 'left' ? 1 : -1, top = p.lo + p.step * p.cz.length;
+    _g.copy(goal).applyMatrix4(p.to); const high = Math.max(0, Math.min(1, (_g.y - (top - 0.1 * H)) / (0.1 * H))), least = (0.02 + 0.1 * high) * H, own = (_g.x - p.x) * sx;
+    if (own >= least) return 0; _g.x = p.x + sx * least; goal.copy(_g.applyMatrix4(p.from)); return least - own;
+  }
 
   // Can that hand go to a point on the screen (goal, world; its z may change: toward you, in front of her) without crossing her body?
   // Her arm is long enough, it is not far over on her other side or behind her, and her forearm finds a way round her.

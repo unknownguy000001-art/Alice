@@ -282,7 +282,7 @@ function onBodyEvent(ev) {
   if (ev.kind === 'land') {
     if (!ev.soft && !ev.low && ev.impact > 450) send('sound', { kind: ev.impact > 1100 ? 'landing_hard' : 'landing' });
     if (!ev.soft && !ev.low && ev.impact > 250 && G.brain.pose === 'stand') {
-      const hard = ev.impact > 1100 && G.anim.has('land_hard');
+      const hard = ev.impact > 1100 && !G.brain.expectFall && G.anim.has('land_hard');
       G.anim.once(hard ? 'land_hard' : 'land', { fade: ev.slid ? 0.16 : 0.05, fadeOut: hard ? 0.5 : 0.35 });
       if (hard) mood('surprised', 0.7, 900, 0);
     }

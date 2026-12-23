@@ -98,15 +98,18 @@ export function drapeOn() {
 // Hair and clothes (springs.js) feel only part of her movement across the screen (Mate Engine's window moves, not the
 // model, and it adds back 0.35 of the motion as a force); falling and flying keep more of it.
 export const prevRoot = new THREE.Vector3(), _hd = new THREE.Vector3();
+const prevHips = new THREE.Vector3(), _hp = new THREE.Vector3();
 G.hairOf = null;                                     // the model whose hair this is
 export function springStep(dt, walking) {
   const p = G.av.root.position, sp = G.av.springs;
   const first = G.hairOf !== G.av;                         // her first frame: the way here from where a model is built is no movement
   if (first) { G.hairOf = G.av; prevRoot.copy(p); }
-  _hd.subVectors(p, prevRoot);
+  // (pulling herself up, hanging, climbing: her hands hold her, and where her feet would stand jumps about from clip to clip: how her hips move counts)
+  const held = ['pull', 'hang', 'climb'].includes(G.body.state); G.av.vrm.humanoid.getNormalizedBoneNode('hips').getWorldPosition(_hp); if (first) prevHips.copy(_hp);
+  if (held || G.hung) _hd.subVectors(_hp, prevHips); else _hd.subVectors(p, prevRoot); G.hung = held; prevHips.copy(_hp);
   const felt = G.body.state === 'air' || G.body.state === 'fly' ? Math.max(0.7, G.LIFE.hair_motion) : G.LIFE.hair_motion;
-  sp.upright = G.brain.pose === 'stand' && !G.brain.asleep && (G.body.state === 'ground' || G.body.state === 'air' || (G.body.state === 'held' && !G.body.snap)) && !/^(sit|sleep|lie|floor|stand_up)/.test(G.anim.shotName || G.anim.loopName || '');       // (springs.js, WHIP)
-  sp.afloat = G.body.state === 'fly';                    // (springs.js, TUCK)
+  sp.upright = G.brain.pose === 'stand' && !G.brain.asleep && (G.body.state === 'ground' || G.body.state === 'pull' || G.body.state === 'air' || (G.body.state === 'held' && !G.body.snap)) && !/^(sit|sleep|lie|floor|stand_up)/.test(G.anim.shotName || G.anim.loopName || '');       // (springs.js, WHIP)
+  sp.afloat = !/^(walk|start|stop|turn)/.test(G.anim.loopName || '') || G.body.state !== 'ground';                    // (springs.js, TUCK)
   sp.seated = (G.body.state === 'ground' && !!G.brain.seat) || (G.body.state === 'held' && G.body.snap?.kind === 'sit');
   sp.setLevel(G.body.state === 'fly' ? (G.anim.loopName === 'float' ? 2 : 1) : G.body.state === 'held' ? 3 : 0);
   if (first) {                                         // everything hangs still already when she is seen

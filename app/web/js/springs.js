@@ -132,7 +132,7 @@ export class Springs {
     this.mgr = vrm.springBoneManager; this.names = names;
     this.weights = { hair: 1, clothes: 1, breeze: 1 }; this.level = 0; this.wind = 0; this.windTo = 0; this.vx = this.vy = this.vz = 0;
     this.acc = 0; this.t = 0; this.cx = this.cy = this.cz = 0; this.lx = this.ly = this.lz = 0; this.fresh = true;
-    this.list = [];
+    this.list = []; this.fore = [0, 0, 1];
     this.shell = null;
     if (!this.mgr) { this.shell = new Shell(vrm, height); return; }
     this.mgr.update = () => {};        // (vrm.update() no longer moves them)
@@ -459,9 +459,12 @@ export class Springs {
   // a long strand that hangs behind her stays there: it doesn't slide over her shoulder and across her chest when she bows or lands.
   // How far forward of the line from her hips to her neck (below her hips: straight down) a point is, on the way she faces
   ahead(x, y, z) {
-    const n = this.nn, a = this.hipNode * 8, b = this.neckNode * 8, up = n[b + 1] - n[a + 1], s = Math.sin(this.head) * this.face, c = Math.cos(this.head) * this.face;
-    if (up < 0.12 * this.height) return -1;                              // (bowed so deep that there is no behind)
-    const u = clamp((y - n[a + 1]) / up, 0, 1); return (x - n[a] - (n[b] - n[a]) * u) * s + (z - n[a + 2] - (n[b + 2] - n[a + 2]) * u) * c;
+    const n = this.nn, a = this.hipNode * 8, b = this.neckNode * 8, s = Math.sin(this.head) * this.face, c = Math.cos(this.head) * this.face, F = this.fore;
+    const dx = n[b] - n[a], dy = n[b + 1] - n[a + 1], dz = n[b + 2] - n[a + 2], l = Math.hypot(dx, dy, dz) || 1, t = ((x - n[a]) * dx + (y - n[a + 1]) * dy + (z - n[a + 2]) * dz) / l, u = clamp(t / l, 0, 1);
+    // which way her front faces there: bowed, more and more to the floor, so the hair lies along her back; below her hips it hangs straight down
+    const e = (dx * s + dz * c) / l * smooth(clamp(t / (0.25 * l), 0, 1)), h = 1 / Math.sqrt(Math.max(0.05, 1 - e * e)); F[0] = (s - e * dx / l) * h; F[1] = -e * dy / l * h; F[2] = (c - e * dz / l) * h;
+    if (dy < -0.3 * l) return -1;                                        // (head down: there is no behind)
+    return (x - n[a] - dx * u) * F[0] + (y - n[a + 1] - dy * u) * F[1] + (z - n[a + 2] - dz * u) * F[2];
   }
   // a step of her turn and of her hips' drop, for what is long (WHIP): it is carried along, without getting any speed by it
   along() {
@@ -536,7 +539,7 @@ export class Springs {
       }
       if (caps && o.back < -0.02 * this.height && this.whip[i]) {
         const over = this.ahead(x + px, y + py, z + pz) - Math.max(o.back + 0.03 * this.height, -0.02 * this.height);
-        if (over > 0) { const e = over * 0.5 * this.whip[i] * caps * this.face; x -= HS * e; z -= HC * e; f = len / (Math.sqrt(x * x + y * y + z * z) || 1); x *= f; y *= f; z *= f; }
+        if (over > 0) { const e = over * 0.5 * this.whip[i] * caps, F = this.fore; x -= F[0] * e; y -= F[1] * e; z -= F[2] * e; f = len / (Math.sqrt(x * x + y * y + z * z) || 1); x *= f; y *= f; z *= f; }
       }
       const fx = x, fy = y, fz = z; let hit = false;
       if (!led) for (const { col, r, slack } of this.cols[i]) {
