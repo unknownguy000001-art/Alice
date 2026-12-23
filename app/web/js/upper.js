@@ -163,7 +163,7 @@ export class UpperBody {
   }
 
   // Last, over whatever posed her arms (a clip, turning toward the cursor, holding hands, the start of a drag): a forearm or hand that
-  // is in her body goes out of it, its elbow outward; into cloth only as far as that gives way. on: false lets go again, gently.
+  // is in her body goes out of it, its elbow outward; into cloth only as far as that gives way; and one in front of her face goes beside it. on: false lets go again, gently.
   guard(dt, av, on) {
     const sh = av.shell, h = av.vrm.humanoid, H = av.height; if (!sh?.ok) return;
     if (!on && SIDES.every((s) => this.arms[s].push.lengthSq() < 1e-8 && this.arms[s].pole.lengthSq() < 1e-8)) return;
@@ -177,20 +177,23 @@ export class UpperBody {
       _need.set(0, 0, 0); _pole.set(0, 0, 0);
       // near her middle every way out is as short as the other: then the one it is on already, else to the front on her own side (no flipping over)
       const held = arm.push.length() > 0.004 * H; if (held) _way.copy(arm.push).normalize(); else _way.set(s === 'left' ? 0.5 : -0.5, 0, 0.87); _way.applyQuaternion(_rq);
+      let faced = false;                                                                                  // (a hand in front of her face goes beside it)
       if (on) for (let i = 0; i < 6; i++) {
         _W2.copy(_W).add(_need); this.elbow(_E2, _S, _W2, a, b, _t.copy(bend).add(_pole));
-        let deep = 0, at = 0; _u.set(0, 0, 0);
+        let deep = 0, at = 0, face = false; _u.set(0, 0, 0);
         for (const f of [0.3, 0.55, 0.8, 1, 1.5, 2, 3, 4]) {                                // (2: knuckles, 3: fingers, 4: their tips)
           if (f <= 1) _p.lerpVectors(_E2, _W2, f); else if (f <= 2) _p.copy(_W2).addScaledVector(_K, f - 1); else _p.copy(_W2).add(_F).addScaledVector(_g.subVectors(_F, _K), f === 4 ? 0.35 : 0);
-          const d = sh.depth(_p, (f <= 1 ? THICK.arm : THICK.hand) * H, GIVES * H); if (d > deep) { deep = d; at = f; _u.copy(sh.out); }
+          const d = sh.depth(_p, (f <= 1 ? THICK.arm : THICK.hand) * H, GIVES * H); if (d > deep) { deep = d; at = f; face = false; _u.copy(sh.out); }
+          const e = sh.face(_p, s, _rq); if (e > deep) { deep = e; at = 1; _u.copy(sh.out); face = true; }
         }
         if (deep < 0.0005 * H) break;
+        if (face) { _need.addScaledVector(_u, deep); faced = true; continue; }
         // (a way that hardly leads out any more is dropped; the last tries go straight out)
         if (_way.dot(_u) < 0.35) _way.set(s === 'left' ? 0.5 : -0.5, 0, 0.87).applyQuaternion(_rq);
         if (i < 4 && _way.dot(_u) > -0.2) _u.addScaledVector(_way, Math.min(1.5, deep / (0.045 * H))).normalize();
         _need.addScaledVector(_u, deep * (at < 1 ? 0.6 : 1)); if (at < 1) _pole.addScaledVector(_u, Math.min(1.5, deep / (0.05 * H)) * (1.2 - at));
       }
-      if (!sh.standing) { _need.clampLength(0, SEATED * H); _pole.clampLength(0, 0.6); }                   // (hands in her lap belong there: only out of her skin, not out of her lap)
+      if (!sh.standing) { if (!faced) _need.clampLength(0, SEATED * H); _pole.clampLength(0, 0.6); }                   // (hands in her lap belong there: only out of her skin, not out of her lap)
       // (in her own frame, on a spring: it comes and goes without a jump)
       _rq.invert(); _need.applyQuaternion(_rq); _pole.applyQuaternion(_rq); _rq.invert();
       // out quickly, back slowly; but what is left of an old push goes quickly, too, once it is what presses her hand into her

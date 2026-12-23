@@ -6,11 +6,13 @@
 //   shell.update()                   once a frame, after her pose: where the two parts are now
 //   shell.depth(p, r, yields)        how deep a ball at p (world) with radius r is inside (metres; < 0: that far outside); shell.out: the way out
 //                                    (world). yields: so far it may go into cloth that swings (it gives way), not into her or what is fixed on her
+//   shell.face(p, side, turn)        how far a point of that arm must go to be beside her face or under it, seen from her front (0: it is); shell.out
+//                                    as above. turn: which way she stands (quaternion)
 //   shell.live(), shell.deep(p, r)   the same against the mesh as it is drawn now, skirt swinging and all (slow: for the tests)
 import * as THREE from 'three';
 
-const TURN = 24, ROWS = 48, TAU = Math.PI * 2;
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4();
+const TURN = 24, ROWS = 48, TAU = Math.PI * 2, FACE = 0.05;        // FACE: how wide the field round her face is that stays free, share of her height
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const LOWER = new Set(['hips', 'leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg', 'leftFoot', 'rightFoot', 'leftToes', 'rightToes']);
 const UPPER = new Set(['spine', 'chest', 'upperChest']);
 
@@ -63,6 +65,9 @@ export class Shell {
       for (let k = 0; k < ROWS; k++) { let sum = 0, n = 0; for (let j = Math.max(0, k - 5); j <= Math.min(ROWS - 1, k + 5); j++) if (mid[j] === mid[j]) { sum += mid[j]; n++; } if (n) p.cz[k] = sum / n; }
       this.fill(p, p.pts, p.r); this.fill(p, p.pts.filter((q) => q[3] === 1), p.b); p.pts = null;
     }
+    // between her eyes, in her head's frame
+    const head = raw('head') || raw('neck'), l = raw('leftEye'), r = raw('rightEye'); this.head = nrm('head', head); this.eyes = new THREE.Vector3(); this.eye0 = null;
+    if (head) { this.eye0 = l && r ? at(l).add(at(r)).multiplyScalar(0.5) : at(head).add(_v.set(0, 0.045 * height, 0)); this.head.worldToLocal(this.eye0); }
     this.update();
   }
 
@@ -89,6 +94,7 @@ export class Shell {
     if (!this.ok) return;
     for (const p of this.parts) { _m.copy(p.node.matrixWorld).invert(); p.to.multiplyMatrices(p.rest, _m); p.from.copy(p.to).invert(); }
     this.scale = this.lower.from.getMaxScaleOnAxis();
+    if (this.eye0) this.eyes.copy(this.eye0).applyMatrix4(this.head.matrixWorld);
     // sitting, lying: her thighs are no longer under her, what is measured there no longer holds
     const h = this.vrm.humanoid, [u, k, u2, k2] = ['leftUpperLeg', 'leftLowerLeg', 'rightUpperLeg', 'rightLowerLeg'].map((b) => h.getNormalizedBoneNode(b));
     this.standing = true;
@@ -124,6 +130,15 @@ export class Shell {
       if (deep > best) { best = deep; this.part = p; this.out.set(d > 1e-5 ? dx / d : 1, 0, d > 1e-5 ? dz / d : 0).transformDirection(p.from); }
     }
     return best;
+  }
+
+  // Her face is a round field from her brows to her chin. The way out is to the arm's own side, below her nose more and more downward.
+  face(q, side, turn) {
+    if (!this.eye0) return 0;
+    const H = this.height, R = FACE * H, own = side === 'left' ? 1 : -1; _v.subVectors(q, this.eyes).applyQuaternion(_q.copy(turn).invert());
+    const x = _v.x * own, y = _v.y + 0.018 * H; if (_v.z < -0.05 * H || x * x + y * y >= R * R) return 0;
+    let dx = x + R * 1.1, dy = Math.min(0, y) * 1.6; const n = Math.hypot(dx, dy); dx /= n; dy /= n;
+    const b = x * dx + y * dy; this.out.set(dx * own, dy, 0).applyQuaternion(turn); return Math.sqrt(b * b - x * x - y * y + R * R) - b;
   }
 
   // how deep a point is in one part (rest pose)

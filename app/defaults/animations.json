@@ -9,6 +9,8 @@
     "Loops: idle, walk, fall, held, float, fly, hang, sit, sit_floor, sleep_sit, sleep_lie, climb, jump.",
     "Loops with several variants (idle, sit, sit_floor) change variant every 20-40 s with a slow blend.",
     "  mood: the moods this idle belongs to: six times as likely in one of them, rare otherwise.",
+    "  Her face stays free: a clip that puts a hand over it is out. Its label may stay on a clean clip (weight 0: only when asked by name),",
+    "  because reactions, days and screen moves call it: Calls out, Clap and jump, Small heart, Hands on her cheeks, Hands over her mouth.",
     "  Standing idles are the calm base of her day: nothing that twirls, kicks, runs or waves belongs there (those are emotes, with a reason).",
     "One-shots (play once, then back to the loop): land, land_hard, poke, poke_annoyed, gesture, emote, greet,",
     "sit_gesture, sit_down, stand_up, floor_sit_down, floor_stand_up, crouch, pull_up.",
@@ -782,17 +784,16 @@
         "label": "Surprised (Mixamo)"
       },
       {
-        "file": "assets/animations/cc0/ai77/standing/standing_cover_the_mouth_with_both_hands_in_surprise_and_ta.vrma",
-        "from": 0.3,
-        "to": 3.6,
-        "weight": 2,
-        "label": "Hands over her mouth (CC0)"
+        "file": "assets/animations/mixamo/surprised.fbx",
+        "to": 2.2,
+        "label": "Hands over her mouth (CC0)",
+        "weight": 0
       },
       {
         "file": "assets/animations/mate-engine/PET_MISC/PET_SHY_POINT.vrma",
         "optional": true,
         "from": 0.3,
-        "to": 5.5,
+        "to": 3.2,
         "label": "Shy (Mate Engine)"
       },
       {
@@ -952,11 +953,10 @@
         "weight": 0
       },
       {
-        "file": "assets/animations/cc0/quaternius/edited/call_out.vrma",
+        "file": "assets/animations/cc0/ai77/standing/standing_greet_happily_with_a_large_wave.vrma",
+        "to": 4.5,
         "label": "Calls out (Quaternius)",
-        "optional": true,
-        "weight": 0.15,
-        "extra": true
+        "weight": 0
       },
       {
         "file": "assets/animations/mixamo/yawn.fbx",
@@ -989,20 +989,25 @@
         "label": "Spin (VRoid)"
       },
       {
-        "file": "assets/animations/cc0/ai77/standing/standing_clap_happily_and_make_a_small_jump_in_place.vrma",
-        "label": "Clap and jump (CC0)"
+        "file": "assets/animations/cc0/ai77/standing/standing_make_a_small_double_fist_pump_with_a_joyful_expres.vrma",
+        "label": "Clap and jump (CC0)",
+        "weight": 0
       },
       {
-        "file": "assets/animations/cc0/ai77/standing/standing_with_one_hand_making_a_small_heart_gesture_near_the.vrma",
-        "label": "Small heart (CC0)"
+        "file": "assets/animations/vroid/vrma_03_peace_sign.vrma",
+        "from": 0.8,
+        "to": 10.5,
+        "label": "Small heart (CC0)",
+        "weight": 0
       },
       {
         "file": "assets/animations/cc0/ai77/standing/standing_make_a_small_double_fist_pump_with_a_joyful_expres.vrma",
         "label": "Fist pump (CC0)"
       },
       {
-        "file": "assets/animations/cc0/ai77/standing/standing_with_both_hands_near_the_cheeks_smiling_brightly_w.vrma",
-        "label": "Hands on her cheeks (CC0)"
+        "file": "assets/animations/cc0/sachi/happy01.vrma",
+        "label": "Hands on her cheeks (CC0)",
+        "weight": 0
       },
       {
         "file": "assets/animations/cc0/sachi/happy01.vrma",
@@ -1016,12 +1021,6 @@
       },
       {
         "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_2.vrma",
-        "optional": true,
-        "to": 5.0,
-        "weight": 0.5
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_POSE/PET_POSE_4.vrma",
         "optional": true,
         "to": 5.0,
         "weight": 0.5
@@ -1062,11 +1061,8 @@
         "file": "assets/animations/mixamo/sitting_laughing.fbx"
       },
       {
-        "file": "assets/animations/mixamo/sitting_clap.fbx"
-      },
-      {
         "file": "assets/animations/cc0/sachi/sitwave01.vrma",
-        "to": 10.0,
+        "to": 8.5,
         "place": "seat"
       }
     ],
