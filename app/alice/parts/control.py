@@ -244,7 +244,7 @@ class Part:
             if not f:
                 return self.host.log('evt', kind='act-refused', what=str(what)[:20], error='no such thing')
             say = lambda ok=True, **more: (self.host.log('evt', kind='control', what=what, ok=ok, **{k: v for k, v in more.items() if k == 'no'}), self.host.send('control', what='answer', id=m['id'], ok=ok, **more))
-            if self.quiet() and m.get('by') not in ('you', 'mind'):
+            if self.quiet() and what != 'take' and m.get('by') not in ('you', 'mind'):       # (take: the prank itself was asked for before)
                 return say(False, no='busy')
             f(m, say)
 

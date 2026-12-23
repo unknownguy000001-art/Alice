@@ -51,7 +51,11 @@ export function start(G) {
     if (J.win) send('control', { what: J.keep ? 'leave' : 'back' });
     if (J.arms) { G.upper.drop(); G.upper.lean({}); }
     if (J.walk || J.brace || body.ledSpeed) { body.ledSpeed = 0; body.stopWalking(); }
-    if (body.peek && !br.clip) body.peek = null;
+    if (body.peek && !br.clip) {
+      const x = clamp(body.x, body.halfWidth, G.world.w - body.halfWidth);         // (interrupted half outside: she slides in, no jump)
+      if (body.state === 'ground' && x !== body.x) { body.lag[0] += body.x - x; body.lagTau = 0.3; body.x = x; }
+      body.peek = null;
+    }
     if (J.el) { const e = J.el; e.classList.remove('on'); setTimeout(() => e.remove(), 250); }
     G.anim.setCalm?.(false);
     J = null;
@@ -79,6 +83,12 @@ export function start(G) {
   function* glide(x, y, ms, how = ease) {
     J.glide = { from: [...J.at], to: [x, y], t0: performance.now(), ms, how };
     yield { until: () => !J?.glide, timeout: ms + 1500 };
+  }
+  // the window is home; she comes in from the side of the screen
+  function* home() {
+    send('control', { what: 'back' }); J.win = null; J.grip = null; J.brace = 0; G.upper.drop(); G.upper.lean({});
+    const x = clamp(body.x, body.halfWidth * 1.3, W() - body.halfWidth * 1.3);
+    if (Math.abs(x - body.x) > 3) yield* to(x);
   }
   const prop = (cls, html) => {
     const e = document.createElement('div'); e.className = 'toy ' + cls; e.append(...html); document.body.append(e);
@@ -130,16 +140,17 @@ export function start(G) {
       const off = G.H * 0.27, edge = () => (d > 0 ? J.at[0] : J.at[0] + w.w);
       yield* to(edge() - d * off);
       if (body.state !== 'ground' || !(yield* take(w.id))) return false;
-      const home = body.x;
+      const start = body.x;
       say(lines.pranks.carry?.before); face('smug', 5);
       J.brace = d; J.grip = { edge, height: 0.6, lean: 0.42 }; yield 900;
-      yield* haul(d, home + d * far, PACE.carry);
+      yield* haul(d, start + d * far, PACE.carry);
       if (!J) return false;
       J.grip = null; G.upper.drop(); G.upper.lean({}); look('you', 3); face('teasing', 3); say(lines.pranks.carry?.during);
       yield clamp(LONGEST - (performance.now() - J.moved) - far / speed(PACE.carry) * 1000 - 900, 500, 1900);
       if (!J) return false;
       J.brace = -d; J.grip = { edge, height: 0.6, lean: 0.34, one: true }; yield 450;
-      yield* haul(-d, home, PACE.carry);
+      yield* haul(-d, start, PACE.carry);
+      if (J) yield* home();
       return true;
     },
     // her shoulder against it: 80 px, a step back to look at it, and back again. keep: you asked for it, it stays
@@ -148,10 +159,10 @@ export function start(G) {
       J.at = [w.x, w.y];
       yield* to(edge() - d * off);
       if (body.state !== 'ground' || !(yield* take(w.id))) return false;
-      const home = body.x;
+      const start = body.x;
       say(keep ? null : lines.pranks.push?.before); face('angry', 2.5, 0.5);
       J.brace = d; J.grip = { edge, height: 0.68, lean: 0.62 }; yield 1000;
-      yield* haul(d, home + d * PUSH, PACE.heavy);
+      yield* haul(d, start + d * PUSH, PACE.heavy);
       if (!J) return false;
       J.grip = null; G.upper.drop(); G.upper.lean({});
       if (keep) { J.keep = true; face('smug', 4); say(lines.do.shove); yield 1200; return true; }
@@ -159,7 +170,8 @@ export function start(G) {
       if (!J) return false;
       say(lines.pranks.push?.after);
       J.brace = -d; J.grip = { edge, height: 0.6, lean: 0.3, one: true }; yield 450;
-      yield* haul(-d, home, PACE.heavy * 1.3);
+      yield* haul(-d, start, PACE.heavy * 1.3);
+      if (J) yield* home();
       return true;
     },
     // she pulls it down like a blind, stands there and knows of nothing; it comes up again behind her
@@ -197,6 +209,8 @@ export function start(G) {
         body.flyTo(at()[0] - G.H * 0.3, at()[1] + G.H * 0.86, null); br.expectFall = true;
         yield { until: () => body.state !== 'fly' || !body.fly?.moving, timeout: 12000 }; br.expectFall = false;
         if (body.state !== 'fly') return false;
+        const v = G.anim.list('idle')?.[0];             // (upright: the floating clips sprawl, legs toward you)
+        if (v) { G.anim.loopName = null; G.anim.play('float', 0.5, { v }); }
       }
       const e = prop('x', [el('b', '×')]);
       let down = 0;

@@ -75,10 +75,14 @@ class Apps:
         for k in NOT_FOR_CHILD:                  # (what only she needs)
             ctx.unsetenv(k)
         ctx.connect('launched', lambda _c, _i, data: self.leave_nest((data.unpack() or {}).get('pid')))
+        here = os.getcwd()
         try:
+            os.chdir(os.path.expanduser('~'))    # (it starts at home, not in her folder)
             ok = info.launch([], ctx)
-        except GLib.Error as e:
-            self.log('error', where='open', msg=e.message); ok = False
+        except (GLib.Error, OSError) as e:
+            self.log('error', where='open', msg=str(e)); ok = False
+        finally:
+            os.chdir(here)
         done(None if ok else 'failed')
 
     def leave_nest(self, pid):
