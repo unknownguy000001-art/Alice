@@ -22,6 +22,7 @@ export function startWants() {
   const part = () => br.night() ? 'night' : h() < 11 && h() >= 4 ? 'morning' : h() >= 18 || h() < 4 ? 'evening' : 'day';
   const active = () => { const id = br.activeId; return id && (G.world.windows || []).some((w) => w.id === id) ? id : null; };      // (the window you use, also a tiled one she can't sit on)
   const tappable = () => { const id = active(), w = id && (G.world.windows || []).find((q) => q.id === id); return !!w && w.w < G.world.w * 0.85; };      // (one that fills the screen has no side to tap at)
+  const beside = () => { const id = active(), w = id && (G.world.windows || []).find((q) => q.id === id); return !!w && b.x > w.x - G.H * 0.5 && b.x < w.x + w.w + G.H * 0.5; };      // (she is at the window you use)
   const talks = () => G.S.interact.random_messages !== false && !G.focusing && G.S.awareness?.strength !== 'focus';
   const minds = () => G.S.mind?.talk_first > 0 && !['off', undefined].includes(G.S.mind?.provider);        // (then the words are her mind's: mind/first.py, and here she only comes)
   const clip = (state, label) => br.api.anim.list(state)?.some((v) => v.label === label);
@@ -117,7 +118,7 @@ export function startWants() {
       if (what === 'dance') return br.music ? 'music is playing' : null;
       if (what === 'gesture' || what === 'emote') return says ? 'it goes with what she says' : null;
       if (['sitfloor', 'dangle', 'lean'].includes(what) && at && at.id === b.platform) return null;            // (she sits on your window: she doesn't climb down to sit there)
-      if (['sit', 'sitfloor', 'dangle', 'lie', 'lean', 'stand'].includes(what)) return br.energy < 0.4 ? 'she is tired: she sits quietly' : ABOUT[room] || 'nothing is going on: she stays near you, quietly';
+      if (['sit', 'sitfloor', 'dangle', 'lie', 'lean', 'stand'].includes(what)) return br.energy < 0.4 ? 'she is tired: she sits quietly' : (beside() && ABOUT[room]) || 'nothing is going on: she stays near you, quietly';
       return null;
     },
     // (brain.js: everything she starts, whoever wanted it)
