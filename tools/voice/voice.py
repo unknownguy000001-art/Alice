@@ -1,7 +1,7 @@
 """Her voice: Irodori-TTS on the NVIDIA card, a process of its own. app/alice/parts/voice.py starts it and talks to it over a pipe.
 
-JSON lines in:
-    {"say": ID, "ja": "...", "how": "teasing, smug", "voice": NAME, "dir": FOLDER}    a line to say now: sentence by sentence
+JSON lines in ("ja" here: her words with tags inside them, see spoken()):
+    {"say": ID, "ja": "...", "how": "teasing, close", "voice": NAME, "dir": FOLDER}   a line to say now: sentence by sentence
     {"make": PATH, "ja": .., "how": .., "voice": NAME}      a ready-made line for later, one at a time, only while there is nothing to say
     {"stop": true}                                          forget what is waiting
 JSON lines out:
@@ -27,25 +27,73 @@ def clip_of(voice):
     return os.path.join(HERE, 'voices', f'{voice}.wav')
 
 
+TAG = re.compile(r'\[([^\[\]]*)\]|<(/?)([^<>/]*)>')
+SCOPES = ('soft', 'whisper', 'slow', 'fast', 'emphasis')
+SOUND = re.compile(r'pause|hesitation|inhal|exhal|breath\b|breath |sigh|gasp|giggle|chuckle|laugh(?!ing through)|hum\b|smack|yawn|sniff')      # (a sound, not a manner)
+CLOSE = 'Quiet and close, as if talking to someone right beside her: natural, unhurried, small pitch movements, real breaths between short phrases, ending softer than it began.'
+LIVELY = 'Close to the microphone, natural and lively, real breaths between short phrases, never like an announcer.'
+
+
 def spoken(ja, how=''):
-    """The text as the model wants it: "[soft giggle] teasing, smug" and her words -> "[soft giggle][teasing, smug]..." """
-    how = re.sub(r"[^a-zA-Z ,'\-\[\]]", '', how or '')[:120]
-    sounds = re.findall(r'\[[^\[\]]+\]', how)
-    manner = ', '.join(x.strip() for x in re.sub(r'\[[^\[\]]*\]', ',', how).split(',') if x.strip())
-    return ''.join(sounds).lower() + (f'[{manner.lower()}]' if manner else '') + ja.strip()
+    """Her words as the model wants them. Tags inside them stay ("[gentle, relieved]おかえり。[soft inhale]今日もがんばったね。[pause]<soft>ほら、おいで。</soft>"):
+    only what is broken is put right. Words without any get their manner in front: "[soft giggle] teasing, smug" -> "[soft giggle][teasing, smug]..." """
+    out, open_, last = [], [], None
+    for bit in re.split(r'(\[[^\[\]]*\]|<[^<>]*>)', ja.strip()):
+        m = TAG.fullmatch(bit)
+        if not m:
+            bit = re.sub(r'[\[\]<>]', '', bit)
+            out.append(bit); last = None if bit.strip() else last
+        elif m[1] is not None:
+            tag = re.sub(r"[^a-z ,'\-]", '', m[1].lower()).strip(' ,')[:60]
+            if tag and not (last and bool(SOUND.search(last)) == bool(SOUND.search(tag))):       # (never two sounds or two manners in a row)
+                out.append(f'[{tag}]'); last = tag
+        elif m[3] in SCOPES and not m[2] and m[3] not in open_:
+            out.append(bit); open_.append(m[3])
+        elif m[2] and open_ and open_[-1] == m[3]:
+            out.append(bit); open_.pop()
+    text = ''.join(out) + ''.join(f'</{x}>' for x in reversed(open_))
+    if not any(TAG.fullmatch(x) for x in out):
+        how = re.sub(r"[^a-zA-Z ,'\-\[\]]", '', how or '')[:120]
+        sounds = re.findall(r'\[[^\[\]]+\]', how)
+        manner = ', '.join([x.strip() for x in re.sub(r'\[[^\[\]]*\]', ',', how).split(',') if x.strip()][:3])
+        text = ''.join(sounds).lower() + (f'[{manner.lower()}]' if manner else '') + text
+    return text
+
+
+def plain(ja):
+    """only the words"""
+    return TAG.sub('', ja)
+
+
+def style(how):
+    """the whole line's manner, as the model's Style caption"""
+    how = re.sub(r'\[[^\[\]]*\]', '', how or '').strip(' ,.')
+    return (f'{how[0].upper()}{how[1:]}. ' if how else '') + (LIVELY if re.search(r'alarm|excit|loud|panic|startl|shock|cheer|delight', how) else CLOSE)
 
 
 def sentences(ja):
-    """A short line stays whole (it sounds better); a long one in pieces of whole sentences, the first one early."""
-    if len(ja) <= LONG:
+    """A short line stays whole (it sounds better); a long one in pieces of whole sentences, the first one early. Each piece opens and closes its own
+    <soft>.. and starts with the manner the last one had."""
+    if len(plain(ja)) <= LONG:
         return [ja]
-    out = []
-    for s in re.findall(r'[^。！？!?]+[。！？!?…」]*', ja):
-        if out and len(out[-1]) < 12 or out and len(out) > 1 and len(out[-1]) + len(s) <= LONG:
-            out[-1] += s
-        else:
-            out.append(s)
-    return out or [ja]
+    pieces, now, open_, manner = [], '', [], ''
+    for bit in re.split(r'(\[[^\[\]]*\]|<[^<>]*>|(?<=[。！？!?」])(?=[^。！？!?」]))', ja):
+        m = TAG.fullmatch(bit)
+        if bit == '' or m is None and re.search(r'[。！？!?」]$', plain(now)) and plain(bit).strip():
+            words = len(plain(now))
+            if words >= 12 and (not pieces or words + len(bit) > LONG):
+                pieces.append(now + ''.join(f'</{x}>' for x in reversed(open_)))
+                now = manner + ''.join(f'<{x}>' for x in open_)
+        if m and m[1] is not None and not SOUND.search(m[1]):
+            manner = bit
+        elif m and m[3]:
+            open_ = open_[:-1] if m[2] else [*open_, m[3]]
+        now += bit
+    if plain(now).strip():
+        pieces.append(now)
+    elif pieces:
+        pieces[-1] += now
+    return pieces or [ja]
 
 
 def save(path, x):
@@ -57,16 +105,35 @@ def save(path, x):
     os.replace(tmp, path)
 
 
+def write(path, ja, x):
+    """a ready-made line's two files: PATH.json with her lips, and last PATH itself (the sound is there = the line is ready)"""
+    from lips import lips
+    with open(path + '.json.part', 'w') as f:
+        json.dump({'seconds': round(len(x) / RATE, 3), 'lips': lips(ja, x, RATE)}, f)
+    os.replace(path + '.json.part', path + '.json')
+    save(path, x)
+
+
 class Engine:
-    def __init__(self, model=None, codec='codec-fast', precision='bf16'):
-        # MF needs 4 steps for a line, INT8 (small to download, and the one that can design a voice) 24
-        model = model or ('mf' if glob.glob(W('mf', '.done-*')) else INT8)
-        self.model = model
+    """The full model (the faster MF one can't be guided and sounds flatter). best: for lines made ahead of time, 40 steps and the clearer decoder (4 s a
+    line); else 16 steps, so that a line starts within 2 s. (docs/voice.md: what each costs)"""
+    def __init__(self, model=None, codec=None, precision='bf16', best=False):
+        self.model = model = model or INT8
+        self.steps = 40 if best else 16
+        codec = codec or ('codec' if best and glob.glob(W('codec', '.done-*')) else 'codec-fast')
         import torch
         if not hasattr(torch.jit, 'script'):               # (gone from PyTorch 2.16; the codec's package only wants it as a speed hint)
             torch.jit.script = lambda f: f
+        from irodori_tts import inference_runtime
         from irodori_tts.inference_runtime import InferenceRuntime, RuntimeKey
         self.torch = torch
+        load = inference_runtime.load_checkpoint
+
+        def unpacked(path):
+            """The INT8 file is small to download but slow to run (no graph replay): back to half precision while it loads, 10 times faster"""
+            c = load(path); half = torch.bfloat16
+            return c._replace(state={k: (t.dequantize() if hasattr(t, 'dequantize') and type(t) is not torch.Tensor else t).to(half) if t.is_floating_point() else t for k, t in c.state.items()})
+        inference_runtime.load_checkpoint = unpacked if precision == 'bf16' else load
         self.rt = InferenceRuntime.from_key(RuntimeKey(checkpoint=W(model, 'model.safetensors'), model_device='cuda', model_precision=precision,
                                                        codec_repo=W(codec, 'weights.pth'), codec_device='cuda'))
         import gc
@@ -75,9 +142,9 @@ class Engine:
     def vram(self):
         return round(self.torch.cuda.max_memory_reserved() / 2 ** 20)
 
-    def known(self, voice):
-        """the voice's clip as the model reads it, worked out once and kept beside it"""
-        clip = clip_of(voice); path = clip[:-4] + '.pt'
+    def latent(self, clip):
+        """a clip as the model reads it, worked out once and kept beside it"""
+        path = clip[:-4] + '.pt'
         if not os.path.exists(path) or os.path.getmtime(path) < os.path.getmtime(clip):
             import numpy as np
             with wave.open(clip) as w:
@@ -85,15 +152,21 @@ class Engine:
             self.torch.save(self.rt.codec.encode_waveform(self.torch.from_numpy(x)[None, None], RATE).float().cpu()[0], path)
         return path
 
-    def make(self, ja, how='', voice=None, **more):
-        """-> the sound: mono, 48 kHz, no silence around it, always as loud as the last one"""
+    def known(self, voice):
+        """the voice's clip, and NAME-more.wav if it has one: more of her moods"""
+        return [self.latent(c) for c in (clip_of(voice), clip_of(f'{voice}-more')) if os.path.exists(c)]
+
+    def make(self, ja, how='', voice=None, styled=True, raw=False, **more):
+        """-> the sound: mono, 48 kHz, no silence around it, always as loud as the last one. raw: the tags just as they are (to try things)"""
         import numpy as np, torchaudio
         from irodori_tts.inference_runtime import SamplingRequest
-        if voice:
-            more['ref_latent'] = self.known(voice)
+        if voice and 'ref_latents' not in more:
+            more['ref_latents'] = self.known(voice)
+        if styled:
+            more.setdefault('style_caption', style(how))
         if not self.rt.is_meanflow:
-            more.setdefault('t_schedule_mode', 'nonuniform')          # (24 steps in place of 40)
-        r = self.rt.synthesize(SamplingRequest(text=spoken(ja, how), **more))
+            more.setdefault('num_steps', self.steps)
+        r = self.rt.synthesize(SamplingRequest(text=ja if raw else spoken(ja, how), **more))
         x = r.audio.detach().float().cpu()
         if r.sample_rate != RATE:
             x = torchaudio.functional.resample(x, r.sample_rate, RATE)
@@ -168,11 +241,8 @@ def serve():
                     save(path, x)
                     tell(part=m['say'], n=n, last=n == len(parts) - 1, path=path, seconds=round(len(x) / RATE, 3), lips=lips(s, x, RATE), took=round(time.monotonic() - t, 2), vram=eng.vram())
             else:
-                x = eng.make(m['ja'], m.get('how'), m['voice'])
-                with open(m['make'] + '.json.part', 'w') as f:
-                    json.dump({'seconds': round(len(x) / RATE, 3), 'lips': lips(m['ja'], x, RATE)}, f)
-                os.replace(m['make'] + '.json.part', m['make'] + '.json')
-                save(m['make'], x)                     # (last: the sound is there = the line is ready)
+                x = eng.make(m['ja'], m.get('how'), m['voice'], num_steps=40)
+                write(m['make'], m['ja'], x)
                 tell(made=m['make'])
         except Exception as e:  # noqa: BLE001
             tell(error=type(e).__name__, **({'say': m['say']} if now else {'made': m['make']}))      # (its words could hold hers)

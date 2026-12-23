@@ -2,8 +2,24 @@
 
 She speaks Japanese; the subtitle is English. Irodori-TTS v5 Small (MIT) makes the sound on the NVIDIA card, in a process of its own.
 Everything heavy is git-ignored under `tools/voice/` (`.venv`, `src`, `weights`, `voices`, `work`). Install: `tools/voice/setup.sh`
-(packages, the INT8 model, her six voices; about 2 GB). `setup.sh judge` adds the faster MF model and a speech-to-text to compare voices
-(6 GB). Both stop on a phone hotspot before any download.
+(packages, the model as INT8, her voices; about 2.5 GB). `setup.sh judge` adds what compares takes: a speech-to-text, a judge of naturalness, a judge
+of likeness, and the faster MF model (7 GB). Both stop on a phone hotspot before any download (`ANYWAY=1` goes on).
+
+## How a line is written (this decides whether she sounds real)
+
+The user found it by ear on 2026-12-23: with one mood tag in front she sounds robotic, with tags inside the sentence she sounds like a person. The pattern:
+
+`[gentle, relieved]おかえり。[soft inhale]今日もがんばったね。[pause]<soft>ほら、おいで。</soft>`
+
+- a quiet, small feeling, never a big one; very short phrases, one breath each; little spoken words (あの, もう, ほら, ねえ, ん);
+- one real sound (a breath, a giggle, a sigh, a pause) between two phrases, never two next to each other; the end often softer than the start;
+- one manner at the start, two or three words from the model's own list (`docs/tags.csv` of the Irodori repo; its guide: `docs/inference.md`, `docs/tag_examples.md`).
+  English, lower case. Another manner only where the feeling really changes;
+- vary it: not every line ends in `<soft>`, not every line has a giggle. Teasing and bossy, but quietly and close, not like an announcer.
+
+A line in `app/defaults/*.json`: `{ en, ja, aloud, how }`. `ja`: her words, plain. `aloud`: the same words with the tags. `how`: the whole line's
+manner in a few English words; it becomes the model's Style caption (`style()` in `tools/voice/voice.py` adds "quiet and close, ..."). Only
+`app/alice/parts/voice.py` and `tools/voice/` ever read `aloud`: a tag can't reach a subtitle, her lips' shapes, her memory or her diary. A line of her mind: `aloud()` there.
 
 ## The way of a line
 

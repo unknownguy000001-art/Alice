@@ -8,6 +8,7 @@ One line per problem (file:line: what), exit code 1 if there is one. It checks:
 - docs       the actions, their options and the moods in docs/actions.md against act.js
 - lists      what Python and the page (JS) both keep: moods, actions in menus, reactions and the panel, climbing choices, reaction
              strengths, sounds, what can ring, the panel's buttons and kinds of rows; and that every action has its do_* in brain.js
+- lines      what she says: no tag in a subtitle, the same words with and without tags
 - messages   a type one side sends and the other does not know, both ways; also the names inside 'command' and 'panel-do'
 - settings   a setting the code reads or writes that app/defaults/settings.toml does not have, and one there that no code uses
 
@@ -17,7 +18,7 @@ It would rather miss something than cry wolf. What it can't see:
 - an unused setting whose name is also a common word in the code ("on", "model", "light"): it counts as used
 - imports of names that don't exist, wrong types, wrong logic: only the real tests show those
 A list it can't find any more (renamed, moved) gives a "not checked" line, not a problem: then this file needs an update."""
-import ast, os, re, shutil, subprocess, sys, tomllib, warnings
+import ast, json, os, re, shutil, subprocess, sys, tomllib, warnings
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -798,7 +799,29 @@ def settings():
                 bad(TOML, line, f'setting {sec}.{key} is not used by any code (nor under "Not used any more" in panel.py)')
 
 
-CHECKS = (docs, list_moods, list_reaction_clips, list_menus, list_climbing, list_strengths, list_rings, list_ring_guard, list_sounds, list_routines, list_panel,
+def spoken_lines():
+    """her lines: `ja` is plain, `aloud` is the same words with tags in English (docs/voice.md)"""
+    tag = re.compile(r'\[[a-z ,\'-]+\]|</?(soft|whisper|slow|fast|forceful|emphasis|stress)>')
+
+    def walk(o, path, text):
+        for v in (o.values() if isinstance(o, dict) else o if isinstance(o, list) else ()):
+            walk(v, path, text)
+        if isinstance(o, dict) and isinstance(o.get('ja'), str):
+            line = text[:max(0, text.find(o['ja']))].count('\n') + 1
+            if re.search(r'[\[\]<>]', o['ja']):
+                bad(path, line, f'a tag in a subtitle: {o["ja"]}')
+            elif tag.sub('', o.get('aloud', o['ja'])) != o['ja']:
+                bad(path, line, f'"aloud" says something else than "ja", or has a wrong tag: {o["aloud"]}')
+    for f in sorted(os.listdir(os.path.join(ROOT, 'app/defaults'))):
+        if f.endswith('.json'):
+            text = read('app/defaults/' + f)
+            try:
+                walk(json.loads(text), 'app/defaults/' + f, text)
+            except ValueError as e:
+                bad('app/defaults/' + f, 1, f'not JSON: {e}')
+
+
+CHECKS = (docs, spoken_lines, list_moods, list_reaction_clips, list_menus, list_climbing, list_strengths, list_rings, list_ring_guard, list_sounds, list_routines, list_panel,
           messages_to_page, messages_to_host, messages_command, messages_panel, settings)
 
 

@@ -3,16 +3,18 @@
     .venv/bin/python voices.py design [NAME..]     tries TRIES takes of each voice's clip, keeps the best (needs setup.sh judge)
     .venv/bin/python voices.py clips               only the clips that are missing, with the takes chosen before (a fresh checkout: setup.sh)
     .venv/bin/python voices.py page                the same three lines by every voice, judged, on ~/.local/share/alice/voices/index.html
+    .venv/bin/python voices.py lines [NAME] [N]    every ready-made line that has no sound yet: N takes each at the best quality, the best one kept.
+                                                   (Without this she makes them herself while she is idle, one take each.) Stop it any time, it goes on where it was
 
-What a take is judged by, as far as a program can: what a speech-to-text hears in it against the text, the pitch, how
-much hiss there is, and how alike the voice is from line to line. Which one is nicest only ears can say: hence the page."""
-import json, os, re, sys, time
+What a take is judged by, as far as a program can (needs setup.sh judge): what a speech-to-text hears in it against the text, how natural it
+sounds (UTMOS22, 1..5), how much it is the same voice as her clip (WavLM, 0..1), the pitch, the hiss. Which one is nicest only ears can say: hence the page."""
+import json, os, re, subprocess, sys, time
 
 import numpy as np
 
-from voice import HERE, INT8, RATE, W, Engine, clip_of, save
+from voice import HERE, INT8, RATE, W, Engine, clip_of, plain, save, write
 
-CHOSEN = 'ruby'
+CHOSEN = 'pearl'
 # name: (what it is, for the page; the description; the take that was chosen)
 VOICES = {
     'ruby': ('Warm and sure of herself, a smile in it', 'Young adult woman in her early twenties, mid pitch, warm, full resonance, clear and smooth texture with a slight velvety edge.', 1),
@@ -39,6 +41,36 @@ class Judge:
         self.torch = torch
         self.p = WhisperProcessor.from_pretrained(W('whisper'))
         self.m = WhisperForConditionalGeneration.from_pretrained(W('whisper'), dtype=torch.float16).to('cuda').eval()
+        self.mos = self.like = None
+
+    def know(self, voice):
+        """also judge how natural a take is, and how much it is this voice"""
+        import wave
+        from transformers import WavLMForXVector
+        sys.path.insert(0, os.path.join(HERE, 'src', 'SpeechMOS'))
+        from speechmos.utmos22.strong.model import UTMOS22Strong
+        self.mos = UTMOS22Strong(); self.mos.load_state_dict(self.torch.load(W('judge-mos', 'utmos22_strong.pt'), map_location='cpu', weights_only=True)); self.mos.eval().to('cuda')
+        self.like = WavLMForXVector.from_pretrained(W('judge-voice')).eval().to('cuda')
+        with wave.open(clip_of(voice)) as w:
+            self.home = self.who(np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768)
+        return self
+
+    def at16(self, x):
+        import torchaudio
+        return torchaudio.functional.resample(self.torch.from_numpy(np.asarray(x, np.float32).copy()), RATE, 16000)
+
+    def who(self, x):
+        y = self.at16(x)
+        with self.torch.inference_mode():
+            return self.torch.nn.functional.normalize(self.like(((y - y.mean()) / (y.std() + 1e-7))[None].to('cuda')).embeddings, dim=-1)[0].cpu()
+
+    def quick(self, x, ja):
+        """{score, wrong, mos, same}: enough to choose between takes of one line, in a fraction of a second"""
+        a, b = kana(plain(ja)), kana(self.hears(x)); wrong = distance(a, b) / max(1, len(a))
+        with self.torch.inference_mode():
+            mos = float(self.mos(self.at16(x)[None].to('cuda'), 16000)[0])
+        same = float(self.who(x) @ self.home)
+        return {'score': mos + 6 * same - 4 * min(1, wrong), 'wrong': wrong, 'mos': mos, 'same': same}
 
     def hears(self, x):
         import torchaudio
@@ -49,10 +81,9 @@ class Judge:
 
     def look(self, x, ja):
         """{wrong: share of the sounds heard differently, pitch, low, high (Hz), hiss (dB, the breaks against the speech), text}"""
-        import librosa, pyopenjtalk
+        import librosa
         from lips import envelope
-        kana = lambda s: re.sub(r'[^ァ-ヴー]', '', pyopenjtalk.g2p(re.sub(r'\[[^\]]*\]|<[^>]*>', '', s), kana=True))  # noqa: E731
-        text = self.hears(x); a, b = kana(ja), kana(text)
+        text = self.hears(x); a, b = kana(plain(ja)), kana(text)
         y = librosa.resample(x, orig_sr=RATE, target_sr=16000)
         f0, on, _p = librosa.pyin(y, fmin=80, fmax=700, sr=16000, frame_length=1024, hop_length=320)
         f = f0[on & np.isfinite(f0)]; f = f if len(f) else np.array([0.0])
@@ -60,6 +91,11 @@ class Judge:
         mf = librosa.feature.mfcc(y=y, sr=16000, n_mfcc=20)[1:]; loud = librosa.feature.rms(y=y)[0]; mf = mf[:, :len(loud)][:, loud > loud.max() * 0.15].mean(axis=1)
         return {'wrong': round(distance(a, b) / max(1, len(a)), 3), 'pitch': round(float(np.median(f))), 'low': round(float(np.percentile(f, 10))), 'high': round(float(np.percentile(f, 90))),
                 'hiss': round(float(20 * np.log10(np.percentile(e, 5) / np.percentile(e, 90)))), 'text': text, 'tone': mf}
+
+
+def kana(s):
+    import pyopenjtalk
+    return re.sub(r'[^ァ-ヴー]', '', pyopenjtalk.g2p(s, kana=True))
 
 
 def distance(a, b):
@@ -100,6 +136,47 @@ def clips():
             save(clip_of(n), take(eng, n, VOICES[n][2]))
 
 
+def lines(name=CHOSEN, takes=3):
+    """the ready-made lines, by this voice, chosen from several takes; app/alice/parts/voice.py knows them and where each belongs"""
+    ask = "import json; from alice.parts import voice; print(json.dumps([v for v in voice.files(%r).values()]))" % name
+    todo = json.loads(subprocess.run(['python3', '-c', ask], cwd=os.path.join(HERE, '..', '..', 'app'), capture_output=True, text=True, check=True).stdout)
+    todo = [t for t in todo if not os.path.exists(t[2])]
+    if not todo:
+        print('nothing to make'); return
+    takes, t0 = int(takes), time.monotonic(); os.makedirs(os.path.dirname(todo[0][2]), exist_ok=True)
+    # The card is too small for the model, its clear decoder and the judges at once: so 40 lines are spoken by one process, then judged by the next
+    for n in range(0, len(todo), 40):
+        some = json.dumps(todo[n:n + 40])
+        for step in ('takes', 'choose'):
+            subprocess.run([sys.executable, os.path.abspath(__file__), '_' + step, name, str(takes)], input=some, text=True, check=True)
+        print(f'{min(n + 40, len(todo))}/{len(todo)} after {time.monotonic() - t0:.0f} s', flush=True)
+
+
+def _takes(name, takes):
+    eng = Engine(best=True)
+    for aloud, how, path in json.load(sys.stdin):
+        for s in range(int(takes)):
+            if not os.path.exists(f'{path}.take{s}'):
+                save(f'{path}.take{s}', eng.make(aloud, how, name, seed=100 + s))
+
+
+def _choose(name, takes):
+    import wave
+    j = Judge().know(name); marks = []
+    for aloud, how, path in json.load(sys.stdin):
+        rows = []
+        for s in range(int(takes)):
+            with wave.open(f'{path}.take{s}') as w:
+                x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+            rows.append((j.quick(x, aloud), x))
+        k, x = max(rows, key=lambda r: r[0]['score']); write(path, aloud, x); marks.append(k)
+        for s in range(int(takes)):
+            os.unlink(f'{path}.take{s}')
+        if k['wrong'] > 0.25:
+            print(f"   not well understood ({k['wrong']:.2f}): {plain(aloud)}", flush=True)
+    print('   on average', {a: round(float(np.mean([m[a] for m in marks])), 2) for a in ('wrong', 'mos', 'same')}, flush=True)
+
+
 def page():
     eng = Engine(); j = Judge(); os.makedirs(PAGE, exist_ok=True); rows, facts = [], {}
     for name, (what, caption, _s) in VOICES.items():
@@ -125,4 +202,4 @@ def page():
 
 
 if __name__ == '__main__':
-    {'design': lambda: design(sys.argv[2:]), 'clips': clips, 'page': page}[sys.argv[1]]()
+    {'design': lambda: design(sys.argv[2:]), 'clips': clips, 'page': page, 'lines': lambda: lines(*sys.argv[2:4]), '_takes': lambda: _takes(*sys.argv[2:4]), '_choose': lambda: _choose(*sys.argv[2:4])}[sys.argv[1]]()
