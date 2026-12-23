@@ -171,20 +171,20 @@ export function start(G) {
   const enter = (what) => { corner.using = what; G.body.platform = own.id; own.y = G.body.y; };
   const free = () => { st.arms = null; tag.hidden = true; G.upper.drop(); G.upper.lean({}); if (st.hold) { scene.remove(st.hold.group); st.hold.free(); st.hold.slot.e.style.visibility = ''; st.hold = null; } if (pen) pen.group.visible = false; if (st.hug) { st.hug = false; if (hugged) hugged.group.visible = false; if (soft) soft.style.opacity = 1; } };
 
+  // where everything stands, known before anything of it is there (its pictures take seconds): else she walks to where nothing will be
+  const laid = () => { if (st.at) return; if (!st.ppm) { st.k = G.av.height / MADE_FOR; st.ppm = G.PPM * st.k; } place(); };
   function* come(b, x) {
     const body = G.body, floor = body.plat('floor');
     if (body.platform !== 'floor') yield* b.travel(floor, true);
     if (body.state !== 'ground') return false;
-    st.near = px(x); G.sched.wake();
-    // the pictures and the place need a moment when nothing of it is there yet
-    if (!st.ppm) { const k = G.av.height / MADE_FOR; st.ppm = G.PPM * k; st.k = k; place(); st.near = px(x); }
+    laid(); st.near = px(x); G.sched.wake();
     yield* b.walkTo(px(x));
     if (!st.seen && allowed()) yield { until: () => st.seen, timeout: 5000 };          // (there before its pictures: a slow start)
     st.stay = performance.now() + 1500; const ok = body.state === 'ground' && Math.abs(body.x - px(x)) < G.H * 0.3; st.near = null;
     return ok && st.seen;
   }
   // round the desk from its left; where the screen ends there (she is big): between it and the bed
-  const walkIn = () => { const x = F.DESK.x - F.DESK.w / 2 - 0.32; return px(x) > G.body.halfWidth ? x : F.DESK.x + F.DESK.w / 2 + 0.12; };
+  const walkIn = () => { laid(); const x = F.DESK.x - F.DESK.w / 2 - 0.32; return px(x) > G.body.halfWidth ? x : F.DESK.x + F.DESK.w / 2 + 0.12; };
   const shot = (name) => ({ until: () => G.anim.shotName !== name, timeout: 5000 });
   function* sit(b, deep, up) {
     b.pose = 'corner_sit'; b.seat = 'corner'; corner.lies = null;
