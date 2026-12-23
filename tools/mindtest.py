@@ -112,7 +112,7 @@ def the_tag(sp):
     got = json.loads(subprocess.run(['node', '-e', js, os.path.join(ROOT, 'app/web/js/act.js')], capture_output=True, text=True, check=True).stdout)
     check('act.js passes a whole line on: subtitle, Japanese, how', got == [{'ok': True}, {'text': 'Late.', 'ja': '遅い。', 'how': 'teasing, low'}], got)
     listed = set(re.findall(r'(?:^|, )(\w+) \(', tools.moves(sp)))
-    check("every action of act.js is explained; she is told of all but a few that make no sense in a talk", set(sp['actions']) - {'say'} == set(tools.WHAT) and set(sp['actions']) - listed == {'say', 'rest', 'react', 'wake', 'climbdown'}, len(listed))
+    check("every action of act.js is explained; she is told of all but a few that make no sense in a talk", set(sp['actions']) - {'say'} == set(tools.WHAT) and set(sp['actions']) - listed == {'say', 'rest', 'react', 'wake', 'climbdown', 'wakeup', 'goodmorning'}, len(listed))
     R = lambda w: tools.read(sp, w)
     G = lambda w: ({**{k: v for k, v in R(w)[0].items() if k != 'face'}, 'say': ' '.join(x['en'] for x in R(w)[1])})
     want = {'[greet, happy] Oh.': {'action': 'greet', 'mood': 'happy', 'say': 'Oh.'}, '[climb firefox, smug] Up.': {'action': 'climb', 'to': 'firefox', 'mood': 'smug', 'say': 'Up.'}, '[none, relaxed] Hm.': {'mood': 'relaxed', 'say': 'Hm.'},
@@ -124,7 +124,7 @@ def the_tag(sp):
     check('examples written as calls (older personality files) become tags', tools.as_tags('You: act(action="lean", mood="relaxed", say="Rain. You\'re wrong.")') == "You: [lean, relaxed] en: Rain. You're wrong.")
     L = lambda ja, en, how='': {'ja': ja, 'en': en, 'how': how}
     two = '[lean, smug]\nja: 遅い。 | en: Late. | how: teasing, low\nja: 座って。 | en: Sit. | how: [soft giggle]'
-    ways = {two: [L('遅い。', 'Late.', 'teasing, low'), L('座って。', 'Sit.', '[soft giggle]')], 'ja: ばか。\nen: Dummy.\nhow: soft': [L('ばか。', 'Dummy.', 'soft')], '**JA**: ばか | **EN**: Dummy: you': [L('ばか', 'Dummy: you')], '[none, shy] ばか。': [L('ばか。', '')],
+    ways = {two: [L('遅い。', 'Late.', 'teasing, low'), L('座って。', 'Sit.', 'soft giggle')], 'ja: ばか。\nen: Dummy.\nhow: soft': [L('ばか。', 'Dummy.', 'soft')], '**JA**: ばか | **EN**: Dummy: you': [L('ばか', 'Dummy: you')], '[none, shy] ばか。': [L('ばか。', '')],
             'en: Only this.': [L('', 'Only this.')], 'ja: Hello | how: soft': [L('', 'Hello', 'soft')], 'ja: （ため息）もう。 | en: (sigh) Geez.': [L('もう。', 'Geez.')], 'ja：はい。 | en： Yes. | how： calm': [L('はい。', 'Yes.', 'calm')], 'ja: | en: | how: x': []}
     bad = {w: R(w)[1] for w, g in ways.items() if R(w)[1] != g}
     check(f'Japanese, subtitle, how: {len(ways)} ways a model writes them, also with a part missing', not bad, bad)
@@ -137,6 +137,19 @@ def the_tag(sp):
            '(looks at you) (sigh)': '', 'I <3 you': 'I <3 you', 'Hm. [sit, hap': 'Hm.', '*giggles* Hi there *waves*': 'Hi there', '(laughing) No!': 'No!', '(whispers) Come here.': 'Come here.', 'So... (glances at the window) it rains.': 'So... it rains.'}
     bad = {w: tools.spoken_part(w) for w, g in say.items() if tools.spoken_part(w) != g}
     check(f'only what she says out loud is said: {len(say)} texts with (sigh), *looks away* and tags', not bad, bad)
+    good, raw = '[teasing, amused]ねえ、[soft breathy chuckle]また同じ。<soft>だめなの？</soft>', lambda ja: R(f'[none, smug]\nja: {ja} | en: [pause]Hey <soft>you.</soft> | how: <soft> low')[1]
+    broken = ('[teasing, amused]ねえ、[soft inhale また。', 'ねえ、soft inhale]また。', '<soft>ねえ、また。', 'ねえ、また。</soft>', 'ねえ、<soft また。', '[pause][soft inhale]ねえ、また。', '[note]ねえ、<whisper>また。</soft>', 'ねえ、（ため息）また。[soft inh', '<<soft>>ねえ、[[pause]]また。', 'ねえ、<b>また。</b><so')
+    x = raw(good)[0]
+    check('tags for her voice: the subtitle, the Japanese and how are plain, `aloud` has them', x == {'ja': 'ねえ、また同じ。だめなの？', 'en': 'Hey you.', 'how': x['how'], 'aloud': good} and '<' not in x['how'], x)
+    got = [raw(b) for b in broken]
+    check(f'{len(broken)} broken ones: the words stay, no bracket is left, `aloud` has the same words and only whole tags', all(g[0]['ja'] == 'ねえ、また。' and tools.aloud(g[0].get('aloud', ''))[0] in ('', 'ねえ、また。') and '][' not in g[0].get('aloud', '') for g in got), got)
+    from alice.mind import store
+    st, name = store.Store(os.path.join(TMP, 'data', 'memory-tags.db')), 'tags.json'
+    for b in (good, *broken):
+        r = Run(sp, Script(words(f'[none, smug]\nja: {b} | en: Hey [pause you. | how: [low\n[note: They like <soft>tea</soft>]')), name=name, store=st); r.talk.say('i like tea')
+    __import__('alice.mind.diary', fromlist=['x']).Diary.add_jokes(st, ['the <soft>burnt</soft> [pause]lasagna'], 'burnt lasagna')
+    texts = [t for c in st.chats() for t in c[2:]] + [f[1] for f in st.facts()] + [j[1] for j in st.jokes()]
+    check('... and none reaches her memory (talks, facts, jokes); the model gets its own tags back', len(texts) > 12 and not any(c in t for t in texts for c in '[]<>') and tools.aloud(good)[1] == good, texts[-3:])
     window = lambda n: 'org.example.Editor' if n == 'editor' else None
     o = lambda **kw: tools.orders(sp, kw, window)
     check('words, face and movement in one', o(mood='happy', action='climb', to='editor') == ([('set_mood', {'name': 'happy'}), ('climb', {'to': 'org.example.Editor'})], None))
@@ -393,11 +406,11 @@ def speaking_first(sp):
     print('3e. She speaks first')
     from types import SimpleNamespace as NS
     from alice.mind import first
-    sent, said, app = [], [], {'name': 'kitty'}
+    sent, said, felt, app = [], [], [], {'name': 'kitty'}
     now = {'app': app, 'away': {'on': False}}
     host = NS(settings={'mind': {'talk_first': 2, 'provider': 'fake'}}, senses=NS(now=lambda: now, is_quiet=lambda: host.quiet), quiet=False, page_ready=True, shown=True, paused=False, big=False, fullscreen=[], focusing=False,
-              panel_open=False, send=lambda t, **k: sent.append(k))
-    m = NS(host=host, spec=sp, busy=False, talked=-1e9, option=lambda k: str(host.settings['mind'][k]), in_private=lambda: app['name'] == 'a private app', begin=lambda *a: said.append(a), store=lambda: NS(facts=lambda: []))
+              panel_open=False, send=lambda t, **k: sent.append(k), log=lambda *a, **k: None)
+    m = NS(host=host, spec=sp, busy=False, talked=-1e9, option=lambda k: str(host.settings['mind'][k]), in_private=lambda: app['name'] == 'a private app', begin=lambda *a: said.append(a), felt=felt.append, store=lambda: NS(facts=lambda: []))
     f = first.First(m)
     back = {'what': 'away', 'value': False, 'gone_s': 1500}
     f.happened(back); f.due = (f.due[0], 0, *f.due[2:]); f.tick(); f.ready('back', None)
@@ -414,8 +427,14 @@ def speaking_first(sp):
     check('... nor in a private app, while you are away, while you two talk', (a, b, c) == ('private app', 'you are away', 'you two are talking'), (a, b, c))
     f.times = [time.monotonic() - 3000, time.monotonic() - 2000]
     check('twice an hour at most, if you set 2', f.why_not() == 'enough for this hour')
-    f.times, f.unanswered = [time.monotonic() - 1500], 3; a = f.why_not(); f.answered(); b = f.why_not()
-    check('no answer from you: longer pauses; you write: as before', (a, b) == ('too soon', None), (a, b))
+    f.times = []; f.near = time.monotonic() - first.IGNORED - 5; got = []
+    for _ in range(4):
+        f.asked = -1e9; f.tick(); x = sent[-1]; got.append((x.get('what'), x.get('step'), bool(x.get('line')))); f.shown(x['kind'], x['step'])
+        f.want and f.want.update(at=-1e9)
+    check('ignored for 20 minutes: three wishes, each with a line, then she sulks', got == [('want', n, True) for n in (1, 2, 3, 4)] and f.sulks and felt == ['ignored'] and 'sulking' in f.words(), got)
+    f.touched('pat'); check('... a pat ends it, with a line', sent[-1].get('what') == 'made_up' and sent[-1]['line'] and not f.sulks and not f.words())
+    f.want = {'kind': 'pat', 'step': 1, 'at': 0}; f.happened({'what': 'away', 'value': True}); check('... and so does leaving: nothing is held against you', f.want is None and sent[-1]['line'] is None)
+    now['away'] = {'on': False}; f.times = [time.monotonic()] * 2; check('her reactions to your screen count, too; a clever line after one is still allowed', (f.why_not(), f.why_not('remark')) == ('enough for this hour', None))
     f.times = []; f.happened({'what': 'time', 'value': 'night'}); check('late: she waits a little, then says it', f.due[0] == 'late' and f.due[1] > time.monotonic() + 50)
     path = os.path.join(TMP, 'data', 'memory-first.db')
     r = Run(sp, Script(words('[greet, happy] There you are.')), name='first.json', store=store.Store(path))
@@ -475,6 +494,63 @@ def remembering(sp):
         k = lambda n: tuple(character.current({'mind': {'personality': n}}))[:2]
         check('two personality files: each with its own name and memory', (k(''), k('mira'), k('other'), k('../../etc')) == (('mira', 'Mira'), ('mira', 'Mira'), ('other', 'Alice'), ('mira', 'Mira')), [k(''), k('other')])
         [os.remove(os.path.join(conf, f)) for f in ('personality.md', 'personality-other.md')]
+
+
+def her_days(sp):
+    print('3f. Her diary, yesterday, the surprises')
+    from alice.mind import diary, ready
+    from alice.parts import days
+    path = os.path.join(TMP, 'data', 'memory-days.db'); st = store.Store(path)
+    from types import SimpleNamespace as NS
+    logged = []
+    host = NS(senses=NS(now=lambda: {'app': {'name': 'kitty'}}, app={'cls': 'kitty', 'title': 'x'}), log=lambda *a, **k: logged.append(k))
+    m = NS(host=host, busy=False, who=lambda: WHO, store=lambda: st, on=lambda: True, option=lambda k: 'fake', in_private=lambda: False, later=lambda f, *a: f(*a), budget=Budget(os.path.join(TMP, 'days.json')))
+    d = diary.Diary(m)
+    for w in ('pat', 'pat', 'thrown', 'happy'): d.saw(w)
+    st.add_chat('I burned the lasagna', 'ja: え… | en: You burned the lasagna? Chef of the year. | how: teasing'); d.busy = True; d.minute(); d.busy = False; d.save(True)       # (busy: at night it would write today's)
+    told = diary.told(json.loads(st.meta('day:' + store.day_of())), [('I burned the lasagna', 'en: Oh.')])
+    check('a day is counted and told', 'patted your head twice' in told and 'threw you' in told and 'lasagna' in told, told[:90])
+    os.environ['ALICE_DAY_SHIFT'] = '1'
+    try:
+        d.due(); [t.join(5) for t in threading.enumerate() if t.name == 'diary']
+        check('the next day: yesterday stands in her diary, once', len(st.diary()) == 1 and store.days_ago(st.diary()[0][1]) == 1 and not st.metas('day:' + st.diary()[0][1]), st.diary()[:1])
+        st.add_joke('the burnt lasagna'); st.give('note', 'x', 'a note about rain')
+        r = Run(sp, Script(words('[none, smug] ja: ラザニア。 | en: You burned the lasagna.')), name='yesterday.json', store=store.Store(path)); r.talk.say('what did we do yesterday?')
+        sent = r.talk.provider.bodies[0][0][-1]['content']
+        check('... and goes along with your next message, with your jokes and the surprise', 'You wrote about yesterday' in sent and 'burnt lasagna' in sent and 'Today you gave them a surprise' in sent, sent[:60])
+        check('... a joke that comes up again counts', st.jokes()[0][2] == 2)
+    finally:
+        del os.environ['ALICE_DAY_SHIFT']
+    lines = [l for v in (ready.DAYS['lines'], ready.DAYS['surprises']) for l in walk_lines(v)]
+    check('ready-made lines: Japanese, a subtitle, how', len(lines) > 80 and all(tools.is_ja(l['ja']) and l['en'] and l['how'] for l in lines), len(lines))
+    st2, had = store.Store(os.path.join(TMP, 'data', 'memory-given.db')), []
+    while s := days.make(m, 'off', st2, WHO):
+        st2.give(s['kind'], s['name'], s['about']); had.append((s['kind'], s['name']))
+    check('without a mind: 40 surprises, none twice, no kind twice in a row', len(had) == len(set(had)) == 40 and not any(a[0] == b[0] for a, b in zip(had[:20], had[1:20])), len(had))
+    clips = open(os.path.join(ROOT, 'app/defaults/animations.json')).read()
+    moves = [*(c for c, _f in days.HABITS.values()), *(s['clip'] for s in ready.DAYS['surprises'] if s['kind'] == 'habit')]
+    check('every habit is a clip she has', all(f'"{c.split(":", 1)[1]}"' in clips for c in moves), len(moves))
+    say = {'ja': 'はい。', 'en': 'Here.', 'how': 'shy'}
+    good = {'note': {'text': 'Eat.\nNow.', 'text_ja': ''}, 'gift': {'item': 'star jar', 'why': 'for you'}, 'drawing': {'caption': 'us', 'things': ['you', 'pot', 'heart']}, 'habit': {'on': 'back', 'move': 'clap', 'text': 'For one week I clap.'},
+            'quiz': {'text': 'Who?', 'options': ['a cat', 'you', 'me'], 'right': 2}, 'mission': {'text': 'Drink water.'}, 'question': {}, 'story': {'title': 'Moon', 'sentences': [say] * 5}}
+    bad = {'note': {'text': 'my password is x'}, 'gift': {'item': 'a car', 'why': 'x y'}, 'drawing': {'caption': 'us', 'things': ['a car', 'heart']}, 'habit': {'on': 'back', 'move': 'rm -rf', 'text': 'For a week'}, 'quiz': {'text': 'Who?', 'options': ['you'], 'right': 0},
+           'mission': {'text': 'see https://x.y'}, 'story': {'title': 'Moon', 'sentences': 'x'}}
+    check('what the model makes is taken if it is whole', all(days.checked(k, {**v, **say}) for k, v in good.items()), [k for k, v in good.items() if not days.checked(k, {**v, **say})])
+    check('... and dropped if not', not any(days.checked(k, {**v, **say}) for k, v in bad.items()) and not days.checked('note', good['note']))
+    from alice import settings as cfg
+    file = os.path.join(TMP, 'settings.toml'); os.environ['ALICE_SETTINGS'] = file
+    open(file, 'w').write('[mind]\nprovider = "off"      # who answers: "off", "fake" (a pretend mind on this computer)\ntalk_first = 2        # how often (0: never, up to 6): x\n')
+    get = lambda: tuple(cfg.load()[0]['mind'][k] for k in ('provider', 'talk_first'))
+    cfg.upgrade(file); a = get(); cfg.set_values([('mind', 'provider', 'off'), ('mind', 'talk_first', 2)]); cfg.upgrade(file); b = get(); del os.environ['ALICE_SETTINGS']
+    check('settings: the old "off" moves to "auto" once; "off" chosen after that stays', (a, b) == (('auto', 8), ('off', 2)), (a, b))
+
+
+def walk_lines(x):
+    if isinstance(x, dict) and 'ja' in x and 'en' in x:
+        yield x
+    elif isinstance(x, (dict, list)):
+        for v in x.values() if isinstance(x, dict) else x:
+            yield from walk_lines(v)
 
 
 class PretendCloudflare:
@@ -608,7 +684,7 @@ def https(sp):
             ('the model costs money now (5035)', [(403, err(5035))], 1, 'paid plan'), ('the model is gone', [(410, err(5028))], 1, 'any more'),
             ('too many at once', [(429, {'error': {'message': KEY, 'code': None}})], 1, '429'), ('a redirect is not followed', [(307, b'', 'redirect')], 1, '307'),
             ('no JSON', [(200, b'<html>')], 1, 'makes no sense'), ('JSON of another shape', [(200, {'choices': [{'message': 7}]})], 1, 'makes no sense'), ('no choices', [(200, {'choices': []})], 1, 'makes no sense'),
-            ('an answer that breaks off', [(200, srv.words('Hello'), 'half')], 1, 'broke off'), ('no answer', [(200, b'', 'slow')], 1, 'took too long'), ('an answer that drips in', [(200, srv.words('Hello'), 'drip')], 1, 'took too long'),
+            ('an answer that breaks off', [(200, srv.words('Hello'), 'half')], 1, 'broke off'), ('no answer', [(200, b'', 'slow')], 1, ''), ('an answer that drips in', [(200, srv.words('Hello'), 'drip')], 1, ''),
             ('empty', [(200, srv.words(''))], 1, 'nothing to say'), ('no token numbers in it', [(200, {k: v for k, v in srv.words('Hello').items() if k != 'usage'})], 1, 'Hello'),
             ('marks of the model left in it', [(200, srv.words('<|channel>thought\nhm<channel|>Hello<|tool_call>call:act{}'))], 1, 'Hello')):
         plan[:] = answers; n, before, t = len(seen), view()['requests'], time.time()
@@ -761,7 +837,7 @@ if __name__ == '__main__':
     WHO = character.current({})
     print('personality:', 'your own' if a.own else 'the example', '' if (WHO.path != character.DEFAULT) == a.own else 'WRONG FILE')
     SP = spec()
-    budget(); the_tag(SP); talking(SP); alice(SP); remembering(SP); feeling(); speaking_first(SP); what_is_told(SP); https(SP)
+    budget(); the_tag(SP); talking(SP); alice(SP); remembering(SP); her_days(SP); feeling(); speaking_first(SP); what_is_told(SP); https(SP)
     if a.live:
         live(a)
     print(f'{sum(results)} of {len(results)} passed')

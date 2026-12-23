@@ -25,6 +25,7 @@ One line per file: what it holds and when to read it. Each fact lives in one fil
 | `docs/screen.md` | what she makes of the window in front (kinds, lines, how often), and how she waits for Claude Code | anything in `screen.py`, `screen.json`, `parts/claude.*` |
 | `docs/corner.md` | her bed, desk, lamp and shelf: how they are drawn, when they are there, how to put something on the shelf | anything in `parts/corner*` |
 | `docs/day.md` | why she does what she does: her wants, the rooms, coming back, the first minute after a login | anything in `wants.js`, `brain.js` `choose()`, `day.json` |
+| `docs/control.md` | what she does on the computer: apps, music, windows, pranks, the stop key, the log; how everything comes back | anything in `parts/control.*`, `app/alice/control/`, `pranks.json` |
 | `docs/sound-sources.md` | where her sounds may come from and on what terms | adding sounds or sound packs |
 | `docs/changelog.md` | one line per finished round | finding when something landed |
 

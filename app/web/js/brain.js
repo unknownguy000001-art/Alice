@@ -20,7 +20,7 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 // why she does what nobody chose: what happened to her, or who asked
 const WHY = { ledge: 'she hangs from an edge', perch: 'there is only room to sit', stay_seated: 'you put her there', wall: 'she is on a wall', land: 'she is in the air', pulling: 'she is pulling herself up', lie: 'there is only room to lie',
-  corner_out: 'something called her out of it', wakeup: 'something woke her', music: 'your music has a beat', you: 'you asked for it', sense: 'what is on your screen', wait: 'Claude Code is working', life: 'her plan', mind: 'you two talked about it' };
+  corner_out: 'something called her out of it', wakeup: 'something woke her', music: 'your music has a beat', you: 'you asked for it', sense: 'what is on your screen', wait: 'Claude Code is working', life: 'her plan', days: 'her surprise of the day, or a wish', control: 'something on your computer', mind: 'you two talked about it' };
 
 export class Brain {
   constructor(settings, api) {
@@ -193,7 +193,7 @@ export class Brain {
   start(what, now, forced, options = {}, by = 'her') {
     const fn = this['do_' + what];
     if (!fn) { this.api.log('brain', { unknown: what }); return; }
-    const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated', 'pulling', 'holdhand'].includes(what) ||
+    const self = this, seated = fn.seated || ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated', 'pulling', 'holdhand'].includes(what) ||
       (what === 'climbdown' && this.api.body.state !== 'ground');
     const gen = (function* () {
       if (self.api.corner?.using) { if (what !== 'wakeup' && what !== 'goodmorning') yield* self.api.corner.out(self); }

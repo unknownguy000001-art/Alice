@@ -40,3 +40,4 @@ in the archived `PROGRESS.md` and phase reports (`docs/archive/`).
 - 2026-12-23 · `main` · The vision's rules; her mind and the new body in one place; `main.js` split into ten parts with a plug-in place (`parts/`); tests stay on the desktop they were started from.
 - 2026-12-23 · `main` · She reacts to what is on the screen and waits for Claude Code; Japanese lines with subtitles; 16 faces; the short settings page.
 - 2026-12-23 · `polish-feel` · Her voice runs: six designed voices and a page to compare them; `./alice do`.
+- 2026-12-23 · `mind` · The surprise card keeps clear of the chat box; yesterday's diary is there 2 s after a login and nothing of the day is lost at shutdown; her own lines carry tags for her voice.

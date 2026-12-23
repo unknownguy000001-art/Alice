@@ -84,34 +84,40 @@
  "sulk": [
   {
    "en": "I'm not sulking.",
-   "ja": "すねてないもん。",
+   "ja": "すねて、ないもん。",
+   "aloud": "[sulky, quiet]すねて、[brief pause]ないもん。",
    "how": "sulking, quiet, a small pout"
   },
   {
    "en": "Hmph. Don't look at me.",
-   "ja": "ふん。こっち見ないで。",
+   "ja": "ふん。こっち、見ないで。",
+   "aloud": "[sulky, cold]ふん。[pause]<soft>こっち、見ないで。</soft>",
    "how": "sulking, cold on the surface"
   },
   {
    "en": "...You could say something, you know.",
-   "ja": "……なにか言ってくれてもいいのに。",
+   "ja": "……なにか、言ってくれても、いいのに。",
+   "aloud": "[sulky, breathy]……なにか、[soft exhale]<soft>言ってくれても、いいのに。</soft>",
    "how": "small voice, hurt but hoping"
   }
  ],
  "wake": [
   {
    "en": "Mm... morning. How long have you been watching?",
-   "ja": "ん……おはよう。いつから見てたの？",
+   "ja": "ん……おはよう。いつから、見てたの？",
+   "aloud": "[sleepy, breathy]ん……おはよう。[soft inhale]<soft>いつから、見てたの？</soft>",
    "how": "sleepy, soft, a little teasing"
   },
   {
    "en": "Five more minutes... no? Mean.",
-   "ja": "あと五分……だめ？ いじわる。",
+   "ja": "あと、五分……だめ？いじわる。",
+   "aloud": "[sleepy, pouting]あと、五分……[soft breathy sigh]だめ？<soft>いじわる。</soft>",
    "how": "drowsy, needy, pouting softly"
   },
   {
    "en": "Oh. You're here. ...Good.",
    "ja": "あ、いた。……よかった。",
+   "aloud": "<soft>[sleepy, relieved]あ、いた。[soft exhale]……よかった。</soft>",
    "how": "half asleep, warm, quiet"
   }
  ]

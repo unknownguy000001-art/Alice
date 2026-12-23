@@ -27,6 +27,8 @@ when she sleeps, is in her corner or does what you asked for. Switching on while
   from five: the morning. With `[mind] talk_first` on, the words are her mind's.
 - The first minute of a day: she starts and `day.json` in her data folder (only a time and a count) says you were last here five hours ago or more. Asleep in bed,
   wakes, tidies her hair, comes over, greets by the time of day; the count picks a different way each time.
+  One greeting, and it is this one: until it is said (`greeting` in `parts/corner.py`, 100 s at most) `why_not()` in `mind/first.py` holds back her mind's
+  first words, wishes and the surprise. A breath later today's surprise comes (`parts/days.py`).
 - Night (`[behavior] night_start`): she comes to you once and says it is late, a quarter of an hour later she goes to bed.
 
 ## Trying it

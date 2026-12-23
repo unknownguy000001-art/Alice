@@ -8,6 +8,7 @@ from .. import settings as cfg
 
 ITEMS = ('crane', 'cactus', 'cassette', 'cup', 'stars', 'cat', 'polaroid', 'moon', 'bell', 'plant', 'book', 'gift')
 ROOMS = {'code': ('code', 'terminal', 'github', 'error', 'office', 'homework', 'ai_chat', 'monitor', 'update', 'art', 'recording', 'reading'), 'music': ('music',), 'game': ('game',)}
+GREETS = 100                                 # seconds: her first minute; until it is over nothing else of hers begins (mind/first.py: why_not)
 SLEPT = 5 * 3600                             # you were gone this long: a new day (the first minute, js/wants.js)
 MOST = 12                                    # that many are on the shelf; the oldest goes into the box under it (kept in the file)
 
@@ -16,7 +17,7 @@ class Part:
     def __init__(self, host):
         self.host, self.file, self.where = host, os.path.join(cfg.DATA_DIR, 'shelf.json'), []
         self.items, self.broken = self.load(), False
-        self.day_file, self.space, self.told, self.new, self.day_no, self.test = os.path.join(cfg.DATA_DIR, 'day.json'), None, None, True, 0, {}
+        self.day_file, self.space, self.told, self.new, self.day_no, self.greets, self.test = os.path.join(cfg.DATA_DIR, 'day.json'), None, None, True, 0, -1e9, {}
         from gi.repository import GLib
         GLib.timeout_add_seconds(60, self.seen)
 
@@ -78,6 +79,12 @@ class Part:
         if msg.get('what') == 'rects':
             self.where = [r for r in msg.get('rects', []) if isinstance(r, dict)][:MOST]
             self.host.update_region()
+        elif msg.get('what') == 'greeted':       # good morning is said: a breath, then today's surprise (parts/days.py)
+            self.greets = time.monotonic() + 5
+
+    @property
+    def greeting(self):
+        return time.monotonic() < self.greets
 
     def page(self):
         self.send()
@@ -87,7 +94,7 @@ class Part:
             self.new = False
             gone = self.gone()
             if gone and gone >= SLEPT:
-                self.day_no += 1
+                self.day_no += 1; self.greets = time.monotonic() + GREETS
                 self.host.send('day', what='login', n=self.day_no)
             self.seen()
 
@@ -126,6 +133,8 @@ class Part:
         return next((r for r, kinds in ROOMS.items() if s.screen.kind in kinds), 'browse')
 
     def sense(self, e):
+        if e.get('what') == 'away' and e.get('value') is False and e.get('gone_s', 0) >= SLEPT:
+            self.greets = time.monotonic() + GREETS
         room = self.test.get('room') or self.room()
         if room != self.told:
             self.told = room
@@ -154,7 +163,7 @@ class Part:
             if o.get('back'):
                 m.update(back=float(o['back']))
             if o.get('login'):
-                m.update(what='login', n=int(o['login']))
+                m.update(what='login', n=int(o['login'])); self.greets = time.monotonic() + GREETS
             self.told = m['room']
             self.host.send('day', **m)
             return True

@@ -25,6 +25,7 @@ export const G = {
   cursor: null,                           // {x, y, t: when it last moved}, from the host (Hyprland)
   headAt: null,                           // her head on screen last frame [x, y]
   hipsAt: null,                           // her hips on screen last frame [x, y]
+  cardAt: null,                            // where the day's surprise lies { x, y, width, height } (parts/days.js)
   chat: null,                              // the chat box (chat.js), made at the end of this file
   wearing: boot.settings.avatar.model,                 // the model she has on (as settings.toml names it)
   musicOn: false,                          // an allowed app plays music (the host tells us)

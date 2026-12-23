@@ -22,6 +22,7 @@ export function startWants() {
   const part = () => br.night() ? 'night' : h() < 11 && h() >= 4 ? 'morning' : h() >= 18 || h() < 4 ? 'evening' : 'day';
   const active = () => { const id = br.activeId; return id && (G.world.windows || []).some((w) => w.id === id) ? id : null; };      // (the window you use, also a tiled one she can't sit on)
   const talks = () => G.S.interact.random_messages !== false && !G.focusing && G.S.awareness?.strength !== 'focus';
+  const minds = () => G.S.mind?.talk_first > 0 && !['off', undefined].includes(G.S.mind?.provider);        // (then the words are her mind's: mind/first.py, and here she only comes)
   const clip = (state, label) => br.api.anim.list(state)?.some((v) => v.label === label);
   function say(list) {                                // a line she hasn't said lately
     const all = D?.lines?.[list]; if (!all?.length || !talks()) return;
@@ -61,7 +62,7 @@ export function startWants() {
     want('proud', ['thrilled', 'glad'].includes(G.feelings?.mood) && p !== 'night' && high() ? 0.5 : 0, 'she is pleased with herself: up where you can see her', [{ do: 'high', how: 'high', options: { seconds: 70 } }]);
     const missed = (now - touched) / (20 * MIN), here = cursor() && now - cursor().t < 20000;
     want('misses you', here && room !== 'game' ? Math.min(0.7, missed * 0.6) : 0, `you have not looked at her for ${Math.round((now - touched) / MIN)} minutes`,
-      [{ do: 'close', how: 'sit', options: { pose: 'sit', seconds: 50 } }, { do: 'close', how: 'stand', options: { pose: 'stand', seconds: 14, say: 'close' } }, win && room === 'browse' && { do: 'nudge', how: 'miss' }]);
+      [{ do: 'close', how: 'sit', options: { pose: 'sit', seconds: 50 } }, { do: 'close', how: 'stand', options: { pose: 'stand', seconds: 14, ...(minds() ? {} : { say: 'close' }) } }, win && room === 'browse' && { do: 'nudge', how: 'miss' }]);
     want('diary', can && since('desk') > 100 * MIN && now - began > 12 * MIN ? (p === 'evening' ? 0.5 : 0.3) : 0, p === 'evening' ? 'the day is over: she writes it down' : 'she writes down what happened', [{ do: 'desk', how: 'diary' + Math.round(now / HOUR), options: { seconds: 75 } }]);
     want('bored', br.boredom > 0.55 && !night ? 0.45 * br.boredom : 0, 'nothing has happened for a while', [
       ...(can && c.shelved ? c.shelved().map((id) => ({ do: 'shelf', how: 'thing ' + id, options: { item: String(id) } })) : []),
@@ -112,8 +113,7 @@ export function startWants() {
     // ms of just standing there before the next one
     small: () => { small = 0; little(); },
     pause: () => (now_() - bigAt < 3 * MIN ? rand(60, 90) : rand(20, 40)) * 1000 / clamp(br.B.activity, 0.4, 1.5),
-    busy: () => away !== null,
-    comes: () => morning,
+    high: () => !!high(), nudges: () => !!active(),
   };
 
   // --- what only this file makes her do ---
@@ -186,7 +186,7 @@ export function startWants() {
   function back(s) {
     touched = now_(); away = null;
     const m = s / 60, quiet = G.hands.active || br.focus || G.press; if (quiet || G.hidden) return;
-    const own = !(G.S.mind?.talk_first > 0 && !['off', undefined].includes(G.S.mind?.provider));        // (else her mind greets you in words: mind/first.py)
+    const own = !minds();
     if (m >= 300) { go('goodmorning', { n: how++ }, `you were gone for ${Math.round(m / 60)} hours`); return; }
     if (m < 10 && !br.asleep) { G.act.do('look', { at: 'you', seconds: 4 }, 'her'); G.act.set_mood('happy', { level: 0.5, seconds: 5 }, 'her'); return; }      // (a glance is enough)
     if (m < 10) return;
@@ -202,7 +202,8 @@ export function startWants() {
   };
 
   // --- the first minute of your day: asleep in her bed, she wakes, sees you, tidies her hair and comes to say good morning. n: which of its ways ---
-  br.do_goodmorning = function* (_f, o = {}) {
+  br.do_goodmorning = function* (_f, o = {}) { try { yield* firstMinute.call(this, o); } finally { canvasShown(true); send('corner', { what: 'greeted' }); } };      // (then today's surprise: parts/days.py)
+  function* firstMinute(o) {
     const n = Math.floor(+o.n || 0), a = br.api.anim, waves = (a.list('greet') || []).filter((v) => v.real && v.weight > 0), tidy = ['Through her hair (Mate Engine)', 'Looks round (CC0)', 'Hand on her cheek (CC0)'].filter((l) => clip('gesture', l));
     if (G.corner?.can()) yield* G.corner.wakeup(this, { from: 'bed' }); else if (clip('gesture', 'Yawn (Mixamo)')) yield* this.playOnce('gesture', { fade: 0.5, fadeOut: 0.7, match: 'Yawn (Mixamo)' });
     this.taskName = 'goodmorning'; morning = null; upAt = now_(); canvasShown(true);
@@ -215,7 +216,7 @@ export function startWants() {
     say(part() === 'morning' ? 'morning' : part() === 'day' ? 'midday' : part() === 'evening' ? 'evening' : 'night');
     const v = waves[n % (waves.length || 1)]; if (v) yield* this.playOnce('greet', { fade: 0.4, fadeOut: 0.8, match: new RegExp(v.file.split('/').pop().replace(/[^\w.]/g, '.')) });
     yield 1500;
-  };
+  }
   const canvasShown = (yes) => { canvas.style.opacity = yes ? '' : '0'; };
   function login(m, tries = 60) {                     // (her bed and her clips take a moment to load: until then nothing of her is seen)
     morning = m; canvasShown(false);

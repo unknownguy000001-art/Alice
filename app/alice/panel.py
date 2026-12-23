@@ -81,6 +81,7 @@ def voices():
 VOICE = [('voice.on', 'Her voice', 'She speaks Japanese, with English subtitles.', {}),
          ('voice.volume', 'How loud', '', {'min': 0, 'max': 1, 'step': 0.05})]
 WHICH = ('voice.name', 'Which voice', 'Hear all six: open ~/.local/share/alice/voices/index.html', {'choices': voices()})
+STOP = ('control.stop_key', 'Stop key', 'Ends all she does, at once.', {'kind': 'text', 'placeholder': 'SUPER + ESCAPE'})
 PRANKS = ('control.pranks', 'Pranks', 'Now and then. Everything is put back.', {})
 CORNER = ('corner.show', 'Her corner', 'Bed, desk, lamp and shelf.', {'choices': [('auto', 'When she needs it'), ('always', 'Always'), ('never', 'Never')]})
 
@@ -88,7 +89,7 @@ CORNER = ('corner.show', 'Her corner', 'Bed, desk, lamp and shelf.', {'choices':
 SHORT = [
     *VOICE,
     ('awareness.strength', 'How often she wants you', 'Always quiet in fullscreen, in calls and in focus time.', {'choices': [('focus', 'Rarely'), ('cozy', 'Normal'), ('playful', 'Often')]}),
-    SIZE, PRANKS, CORNER, AUTOSTART,
+    SIZE, PRANKS, STOP, CORNER, AUTOSTART,
 ]
 
 TABS = [
@@ -132,18 +133,20 @@ TABS = [
                         ('behavior.idle_min', 'Pause between two things', 'At least.', {'min': 1, 'max': 120, 'step': 1, 'unit': 's'}),
                         ('behavior.idle_max', '… at most', '', {'min': 2, 'max': 300, 'step': 1, 'unit': 's'}),
                         ('behavior.bored_seconds', 'Bored after', 'The more bored she is, the more she gets up to.', {'min': 20, 'max': 900, 'step': 10, 'unit': 's'})]),
-        ('Her mind', [('mind.provider', 'Who answers', 'When you talk to her. Cloudflare: free, needs your two keys; what you type goes to Cloudflare. What is left today stands in the chat box.',
-                       {'choices': [('off', 'Nobody'), ('fake', 'Pretend'), ('cloudflare', 'Cloudflare')]}),
+        ('Her mind', [('mind.provider', 'Who answers', 'When you talk to her. By itself: Cloudflare as soon as your keys are there. Cloudflare: free, needs your two keys; what you type goes to Cloudflare. What is left today stands in the chat box.',
+                       {'choices': [('auto', 'By itself'), ('cloudflare', 'Cloudflare'), ('fake', 'Pretend'), ('off', 'Nobody')]}),
                        ('mind.personality', 'Who she is', 'Your files in ~/.config/alice/: personality.md and personality-NAME.md. Each has its own memory and mood. Switches at once.', {'choices': characters}),
                        ('mind.own_life', 'Her own life', 'Her mind plans what she does next, every few minutes and when something happens. None while you are away.',
                         {'min': 0, 'max': 1, 'step': 0.1, 'ends': ['calm', 'lively'], 'names': {0: 'off'}}),
-                       ('mind.talk_first', 'Starts talking', 'When you come back, when it is late, or when she has a thought. So often an hour at most. Never in fullscreen, quiet hours, private apps or a focus session.',
-                        {'min': 0, 'max': 6, 'step': 1, 'unit': '× / hour', 'names': {0: 'never'}})]),
+                       ('mind.talk_first', 'Starts talking', 'When you come back, when she has a thought or wants something, and about what is on your screen. So often an hour at most. Never in fullscreen, quiet hours, private apps or a focus session.',
+                        {'min': 0, 'max': 12, 'step': 1, 'unit': '× / hour', 'names': {0: 'never'}})]),
         ('What she may do', [PRANKS, CORNER, ('corner.side', 'Where her corner is', '', {'choices': [('right', 'Right'), ('left', 'Left')]}), ('behavior.jump', 'Jump between windows', '', {}),
                              ('behavior.climb', 'Climb windows', '', {}),
                              ('behavior.hang', 'Hang from edges', '', {}),
                              ('behavior.fly', 'Fly', '', {}),
                              ('behavior.sleep', 'Sleep', 'Naps when she is tired, and at night.', {})]),
+        ('What she did on the computer', [STOP,
+                                          {'kind': 'did'}]),
         ('Speeds', [('behavior.walk_speed', 'Walking', 'Auto: the speed of the clip, so that her feet don’t slide.', {'min': 0, 'max': 200, 'step': 5, 'unit': 'px/s', 'names': {0: 'auto'}}),
                     ('behavior.climb_speed', 'Climbing', 'Auto: the speed of the clip, so that her hands don’t slip.', {'min': 0, 'max': 200, 'step': 5, 'unit': 'px/s', 'names': {0: 'auto'}}),
                     ('behavior.fly_speed', 'Flying', '', {'min': 40, 'max': 500, 'step': 10, 'unit': 'px/s'}),
@@ -312,7 +315,7 @@ TABS = [
 
 # the tab of an option that is not described above, by its section
 HOME = {'avatar': 'looks', 'clips': 'moves', 'look': 'looks', 'render': 'rates', 'life': 'life', 'physics': 'physics', 'behavior': 'behaviour', 'mind': 'behaviour',
-        'dance': 'music', 'sound': 'sound', 'timers': 'timers', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
+        'dance': 'music', 'control': 'behaviour', 'sound': 'sound', 'timers': 'timers', 'bigscreen': 'screen', 'hide': 'screen', 'interact': 'touch', 'awareness': 'awareness', 'panel': 'looks', 'tray': 'system', 'debug': 'system'}
 NOT_ROWS = {'avatar.model', 'sound.actions'}      # the cards on the Models tab; the per-action sound rows (sound_choices.toml, not settings)
 TWICE = {'behavior.night_start', 'behavior.night_end'}       # her night is also her quiet hours: Behaviour and Awareness
 

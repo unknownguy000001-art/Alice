@@ -17,10 +17,13 @@ export const ACTIONS = {
   jump: ['to'], climb: ['to', 'route'], climbdown: ['how'], hang: ['to'], fly: ['to'], visit: ['seconds'], go_to: ['surface'],
   bed: ['minutes'], wakeup: ['from'], desk: ['seconds'], sulk: ['seconds'], shelf: ['item'], close: ['seconds', 'pose'], nudge: [], high: ['seconds'], goodmorning: ['n'],                    // her own corner
   say: ['text', 'line', 'ja', 'how'], look: ['at', 'seconds'],
+  // on the computer (parts/control.js; what is really allowed: app/alice/parts/control.py)
+  open_app: ['app'], media: ['press'], tidy: [], minimize: ['to'], restore: [], bring: ['to'], shove: ['to'], workspace: ['number'], prank: ['which'],
 };
 // what each option may be: a number range or a list of words (anything else: free text)
 export const VALUES = { seconds: [1, 3600], minutes: [1, 600], level: [0, 1], dir: ['left', 'right'], route: ['side', 'front', 'screen'],
-  how: ['clip', 'slide', 'drop'] };
+  how: ['clip', 'slide', 'drop'], press: ['play', 'pause', 'next', 'previous', 'louder', 'quieter'], number: [1, 10],
+  which: ['carry', 'push', 'hide', 'close', 'cursor', 'wifi'] };
 export const MOODS = ['happy', 'smug', 'teasing', 'pout', 'angry', 'shy', 'love', 'surprised', 'shocked', 'worried', 'sad', 'crying', 'bored', 'sleepy', 'relaxed', 'tired'];
 
 // wrong or unknown options are refused with a reason (an AI can read it and try again)

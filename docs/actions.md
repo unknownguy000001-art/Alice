@@ -70,6 +70,15 @@ Options are always optional, except `surface`. Without them she picks for hersel
 | `goodmorning` | the first minute after a login: asleep in bed, wakes, sees you, tidies her hair, comes and greets you | `n` (which of its ways) |
 | `shelf` | takes a thing from her shelf, looks at it, puts it back | `item`: its number |
 | `say` | says it in a speech bubble, over what she is doing | `text` (the subtitle) with `ja` (what she speaks) and `how` (English, for the voice), or `line`: a line of that kind from `app/defaults/messages.json` |
+| `open_app` | opens an installed app; `something` or nothing: one you like | `app`: its name |
+| `media` | the music, and the volume (5% a time, up to 70%) | `press`: play, pause, next, previous, louder, quieter |
+| `tidy` | puts the floating windows side by side | |
+| `minimize` | puts a window away | `to` |
+| `restore` | puts back what `tidy`, `minimize` and `shove` changed | |
+| `bring` | brings a window to the front, when you are not typing | `to` |
+| `shove` | pushes a floating window 80 px and leaves it there | `to` |
+| `workspace` | goes to that workspace, when you are not typing | `number` |
+| `prank` | plays a prank and puts everything back (`docs/control.md`) | `which`: carry, push, hide, close, cursor, wifi |
 | `look` | looks there for a moment, over what she is doing | `at`: you, cursor, left, right, up, down, a screen corner (top_right, bottom_left, top_center, ...), or a place as below; `seconds` (3) |
 
 - `to` and `surface` name a place: `floor`, `bar`, `active` (the focused window), a window's class (`firefox`; a part of it
@@ -86,7 +95,7 @@ doing. An event that begins over 1.6 s after the mood was set shows first. The s
 ## The app itself
 
 The same `do` also takes these; they need no options: `show`, `hide`, `pause`, `resume`, `reset` (back to her start
-position), `chat` (opens the chat box, `chat close` closes it), `picture` (a picture of her in Pictures/Alice), `bigscreen` (on or off), `settings` (opens the settings panel beside her; `settings tab=models` on that tab, `settings close`
+position), `stop` (the stop key: everything ends at once, she is quiet for 5 minutes; also D-Bus `Stop`), `chat` (opens the chat box, `chat close` closes it), `picture` (a picture of her in Pictures/Alice), `bigscreen` (on or off), `settings` (opens the settings panel beside her; `settings tab=models` on that tab, `settings close`
 closes it).
 
 The hotkey (`[hide] hotkey`) is D-Bus `Toggle`: hide her, or show her even over the fullscreen window that hid her.
@@ -120,6 +129,8 @@ gdbus call --session --dest dev.alice.alice --object-path /dev/alice/Control --m
 ```
 
 **Claude Code** (`docs/screen.md`): `claude prompt`, `claude tool`, `claude needs`, `claude done`, `claude end`, each with `project=NAME`; `done` also `seconds=N`.
+
+**Her days** (`docs/mind.md`): `diary` (opens it in the chat box), `surprise`, `surprise note` (any kind, also `name=...`), `want pat step=2`.
 
 ## Adding one
 

@@ -38,6 +38,7 @@ class ActTest(climbtest.Climb):
         diff = {n: (acts.get(n), doc.get(n)) for n in acts.keys() | doc.keys() if acts.get(n) != doc.get(n)}
         self.check('docs/actions.md lists the same actions and options as act.js', not diff, f'{len(acts)} actions' if not diff else str(diff))
         brain = set(re.findall(r'\*do_(\w+)\(', read('app', 'web', 'js', 'brain.js')))
+        brain |= set(re.findall(r'\bbr\.do_(\w+) = ', read('app', 'web', 'js', 'parts', 'control.js')))        # (a part brings its own)
         at_once = {'wake', 'say', 'look'}                  # (nothing for her body to do)
         self.check('every action has its routine', acts.keys() - at_once <= brain, str(acts.keys() - at_once - brain))
         from alice import tray

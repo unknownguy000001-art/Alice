@@ -18,6 +18,8 @@ EVENTS = {
     'dragged': (-.04, .15, -.08, ''), 'thrown': (-.35, .45, -.05, 'they threw you across the screen'), 'back': (.25, .2, 0, 'they came back'),
     'gone_long': (-.12, -.2, 0, 'you were alone for a long time'), 'music': (.12, .22, 0, 'music is playing'), 'night': (0, -.3, 0, 'it is late'), 'morning': (.08, .1, 0, ''),
     'talk': (.04, .02, 0, ''), 'kind': (.3, .1, .05, 'they said something kind to you'), 'mean': (-.42, .2, -.12, 'they said something mean to you'),
+    'read_diary': (-.08, .3, -.15, 'they read your secret diary'), 'mission_done': (.25, .15, .15, 'they did the mission you gave them'), 'mission_missed': (-.12, .1, .05, 'they ignored the mission you gave them'),
+    'kept': (.25, .1, -.05, 'they kept your surprise'), 'ignored': (-.2, .05, .05, 'they have ignored you for a long time'),
     'sorry': (.25, -.2, .05, 'they said sorry'), 'sad_news': (-.18, -.08, 0, 'they are having a hard time'), 'good_news': (.25, .25, 0, 'they told you something good'),
     # the face she chose herself in an answer: a little of it stays
     'happy': (.08, .04, 0, ''), 'surprised': (0, .1, 0, ''), 'relaxed': (.04, -.08, 0, ''), 'angry': (-.1, .1, .08, ''), 'sad': (-.1, -.05, -.06, ''), 'tired': (0, -.1, 0, ''),

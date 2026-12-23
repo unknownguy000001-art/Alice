@@ -5,7 +5,7 @@ smug] ja: ... | en: ... | how: ..." It can do what the menus can, nothing else: 
 Names from the model are never trusted: a place is a fixed word or one of your open windows (never a private app's), and
 act.js checks everything again and says why it refuses."""
 
-import json, re
+import json, random, re
 
 SKIP = {'say'}                                # her words are the tool's own `say`
 CODE_PICKS = {'clip', 'text', 'line', 'surface'}    # not offered: clips are picked by code; go_to's surface comes from `to`; text and line belong to `say`
@@ -16,6 +16,11 @@ WHAT = {
     'lean': "lean on a window's or the screen's side", 'peek': 'hide behind a side and peek out', 'sleep': 'sit down and sleep', 'wake': 'wake up',
     'holdhand': 'come to the cursor and hold out a hand', 'jump': 'jump to another window in reach', 'climb': 'climb a window and get onto it',
     'climbdown': 'get down a wall', 'hang': 'hang from an edge', 'fly': 'fly around, or to a place', 'visit': 'sit on the window the user is using',
+    'bed': 'go to your bed and sleep', 'desk': 'sit at your desk and write your diary', 'sulk': 'sulk on your bed, back turned', 'shelf': 'take a thing from your shelf',
+    'close': 'come over to the cursor and stay', 'nudge': 'tap at their window', 'high': 'sit on the highest window', 'wakeup': 'wake up in your bed', 'goodmorning': 'the first minute of the day',
+    'open_app': 'open an installed app, or `something` they like', 'media': 'play, pause, next, previous, louder, quieter', 'tidy': 'put their windows side by side',
+    'minimize': 'put a window away', 'restore': 'put the windows back', 'bring': 'bring a window to the front', 'shove': 'push a window with your shoulder',
+    'workspace': 'go to workspace 1 to 10', 'prank': 'play a prank: carry, push, hide (a window), close, cursor, wifi',
     'go_to': 'go to a place your own way (needs `to`)', 'look': 'look somewhere for a moment, over what you are doing',
 }
 PLACES, SIDES, LOOKS = ('floor', 'bar', 'active'), ('left', 'right'), ('you', 'cursor', 'left', 'right', 'up', 'down',
@@ -35,12 +40,15 @@ def usable(spec):
 
 def moves(spec):
     """her moves as text for the model, a line for her rules"""
-    return ', '.join(k + (f' ({WHAT[k]})' if k in WHAT else '') for k in spec['actions'] if k not in SKIP | {'rest', 'react', 'wake', 'climbdown'})
+    return ', '.join(k + (f' ({WHAT[k]})' if k in WHAT else '') for k in spec['actions'] if k not in SKIP | {'rest', 'react', 'wake', 'climbdown', 'wakeup', 'goodmorning'})
 
 
 # --- what the model wrote: "[move, face] words", perhaps a last line "[note: ...]" ---
 _MOVES = {'wave': 'greet', 'waves': 'greet', 'hide': 'peek', 'walk': 'stroll', 'stretch': 'gesture', 'think': 'gesture', 'look around': 'gesture', 'sit down': 'sit', 'lie down': 'lie', 'lay': 'lie', 'go to': 'go_to', 'climb down': 'climbdown',
-          'sit on floor': 'sitfloor', 'sit floor': 'sitfloor', 'hold hand': 'holdhand', 'hold hands': 'holdhand', 'nap': 'sleep', 'hop': 'jump', 'poke': 'react', 'come': 'visit'}
+          'sit on floor': 'sitfloor', 'sit floor': 'sitfloor', 'hold hand': 'holdhand', 'hold hands': 'holdhand', 'nap': 'sleep', 'hop': 'jump', 'poke': 'react', 'come': 'visit',
+          'open': 'open_app', 'launch': 'open_app', 'music': 'media', 'volume': 'media', 'play music': 'media play', 'pause music': 'media pause', 'next song': 'media next', 'skip': 'media next', 'louder': 'media louder', 'quieter': 'media quieter',
+          'tidy up': 'tidy', 'hide window': 'prank hide', 'put back': 'restore', 'push': 'shove'}
+_HAND = {'open_app': 'app', 'media': 'press', 'workspace': 'number', 'prank': 'which'}         # (their one option, written after the name)
 # faces: the names every part may use (docs/architecture.md), other words for them, and the nearest one if act.js does not have it (yet)
 FACES = ('happy', 'smug', 'teasing', 'pout', 'angry', 'shy', 'love', 'surprised', 'shocked', 'worried', 'sad', 'crying', 'bored', 'sleepy', 'relaxed', 'neutral')
 _ALSO = {'happy': 'excited playful smile smiling cheerful warm proud delighted', 'teasing': 'amused mischievous grin grinning wink curious', 'smug': 'confident cocky bossy smirk', 'pout': 'pouting sulky sulking grumpy annoyed irritated jealous', 'angry': 'mad defensive indignant furious',
@@ -83,6 +91,8 @@ def tag(spec, inner):
             given['dir'] = more
         elif more and move == 'look':
             given['at'] = more
+        elif more and move in _HAND:
+            given[_HAND[move]] = {'up': 'louder', 'down': 'quieter', 'stop': 'pause'}.get(more, more)
         elif more and ('to' in spec['actions'][move] or move in ('go_to', 'visit')):
             given['to'] = more
     return given if known else None
@@ -96,15 +106,72 @@ _FIELD = re.compile(r'(?:^|(?<=[|\n]))[ \t]*[-*"]*(ja|jp|japanese|en|eng|english
 LINES_MOST = 3                                # she is asked for one or two
 
 
+# How her voice does a phrase, written inside the Japanese (the user's choice, by ear, 2026-12-23). Said to the model in talk.py, life.py and parts/days.py
+VOICE = """ja carries tags for your voice, only these. Always one manner at the start, the one that fits: [teasing, amused] [calm, playfully scolding] [pouting, breathy] [shy, hesitant] [gentle, breathy] [sulky, quiet] [sleepy, breathy] [flustered, breathy] [playful, soft]. One sound between two phrases, never two together: [soft inhale] [soft exhale] [soft breathy sigh] [soft breathy giggle] [soft breathy chuckle] [pause]. Around the last phrase, every second time: <soft>..</soft>, rarely <whisper>..</whisper>. None in en or how."""
+_ALOUD = re.compile(r"\[(?! *(?:none|note|move|face)\b) *[A-Za-z][A-Za-z ,'-]{1,50}\]|</?(?:soft|whisper|slow|fast|emphasis)>", re.I)
+_MARK = re.compile('[\ue000-\uf8ff]')           # (a tag's place while the rest is cleaned)
+_STUMP = re.compile(r"[\[<]/?[A-Za-z ,'-]*|(?:(?<![A-Za-z])[A-Za-z][A-Za-z ,'-]*)?[\]>]")        # (what is left of a broken one)
+
+
+def bare(text):
+    """a text for people: no tag of her voice, no bracket of a broken one"""
+    return re.sub(r'\s{2,}', ' ', re.sub(r'[\[\]<>]', '', _ALOUD.sub(' ', text.replace('<3', '♥')))).strip()
+
+
+def aloud(raw):
+    """Japanese with tags -> (without any, with the good ones or None)"""
+    tags = []
+
+    def mark(m):
+        tags.append(re.sub(r'\[ +', '[', m[0].lower())); return chr(0xe000 + len(tags) - 1)
+    text = spoken_part(_STUMP.sub('', _SQUARE.sub('', _ALOUD.sub(mark, _MARK.sub('', raw)[:2000]))))
+    text = re.sub(r'(?<=[^\x00-\x7f])\s+|\s+(?=[^\x00-\x7f])', '', text).strip()          # (no spaces in Japanese)
+    ja = _MARK.sub('', text).strip()
+    if not tags or not ja:
+        return ja, None
+    out, was, last = '', None, False                # was: the <tag> that is open; last: a [tag] stands right before
+    for c in text:
+        t = tags[ord(c) - 0xe000] if _MARK.match(c) else None
+        if t is None:
+            out += c; last = False
+        elif t[0] == '[':
+            out += '' if last else t; last = True
+        elif t[1] == '/':
+            if was == t[2:]:
+                out += t; was = None
+        elif not was:
+            out += t; was = t[1:]
+    return ja, out + (f'</{was}' if was else '')
+
+
+_MANNER = {m: f for f, ms in {'[teasing, amused]': 'teasing smug happy', '[calm, playfully scolding]': 'angry', '[pouting, breathy]': 'pout bored crying', '[shy, hesitant]': 'shy', '[gentle, breathy]': 'love relaxed sad worried neutral',
+                                      '[flustered, breathy]': 'surprised shocked', '[sleepy, breathy]': 'sleepy'}.items() for m in ms.split()}
+
+
+def in_voice(said, face, rand=random):
+    """The small model gives the sounds but forgets how a line begins (0 of 11, 2026-12-23): then the manner comes from the face she makes with it,
+    and every second time the end is softer. The line, with `aloud`."""
+    if not said or not said.get('ja'):
+        return said
+    text = said.get('aloud') or said['ja']
+    first = re.match(r'(?:<\w+>)?(\[[^\]]+\])?', text)[1]
+    if '<' not in text and (cut := re.match(r'(.+\[[^\]]+\])([^\[]+)$', text)) and rand.random() < 0.5:
+        text = f'{cut[1]}<soft>{cut[2]}</soft>'
+    if not first:
+        text = _MANNER.get(face if face in _MANNER else _FACE.get(face, face), '[gentle, breathy]') + text
+    return {**said, 'aloud': text}
+
+
 def line(ja='', en='', how=''):
-    """one line of hers, whatever the model mixed up or left out: {en, ja, how} (docs/architecture.md), or None if nothing is left"""
-    ja, en = spoken_part(ja), spoken_part(en)
+    """one line of hers, whatever the model mixed up or left out: {en, ja, how} (docs/architecture.md), or None if nothing is left. ja is plain, for
+    everything that is read or kept; if it came with tags for her voice, `aloud` is the same words with them (only parts/voice.py reads it)."""
+    (ja, tagged), en, how = aloud(ja), bare(spoken_part(en)), re.sub(r'[\[\]<>]', '', how)
     if ja and not is_ja(ja):                  # (English under the wrong name)
         ja, en = '', en or ja
     if en and is_ja(en) and not re.search(r'[A-Za-z]{2}', en):
         ja, en = ja or en, ''
     how = re.sub(r'\s+', ' ', how).strip(' |."')[:100]
-    return {'en': en[:SAY_MOST], 'ja': ja[:SAY_MOST // 2], 'how': how} if ja or en else None
+    return {'en': en[:SAY_MOST], 'ja': ja[:SAY_MOST // 2], 'how': how, **({'aloud': tagged} if tagged and ja and len(ja) <= SAY_MOST // 2 else {})} if ja or en else None
 
 
 def lines(text, last=True):
@@ -132,7 +199,7 @@ def read(spec, words, last=True):
     if got := from_text(words):
         said = lines(str(got.pop('say', '')))
         return got, said, []
-    notes = [n.strip() for n in _NOTE.findall(words)]
+    notes = [bare(n) for n in _NOTE.findall(words)]
     words = _NOTE.sub('\n', words)
     given = {}
     m = _TAG.match(words)
@@ -177,7 +244,7 @@ def spoken_part(words):
     words = _PAREN.sub(lambda m: ' ' if stage(m[1]) else m[0], words)
     words = re.sub(r'(?<=\S)\*+|\*+(?=\S)', '', words)
     words = re.sub(r'[\[【{][^\]】}]{0,40}$', '', words)               # (a tag that was cut off)
-    words = re.sub(r'\s+([,.!?…])', r'\1', re.sub(r'\s{2,}', ' ', words)).strip()
+    words = re.sub(r'\s+([,!?…]|\.(?!\.))', r'\1', re.sub(r'\s{2,}', ' ', words)).strip()
     return words[1:-1].strip() if len(words) > 2 and words[0] in '"“' and words[-1] in '"”' and not re.search(r'["“”]', words[1:-1]) else words
 
 

@@ -11,6 +11,7 @@ from gi.repository import Gio, GLib
 XML = '''<node>
 <interface name="org.mpris.MediaPlayer2"><property name="Identity" type="s" access="read"/></interface>
 <interface name="org.mpris.MediaPlayer2.Player">
+  <method name="Play"/><method name="Pause"/><method name="Next"/><method name="Previous"/>
   <property name="PlaybackStatus" type="s" access="read"/><property name="Metadata" type="a{sv}" access="read"/>
 </interface></node>'''
 PATH, PLAYER = '/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player'
@@ -32,8 +33,18 @@ def main():
         if iface == PLAYER:
             return GLib.Variant('s', state['status']) if prop == 'PlaybackStatus' else meta()
         return GLib.Variant('s', 'Alice test player')
+
+    def call(_c, _s, _p, _i, method, _a, inv):       # (told by her: parts/control.py)
+        inv.return_value(None)
+        if method in ('Next', 'Previous'):
+            state['title'], state['n'] = f'{method} song', state['n'] + 1
+            changed(Metadata=meta())
+        else:
+            state['status'] = 'Playing' if method == 'Play' else 'Paused'
+            changed(PlaybackStatus=GLib.Variant('s', state['status']))
+        print('told', method, flush=True)
     for i in info.interfaces:
-        bus.register_object(PATH, i, None, get, None)
+        bus.register_object(PATH, i, call, get, None)
     Gio.bus_own_name_on_connection(bus, 'org.mpris.MediaPlayer2.' + name, Gio.BusNameOwnerFlags.NONE, None, None)
 
     def changed(**props):

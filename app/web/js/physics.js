@@ -766,7 +766,7 @@ export class Body {
     this.vx = this.vy = 0;
     if (p && Math.abs(p.y - this.y) < 6 && this.x >= p.x1 - this.footTol && this.x <= p.x2 + this.footTol) {
       this.fly = null; this.y = p.y; this.state = 'ground'; this.platform = p.id;
-      this.events.push({ kind: 'land', impact: 0, platform: p.id, soft: true, flew: true });
+      this.events.push({ kind: 'land', impact: 0, platform: p.id, soft: true, flew: !f.upright });
     } else {
       f.moving = false;
       this.events.push({ kind: 'arrived', flying: true });

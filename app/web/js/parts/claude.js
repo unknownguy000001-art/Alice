@@ -6,8 +6,8 @@ import { screenBody, fingers, windowOf } from '../screen.js';
 
 const HOLD_MS = 8 * 60000, BACK_MS = 6 * 60000, STAY_MS = 100000;       // she waits like this for so long; then lives on, and comes back to look every so often, for so long
 // her waiting: what she does and for how many seconds. Seated she swings her legs by herself (legs.js)
-const ROUND = [['sit', 15], ['gesture', 0, 'Bored (Sachi, CC0)'], ['sit', 24], ['gesture', 0, 'Yawn (Mixamo)'], ['lie', 40], ['gesture', 0, 'Hand on her cheek (CC0)'], ['sit', 45], ['gesture', 0, 'Yawn (Mixamo)'], ['lie', 45], ['gesture', 0, 'Stretches her arms (Mixamo)'],
-  ['sit', 40], ['gesture', 0, 'Skirt (Sachi, CC0)']];
+const ROUND = [['sit', 15], ['gesture', 0, 'Small shrug (Mixamo)'], ['sit', 24], ['gesture', 0, 'Yawn (Mixamo)'], ['lie', 40], ['gesture', 0, 'Hand on her cheek (CC0)'], ['sit', 45], ['gesture', 0, 'Yawn (Mixamo)'], ['lie', 45], ['gesture', 0, 'Stretches her arms (Mixamo)'],
+  ['sit', 40], ['gesture', 0, 'Thinking (Mixamo)']];
 
 export function start(G) {
   const R = G.react; Object.assign(R.c, screenBody());
