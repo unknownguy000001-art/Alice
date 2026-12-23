@@ -12,7 +12,7 @@ import json, os, re, subprocess, sys, time
 
 import numpy as np
 
-from voice import HERE, INT8, RATE, W, Engine, clip_of, plain, save, write
+from voice import HERE, INT8, RATE, W, Engine, clip_of, plain, save, tidy, write
 
 CHOSEN = 'pearl'
 # name: (what it is, for the page; the description; the take that was chosen)
@@ -144,7 +144,8 @@ def lines(name=CHOSEN, takes=3):
     if not todo:
         print('nothing to make'); return
     takes, t0 = int(takes), time.monotonic(); os.makedirs(os.path.dirname(todo[0][2]), exist_ok=True)
-    # The card is too small for the model, its clear decoder and the judges at once: so 40 lines are spoken by one process, then judged by the next
+    # The card is too small for the model, its clear decoder and the judges at once: so 40 lines are spoken by one process with the fast decoder; the
+    # next one judges them, and only the best take goes through the slow, clear decoder
     for n in range(0, len(todo), 40):
         some = json.dumps(todo[n:n + 40])
         for step in ('takes', 'choose'):
@@ -153,25 +154,37 @@ def lines(name=CHOSEN, takes=3):
 
 
 def _takes(name, takes):
-    eng = Engine(best=True)
+    import torch
+    eng = Engine(steps=40)
     for aloud, how, path in json.load(sys.stdin):
         for s in range(int(takes)):
             if not os.path.exists(f'{path}.take{s}'):
-                save(f'{path}.take{s}', eng.make(aloud, how, name, seed=100 + s))
+                x = eng.make(aloud, how, name, seed=100 + s); torch.save({'z': eng.last.float().cpu(), 'length': eng.length}, f'{path}.take{s}.pt'); save(f'{path}.take{s}', x)
+
+
+def clear(codec, take):
+    """a take once more, through the clear decoder"""
+    import torch, torchaudio
+    d = torch.load(take + '.pt')
+    x = codec.decode_latent(d['z'].to('cuda', next(codec.model.parameters()).dtype)).detach().float().cpu().reshape(1, -1); rate = codec.decode_sample_rate
+    x = x[:, :int(d['length'] * rate)]
+    return tidy((torchaudio.functional.resample(x, rate, RATE) if rate != RATE else x).reshape(-1).numpy())
 
 
 def _choose(name, takes):
-    import wave
+    import torch, wave
+    from irodori_tts.codec import DACVAECodec
     j = Judge().know(name); marks = []
+    codec = DACVAECodec.load(repo_id=W('codec', 'weights.pth'), device='cuda', dtype=torch.bfloat16) if os.path.exists(W('codec', 'weights.pth')) else None
     for aloud, how, path in json.load(sys.stdin):
         rows = []
         for s in range(int(takes)):
             with wave.open(f'{path}.take{s}') as w:
                 x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-            rows.append((j.quick(x, aloud), x))
-        k, x = max(rows, key=lambda r: r[0]['score']); write(path, aloud, x); marks.append(k)
+            rows.append((j.quick(x, aloud), x, f'{path}.take{s}'))
+        k, x, take = max(rows, key=lambda r: r[0]['score']); write(path, aloud, clear(codec, take) if codec else x); marks.append(k)
         for s in range(int(takes)):
-            os.unlink(f'{path}.take{s}')
+            os.unlink(f'{path}.take{s}'); os.unlink(f'{path}.take{s}.pt')
         if k['wrong'] > 0.25:
             print(f"   not well understood ({k['wrong']:.2f}): {plain(aloud)}", flush=True)
     print('   on average', {a: round(float(np.mean([m[a] for m in marks])), 2) for a in ('wrong', 'mos', 'same')}, flush=True)
