@@ -91,16 +91,30 @@ export class Thing {
 }
 
 // thing -> canvas. box: [x1, y1, x2, y2] metres (as seen, slanted); ppm: px a metre; dpr; soft: 0 clear two tones .. 1 soft, like a painted picture
-export function picture(renderer, thing, box, ppm, dpr, { soft = 0, line = 1.0, cast = true } = {}) {
+// drawing() does it in small steps (one a frame: the card has her to draw as well, and nothing here waits for it); picture() in one go.
+export function picture(...a) { const g = drawing(...a); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+const STRIP = 260;                                // the lines are drawn in strips this high (small pixels of the screen)
+let post = null, small = null, idOf = null, kept = null;      // (kept for good: a shader made anew holds her still for a moment)
+function shaders() {
+  if (post) return;
+  const flat = { vertexShader: VERT_POST, depthTest: false, depthWrite: false, blending: THREE.NoBlending }, v = () => ({ value: new THREE.Vector2() });
+  post = new THREE.ShaderMaterial({ ...flat, fragmentShader: FRAG_POST, uniforms: { pic: { value: null }, ids: { value: null }, px: v(), line: { value: 1 }, soft: { value: 0 }, metre: { value: 1 } } });
+  small = new THREE.ShaderMaterial({ ...flat, fragmentShader: FRAG_SMALL, uniforms: { pic: { value: null }, px: v() } });
+  idOf = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG_ID, side: THREE.DoubleSide, uniforms: { slant: { value: SLANT }, id: { value: 0 } } });
+  kept = paint({ c: '#ffffff' });
+}
+export function* drawing(renderer, thing, box, ppm, dpr, { soft = 0, line = 1.0, cast = true } = {}) {
+  shaders();
   const [x1, y1, x2, y2] = box, w = Math.ceil((x2 - x1) * ppm), h = Math.ceil((y2 - y1) * ppm), FINE = w * dpr > 1100 ? 2 : FINEST, W = Math.min(4096, Math.round(w * dpr * FINE)), H = Math.min(4096, Math.round(h * dpr * FINE));
   const scene = new THREE.Scene(); scene.add(thing.group); thing.group.updateMatrixWorld(true);
   const cam = new THREE.OrthographicCamera(x1, x1 + w / ppm, y1 + h / ppm, y1, 0.1, 40); cam.position.set(0, 0, 20); cam.updateMatrixWorld(true);
   const near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
   const A = new THREE.WebGLRenderTarget(W, H, near), B = new THREE.WebGLRenderTarget(W, H, { ...near, type: THREE.HalfFloatType }), P = new THREE.WebGLRenderTarget(W, H, { ...near, depthBuffer: false });
   const mats = []; thing.group.traverse((m) => { if (m.isMesh) mats.push(m); });
-  const was = { rt: renderer.getRenderTarget(), auto: renderer.autoClear };
-  renderer.autoClear = true;
-  let S = null;
+  let was = null, S = null;
+  const on = () => { was = { rt: renderer.getRenderTarget(), auto: renderer.autoClear }; renderer.autoClear = true; }, off = () => { renderer.setRenderTarget(was.rt); renderer.autoClear = was.auto; };
+  on(); { const k = new THREE.Mesh(new THREE.BufferGeometry(), kept), s = new THREE.Scene(); s.add(k); renderer.compile(s, cam); }
+  try {
   if (cast) {
     // how far the sun sees: one picture of distances from its side
     const bb = new THREE.Box3().setFromObject(thing.group), mid = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length() / 2 + 0.05;
@@ -113,27 +127,31 @@ export function picture(renderer, thing, box, ppm, dpr, { soft = 0, line = 1.0, 
     for (const m of mats) { const u = m.material.uniforms; u.slant.value = SLANT; u.shadow.value = S.depthTexture; u.hasShadow.value = 1; u.sunView.value = v; }
   }
   for (const m of mats) m.material.uniforms.soft.value = soft;
-  renderer.setRenderTarget(A); renderer.render(scene, cam);
+  off(); yield; on(); renderer.setRenderTarget(A); renderer.render(scene, cam); off(); yield; on();
   const own = mats.map((m) => m.material);
-  mats.forEach((m) => { m.material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG_ID, side: THREE.DoubleSide, uniforms: { slant: { value: SLANT }, id: { value: m.userData.id / 64 } } }); });
+  mats.forEach((m) => { m.material = idOf.clone(); m.material.uniforms.id.value = m.userData.id / 64; });
   renderer.setRenderTarget(B); renderer.render(scene, cam);
   mats.forEach((m, i) => { m.material.dispose(); m.material = own[i]; m.material.uniforms.hasShadow.value = 0; m.material.uniforms.shadow.value = _white; });
-  const post = new THREE.ShaderMaterial({ vertexShader: VERT_POST, fragmentShader: FRAG_POST, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
-    uniforms: { pic: { value: A.texture }, ids: { value: B.texture }, px: { value: new THREE.Vector2(1 / W, 1 / H) }, line: { value: line * dpr * FINE * 0.62 }, soft: { value: soft }, metre: { value: ppm * dpr * FINE } } });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post), qs = new THREE.Scene(); quad.frustumCulled = false; qs.add(quad);
-  renderer.setRenderTarget(P); renderer.render(qs, cam);
+  scene.remove(thing.group);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post), qs = new THREE.Scene(); quad.frustumCulled = false; qs.add(quad); P.scissorTest = true;
+  for (let y = 0; y < H; y += STRIP * FINE) {
+    if (y) { off(); yield; on(); }
+    const u = post.uniforms; u.pic.value = A.texture; u.ids.value = B.texture; u.px.value.set(1 / W, 1 / H); u.line.value = line * dpr * FINE * 0.62; u.soft.value = soft; u.metre.value = ppm * dpr * FINE;
+    P.scissor.set(0, y, W, Math.min(STRIP * FINE, H - y)); quad.material = post; renderer.setRenderTarget(P); renderer.render(qs, cam);
+  }
+  off(); yield; on();
   // made small: every pixel the middle of FINE x FINE
   const cw = Math.round(w * dpr), ch = Math.round(h * dpr), D = new THREE.WebGLRenderTarget(cw, ch, { ...near, depthBuffer: false });
-  const small = new THREE.ShaderMaterial({ vertexShader: VERT_POST, fragmentShader: FRAG_SMALL, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { pic: { value: P.texture }, px: { value: new THREE.Vector2(1 / W, 1 / H) } } });
-  quad.material = small; renderer.setRenderTarget(D); renderer.render(qs, cam);
-  const px = new Uint8Array(cw * ch * 4); renderer.readRenderTargetPixels(D, 0, 0, cw, ch, px);
-  renderer.setRenderTarget(was.rt); renderer.autoClear = was.auto;
-  scene.remove(thing.group);
-  for (const t of [A, B, P, D]) t.dispose(); S?.depthTexture.dispose(); S?.dispose(); post.dispose(); small.dispose(); quad.geometry.dispose();
-  const c = document.createElement('canvas'); c.width = cw; c.height = ch;
-  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), cw, ch), 0, 0);
-  // an image, not the canvas: a hidden canvas comes back empty here (the furniture was gone over windows). Packed in its own time, not in hers.
+  small.uniforms.pic.value = P.texture; small.uniforms.px.value.set(1 / W, 1 / H); quad.material = small; renderer.setRenderTarget(D); renderer.render(qs, cam); off();
+  quad.geometry.dispose();
+  // an image, not the canvas: a hidden canvas comes back empty here (the furniture was gone over windows). Read and packed in its own time, not in hers.
   const e = new Image(); e.draggable = false; e.style.width = w + 'px'; e.style.height = h + 'px';
-  c.toBlob((b) => { const u = URL.createObjectURL(b); e.onload = e.onerror = () => URL.revokeObjectURL(u); e.src = u; });
+  const buf = new Uint8Array(cw * ch * 4);
+  renderer.readRenderTargetPixelsAsync(D, 0, 0, cw, ch, buf).then(() => {
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer), cw, ch), 0, 0);
+    c.toBlob((b) => { const u = URL.createObjectURL(b); e.onload = e.onerror = () => URL.revokeObjectURL(u); e.src = u; });
+  }).finally(() => D.dispose());
   return e;
+  } finally { for (const t of [A, B, P]) t.dispose(); S?.depthTexture.dispose(); S?.dispose(); }      // (also when she gets another size halfway)
 }

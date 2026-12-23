@@ -156,8 +156,8 @@ export function shelf(T) {
 export function lights(T) {
   const [a, b] = PLACES.shelf, z = -0.52, y = PLACES.boards.at(-1) - 0.035, at = [], n = 9, pts = [];
   for (let i = 0; i <= 36; i++) { const u = i / 36, s = (u * 3) % 1; pts.push([a + 0.02 + (b - a - 0.04) * u, y - 0.075 * 4 * s * (1 - s), z]); }
-  T.add(bar(pts, 0.0045, 140), C.dark, 0, 0, 0, { ghost: true });
-  for (let i = 0; i < n; i++) { const p = pts[2 + i * 4]; T.add(ball(0.017, 14), C.glow, p[0], p[1] - 0.018, z + 0.004, { ghost: true }); at.push([p[0], p[1] - 0.018 - 0.3 * z]); }
+  T.add(bar(pts, 0.0045, 140), C.dark, 0, 0, 0, { ghost: true, cast: false });
+  for (let i = 0; i < n; i++) { const p = pts[2 + i * 4]; T.add(ball(0.017, 14), C.glow, p[0], p[1] - 0.018, z + 0.004, { ghost: true, cast: false }); at.push([p[0], p[1] - 0.018 - 0.3 * z]); }
   return at;
 }
 export function rug(T) {

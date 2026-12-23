@@ -9,7 +9,7 @@ import { send, on } from '../bridge.js';
 import { ROOT, canvas } from '../state.js';
 import { scene, renderer, big } from '../stage.js';
 import { loadSource, retarget, placeClip } from '../clips.js';
-import { picture, SLANT } from './corner/draw.js';
+import { picture, drawing, SLANT } from './corner/draw.js';
 import * as F from './corner/furniture.js';
 
 const MADE_FOR = 1.434;                               // the height of the girl the furniture is measured for
@@ -44,7 +44,7 @@ export function start(G) {
   let steps = null, t0 = 0;
   const sizeKey = () => `${G.PPM.toFixed(2)} ${devicePixelRatio} ${G.av.height}`;
   function make(atOnce = false) {
-    if (sizeKey() !== st.made) { st.made = sizeKey(); steps = making(); t0 = performance.now(); st.worst = 0; }
+    if (sizeKey() !== st.made) { st.made = sizeKey(); steps?.return(); steps = making(); t0 = performance.now(); st.worst = 0; }
     st.atOnce = atOnce;
     while (steps) {
       const t = performance.now(); if (steps.next().done) { steps = null; send('evt', { kind: 'corner', made: Math.round(performance.now() - t0), worst: Math.round(st.worst) }); }
@@ -56,9 +56,9 @@ export function start(G) {
     st.k = G.av.height / MADE_FOR; st.ppm = G.PPM * st.k; F.fit((G.world.h - (G.world.top ?? 0)) / st.ppm);
     const dpr = G.S.render.pixel_ratio || devicePixelRatio, opts = (o = {}) => ({ ...LOOK, ...o });
     const { T, glows } = F.room(), hides = T.solid(); yield;
-    const all = picture(renderer, T, F.BOX, st.ppm, dpr, opts()); T.free(); yield;
+    const all = yield* drawing(renderer, T, F.BOX, st.ppm, dpr, opts()); T.free(); yield;
     const cb = [F.COVER.x1 - 0.06, 0.12, F.COVER.x2 + 0.06, 1.1], three = [];
-    for (const how of ['lie', 'sit', null]) { const t = F.blanket(how); three.push(picture(renderer, t, cb, st.ppm, dpr, opts())); t.free(); yield; }
+    for (const how of ['lie', 'sit', null]) { const t = F.blanket(how); three.push(yield* drawing(renderer, t, cb, st.ppm, dpr, opts())); t.free(); yield; }
     const p = new F.Pillow(), pil = picture(renderer, p, [-0.3, -0.28, 0.3, 0.32], st.ppm, dpr, opts()); p.free(); yield;
     while (!st.atOnce && [all, pil, ...three].some((e) => !e.naturalWidth)) yield;           // (their pictures are being unpacked)
     if (solid) { room3.remove(solid); solid.geometry.dispose(); solid.material.dispose(); } solid = hides; room3.add(solid); room3.scale.setScalar(st.k);
