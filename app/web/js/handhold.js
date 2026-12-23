@@ -246,8 +246,8 @@ export class HandHold {
     this.c.blush(0); this.c.mood('happy', held && how === 'wave' ? 0.6 : 0, 2000, 0);
     if (!how || !this.allowed()) return;
     if (how === 'wave') {
-      // (the wave clip waves with her left; from her right hand that one would come up while the other falls: then her arm only falls)
-      const ok = brain.pose === 'stand' ? this.side === 'left' && a.once('greet', { fade: 0.3, fadeOut: 0.6, match: /rightwave1|gently_waving/ })
+      // (with the hand that held yours: the other one would come up while this one falls)
+      const ok = brain.pose === 'stand' ? a.once('greet', { fade: 0.3, fadeOut: 0.6, match: this.side === 'left' ? /rightwave1/ : /mixamo\/waving/ })
         : brain.pose === 'sit' ? a.once('sit_gesture', { fade: 0.3, fadeOut: 0.6, match: /wave/ }) : 0;
       if (ok) setTimeout(() => { if (a.shotName === 'greet' || a.shotName === 'sit_gesture') a.endShot(0.6); }, 3200);
       this.say('hand_wave', 0.5);

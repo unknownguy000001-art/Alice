@@ -36,6 +36,9 @@ Rule: clips first, code second (`docs/conventions.md`). Clip files are never com
 - **Long skirts and hair don't whip** (`springs.js`, `WHIP`): the longer a strand (skirts from 36 cm, hair from 40 cm, on a 1.5 m model),
   the more it goes along with her turn and the drop of her hips, the less far it swings, and hair behind her stays behind her. Short
   skirts are untouched. Only while she stands, walks, falls or is held; off when she sits, lies, hangs, climbs or flies.
+- **Falling and landing** (`springs.js`): `FALLS` is how much of a fall's wind clothes and hair feel, `SINKS` how much of her hips' drop at
+  touch-down carries short hair along (without it her side locks stand up). `land_hard` is a landing with her knees together: a deep, wide
+  squat throws a short skirt out sideways, whatever the springs do.
 - **Curled up in the air** (the float) a skirt lies as if tucked in (`springs.js`, `TUCK`): round her seat and along her thighs, the rest hangs
   from there; a short one gives lengthwise. Aldina's skirt is cut open at the back, so a strip stays bare. Check: `springtest.py --float`.
 - **She follows your cursor** (`follow.js`, `interact.follow_mouse`, calm to very curious): eyes at once, head and a little upper body right
@@ -48,6 +51,9 @@ Rule: clips first, code second (`docs/conventions.md`). Clip files are never com
   lie on edges), `handhold.js`.
 - **Hands stay out of her** (`shell.js`: her outline from her mesh, all round): `upper.js` `canReach` (else she only looks: state `watch`)
   and `guard`, last over every clip: hand out, elbow outward. Her forearms push skirt and sleeves aside (`springs.js`).
+- **Waving, her face stays free**: she waves with the hand you held (`handhold.js` `letGo`), and while an arm is up she doesn't turn toward
+  the other side (`look.js` `besideFace`), or it would cross her face.
+- **Contact shadows** (`shade.js`): soft spots under feet, legs, seat and back, on whatever she stands, sits or lies on; `DARK`, `FLAT`.
 - Menus: Tray → Do ▸ (Walk, Sit on an edge, Hang, Lean, Fly, Dance, Stand idle, React to a poke, Held, …) list the labelled
   clips; a picked clip stays (settings `[clips]`) until "automatic mix". Fly ▸ compares 8 fly clips.
 
