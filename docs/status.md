@@ -6,60 +6,51 @@ line in `docs/changelog.md`) and keep this file under ~80 lines. Private details
 **The goal now:** the ten points under "Finished means" in the user's private vision (`~/.config/alice/vision.md`). The lead decides, merges and
 pushes without asking, after a film somebody looked at and a leak check.
 
-## Stopped on purpose on 2026-12-23, 00:50 (the laptop moved to faster internet)
+## Stopped on purpose on 2026-12-23, 01:35 (the user shut the laptop down for the night)
 
-Everything is committed and pushed; no worker, lab, watcher or copy of Alice is running. `main` = `3854e4a` (body, awareness, mind 4.1, `main.js`
-split). `polish-feel` is ahead of it: her Japanese + English mind, 16 faces, calm standing, the short settings page. It goes into `main` after a
-film of the whole of her (`films/1-faces.mp4` was cut off by the stop: film again) and a leak check.
+Everything is committed and pushed; no worker, lab, queued job or copy of Alice is running. `main` = `51d43f3`: also the screen and Claude Code
+reactions, Japanese lines, subtitles, 16 faces, the short settings page. `polish-feel` is ahead with `./alice do`, a slimmer `setup.sh` and her
+six voices. Below, "the lead" means a film the lead looked at; "the worker" means only the worker did.
 
-| Worker, branch, folder | Task (`~/.local/state/alice-lead/tasks/`) | State | Next step |
-|---|---|---|---|
-| voice, `~/Projects/AI_desktop-voice` | `voice-1.md` | code, lines, lips, small installer done; the model was never run, no sound heard yet | download (below), then six voices, the page, timing, a film with sound. Then `voice-2.md` (control, pranks, stop key) |
-| body, `~/Projects/AI_desktop-body` | `body-2.md` (start with `--effort high`) | round 1 (faces) merged; round 2 only just begun | hands, cape, hair, skirt in her ten poses |
-| mind, `~/Projects/AI_desktop-mind` | `mind-2.md` | round 1 merged; round 2 begun, WIP | daily surprise, diary, yesterday, slow-Cloudflare filler, provider "auto" |
-| home, `~/Projects/AI_desktop-home` | `home-1.md` | screen reactions and Claude Code reactions written, NOT merged, last films not looked at by the lead | finish, film, merge into `polish-feel`. Then `home-2.md` (her corner), `home-3.md` (her day) |
-| lead, `polish-feel`, `~/Projects/AI_desktop` | the goal text in `HANDOFF.md` | | merge home, film the tour, fix the weakest thing, `main` |
-
-Last commit of each branch: `git branch -v`. Each worker's own note, films and scripts: `~/.local/state/alice-lead/keep/<name>/` (`NOTE.md` first).
-**To go on:** `cd ~/.local/state/alice-lead; ./lab.sh start` (hidden desktop), `./worker.sh NAME FOLDER_SUFFIX EFFORT TASKFILE` (a fresh worker
-session), `./watch-all.sh` under a Monitor (says who is finished), `./lab.sh job FOLDER SCRIPT` (one film or test at a time; `lab/tour.sh` = the
-whole of her in a minute). Fresh sessions: tell them to read their `NOTE.md` first.
-
-## Waiting for a download (not on a phone hotspot: `setup.sh` refuses there)
-
-`~/Projects/AI_desktop-voice/tools/voice/setup.sh` gets all of it; the Python packages (PyTorch) seem to be in uv's cache already.
-
-| What | Size | From |
+| Branch, folder `~/Projects/AI_desktop-<name>` | State | Next step |
 |---|---|---|
-| Irodori-TTS v5 Small, INT8 (needed) | 1.4 GB | https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized |
-| its fast codec (needed) | 0.15 GB | https://huggingface.co/Aratako/Semantic-DACVAE-Japanese-32dim-Fast-Decoder |
-| Irodori-TTS v5 Small MF, 4 steps (to compare speed; `setup.sh judge`) | 4.8 GB | https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF |
-| Whisper small (to check the six voices; `setup.sh judge`) | ~1 GB | https://huggingface.co/openai/whisper-small |
+| `polish-feel` (`~/Projects/AI_desktop`) | the voice is installed here (git-ignored); the engine and the voices page ran, but she has never spoken in the running app | film a close-up of her mouth with sound; then merge the four branches, one at a time, a film after each |
+| `voice` (control) | apps, music, tidy, pranks, stop key, log: built, most of it seen by the worker | `j7.sh`, `j8.sh`, `j6.sh` in `keep/voice/control`; unproven: a crash in the middle of a prank, the 10 s limit |
+| `body` | skirt, cape, letting go, landing: better in bench pictures. The last commit is WIP (contact shadows, arm guard), never looked at | bench `arms pops sit`, a real film; not into `main` before that |
+| `mind` | surprises, diary, wishes, provider "auto": built, seen with the pretend mind | the card beside the chat box; prove "yesterday" in the running app |
+| `home` | her corner: bed, desk, lamp, shelf. The lead saw the bed film: good. The last commit is WIP | the corner over a window (furniture was missing), waking up, the desk; then `home-3.md` (her day, login) |
+
+**To go on:** each worker's `NOTE.md` in `~/.local/state/alice-lead/keep/<name>/` (body: `~/.local/share/alice-films/body-2/`) is the truth about its
+branch. `cd ~/.local/state/alice-lead; ./lab.sh start`, `./worker.sh NAME FOLDER_SUFFIX EFFORT TASKFILE`, `./watch-all.sh` under a Monitor,
+`./lab.sh job FOLDER SCRIPT` (`lab/tour.sh` = the whole of her in a minute), `./leak.sh BRANCH` before a push. Expect merge conflicts in
+`host.py`, `panel.py`, `act.js`, `brain.js`: several branches touch them.
+
+**Voice, measured:** INT8 0.9 s for a 4.4 s line, 1.7 GB of graphics memory; MF 0.1 s, 3.3 GB (4.9 while loading); loading takes ~20 s. MF is used when it
+is there. Open: fall back to INT8 when the card is busy (a game); the packages' watermark model is not installed. `docs/voice.md` lacks these numbers.
 
 ## The ten points of "Finished means"
 
-None is proven completely. A point counts only with a film or log the lead looked at.
+Films without a folder: `~/.local/state/alice-lead/films/`.
 
-| # | Point | So far |
-|---|---|---|
-| 1 | Login: wakes, greets by voice, surprise | nothing yet; the kick on one leg at the start is gone |
-| 2 | An hour without repeats or random moves | calm standing: 12 idles seen on film (`films/idles.mp4`); the dice in `brain.js` are still there |
-| 3 | Reacts to 10 real things in under 2 s | written on `home`, not checked by the lead |
-| 4 | Waits for Claude Code | written on `home`, not checked by the lead |
-| 5 | Lips and mood | mood: 16 faces seen in close-up and at real size (`~/.local/share/alice-films/body-1/`); lips only with made-up sounds |
-| 6 | Remembers yesterday | memory works in tests; diary and yesterday not built |
-| 7 | App, music, prank, stop key | not begun (`voice-2.md`) |
-| 8 | Hands, cape, hair in ten poses | not begun (`body-2.md`) |
-| 9 | One short settings page | built and seen (`films/panel-short.png`); the voice, pranks and corner rows do nothing until those parts land |
-| 10 | Merged, pushed, fresh checkout starts | a fresh clone of `3854e4a` was set up in 2.5 min and started with an empty profile (`films/fresh.png`); repeat at the end |
+| # | Point | State | Proof and what is missing |
+|---|---|---|---|
+| 1 | Login: wakes, greets by voice, surprise | not yet | the pieces are on `home`, `mind`, `voice`; never seen together |
+| 2 | An hour without repeats or random moves | not yet | `idles.mp4`: calm standing. No hour was run; the dice in `brain.js` are still there |
+| 3 | Reacts to 10 real things in under 2 s | done | `react.mp4`, the lead: 10 of 10, 0.4 to 1.4 s, fitting faces (made-up window titles, not a real browser) |
+| 4 | Waits for Claude Code | done | `claude.mp4`, the lead: sits, bored line, yawn, jumps "It's done!" (an imitated terminal, not a real session) |
+| 5 | Lips and mood | half | 16 faces seen; lips never seen with her real voice |
+| 6 | Remembers yesterday | half | `keep/mind`: passes in mindtest, never shown in the running app |
+| 7 | App, music, prank, stop key | half | `keep/voice/control/p1`-`p5.mp4`, the worker; not merged |
+| 8 | Hands, cape, hair in ten poses | half | `~/.local/share/alice-films/body-2/`; no close-ups of a real film |
+| 9 | One short settings page | half | `panel-short.png`; some rows do nothing until their branches are merged |
+| 10 | Merged, pushed, fresh checkout starts | half | `fresh.png` was made from `3854e4a`; four branches are open, repeat at the end |
 
-## What is broken or weak (seen in the film of the merged version)
+## What is broken or weak
 
-- Landing on a window, her hair wraps around her whole face. Seated on an edge, the skirt turns up and shows its lining.
+- On `main` (better on `body`): landing on a window, her hair wraps around her face; seated, the skirt turns up; letting go, her arm sweeps over her face.
 - Faces: bored and sleepy look alike at real size, worried and shocked too; the pat clip hides her face for 2.5 s.
-- Letting go of a hand, her arm sweeps over her face. With clasped hands she may take the left hand, then swap. Capes turn inside out over a raised arm.
-- Getting up from a half-finished sit she floats a few px for ~3 s; a pop of ~12 px getting up from the floor.
-- Jumps to windows near the top of the screen miss (headroom, `physics.js`).
+- Pops: landing 53 px, poke 33 px (measured in a film with dropped frames). Getting up from a half-finished sit she floats a few px for ~3 s.
+- Jumps to windows near the top of the screen miss (headroom, `physics.js`). Flying down to the floor looks like a tumble.
 - The main loop can wait on Hyprland's socket (up to 1 s); ~91% of a core while the cursor moves near her; one monitor only.
 - 8 clip files are broken (`alice-clips/left-out.md`). No clip for a backflip, cartwheel or handstand.
 
