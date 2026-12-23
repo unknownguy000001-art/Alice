@@ -61,6 +61,7 @@ Options are always optional, except `surface`. Without them she picks for hersel
 | `visit` | goes to the window you are using and sits on it | `seconds` |
 | `go_to` | goes to a surface her own way (jump, climb or fly) | `surface` |
 | `bed` | goes to her bed, lies down and sleeps (`docs/corner.md`) | `minutes` |
+| `wakeup` | asleep in her bed: opens her eyes, sees you, sits up, stretches, gets out. `from=bed`: she is put to bed asleep first, at once (after a login) | `from` (only: bed) |
 | `desk` | sits down at her desk and writes her diary | `seconds` (45 to 90) |
 | `sulk` | sits on her bed with her back half to you, hugging the pillow | `seconds` (35 to 70) |
 | `shelf` | takes a thing from her shelf, looks at it, puts it back | `item`: its number |

@@ -2,7 +2,7 @@
 // z toward you. White wood, lavender cloth, dark plum, one red accent each. PLACES: where she sits, lies and writes, for corner.js.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Thing, drawn } from './draw.js';
+import { Thing, drawn, SLANT } from './draw.js';
 
 export const C = {
   wood: { c: '#f3edf9', shade: '#b7a7d8' }, wood2: { c: '#dccff0', shade: '#a996cf' }, dark: { c: '#4a3f5e', shade: '#8f7fb0' }, black: { c: '#2f2839', shade: '#8d7fa8' },
@@ -13,6 +13,8 @@ export const BOX = [-2.95, -0.03, 0.03, 2.0], TOP = 0.46;               // every
 export const BED = { x1: -1.80, x2: -0.13, front: -0.12, back: -0.80 }, DESK = { x: -2.42, w: 0.86, top: 0.665, front: -0.14, back: -0.56 };
 export const COVER = { x1: -1.76, x2: -0.52 };                           // the blanket, from her feet to her chest
 export const PLACES = { bed: -0.82, desk: -2.42, shelf: [-1.72, -0.30], boards: [1.25, 1.54] };
+// high: metres there are up to the top of the screen. A big girl's upper board would be above it: then the shelf has only the lower one
+export function fit(high) { PLACES.boards = high < 1.95 ? [Math.min(1.25, high - 0.38)] : [1.25, 1.54]; }
 
 const box = (w, h, d, r = 0.025, seg = 3) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 const tube = (r1, r2, h, n = 28) => new THREE.CylinderGeometry(r1, r2, h, n);
@@ -70,10 +72,21 @@ const starry = () => drawn(256, 256, (g) => { g.lineJoin = 'round'; g.fillStyle 
 const HER = [[0, 0.03], [0.1, 0.10], [0.17, 0.155], [0.26, 0.13], [0.42, 0.15], [0.56, 0.19], [0.70, 0.265], [0.82, 0.27], [0.92, 0.235], [1, 0.225]];
 const lies = (x) => { const u = Math.min(1, Math.max(0, (x - COVER.x1) / (COVER.x2 - COVER.x1))); for (let i = 1; i < HER.length; i++) if (u <= HER[i][0]) { const [a, p] = HER[i - 1], [b, q] = HER[i], t = (u - a) / (b - a), k = t * t * (3 - 2 * t); return p + (q - p) * k; } return HER.at(-1)[1]; };
 
-export function blanket(mound) {
-  const T = new Thing(), m = mound ? { mound: lies } : {};
-  T.add(cloth(COVER.x1, COVER.x2, { ...m, hem: 0.20 }), { ...C.lav, map: starry() });
-  T.add(cloth(COVER.x2 - 0.13, COVER.x2 + 0.012, { ...m, hem: 0.215, lift: 0.040, folds: 1 }), C.sheet);        // the sheet, turned over it
+// and while she sits up under it: only her legs, and a fold where it lies round her waist
+const LEGS = [[0, 0.02], [0.14, 0.07], [0.24, 0.15], [0.34, 0.115], [0.6, 0.15], [0.86, 0.185], [0.95, 0.20], [1, 0.17]], SAT = COVER.x2 - 0.20;
+const curve = (P, u) => { for (let i = 1; i < P.length; i++) if (u <= P[i][0]) { const [a, p] = P[i - 1], [b, q] = P[i], t = (u - a) / (b - a), k = t * t * (3 - 2 * t); return p + (q - p) * k; } return P.at(-1)[1]; };
+const legs = (x) => curve(LEGS, Math.min(1, Math.max(0, (x - COVER.x1) / (SAT - COVER.x1))));
+// how high the blanket is on the screen at x: what of her is under it is not seen ('lie', 'sit')
+export function coverTop(how, x) {
+  if (how === 'sit' && x > SAT + 0.01) return 0;
+  const h = how === 'sit' ? legs(x) : lies(x), back = BED.back + 0.03, L = BED.front + 0.015 - back; let top = 0;
+  for (let i = 1; i < 24; i++) { const z = back + L * i / 24, m = Math.max(0, 1 - ((z - (back + L * 0.48)) / (L * 0.52)) ** 2); top = Math.max(top, TOP + 0.022 + h * m ** 0.55 - SLANT * z); }
+  return top - 0.006;
+}
+export function blanket(how) {
+  const T = new Thing(), m = how ? { mound: how === 'sit' ? legs : lies } : {}, x2 = how === 'sit' ? SAT : COVER.x2;
+  T.add(cloth(COVER.x1, x2, { ...m, hem: 0.20 }), { ...C.lav, map: starry() });
+  T.add(cloth(x2 - 0.13, x2 + 0.012, { ...m, hem: 0.215, lift: 0.040, folds: 1 }), C.sheet);        // the sheet, turned over it
   return T;
 }
 
@@ -141,7 +154,7 @@ export function shelf(T) {
 }
 // little lights on a string along the shelf; returns where they are, for their glow
 export function lights(T) {
-  const [a, b] = PLACES.shelf, z = -0.52, y = PLACES.boards[1] - 0.035, at = [], n = 9, pts = [];
+  const [a, b] = PLACES.shelf, z = -0.52, y = PLACES.boards.at(-1) - 0.035, at = [], n = 9, pts = [];
   for (let i = 0; i <= 36; i++) { const u = i / 36, s = (u * 3) % 1; pts.push([a + 0.02 + (b - a - 0.04) * u, y - 0.075 * 4 * s * (1 - s), z]); }
   T.add(bar(pts, 0.0045, 140), C.dark, 0, 0, 0, { ghost: true });
   for (let i = 0; i < n; i++) { const p = pts[2 + i * 4]; T.add(ball(0.017, 14), C.glow, p[0], p[1] - 0.018, z + 0.004, { ghost: true }); at.push([p[0], p[1] - 0.018 - 0.3 * z]); }

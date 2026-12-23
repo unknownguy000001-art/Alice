@@ -1,8 +1,8 @@
 {
  "_comment": [
   "Her corner (js/parts/corner.js, parts/corner.py; docs/corner.md).",
-  "clips: the first file of each list that is there. turn: degrees about the vertical; place: 'floor' puts the lowest joint on the ground.",
-  "start: what is on her shelf the first time. sulk: what she says with her back to you."
+  "clips: the first file of each list that is there. turn: degrees about the vertical (in bed she herself is turned 57 more); place: 'floor' puts the lowest joint on the ground. straight: her knees, 0..1 (sitting in bed); over: her hips and legs are that state's.",
+  "start: what is on her shelf the first time. sulk: what she says with her back to you. wake: what she says after she has woken up."
  ],
  "clips": {
   "corner_sit": [
@@ -30,14 +30,15 @@
   "sleep_bed": [
    {
     "file": "assets/animations/mixamo/laying_sleeping.fbx",
-    "turn": -90,
+    "turn": -32.7,
     "place": "floor",
     "speed": 0.7
    },
    {
     "file": "assets/animations/mate-engine/PET_SLEEPING/PET_SLEEPING.vrma",
     "place": "floor",
-    "speed": 0.6
+    "speed": 0.6,
+    "turn": 57.3
    }
   ],
   "sleep_sulk": [
@@ -45,6 +46,27 @@
     "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_look_awa.vrma",
     "place": "floor",
     "speed": 0.6
+   }
+  ],
+  "sleep_up": [
+   {
+    "file": "assets/animations/mixamo/sitting_idle.fbx",
+    "straight": 0.86,
+    "place": "floor",
+    "speed": 0.8
+   },
+   {
+    "file": "assets/animations/cc0/quaternius/ual1/sitting_idle_loop.vrma",
+    "straight": 0.86,
+    "place": "floor"
+   }
+  ],
+  "up_stretch": [
+   {
+    "file": "assets/animations/mixamo/yawn.fbx",
+    "from": 4.5,
+    "to": 8.33,
+    "over": "corner_sit"
    }
   ]
  },
@@ -73,6 +95,23 @@
    "en": "...You could say something, you know.",
    "ja": "……なにか言ってくれてもいいのに。",
    "how": "small voice, hurt but hoping"
+  }
+ ],
+ "wake": [
+  {
+   "en": "Mm... morning. How long have you been watching?",
+   "ja": "ん……おはよう。いつから見てたの？",
+   "how": "sleepy, soft, a little teasing"
+  },
+  {
+   "en": "Five more minutes... no? Mean.",
+   "ja": "あと五分……だめ？ いじわる。",
+   "how": "drowsy, needy, pouting softly"
+  },
+  {
+   "en": "Oh. You're here. ...Good.",
+   "ja": "あ、いた。……よかった。",
+   "how": "half asleep, warm, quiet"
   }
  ]
 }

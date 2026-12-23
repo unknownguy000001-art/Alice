@@ -26,6 +26,19 @@ A bed, a desk with a chair, a lamp and a shelf at the bottom right of the screen
 sleeps on the floor as before). Not in Big Screen, not for a chibi. Clicks go through it, except the things on the shelf: point at one for why she
 keeps it, click it and she takes it down.
 
+## Bed and waking
+
+- `Do "wakeup"`: asleep in bed she opens her eyes, sees you, sits up under the blanket, yawns and stretches, puts it back, gets out (~20 s). A poke,
+  `wake` and the end of her sleep go the same way; called for something else, she gets up without the stretching. `wakeup from=bed` puts her to bed asleep first, at
+  once, for the first minute after a login.
+- Sitting in bed is made from the chair clip (`straight`: her knees; `yaw`: along the bed), the stretch is the end of the yawn clip on top of that seat
+  (`over`): `corner.json`. There are two blankets, lying and sitting up (`HER`, `LEGS`); what is under them is cut off by their outline (`coverTop`).
+
+## Sizes
+
+She is as big as the Size slider says, and so is her corner: at 600 it is as wide as the screen. Then the shelf has one board (`fit`), and she goes to her chair
+between the desk and the bed instead of round the desk (`walkIn`).
+
 ## The shelf
 
 `host.parts.get('corner').add('crane', 'You laughed at my joke.')` puts something on it; from a script: Do `shelf_add item=crane why="..."`. Kinds: `ITEMS`

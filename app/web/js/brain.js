@@ -79,7 +79,7 @@ export class Brain {
     if (ev.kind === 'dragstart') this.musicAt = performance.now() + 6000;    // picked up: dancing stops a while
     if (ev.kind === 'dragstart' || (ev.kind === 'fall' && !this.expectFall)) this.abort(ev.kind);
     if (ev.kind === 'poke') {
-      if (this.asleep || this.pose === 'sleep_bed') this.abort('woken');
+      if (this.taskName === 'wakeup' && this.task) { /* she is getting up already */ } else if (this.asleep || this.pose === 'sleep_bed') this.abort('woken');
       else if (this.task && b?.state === 'ground' && this.pose === 'stand') this.abort('poked');   // stop and react
       // give the reaction room: nothing new for a few seconds
       if (!this.task) this.next = Math.max(this.next, performance.now() + rand(4000, 7000));
@@ -114,14 +114,14 @@ export class Brain {
     this.task = null; this.wait = null; this.expectFall = false;
     const { anim, body } = this.api;
     const lying = !!this.sleepPose;
-    if (this.asleep) { anim.closeEyes(0); this.asleep = false; this.sleepUntil = 0; }
+    const corner = this.api.corner, inBed = corner?.using && this.pose === 'sleep_bed' && body.state === 'ground';
+    if (this.asleep) { if (!inBed) anim.closeEyes(0); this.asleep = false; this.sleepUntil = 0; }      // (in bed they open slowly: corner.wakeup)
     this.sleepPose = null;
     this.endPeek();
-    const corner = this.api.corner;
     if (corner?.using && body.state !== 'ground') corner.drop();
     if (this.pose === 'lean' || this.pose === 'peek' || this.pose === 'dance') { this.pose = 'stand'; this.leanDir = 0; this.peekDir = 0; }
     if (body.state !== 'ground') { this.pose = 'stand'; this.seat = null; }      // picked up, knocked off
-    else if (corner?.using) { if (why !== 'request') this.requested ??= { what: 'corner_out', options: {}, by: 'her' }; }      // (out of bed, up from the desk: in her own time)
+    else if (corner?.using) { if (why !== 'request') this.requested ??= { what: inBed && why === 'woken' ? 'wakeup' : 'corner_out', options: {}, by: 'her' }; }      // (out of bed, up from the desk: in her own time)
     else if (why === 'woken' && this.pose !== 'stand') this.standUp(!lying);
     // on 'request' she keeps her pose: the next task stands up first if it needs to
     body.stopWalking?.();
@@ -156,7 +156,7 @@ export class Brain {
     if (ask && (body.state === 'ground' || this.asleep || (ask.what === 'ledge' && body.state === 'hang') ||
         (ask.what === 'climbdown' && (body.state === 'hang' || body.state === 'climb')))) {
       const { what, options, by } = ask; this.requested = null;
-      if (what === 'wake') { if (this.asleep || this.pose === 'sleep_bed') this.abort('woken'); return; }      // (also while she is just lying down)
+      if (what === 'wake') { if (this.asleep || (this.pose === 'sleep_bed' && this.taskName !== 'wakeup')) this.abort('woken'); return; }      // (also while she is just lying down)
       if (this.task) this.abort('request');
       this.start(what, now, true, options, by);
     }
@@ -190,7 +190,7 @@ export class Brain {
     const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated', 'pulling', 'holdhand'].includes(what) ||
       (what === 'climbdown' && this.api.body.state !== 'ground');
     const gen = (function* () {
-      if (self.api.corner?.using) yield* self.api.corner.out(self);
+      if (self.api.corner?.using) { if (what !== 'wakeup') yield* self.api.corner.out(self); }
       else if (!seated && self.pose !== 'stand') yield* self.getUp();
       yield* fn.call(self, forced, options);
     })();
@@ -499,6 +499,7 @@ export class Brain {
   *do_desk() { if (this.api.corner?.can()) yield* this.api.corner.desk(this); else yield* this.do_sitfloor(); }
   *do_sulk() { if (this.api.corner?.can()) yield* this.api.corner.sulk(this); else yield* this.do_sitfloor(); }
   *do_shelf(_f, o = {}) { if (this.api.corner?.can()) yield* this.api.corner.shelf(this, o.item); }
+  *do_wakeup(_f, o = {}) { if (this.api.corner?.can()) yield* this.api.corner.wakeup(this, o); else if (this.asleep) this.abort('woken'); }
   *do_corner_out() { /* (start() got her out) */ yield 400; }
 
   *do_jump(forced, o = {}) {
