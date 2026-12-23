@@ -79,7 +79,7 @@ export class Brain {
     if (ev.kind === 'dragstart') this.musicAt = performance.now() + 6000;    // picked up: dancing stops a while
     if (ev.kind === 'dragstart' || (ev.kind === 'fall' && !this.expectFall)) this.abort(ev.kind);
     if (ev.kind === 'poke') {
-      if (this.asleep) this.abort('woken');
+      if (this.asleep || this.pose === 'sleep_bed') this.abort('woken');
       else if (this.task && b?.state === 'ground' && this.pose === 'stand') this.abort('poked');   // stop and react
       // give the reaction room: nothing new for a few seconds
       if (!this.task) this.next = Math.max(this.next, performance.now() + rand(4000, 7000));
@@ -156,7 +156,7 @@ export class Brain {
     if (ask && (body.state === 'ground' || this.asleep || (ask.what === 'ledge' && body.state === 'hang') ||
         (ask.what === 'climbdown' && (body.state === 'hang' || body.state === 'climb')))) {
       const { what, options, by } = ask; this.requested = null;
-      if (what === 'wake') { if (this.asleep) this.abort('woken'); return; }
+      if (what === 'wake') { if (this.asleep || this.pose === 'sleep_bed') this.abort('woken'); return; }      // (also while she is just lying down)
       if (this.task) this.abort('request');
       this.start(what, now, true, options, by);
     }

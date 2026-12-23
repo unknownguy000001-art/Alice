@@ -128,6 +128,7 @@ export function start(G) {
   function showCover() {
     if (!cover) return; const c = st.cover; cover.style.opacity = Math.min(1, c * 6);
     const br = G.brain.asleep ? 1 + 0.018 * Math.sin(performance.now() / 1000 * Math.PI * 2 / 4.6) : 1;
+    cover.classList.toggle('asleep', !!G.brain.asleep && c === 1);
     cover.style.transform = `scale(${(0.12 + 0.88 * c).toFixed(4)}, ${(br * (0.55 + 0.45 * c)).toFixed(4)})`;
     if (corner.using === 'desk') { const h = F.DESK.top + 0.075; wall.visible = st.deep > 0.4; wall.position.set(F.DESK.x, h / 2 - 0.1, 1.2); wall.scale.set(F.DESK.w - 0.02, h + 0.2, 1); }       // (its front: no toe comes through)
     else { wall.visible = c > 0.02; wall.position.set(F.COVER.x1 - 0.1 + (width() * (0.12 + 0.88 * c) + 0.1) / 2, 0.6, 1.2); wall.scale.set(width() * (0.12 + 0.88 * c) + 0.1, 1.2, 1); }
@@ -137,7 +138,7 @@ export function start(G) {
 
   const world = (x, y, z, out) => out.set((st.X + x * st.ppm) / G.PPM, (y - SLANT * z) * st.k, (z + st.deep) * st.k);       // a place in the room, where her own picture has it
   const enter = (what) => { corner.using = what; G.body.platform = own.id; own.y = G.body.y; };
-  const free = () => { st.arms = null; G.upper.drop(); G.upper.lean({}); if (st.hold) { scene.remove(st.hold.group); st.hold.free(); st.hold.slot.e.style.visibility = ''; st.hold = null; } if (pen) pen.group.visible = false; if (st.hug) { st.hug = false; if (hugged) hugged.group.visible = false; if (soft) soft.style.opacity = 1; } };
+  const free = () => { st.arms = null; tag.hidden = true; G.upper.drop(); G.upper.lean({}); if (st.hold) { scene.remove(st.hold.group); st.hold.free(); st.hold.slot.e.style.visibility = ''; st.hold = null; } if (pen) pen.group.visible = false; if (st.hug) { st.hug = false; if (hugged) hugged.group.visible = false; if (soft) soft.style.opacity = 1; } };
 
   function* come(b, x) {
     const body = G.body, floor = body.plat('floor');

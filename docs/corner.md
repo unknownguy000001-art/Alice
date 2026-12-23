@@ -12,7 +12,7 @@ A bed, a desk with a chair, a lamp and a shelf at the bottom right of the screen
 
 ## How it is drawn
 
-- Each piece is drawn once, with her renderer, into a still canvas under hers, and again only when her size changes. No cost per frame while she
+- Each piece is drawn once, with her renderer, into a still picture under hers, and again only when her size changes. No cost per frame while she
   is elsewhere. Sizes are metres for a girl of 1.434 m, scaled by her height, so they follow the Size slider.
 - She is seen straight from the front. The furniture is drawn slanted (`SLANT`): what is further back is a little higher, so you see the tops.
 - What stands in front of her hides her through its unseen shape in her own picture (`solid`; the blanket: `wall`), so nothing has to be drawn above

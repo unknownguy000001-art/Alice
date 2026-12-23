@@ -91,7 +91,7 @@ export class Thing {
 }
 
 // thing -> canvas. box: [x1, y1, x2, y2] metres (as seen, slanted); ppm: px a metre; dpr; soft: 0 clear two tones .. 1 soft, like a painted picture
-export function picture(renderer, thing, box, ppm, dpr, { soft = 0, line = 1.0, cast = true, out = null } = {}) {
+export function picture(renderer, thing, box, ppm, dpr, { soft = 0, line = 1.0, cast = true } = {}) {
   const [x1, y1, x2, y2] = box, w = Math.ceil((x2 - x1) * ppm), h = Math.ceil((y2 - y1) * ppm), W = Math.min(4096, Math.round(w * dpr * FINE)), H = Math.min(4096, Math.round(h * dpr * FINE));
   const scene = new THREE.Scene(); scene.add(thing.group); thing.group.updateMatrixWorld(true);
   const cam = new THREE.OrthographicCamera(x1, x1 + w / ppm, y1 + h / ppm, y1, 0.1, 40); cam.position.set(0, 0, 20); cam.updateMatrixWorld(true);
@@ -129,12 +129,13 @@ export function picture(renderer, thing, box, ppm, dpr, { soft = 0, line = 1.0, 
   renderer.setRenderTarget(was.rt); renderer.autoClear = was.auto;
   scene.remove(thing.group);
   for (const t of [A, B, P, D]) t.dispose(); S?.depthTexture.dispose(); S?.dispose(); post.dispose(); small.dispose(); quad.geometry.dispose();
-  const c = out || document.createElement('canvas'); c.width = cw; c.height = ch; c.style.width = w + 'px'; c.style.height = h + 'px';
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch;
   const img = new ImageData(cw, ch), d = img.data;
   for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
     const i = ((ch - 1 - y) * cw + x) * 4, o = (y * cw + x) * 4, al = px[i + 3]; if (!al) continue;
     for (let k = 0; k < 3; k++) d[o + k] = Math.min(255, px[i + k] * 255 / al); d[o + 3] = al;
   }
   c.getContext('2d').putImageData(img, 0, 0);
-  return c;
+  // an image, not the canvas: a hidden canvas comes back empty here (the furniture was gone over windows)
+  const e = new Image(); e.src = c.toDataURL(); e.draggable = false; e.style.width = w + 'px'; e.style.height = h + 'px'; return e;
 }
