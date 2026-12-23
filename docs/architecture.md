@@ -41,6 +41,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 | `bridge.js`, `scheduler.js` | page↔host bridge; frame scheduling |
 | `physics.js` | `Body`: ground / air / held / hang / climb / fly, platforms, riding windows, aimed jumps |
 | `brain.js` | `Brain`: drives (energy, boredom, attention), activities as generators (`*do_name`) |
+| `wants.js` | what she wants and why, rooms, entrances, the morning (`docs/day.md`) |
 | `act.js` | **the one command interface**: `do`, `go_to`, `set_mood`, `say`, `look`; `ACTIONS` (list: `docs/actions.md`) |
 | `react.js` | picks reactions to senses and plays them through `act.js`, within the strength limits |
 | `screen.js` | what her body does about a window: points, leans in, walks up to it, sulks (`docs/screen.md`) |

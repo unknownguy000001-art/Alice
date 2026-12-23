@@ -1,0 +1,47 @@
+{
+ "_comment": "What she says through the day (js/wants.js): morning, midday, evening, night: the first minute after a login, by the time; back: you were away 10 minutes or more; back_long: an hour or more; bedtime: it is late and you are still up; close: she has come over to you.",
+ "lines": {
+  "morning": [
+   {"en": "Good morning. My hair's a mess... don't look.", "ja": "おはよう。髪、ぼさぼさ……見ないで。", "how": "still sleepy, embarrassed, soft"},
+   {"en": "Morning. You came to see me first, right?", "ja": "おはよ。最初に、会いに来たんでしょ？", "how": "teasing, close, a hidden smile"},
+   {"en": "Mm, morning. Did you sleep well?", "ja": "ん、おはよう。ちゃんと、寝た？", "how": "gentle, drowsy, caring"},
+   {"en": "There you are. Now my day can start.", "ja": "やっと来た。これで、朝だね。", "how": "quietly happy, unhurried"}
+  ],
+  "midday": [
+   {"en": "Hi. I slept in. ...Your fault.", "ja": "おはよ……もう昼？ 起こしてよ、もう。", "how": "pouting, half asleep"},
+   {"en": "You're late. I was only napping.", "ja": "おそい。ちょっと寝てただけ、だから。", "how": "dry, then small and honest"},
+   {"en": "Hey, you. What are we doing today?", "ja": "ねえ。今日は、なにする？", "how": "curious, warm, a little playful"}
+  ],
+  "evening": [
+   {"en": "Welcome home. Long day?", "ja": "おかえり。……長かった？", "how": "relieved, tender"},
+   {"en": "I fell asleep waiting for you.", "ja": "待ってたら、寝ちゃった。", "how": "soft, a little sulky"},
+   {"en": "Oh, it's you. Sit with me a while?", "ja": "あ、来た。ちょっと、いっしょにいて？", "how": "shy, warm, quiet"}
+  ],
+  "night": [
+   {"en": "...It's the middle of the night. Can't sleep?", "ja": "……夜中だよ。眠れないの？", "how": "whispering, sleepy, worried"},
+   {"en": "Mm. You woke me. ...It's okay.", "ja": "ん。起きちゃった。……いいけど。", "how": "drowsy, forgiving"}
+  ],
+  "back": [
+   {"en": "There you are.", "ja": "あ、おかえり。", "how": "light, pleased"},
+   {"en": "That took a while. Tea?", "ja": "おそかったね。お茶？", "how": "teasing, relaxed"},
+   {"en": "I kept your seat warm. Sort of.", "ja": "席、見ててあげた。", "how": "proud, playful"},
+   {"en": "Back already? ...I mean, good.", "ja": "もう戻ったの？ ……まあ、いいけど。", "how": "dry, hiding a smile"}
+  ],
+  "back_long": [
+   {"en": "Finally. I counted every pixel twice.", "ja": "やっと。暇すぎて、数えてた。", "how": "pouting, relieved"},
+   {"en": "Welcome back. I didn't miss you. Much.", "ja": "おかえり。べつに、さみしくなかったし。", "how": "sulky, then soft"},
+   {"en": "You're back! ...Hi.", "ja": "おかえり！ ……えへへ。", "how": "bright, then shy"}
+  ],
+  "bedtime": [
+   {"en": "Hey. It's late. Bed?", "ja": "ねえ。もう遅いよ。寝よ？", "how": "sleepy, gentle, insisting"},
+   {"en": "I'm staying up as long as you do. So... hurry.", "ja": "起きてるなら、わたしも起きてる。……だから、はやく。", "how": "stubborn, yawning"},
+   {"en": "Your eyes are tired. I can tell.", "ja": "目、疲れてる。わかるよ。", "how": "quiet, caring"},
+   {"en": "One more thing and then sleep. Promise me.", "ja": "あと一個だけ。約束。", "how": "softly bossy, sleepy"}
+  ],
+  "close": [
+   {"en": "Don't mind me. I'm just standing here.", "ja": "気にしないで。いるだけ。", "how": "innocent, wanting attention"},
+   {"en": "Hey. ...Nothing. Just hey.", "ja": "ねえ。……なんでもない。", "how": "shy, soft"},
+   {"en": "Is it more interesting than me?", "ja": "それ、わたしより面白い？", "how": "teasing, a small pout"}
+  ]
+ }
+}

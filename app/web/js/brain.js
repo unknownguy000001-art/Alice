@@ -3,8 +3,7 @@
 //
 // Drives (0..1): energy (drains while awake, faster when she climbs or flies; sleep restores it),
 // boredom (grows while she stands around, an activity lowers it), attention (the window you just
-// switched to). Every decision scores the activities she can do from where she is and picks one at
-// random by score. An activity is a generator: it yields a wait (ms, or {until, timeout}) and resumes
+// switched to). What she does next comes from her wants (wants.js), each with its reason, never from dice. An activity is a generator: it yields a wait (ms, or {until, timeout}) and resumes
 // when it is over. Being picked up, thrown or knocked off cancels it.
 //
 // Poses she holds between frames are reported as `pose` (stand | sit | sit_floor | lie | lean | peek) and
@@ -18,6 +17,10 @@
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+// why she does what nobody chose: what happened to her, or who asked
+const WHY = { ledge: 'she hangs from an edge', perch: 'there is only room to sit', stay_seated: 'you put her there', wall: 'she is on a wall', land: 'she is in the air', pulling: 'she is pulling herself up', lie: 'there is only room to lie',
+  corner_out: 'something called her out of it', wakeup: 'something woke her', music: 'your music has a beat', you: 'you asked for it', sense: 'what is on your screen', wait: 'Claude Code is working', life: 'her plan', mind: 'you two talked about it' };
 
 export class Brain {
   constructor(settings, api) {
@@ -57,7 +60,8 @@ export class Brain {
 
   // Do this as soon as her body is free (act.js checks the action and its options). by: 'you' (a menu, D-Bus, later
   // an AI) or 'her' (something that happened to her leads to it: she caught an edge, landed where she can only sit).
-  request(what, options = {}, by = 'you') { this.requested = { what, options, by }; }
+  // why: her reason, for the log
+  request(what, options = {}, by = 'you', why = '', key = '') { this.requested = { what, options, by, why, key }; }
 
   // How long she keeps a pose: asked for (option `seconds`), or somewhere between a and b seconds. In ms.
   stay(a, b) { return (this.options?.seconds ?? rand(a, b)) * 1000; }
@@ -155,7 +159,7 @@ export class Brain {
     const ask = this.requested;
     if (ask && (body.state === 'ground' || this.asleep || (ask.what === 'ledge' && body.state === 'hang') ||
         (ask.what === 'climbdown' && (body.state === 'hang' || body.state === 'climb')))) {
-      const { what, options, by } = ask; this.requested = null;
+      const { what, options, by } = ask; this.requested = null; this.reason = ask.why; this.key = ask.key;
       if (what === 'wake') { if (this.asleep || (this.pose === 'sleep_bed' && this.taskName !== 'wakeup')) this.abort('woken'); return; }      // (also while she is just lying down)
       if (this.task) this.abort('request');
       this.start(what, now, true, options, by);
@@ -181,7 +185,9 @@ export class Brain {
     if (!B.wander || this.stayPut || this.asleep || body.state !== 'ground' || now < this.next) return;
     const step = this.api.life?.take();           // a move of her mind's plan (life.js), else her own choice
     const s = step && (this.api.corner?.diary(step) || step);
-    if (s) this.api.act.do(s.what, s.options, 'life'); else this.api.act.do(this.choose(now), {}, 'her');
+    if (s) { this.api.act.do(s.what, s.options, 'life'); if (this.requested) this.requested.why = `her plan${s.why ? ': ' + s.why : ''}`; return; }
+    const c = this.choose(now);
+    if (typeof c === 'string') this.request(c, {}, 'her', this.focus ? 'your focus session' : 'content'); else this.request(c.what, c.options, 'her', c.why, c.key);
   }
 
   start(what, now, forced, options = {}, by = 'her') {
@@ -190,13 +196,14 @@ export class Brain {
     const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated', 'pulling', 'holdhand'].includes(what) ||
       (what === 'climbdown' && this.api.body.state !== 'ground');
     const gen = (function* () {
-      if (self.api.corner?.using) { if (what !== 'wakeup') yield* self.api.corner.out(self); }
+      if (self.api.corner?.using) { if (what !== 'wakeup' && what !== 'goodmorning') yield* self.api.corner.out(self); }
       else if (!seated && self.pose !== 'stand') yield* self.getUp();
       yield* fn.call(self, forced, options);
     })();
     this.task = gen; this.taskName = what; this.taskBy = by; this.wait = null; this.options = options;
-    this.api.life?.did(what);
-    this.api.log('brain', { start: what, by, ...(Object.keys(options).length ? { options } : {}), forced, energy: +this.energy.toFixed(2), boredom: +this.boredom.toFixed(2) });
+    this.api.life?.did(what); this.api.wants?.did(what, this.key);
+    const why = this.reason || WHY[what] || WHY[by] || by; this.reason = this.key = '';
+    this.api.log('brain', { start: what, why, by, ...(Object.keys(options).length ? { options } : {}), forced, energy: +this.energy.toFixed(2), boredom: +this.boredom.toFixed(2) });
     this.run(now);
   }
 
@@ -213,7 +220,7 @@ export class Brain {
         this.task = null; this.wait = null; this.expectFall = false;
         this.api.log('brain', { done: this.taskName });
         this.taskName = this.asleep ? 'sleep' : 'rest';
-        this.next = now + (this.api.life?.pause() ?? rand(this.B.idle_min, this.B.idle_max) * 1000 / Math.max(0.2, this.B.activity));
+        this.next = now + (this.api.life?.pause() ?? this.api.wants?.pause() ?? rand(this.B.idle_min, this.B.idle_max) * 1000);
         return;
       }
       const y = r.value;
@@ -223,41 +230,17 @@ export class Brain {
 
   // --- choosing ---
   night() {
-    const h = new Date().getHours(), a = this.B.night_start, b = this.B.night_end;
+    const h = this.api.wants?.hour() ?? new Date().getHours(), a = this.B.night_start, b = this.B.night_end;
     return a > b ? (h >= a || h < b) : (h >= a && h < b);
   }
 
-  choose() {
-    const { body } = this.api, B = this.B, e = this.energy, bo = this.boredom, act = B.activity;
+  choose(now) {
+    const { body } = this.api;
     if (this.focus) {                            // a focus session: over to your window and sit there; nothing else
       const a = this.activePlatform(), pose = body.bestPose(body.plat(body.platform));
       return a && a.id !== body.platform ? 'visit' : pose === 'sit' || pose === 'stand' ? 'sit' : 'rest';
     }
-    const onWindow = body.platform !== 'floor';
-    const opts = [['rest', 1.0]];
-    if (body.room(-1) + body.room(1) > body.H * 0.6) opts.push(['stroll', (0.35 + bo * 0.5) * e * act]);
-    const life = Math.max(0, this.life);
-    if (this.api.anim.has('gesture')) opts.push(['gesture', (0.15 + bo * 0.8) * act * Math.max(0.5, life)]);
-    if (life > 0 && this.api.anim.has('emote')) opts.push(['emote', (0.04 + bo * 0.15) * act * life]);
-    const here = body.plat(body.platform), best = body.bestPose(here);
-    if (best === 'stand' || best === 'sit') opts.push(['sit', 0.15 + (1 - e) * 0.9]);
-    if (onWindow && body.fits(here, 'lie') && this.api.anim.has('lie')) opts.push(['lie', 0.15 + (1 - e) * 0.6]);
-    if (!onWindow && this.api.anim.has('sit')) opts.push(['dangle', 0.1 + (1 - e) * 0.35]);
-    if (this.leanSpots().length && this.api.anim.has('lean')) opts.push(['lean', (0.15 + bo * 0.4) * act]);
-    if (!onWindow && this.peekSpots().length && this.api.anim.has('peek_left')) opts.push(['peek', (0.12 + bo * 0.5) * act * Math.max(0.5, life)]);
-    const corner = this.api.corner;                       // her own place: the diary, her things, a sulk
-    if (corner?.can()) opts.push(['desk', (0.15 + bo * 0.3) * act], ['shelf', corner.items ? (0.06 + bo * 0.2) * act : 0], ['sulk', corner.sulky ? 1.5 : 0]);
-    if (B.sleep) opts.push(['sleep', this.night() ? 4 : e < 0.2 ? 2.5 : e < 0.35 ? 0.4 : 0]);
-    if (B.jump && this.jumpTargets().length) opts.push(['jump', bo * e * 1.0 * act]);
-    if (B.climb && this.climbTargets().length) opts.push(['climb', bo * e * 0.8 * act]);
-    if (B.hang && onWindow) opts.push(['hang', bo * e * 0.5 * act]);
-    if (B.fly) opts.push(['fly', bo * e * 0.6 * act]);
-    const active = this.activePlatform();
-    if (active && active.id !== body.platform) opts.push(['visit', this.attention * 1.2 * act]);
-    if (this.api.life?.on) for (const o of opts) o[1] *= this.api.life.again(o[0]) * this.api.life.likes(o[0]);      // (not what she has just done)
-    let r = Math.random() * opts.reduce((s, o) => s + o[1], 0);
-    for (const [name, s] of opts) { r -= s; if (r <= 0) return name; }
-    return 'rest';
+    return this.api.wants?.choose(now) || 'rest';
   }
 
   // --- where she can go ---
@@ -378,7 +361,6 @@ export class Brain {
     const dist = Math.min(dir > 0 ? r : l, rand(b.H * (forced ? 1.4 : 0.5), b.H * 2.5));      // (asked to: far enough to see her start and stop)
     yield* this.walkTo(b.x + dir * dist);
     this.boredom = Math.max(0, this.boredom - 0.15);
-    if (!forced && Math.random() < 0.3 && this.api.anim.has('gesture')) yield* this.playOnce('gesture', { fade: 0.4, fadeOut: 0.6 });
   }
 
   // Just stand here a while (Tray > Do > Stand idle: to look at the idle you picked).
@@ -442,7 +424,7 @@ export class Brain {
       // on a window: sit somewhere along its top edge, not at the very end
       if (b.platform !== 'floor' && !forced) {
         const p = b.plat(b.platform);
-        if (p && p.x2 - p.x1 > b.H) yield* this.walkTo(rand(p.x1 + b.H * 0.4, p.x2 - b.H * 0.4));
+        if (p && p.x2 - p.x1 > b.H) yield* this.walkTo(Math.max(p.x1 + b.H * 0.4, Math.min(p.x2 - b.H * 0.4, b.x)));      // (only away from its ends)
       }
       yield* this.sitDown();
     }
@@ -450,14 +432,7 @@ export class Brain {
       yield { until: () => !this.focus, timeout: 4 * 3600000 };
       return;
     }
-    // sitting a while; on a window edge she sometimes laughs, claps or waves (liveliness)
-    let left = this.stay(25, 70);
-    if (this.seat === 'edge' && this.api.anim.has('sit_gesture') && Math.random() < 0.45 * this.life) {
-      const at = rand(0.3, 0.7) * left;
-      yield at; left -= at;
-      yield* this.playOnce('sit_gesture', { fade: 0.4, fadeOut: 0.7 });
-    }
-    yield left;
+    yield this.stay(60, 130);
     if (this.energy < 0.3 && this.B.sleep) { yield* this.sleepHere(); return; }
     yield* this.getUp();
     this.boredom = Math.max(0, this.boredom - 0.1);
@@ -516,7 +491,6 @@ export class Brain {
     yield { until: () => b.state !== 'air', timeout: 6000 };
     this.expectFall = false;
     this.boredom = Math.max(0, this.boredom - 0.35);
-    if (!forced && Math.random() < 0.3) yield* this.do_sit(false);
   }
 
   *do_climb(forced, o = {}) {
@@ -797,7 +771,6 @@ export class Brain {
   *do_dangle() {
     const b = this.api.body;
     if (b.platform !== 'floor') return yield* this.do_sit(false);
-    yield* this.walkTo(b.x + rand(-1, 1) * b.H);
     yield* this.sitDown(true);
     yield* this.sitAWhile();
   }
@@ -817,6 +790,12 @@ export class Brain {
     if (b.fits(b.plat(b.platform), 'stand')) yield* this.getUp();
     else if (Math.random() < 0.5) { this.pose = 'stand'; this.seat = null; b.letGoLow(); }
   }
+
+  // (wants.js puts these in, with her reasons)
+  *do_close() {}
+  *do_nudge() {}
+  *do_high() {}
+  *do_goodmorning() {}
 
   // Landed on a top with room to sit but not to stand: sit there.
   *do_perch() { yield* this.sitDown(); yield* this.sitAWhile(); }

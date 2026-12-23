@@ -67,11 +67,11 @@ export function startLife(c) {
     did(what) { if (!SMALL.has(what)) { last.push(what); if (last.length > KEPT) last.shift(); } },
     again(what) { const k = last.lastIndexOf(what); return k < 0 ? 1 : [0.1, 0.25, 0.5][last.length - 1 - k] ?? 1; },
     // ms until the next move; null: brain.js's own pause
-    pause() { return enabled() && ((plan && i < plan.steps.length) || next) ? (1200 + Math.random() * 3000) * (1.7 - activity) : null; },
+    pause() { return enabled() && ((plan && i < plan.steps.length) || next) ? (BIG.includes(last.at(-1)) ? 60000 + Math.random() * 30000 : (14000 + Math.random() * 16000) * (1.5 - activity)) : null; },
     // the next move of the plan, or null: she chooses herself
     take() {
       if (!enabled() || c.brain().focus) return null;
-      if (away) return { what: 'sit', options: { seconds: 600 } };                  // nobody there: she rests, and asks for nothing
+      if (away) return null;                       // nobody there: wants.js, and she asks for nothing
       if (!plan || i >= plan.steps.length) { plan = next; next = null; i = 0; if (plan) c.log('life', { plan: plan.steps.map((s) => s.do), mood: plan.mood }); }
       while (plan && i < plan.steps.length) {
         const s = plan.steps[i], n = i++;
@@ -80,6 +80,10 @@ export function startLife(c) {
           const other = BIG.find((a) => a !== s.do && last[last.length - 1] !== a && !plan.steps.slice(i).some((x) => x.do === a) && chat.allowed(a) && !chat.cannot(a));
           if (other) { c.log('life', { instead: s.do, now: other }); s.do = other; s.options = {}; no = null; }
         }
+        // no steps to nowhere; a gesture or something cute only with a line or a feeling to go with it; one big move in a plan
+        if (!no && s.do === 'stroll') no = 'a walk to nowhere';
+        if (!no && ['gesture', 'emote'].includes(s.do) && !plan.say && ['neutral', 'relaxed', undefined, null].includes(plan.mood)) no = 'no reason for it';
+        if (!no && BIG.includes(s.do) && s.do !== 'visit') { if (plan.big) no = 'one big move is enough'; else plan.big = true; }
         if (n >= plan.steps.length - 1) ask();
         if (no) { c.log('life', { skipped: s.do, why: no }); continue; }
         face();
@@ -89,9 +93,9 @@ export function startLife(c) {
         }
         c.log('life', { step: s.do, n: n + 1, of: plan.steps.length });
         glances(s);
-        if (s.do !== 'look') return { what: s.do, options: s.options };
+        if (s.do !== 'look') return { what: s.do, options: s.options, why: plan.mood || '' };
         act.do('look', { at: s.options.at === 'active' && !c.brain().surface('active') ? 'you' : s.options.at, seconds: 4 }, 'life');
-        return { what: 'stand', options: { seconds: 4 } };
+        return { what: 'stand', options: { seconds: 4 }, why: 'she looks at something' };
       }
       plan = null; ask();
       return null;
@@ -118,10 +122,7 @@ export function startLife(c) {
     if (e.what === 'away') {
       away = !!e.value;
       if (away) { plan = next = null; return; }
-      if (e.gone_s >= 60 && !br.asleep && !br.focus && ['ground'].includes(body.state) && !br.api.hands?.active) {      // you are back: she gets up and waves
-        letGo(); if (br.requested?.what !== 'greet') act.do('greet', {}, 'life');
-        act.set_mood('happy', { level: 0.8, seconds: 6 }, 'life'); act.do('look', { at: 'you', seconds: 5 }, 'life');
-      } else hurry();
+      hurry();                                    // (how she greets you: wants.js)
     } else if (e.what === 'app' && e.value && !m.quiet && now - lookedAt > 15000 && !br.asleep && br.surface('active')) {     // another app: a glance at its window
       lookedAt = now; act.do('look', { at: 'active', seconds: 2.5 }, 'life');
     }

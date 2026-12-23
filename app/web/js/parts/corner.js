@@ -3,6 +3,7 @@
 // The furniture is drawn once (corner/draw.js, corner/furniture.js) into still pictures under her canvas. What stands in front of her hides her
 // through its unseen shape in her own picture (`solid`), so nothing is drawn twice and nothing runs per frame while she is elsewhere.
 // She "walks into" the room by its shapes coming nearer (`deep`, metres) while she stays where the camera has her, and by the floor going up a little (`up`).
+import { startWants } from '../wants.js';
 import * as THREE from 'three';
 import { send, on } from '../bridge.js';
 import { ROOT, canvas } from '../state.js';
@@ -213,7 +214,7 @@ export function start(G) {
   const corner = {
     using: null, yaw: null, lies: null,
     get aside() { return st.face > 0 || ['sleep_bed', 'sleep_up'].includes(G.brain.pose); },          // (look.js: in bed her head is turned to you from here)
-    get items() { return things.length; },
+    get items() { return things.length; }, shelved: () => slots.slice(0, 6).map((q) => q.t.id),
     get sulky() { return ['annoyed', 'hurt'].includes(G.feelings?.mood); },
     can: () => allowed() && !G.hidden && !G.panel.open,
     // a quiet step of a plan becomes her diary, once in a while
@@ -319,7 +320,7 @@ export function start(G) {
   };
   const line = (list) => { const l = list[Math.floor(Math.random() * list.length)]; return { text: l.en, ja: l.ja, how: l.how }; };
   function reset() { free(); st.moves = {}; st.deep = st.up = 0; st.glance = 0; corner.using = corner.yaw = corner.lies = null; st.near = null; st.lamp = false; under.style.opacity = 0; st.cover = st.sit = st.face = st.yawn = 0; st.flat = 1; showCover(); }
-  G.corner = corner; G.brain.api.corner = corner;
+  G.corner = corner; G.brain.api.corner = corner; startWants();
 
   // --- her arms ---
   const bone = (n, out) => G.av.vrm.humanoid.getNormalizedBoneNode(n)?.getWorldPosition(out);

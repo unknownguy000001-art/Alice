@@ -57,7 +57,7 @@ A tag for her body, then one or two lines; each has the Japanese she speaks, the
 ## Her own life (round 4.1b: `life.py`, `web/js/life.js`)
 
 - A plan is a mood, 4-6 moves and sometimes one line `{ en, ja, how }` (when something happened, else every second time, never past the `talk_first` limit). `brain.js` asks `life.js` for the next move when she is free (`take`); no plan:
-  `choose()` as before, less often what she has just done. The next plan is asked for while the last move plays.
+  `choose()`: her wants (`docs/day.md`). The next plan is asked for while the last move plays.
 - Something happens (you are back, another app, music, evening or night): a small move of hers ends softly and her body answers at once
   without the model (`ANSWERS`; 0.1-0.9 s, measured), then a new plan. Every plan gets another wish (`WISHES`), else the small model plans the same thing each time. `checked()` drops repeats.
 - Slider `[mind] own_life` (0 off, 0.5 a plan every ~6 min, 1 every ~3 min), events at most one a minute. ~2,460 tokens in and 100 out, **~25 neurons** each:

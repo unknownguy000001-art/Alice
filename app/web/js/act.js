@@ -15,7 +15,7 @@ export const ACTIONS = {
   sit: ['seconds'], sitfloor: ['seconds'], dangle: ['seconds'], lie: ['seconds'], lean: ['seconds', 'dir'], peek: ['seconds', 'dir'],
   sleep: ['minutes'], wake: [], holdhand: [],
   jump: ['to'], climb: ['to', 'route'], climbdown: ['how'], hang: ['to'], fly: ['to'], visit: ['seconds'], go_to: ['surface'],
-  bed: ['minutes'], wakeup: ['from'], desk: ['seconds'], sulk: ['seconds'], shelf: ['item'],                    // her own corner
+  bed: ['minutes'], wakeup: ['from'], desk: ['seconds'], sulk: ['seconds'], shelf: ['item'], close: ['seconds', 'pose'], nudge: [], high: ['seconds'], goodmorning: ['n'],                    // her own corner
   say: ['text', 'line', 'ja', 'how'], look: ['at', 'seconds'],
 };
 // what each option may be: a number range or a list of words (anything else: free text)

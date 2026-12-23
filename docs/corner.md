@@ -28,7 +28,7 @@ keeps it, click it and she takes it down.
 
 ## Bed and waking
 
-- `Do "wakeup"`: asleep in bed she opens her eyes, sees you, sits up under the blanket, yawns and stretches, puts it back, gets out (~20 s). A poke,
+- `Do "wakeup"`: asleep in bed she opens her eyes, sees you, sits up under the blanket, puts it back, stretches and yawns on the bed's edge, gets out (~20 s). A poke,
   `wake` and the end of her sleep go the same way; called for something else, she gets up without the stretching. `wakeup from=bed` puts her to bed asleep first, at
   once, for the first minute after a login.
 - Sitting in bed is made from the chair clip (`straight`: her knees; `yaw`: along the bed), the stretch is the end of the yawn clip on top of that seat

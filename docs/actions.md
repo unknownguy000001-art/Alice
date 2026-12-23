@@ -64,6 +64,10 @@ Options are always optional, except `surface`. Without them she picks for hersel
 | `wakeup` | asleep in her bed: opens her eyes, sees you, sits up, stretches, gets out. `from=bed`: she is put to bed asleep first, at once (after a login) | `from` (only: bed) |
 | `desk` | sits down at her desk and writes her diary | `seconds` (45 to 90) |
 | `sulk` | sits on her bed with her back half to you, hugging the pillow | `seconds` (35 to 70) |
+| `close` | comes over to your cursor and stays there, looking at you | `seconds`, `pose` (sit or stand) |
+| `nudge` | taps at the edge of the window you use, then looks whether you noticed | |
+| `high` | up to the highest window top with room for her, sits there | `seconds` |
+| `goodmorning` | the first minute after a login: asleep in bed, wakes, sees you, tidies her hair, comes and greets you | `n` (which of its ways) |
 | `shelf` | takes a thing from her shelf, looks at it, puts it back | `item`: its number |
 | `say` | says it in a speech bubble, over what she is doing | `text` (the subtitle) with `ja` (what she speaks) and `how` (English, for the voice), or `line`: a line of that kind from `app/defaults/messages.json` |
 | `look` | looks there for a moment, over what she is doing | `at`: you, cursor, left, right, up, down, a screen corner (top_right, bottom_left, top_center, ...), or a place as below; `seconds` (3) |
