@@ -151,7 +151,13 @@ class Engine:
             import numpy as np
             with wave.open(clip) as w:
                 x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-            self.torch.save(self.rt.codec.encode_waveform(self.torch.from_numpy(x)[None, None], RATE).float().cpu()[0], path)
+            pieces, s = [], RATE
+            while len(x) > 12 * s:                         # (a long clip at once needs more memory than the card has beside the model: cut at a pause)
+                quiet = [float(np.abs(x[i:i + s // 4]).mean()) for i in range(7 * s, 12 * s, s // 20)]
+                cut = 7 * s + int(np.argmin(quiet)) * (s // 20) + s // 8
+                pieces.append(x[:cut]); x = x[cut:]
+            z = [self.rt.codec.encode_waveform(self.torch.from_numpy(p.copy())[None, None], RATE).float().cpu()[0] for p in (*pieces, x)]
+            self.torch.save(self.torch.cat(z), path)
         return path
 
     def known(self, voice):
