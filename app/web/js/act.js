@@ -15,6 +15,7 @@ export const ACTIONS = {
   sit: ['seconds'], sitfloor: ['seconds'], dangle: ['seconds'], lie: ['seconds'], lean: ['seconds', 'dir'], peek: ['seconds', 'dir'],
   sleep: ['minutes'], wake: [], holdhand: [],
   jump: ['to'], climb: ['to', 'route'], climbdown: ['how'], hang: ['to'], fly: ['to'], visit: ['seconds'], go_to: ['surface'],
+  bed: ['minutes'], wakeup: ['from'], desk: ['seconds'], sulk: ['seconds'], shelf: ['item'], close: ['seconds', 'pose'], nudge: [], high: ['seconds'], goodmorning: ['n'],                    // her own corner
   say: ['text', 'line', 'ja', 'how'], look: ['at', 'seconds'],
   // on the computer (parts/control.js; what is really allowed: app/alice/parts/control.py)
   open_app: ['app'], media: ['press'], tidy: [], minimize: ['to'], restore: [], bring: ['to'], shove: ['to'], workspace: ['number'], prank: ['which'],

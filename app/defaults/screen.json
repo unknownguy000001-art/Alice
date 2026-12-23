@@ -167,7 +167,7 @@
    {"en": "Oh, that's pretty. Don't undo it.", "ja": "あ……きれい。元に、戻さないで。", "aloud": "<soft>[admiring, breathy]あ……きれい。[soft inhale]元に、戻さないで。</soft>", "how": "sincere, soft"},
    {"en": "More pink.", "ja": "んー……もっと、ピンク。", "aloud": "[calm, matter-of-fact]んー……もっと、ピンク。", "how": "bossy, short"}
   ] },
-  "recording": { "every": 30, "face": "surprised", "moves": ["clip:gesture:Skirt (Sachi, CC0)", "clip:emote:Peace sign (VRoid)"], "lines": [
+  "recording": { "every": 30, "face": "surprised", "moves": ["clip:gesture:Through her hair (Mate Engine)", "clip:emote:Peace sign (VRoid)"], "lines": [
    {"en": "Wait, are we filming? My hair!", "ja": "えっ、撮ってるの？ま、待って、髪が……", "aloud": "[flustered, breathy]えっ、撮ってるの？[quick inhale]ま、待って、髪が……", "how": "flustered"},
    {"en": "My good side is every side.", "ja": "まあ、どこから撮っても、かわいいけどね。", "aloud": "[playfully smug]まあ、どこから撮っても、[soft breathy giggle]かわいいけどね。", "how": "smug"},
    {"en": "Introduce me properly.", "ja": "ちゃんと、わたしを紹介してよ。……はやく。", "aloud": "[calm, playfully commanding]ちゃんと、わたしを紹介してよ。[brief pause]<soft>……はやく。</soft>", "how": "bossy"},

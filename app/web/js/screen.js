@@ -6,7 +6,7 @@ import { poseFingers } from './ik.js';
 import * as THREE from 'three';
 
 const _sh = new THREE.Vector3(), _goal = new THREE.Vector3();
-const MOVES = new Set(['rest', 'stand', 'stroll', 'gesture', 'emote', 'greet', 'sit', 'sitfloor', 'dangle', 'lean', 'lie', 'peek', 'visit', 'stay_seated', 'music', 'dance', 'go_to', 'perch', 'watch']);
+const MOVES = new Set(['rest', 'stand', 'stroll', 'gesture', 'emote', 'greet', 'sit', 'sitfloor', 'dangle', 'lean', 'lie', 'peek', 'visit', 'stay_seated', 'music', 'dance', 'go_to', 'perch', 'watch', 'close', 'nudge', 'high', 'aside']);
 let side = null, leaning = false;
 
 export const windowOf = (at) => (G.world.windows || []).find((w) => w.id === at) || null;

@@ -60,6 +60,7 @@ export function loopFor(walking) {
 
 export function yawFor(state, walking) {
   const f = G.body.facing;
+  if (G.corner?.yaw != null) return G.corner.yaw;          // (parts/corner.js: she sits with her back to you)
   if (walking) return WALK_YAW * f;
   switch (state) {
     case 'climb':
@@ -84,6 +85,7 @@ export function yawFor(state, walking) {
 // What her hair and skirt lie on now (drape.js), in world metres: null, or { y, front, mid, face }.
 const _dr = new THREE.Vector3();
 export function drapeOn() {
+  if (G.corner?.lies) return G.corner.lies;                // on her bed or chair
   const at = (b) => G.av.vrm.humanoid.getNormalizedBoneNode(b)?.getWorldPosition(_dr);
   if (G.body.state === 'hang' && !G.body.hangSide) {
     const k = at('leftMiddleProximal') || at('leftHand');

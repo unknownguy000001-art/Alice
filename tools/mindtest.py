@@ -112,7 +112,7 @@ def the_tag(sp):
     got = json.loads(subprocess.run(['node', '-e', js, os.path.join(ROOT, 'app/web/js/act.js')], capture_output=True, text=True, check=True).stdout)
     check('act.js passes a whole line on: subtitle, Japanese, how', got == [{'ok': True}, {'text': 'Late.', 'ja': '遅い。', 'how': 'teasing, low'}], got)
     listed = set(re.findall(r'(?:^|, )(\w+) \(', tools.moves(sp)))
-    check("every action of act.js is explained; she is told of all but a few that make no sense in a talk", set(sp['actions']) - {'say'} == set(tools.WHAT) and set(sp['actions']) - listed == {'say', 'rest', 'react', 'wake', 'climbdown'}, len(listed))
+    check("every action of act.js is explained; she is told of all but a few that make no sense in a talk", set(sp['actions']) - {'say'} == set(tools.WHAT) and set(sp['actions']) - listed == {'say', 'rest', 'react', 'wake', 'climbdown', 'wakeup', 'goodmorning'}, len(listed))
     R = lambda w: tools.read(sp, w)
     G = lambda w: ({**{k: v for k, v in R(w)[0].items() if k != 'face'}, 'say': ' '.join(x['en'] for x in R(w)[1])})
     want = {'[greet, happy] Oh.': {'action': 'greet', 'mood': 'happy', 'say': 'Oh.'}, '[climb firefox, smug] Up.': {'action': 'climb', 'to': 'firefox', 'mood': 'smug', 'say': 'Up.'}, '[none, relaxed] Hm.': {'mood': 'relaxed', 'say': 'Hm.'},

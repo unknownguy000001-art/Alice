@@ -19,7 +19,7 @@ GAP_S = 0.15                 # between two lines, and between the sentences of o
 STREAM_S = 0.05              # from "play" to what you hear (her stream is open); STREAM_NEW_S: it has to be opened first
 STREAM_NEW_S = 0.2
 NEEDS_MB = 3000              # memory that must be free before the voice process starts
-VERSION = 3                  # another number: every ready-made line is made again
+VERSION = 4                  # another number: every ready-made line is made again
 
 
 def ready_made():

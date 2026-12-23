@@ -60,6 +60,15 @@ Options are always optional, except `surface`. Without them she picks for hersel
 | `fly` | flies around, or straight to a place | `to` |
 | `visit` | goes to the window you are using and sits on it | `seconds` |
 | `go_to` | goes to a surface her own way (jump, climb or fly) | `surface` |
+| `bed` | goes to her bed, lies down and sleeps (`docs/corner.md`) | `minutes` |
+| `wakeup` | asleep in her bed: opens her eyes, sees you, sits up, stretches, gets out. `from=bed`: she is put to bed asleep first, at once (after a login) | `from` (only: bed) |
+| `desk` | sits down at her desk and writes her diary | `seconds` (45 to 90) |
+| `sulk` | sits on her bed with her back half to you, hugging the pillow | `seconds` (35 to 70) |
+| `close` | comes over to your cursor and stays there, looking at you | `seconds`, `pose` (sit or stand) |
+| `nudge` | taps at the edge of the window you use, then looks whether you noticed | |
+| `high` | up to the highest window top with room for her, sits there | `seconds` |
+| `goodmorning` | the first minute after a login: asleep in bed, wakes, sees you, tidies her hair, comes and greets you | `n` (which of its ways) |
+| `shelf` | takes a thing from her shelf, looks at it, puts it back | `item`: its number |
 | `say` | says it in a speech bubble, over what she is doing | `text` (the subtitle) with `ja` (what she speaks) and `how` (English, for the voice), or `line`: a line of that kind from `app/defaults/messages.json` |
 | `open_app` | opens an installed app; `something` or nothing: one you like | `app`: its name |
 | `media` | the music, and the volume (5% a time, up to 70%) | `press`: play, pause, next, previous, louder, quieter |
@@ -73,7 +82,7 @@ Options are always optional, except `surface`. Without them she picks for hersel
 | `look` | looks there for a moment, over what she is doing | `at`: you, cursor, left, right, up, down, a screen corner (top_right, bottom_left, top_center, ...), or a place as below; `seconds` (3) |
 
 - `to` and `surface` name a place: `floor`, `bar`, `active` (the focused window), a window's class (`firefox`; a part of it
-  is enough) or its Hyprland address. `go_to` also takes `left` and `right`: along what she stands on, to that side.
+  is enough) or its Hyprland address. `go_to` also takes `left` and `right`: along what she stands on, to that side, and `bed` and `desk`.
 - `clip` is a clip's label as the Do menus show it ("Wave, small (Mixamo)"). Which clips exist: `app/defaults/animations.json`.
 
 ## Moods

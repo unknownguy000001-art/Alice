@@ -47,7 +47,7 @@ const STAYS_MS = 5 * 60000, WAITS_MS = 75000;     // the card, if you don't touc
 // what her body does about a wish: [face, act.js action, clip]
 const WISH = {
   pat: [['shy', 'emote', 'Hands on her cheeks (CC0)'], ['pout', 'gesture', 'Sad, pouting (Mixamo)'], ['crying', 'gesture', 'Calls out (Quaternius)']],
-  attention: [['teasing', 'gesture', 'Over her shoulder (Mixamo)'], ['pout', 'gesture', 'Bored (Sachi, CC0)'], ['crying', 'gesture', 'Sad, pouting (Mixamo)']],
+  attention: [['teasing', 'gesture', 'Over her shoulder (Mixamo)'], ['pout', 'gesture', 'Small shrug (Mixamo)'], ['crying', 'gesture', 'Sad, pouting (Mixamo)']],
   break: [['worried', 'gesture', 'Stretches her arms (Mixamo)'], ['pout', 'gesture', 'Hand on her cheek (CC0)'], ['angry', 'gesture', 'Calls out (Quaternius)']],
 };
 

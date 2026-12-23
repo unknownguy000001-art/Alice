@@ -1,0 +1,47 @@
+{
+ "_comment": "What she says through the day (js/wants.js), each { en, ja, aloud, how } (docs/voice.md): morning, midday, evening, night: the first minute after a login, by the time; back: you were away 10 minutes or more; back_long: an hour or more; bedtime: it is late and you are still up; close: she has come over to you.",
+ "lines": {
+  "morning": [
+   {"en": "Good morning. My hair's a mess... don't look.", "ja": "おはよう。髪、ぼさぼさ……見ないで。", "aloud": "[sleepy, breathy]おはよう。[soft exhale]髪、ぼさぼさ……<soft>見ないで。</soft>", "how": "still sleepy, embarrassed, soft"},
+   {"en": "Morning. You came to see me first, right?", "ja": "おはよ。最初に、会いに来たんでしょ？", "aloud": "[teasing, amused]おはよ。[soft breathy chuckle]最初に、会いに来たんでしょ？", "how": "teasing, close, a hidden smile"},
+   {"en": "Mm, morning. Did you sleep well?", "ja": "ん、おはよう。ちゃんと、寝た？", "aloud": "<soft>[gentle, breathy]ん、おはよう。[soft inhale]ちゃんと、寝た？</soft>", "how": "gentle, drowsy, caring"},
+   {"en": "There you are. Now my day can start.", "ja": "やっと来た。これで、朝だね。", "aloud": "[gentle, relieved]やっと来た。[pause]<soft>これで、朝だね。</soft>", "how": "quietly happy, unhurried"}
+  ],
+  "midday": [
+   {"en": "Morn... it's noon already? You should have woken me.", "ja": "おはよ……もう、お昼？起こしてよ、もう。", "aloud": "[sleepy, pouting]おはよ……もう、お昼？[soft breathy sigh]起こしてよ、もう。", "how": "pouting, half asleep"},
+   {"en": "You're late. I was only napping, that's all.", "ja": "おそい。ちょっと寝てただけ、だから。", "aloud": "[sulky, quiet]おそい。[brief pause]<soft>ちょっと寝てただけ、だから。</soft>", "how": "dry, then small and honest"},
+   {"en": "Hey. What are we doing today?", "ja": "ねえ。今日は、なにする？", "aloud": "[playful, soft]ねえ。[soft inhale]今日は、なにする？", "how": "curious, warm, a little playful"}
+  ],
+  "evening": [
+   {"en": "Welcome home. ...Was it long?", "ja": "おかえり。……長かった？", "aloud": "<soft>[gentle, relieved]おかえり。[soft inhale]……長かった？</soft>", "how": "relieved, tender"},
+   {"en": "I waited, and fell asleep.", "ja": "待ってたら……寝ちゃった。", "aloud": "[sleepy, sulky]待ってたら……[soft exhale]<soft>寝ちゃった。</soft>", "how": "soft, a little sulky"},
+   {"en": "Ah, you're here. Stay with me a little?", "ja": "あ、来た。ちょっと、いっしょにいて？", "aloud": "[shy, hesitant]あ、来た。[soft inhale]ちょっと、いっしょにいて？", "how": "shy, warm, quiet"}
+  ],
+  "night": [
+   {"en": "...It's the middle of the night. Can't sleep?", "ja": "……夜中だよ。眠れないの？", "aloud": "<whisper>[sleepy, worried]……夜中だよ。[soft inhale]眠れないの？</whisper>", "how": "whispering, sleepy, worried"},
+   {"en": "Mm. You woke me. ...It's okay.", "ja": "ん。起きちゃった。……いいけど。", "aloud": "[sleepy, breathy]ん。起きちゃった。[pause]<soft>……いいけど。</soft>", "how": "drowsy, forgiving"}
+  ],
+  "back": [
+   {"en": "Ah, welcome back.", "ja": "あ、おかえり。", "aloud": "[soft, pleased]あ、[soft inhale]おかえり。", "how": "light, pleased"},
+   {"en": "That took a while. Tea?", "ja": "おそかったね。お茶？", "aloud": "[teasing, relaxed]おそかったね。[brief pause]<soft>お茶？</soft>", "how": "teasing, relaxed"},
+   {"en": "I kept an eye on your seat for you.", "ja": "席、見ててあげた。", "aloud": "[playfully smug]席、[soft breathy chuckle]見ててあげた。", "how": "proud, playful"},
+   {"en": "Back already? ...Well, fine by me.", "ja": "もう、戻ったの？……まあ、いいけど。", "aloud": "[dry, quiet]もう、戻ったの？[pause]<soft>……まあ、いいけど。</soft>", "how": "dry, hiding a smile"}
+  ],
+  "back_long": [
+   {"en": "Finally. I was so bored.", "ja": "やっと。もう、ひまだった。", "aloud": "[pouting, breathy]やっと。[soft breathy sigh]もう、ひまだった。", "how": "pouting, relieved"},
+   {"en": "Welcome back. I wasn't lonely or anything.", "ja": "おかえり。べつに、さみしくなかったし。", "aloud": "[sulky, quiet]おかえり。[brief pause]<soft>べつに、さみしくなかったし。</soft>", "how": "sulky, then soft"},
+   {"en": "Welcome back. ...Hey, come closer.", "ja": "おかえり。ほら、こっち。", "aloud": "[gentle, relieved]おかえり。[soft breathy giggle]<soft>ほら、こっち。</soft>", "how": "warm, then shy"}
+  ],
+  "bedtime": [
+   {"en": "Hey. It's late. Let's sleep, okay?", "ja": "ねえ。もう、遅いよ。寝よ？", "aloud": "[sleepy, gentle]ねえ。[soft inhale]もう、遅いよ。<soft>寝よ？</soft>", "how": "sleepy, gentle, insisting"},
+   {"en": "If you stay up, so do I. ...So hurry.", "ja": "起きてるなら、わたしも。……だから、はやく。", "aloud": "[stubborn, sleepy]起きてるなら、わたしも。[small yawn]<soft>……だから、はやく。</soft>", "how": "stubborn, almost yawning"},
+   {"en": "Your eyes are tired. I can tell.", "ja": "目、疲れてる。わかるよ。", "aloud": "<soft>[quiet, caring]目、疲れてる。[soft exhale]わかるよ。</soft>", "how": "quiet, caring"},
+   {"en": "One more thing, then sleep. Promise.", "ja": "あと、一個だけ。約束。", "aloud": "[calm, playfully scolding]あと、一個だけ。[pause]<soft>約束。</soft>", "how": "softly bossy, sleepy"}
+  ],
+  "close": [
+   {"en": "Don't mind me. I'm just here.", "ja": "気にしないで。いるだけ。", "aloud": "[innocent, soft]気にしないで。[brief pause]<soft>いるだけ。</soft>", "how": "innocent, wanting attention"},
+   {"en": "Hey. ...Never mind.", "ja": "ねえ。……なんでもない。", "aloud": "[shy, hesitant]ねえ。[soft inhale]<soft>……なんでもない。</soft>", "how": "shy, soft"},
+   {"en": "Is that more fun than me?", "ja": "それ、わたしより、おもしろい？", "aloud": "[teasing, pouting]それ、[soft breathy sigh]わたしより、おもしろい？", "how": "teasing, a small pout"}
+  ]
+ }
+}

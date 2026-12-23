@@ -54,7 +54,7 @@ function lookYawPitch(x, y) {
 export function lookTarget(now) {
   const L = G.LIFE, live = Math.min(1, L.liveliness);
   const off = { yaw: 0, pitch: 0, w: 0 };
-  if (!live || G.brain.asleep || !G.headAt || G.body.state === 'climb' || G.body.state === 'hang' || G.body.state === 'pull') return off;
+  if (!live || G.brain.asleep || G.corner?.aside || !G.headAt || G.body.state === 'climb' || G.body.state === 'hang' || G.body.state === 'pull') return off;
   const hl = G.hands.lookAt(now);                // your hand in hers: at it, at you, or (hmph) away
   const eager = { eyes: true, gain: G.follow.head, quick: G.follow.quick };       // (your cursor: her eyes at once, her head right after)
   if (hl) return hl.at ? { ...lookYawPitch(hl.at.x, hl.at.y), w: hl.w * live, ...eager } : { yaw: hl.yaw - (G.hands.away ? 0 : G.anim.yaw), pitch: hl.pitch, w: hl.w * live };

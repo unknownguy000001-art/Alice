@@ -19,6 +19,7 @@ from .store import clock
 TICK = 15                        # seconds
 APART = 0.6                      # of the time that is there for each: so long at least between two (coming back: BACK_APART)
 BACK_APART, BACK_S = 300, 300    # ... and you were gone this long
+SLEPT = 5 * 3600                 # (as in parts/corner.py)
 TALKED = 180                     # so long after the last words between you two
 LATE_FOR = 50 * 60               # "it is late" may wait this long for a good moment
 IGNORED, STEP, SULKS = 20 * 60, 4 * 60, 7 * 60       # seconds without a word or a touch until she wants something; from one step to the next; how long she sulks
@@ -56,7 +57,7 @@ class First:
         most, own = self.most(), kind in ('want', 'surprise')
         apart = 0 if own or kind == 'remark' else BACK_APART if kind == 'back' else APART * 3600 / max(1, most)
         return ('switched off' if most <= 0 or not own and m.option('provider') not in providers.NAMES else 'not ready' if not m.spec or not h.page_ready
-                else 'hidden' if not h.shown or h.paused else 'fullscreen' if h.big or h.fullscreen else 'quiet hours' if h.senses.is_quiet() else 'focus session' if h.focusing
+                else 'hidden' if not h.shown or h.paused else 'she is saying good morning' if (p := getattr(h, 'parts', None)) and (c := p.get('corner')) and c.greeting else 'fullscreen' if h.big or h.fullscreen else 'quiet hours' if h.senses.is_quiet() else 'focus session' if h.focusing
                 else 'private app' if m.in_private() else 'you are away' if (sense.get('away') or {}).get('on') else 'settings open' if h.panel_open
                 else 'you two are talking' if m.busy or now - m.talked < (TALKED if kind not in ('back', 'remark') else 20)
                 else 'enough for this hour' if kind not in ('remark', 'surprise') and len(self.times) >= most + (2 if kind == 'want' else 0)       # (a bit more if you ignore her)
@@ -92,7 +93,7 @@ class First:
             if self.want or self.sulks:          # (you left or came back: nothing is held against you)
                 self.host.send('days', what='made_up', line=None)
             self.want, self.sulks, self.near, self.here = None, 0, now, now
-        if e.get('what') == 'away' and e.get('value') is False and e.get('gone_s', 0) >= BACK_S:
+        if e.get('what') == 'away' and e.get('value') is False and BACK_S <= e.get('gone_s', 0) < SLEPT:          # (longer: a new day, her body wakes up and greets you with a line of ours, js/wants.js)
             m = round(e['gone_s'] / 60)
             self.due = 'back', now + 1.5, now + 90, f"they have just come back after {f'{m} minutes' if m < 90 else f'{round(m / 60)} hours'}. Greet them"
             GLib.timeout_add(1800, lambda: (self.tick(), False)[1])       # (she waves first: life.js)

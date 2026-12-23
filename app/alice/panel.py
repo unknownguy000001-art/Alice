@@ -140,7 +140,7 @@ TABS = [
                         {'min': 0, 'max': 1, 'step': 0.1, 'ends': ['calm', 'lively'], 'names': {0: 'off'}}),
                        ('mind.talk_first', 'Starts talking', 'When you come back, when she has a thought or wants something, and about what is on your screen. So often an hour at most. Never in fullscreen, quiet hours, private apps or a focus session.',
                         {'min': 0, 'max': 12, 'step': 1, 'unit': '× / hour', 'names': {0: 'never'}})]),
-        ('What she may do', [PRANKS, CORNER, ('behavior.jump', 'Jump between windows', '', {}),
+        ('What she may do', [PRANKS, CORNER, ('corner.side', 'Where her corner is', '', {'choices': [('right', 'Right'), ('left', 'Left')]}), ('behavior.jump', 'Jump between windows', '', {}),
                              ('behavior.climb', 'Climb windows', '', {}),
                              ('behavior.hang', 'Hang from edges', '', {}),
                              ('behavior.fly', 'Fly', '', {}),

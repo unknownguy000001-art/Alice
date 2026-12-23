@@ -16,6 +16,8 @@ WHAT = {
     'lean': "lean on a window's or the screen's side", 'peek': 'hide behind a side and peek out', 'sleep': 'sit down and sleep', 'wake': 'wake up',
     'holdhand': 'come to the cursor and hold out a hand', 'jump': 'jump to another window in reach', 'climb': 'climb a window and get onto it',
     'climbdown': 'get down a wall', 'hang': 'hang from an edge', 'fly': 'fly around, or to a place', 'visit': 'sit on the window the user is using',
+    'bed': 'go to your bed and sleep', 'desk': 'sit at your desk and write your diary', 'sulk': 'sulk on your bed, back turned', 'shelf': 'take a thing from your shelf',
+    'close': 'come over to the cursor and stay', 'nudge': 'tap at their window', 'high': 'sit on the highest window', 'wakeup': 'wake up in your bed', 'goodmorning': 'the first minute of the day',
     'open_app': 'open an installed app, or `something` they like', 'media': 'play, pause, next, previous, louder, quieter', 'tidy': 'put their windows side by side',
     'minimize': 'put a window away', 'restore': 'put the windows back', 'bring': 'bring a window to the front', 'shove': 'push a window with your shoulder',
     'workspace': 'go to workspace 1 to 10', 'prank': 'play a prank: carry, push, hide (a window), close, cursor, wifi',
@@ -38,7 +40,7 @@ def usable(spec):
 
 def moves(spec):
     """her moves as text for the model, a line for her rules"""
-    return ', '.join(k + (f' ({WHAT[k]})' if k in WHAT else '') for k in spec['actions'] if k not in SKIP | {'rest', 'react', 'wake', 'climbdown'})
+    return ', '.join(k + (f' ({WHAT[k]})' if k in WHAT else '') for k in spec['actions'] if k not in SKIP | {'rest', 'react', 'wake', 'climbdown', 'wakeup', 'goodmorning'})
 
 
 # --- what the model wrote: "[move, face] words", perhaps a last line "[note: ...]" ---

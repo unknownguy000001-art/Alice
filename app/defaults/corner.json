@@ -1,0 +1,124 @@
+{
+ "_comment": [
+  "Her corner (js/parts/corner.js, parts/corner.py; docs/corner.md).",
+  "clips: the first file of each list that is there. turn: degrees about the vertical (in bed she herself is turned 57 more); place: 'floor' puts the lowest joint on the ground. straight: her knees, 0..1 (sitting in bed); over: her hips and legs are that state's.",
+  "start: what is on her shelf the first time. sulk: what she says with her back to you. wake: what she says after she has woken up."
+ ],
+ "clips": {
+  "corner_sit": [
+   {
+    "file": "assets/animations/mixamo/sitting_idle.fbx"
+   },
+   {
+    "file": "assets/animations/cc0/quaternius/ual1/sitting_idle_loop.vrma"
+   }
+  ],
+  "corner_down": [
+   {
+    "file": "assets/animations/mixamo/stand_to_sit.fbx",
+    "from": 0.3,
+    "to": 1.9
+   }
+  ],
+  "corner_up": [
+   {
+    "file": "assets/animations/mixamo/sit_to_stand.fbx",
+    "from": 0.5,
+    "to": 2.27
+   }
+  ],
+  "sleep_bed": [
+   {
+    "file": "assets/animations/mixamo/laying_sleeping.fbx",
+    "turn": -32.7,
+    "place": "floor",
+    "speed": 0.7
+   },
+   {
+    "file": "assets/animations/mate-engine/PET_SLEEPING/PET_SLEEPING.vrma",
+    "place": "floor",
+    "speed": 0.6,
+    "turn": 57.3
+   }
+  ],
+  "sleep_sulk": [
+   {
+    "file": "assets/animations/cc0/ai77/sitting/sitting_on_the_ground_with_hips_touching_the_floor_look_awa.vrma",
+    "place": "floor",
+    "speed": 0.6
+   }
+  ],
+  "sleep_up": [
+   {
+    "file": "assets/animations/mixamo/sitting_idle.fbx",
+    "straight": 0.86,
+    "place": "floor",
+    "speed": 0.8
+   },
+   {
+    "file": "assets/animations/cc0/quaternius/ual1/sitting_idle_loop.vrma",
+    "straight": 0.86,
+    "place": "floor"
+   }
+  ],
+  "up_stretch": [
+   {
+    "file": "assets/animations/mixamo/yawn.fbx",
+    "from": 6.15,
+    "to": 8.33,
+    "over": "corner_sit",
+    "speed": 0.62
+   }
+  ]
+ },
+ "start": [
+  {
+   "item": "cat",
+   "why": "I was here first. This shelf is mine now."
+  },
+  {
+   "item": "crane",
+   "why": "I folded it while you were busy. Not that I was waiting."
+  }
+ ],
+ "sulk": [
+  {
+   "en": "I'm not sulking.",
+   "ja": "すねて、ないもん。",
+   "aloud": "[sulky, quiet]すねて、[brief pause]ないもん。",
+   "how": "sulking, quiet, a small pout"
+  },
+  {
+   "en": "Hmph. Don't look at me.",
+   "ja": "ふん。こっち、見ないで。",
+   "aloud": "[sulky, cold]ふん。[pause]<soft>こっち、見ないで。</soft>",
+   "how": "sulking, cold on the surface"
+  },
+  {
+   "en": "...You could say something, you know.",
+   "ja": "……なにか、言ってくれても、いいのに。",
+   "aloud": "[sulky, breathy]……なにか、[soft exhale]<soft>言ってくれても、いいのに。</soft>",
+   "how": "small voice, hurt but hoping"
+  }
+ ],
+ "wake": [
+  {
+   "en": "Mm... morning. How long have you been watching?",
+   "ja": "ん……おはよう。いつから、見てたの？",
+   "aloud": "[sleepy, breathy]ん……おはよう。[soft inhale]<soft>いつから、見てたの？</soft>",
+   "how": "sleepy, soft, a little teasing"
+  },
+  {
+   "en": "Five more minutes... no? Mean.",
+   "ja": "あと、五分……だめ？いじわる。",
+   "aloud": "[sleepy, pouting]あと、五分……[soft breathy sigh]だめ？<soft>いじわる。</soft>",
+   "how": "drowsy, needy, pouting softly"
+  },
+  {
+   "en": "Oh. You're here. ...Good.",
+   "ja": "あ、いた。……よかった。",
+   "aloud": "<soft>[sleepy, relieved]あ、いた。[soft exhale]……よかった。</soft>",
+   "how": "half asleep, warm, quiet"
+  }
+ ]
+}

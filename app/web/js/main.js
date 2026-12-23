@@ -326,7 +326,7 @@ function talkState() {
 startTouch(); startSignals(); startStats();
 G.chat = startChat({ act: G.act, settings: () => G.S, box: () => G.rect, world: G.world, held: () => G.press !== null || G.body.state === 'held', left: pointerLeft, talk: G.talk,
   stay: (ms) => { G.brain.next = performance.now() + ms; G.sched.wake(); } });      // she has time for you: for so long nothing of her own
-G.brain.api.life = startLife({ act: G.act, chat: G.chat, talk: G.talk, likes: G.feelings.likes, brain: () => G.brain, settings: () => G.S, focus: () => G.focusing || G.S.awareness.strength === 'focus', log: (k, d) => send('evt', { kind: k, ...d }) });      // her own plans
+G.brain.api.life = startLife({ reason: (what, o) => G.brain.api.wants?.reason(what, o), act: G.act, chat: G.chat, talk: G.talk, likes: G.feelings.likes, brain: () => G.brain, settings: () => G.S, focus: () => G.focusing || G.S.awareness.strength === 'focus', log: (k, d) => send('evt', { kind: k, ...d }) });      // her own plans
 await startParts();
 hud.hidden = !G.S.debug.hud;
 send('ready', { w: innerWidth, h: innerHeight, dpr: devicePixelRatio });
