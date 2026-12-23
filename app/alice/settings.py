@@ -62,7 +62,7 @@ def _default_lines():
     return out
 
 
-# Defaults that changed: (section, key, old default, new default). A user value still equal to the old
+# Defaults that changed: (section, key, old default, new default[, only while this still stands in its comment]). A user value still equal to the old
 # default (never touched) moves to the new one; a value you chose stays.
 CHANGED = [
     ('render', 'fps_idle', 10, 12),             # 2026-12-19: every rate divides 144 (the panel's refresh)
@@ -77,6 +77,8 @@ CHANGED = [
     ('awareness', 'private_titles', ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)'], ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)', '\\bbanque\\b', 'navigation privée']),     # 2026-12-20: French
     ('awareness', 'private_titles', ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)', '\\bbanque\\b', 'navigation privée'],
      ['\\bbank(ing)?\\b', 'paypal', 'private browsing', 'incognito', 'inkognito', 'privater? (modus|tab|fenster)', '\\bbanque\\b', 'navigation privée', '\\w+bank\\b|sparkasse|raiffeisen|revolut|\\bn26\\b|crédit (agricole|mutuel)|kontostand', '\\b(gmail|outlook|proton ?mail|hotmail|yahoo mail|gmx|tuta(nota)?|webmail|inbox|posteingang|boîte de réception)\\b', '\\b(whatsapp|telegram|messenger|discord|slack|google messages|direct messages?|direktnachrichten|messaging)\\b', '\\b(bitwarden|1password|proton pass|lastpass|dashlane)\\b']),     # 2026-12-23: mail, messages, more banks
+    ('mind', 'provider', 'off', 'auto', 'who answers: "off", "fake"'),        # 2026-12-23: once; "off" is a choice you may make again
+    ('mind', 'talk_first', 2, 8, 'up to 6'),    # ... together with her reactions to your screen
     ('awareness', 'private_apps', ['org\\.keepassxc\\.KeePassXC', 'keepassxc', '(com\\.)?bitwarden.*', '1password', 'proton-?pass', 'enpass', 'org\\.gnome\\.(seahorse|World\\.Secrets).*', 'org\\.kde\\.kwalletmanager.*', '.*pinentry.*', 'gcr-prompter', '.*polkit.*'],
      ['org\\.keepassxc\\.KeePassXC', 'keepassxc', '(com\\.)?bitwarden.*', '1password', 'proton-?pass', 'enpass', 'org\\.gnome\\.(seahorse|World\\.Secrets).*', 'org\\.kde\\.kwalletmanager.*', '.*pinentry.*', 'gcr-prompter', '.*polkit.*', '(.*\\.)?(thunderbird|betterbird|geary|evolution|mailspring|protonmail.*|proton-mail|tutanota.*|kmail2?)', '(.*\\.)?(signal|signal-desktop|telegram.*|whatsapp.*|zapzap|element.*|discord|vesktop|webcord|legcord|slack|fluffychat|fractal|teams-for-linux|session|threema.*|wechat|viber.*)']),
 ]
@@ -113,7 +115,7 @@ def _retire(lines, user):
 
 def _migrate(lines, user, defaults):
     changed = []
-    for sec, key, old, new in CHANGED:
+    for sec, key, old, new, *only in CHANGED:
         if (user.get(sec) or {}).get(key) != old:
             continue
         start = next((i for i, l in enumerate(lines) if (m := _SECTION.match(l)) and m.group(1) == sec), None)
@@ -123,6 +125,8 @@ def _migrate(lines, user, defaults):
         new_line = next((ls[0] for k, ls in defaults.get(sec, []) if k == key), f'{key} = {new!r}')
         for i in range(start + 1, end):
             if (m := _KEY.match(lines[i])) and m.group(1) == key:
+                if only and only[0] not in lines[i]:       # (moved on before, and this value is your choice)
+                    break
                 lines[i] = new_line
                 changed.append(f'{sec}.{key}: {old} -> {new}')
                 break

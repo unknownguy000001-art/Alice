@@ -88,6 +88,7 @@ class Log:
 CONTROL_PATH = '/dev/alice/Control'
 CONTROL_XML = '''<node><interface name="dev.alice.Control">
   <method name="Toggle"/>
+  <method name="Stop"/>
   <method name="Do"><arg type="s" name="what" direction="in"/></method>
   <method name="Status"><arg type="s" name="json" direction="out"/></method>
 </interface></node>'''
@@ -624,6 +625,7 @@ class Alice:
                'show': lambda: self.do(what or ''), 'aware': lambda: self.aware_show(what == 'on'),
                'timer': lambda: self.do('timer', minutes=what), 'alarm': lambda: self.do('alarm', at=what or ''), 'dismiss': lambda: self.do('dismiss'),
                'focus': lambda: self.do('cancel', what='focus') if self.timers.focus_item() else self.do('focus'),
+               'did': lambda: self.parts.get('control').show(what),
                'cancel': lambda: self.do('cancel', what=what or ''), 'timers': lambda: self.timers_changed(),
                'sound-actions': lambda: self.sound_view(), 'sound-set': lambda: self.sound_set(what), 'sound-test': lambda: self.sound_test(what),
                'sound-preview': lambda: self.sound_said(self.sound.preview(what if isinstance(what, str) else '')),
@@ -741,6 +743,8 @@ class Alice:
         if name == 'configreloaded':
             self.hotkey = None                   # a config reload drops runtime binds: add it again
             self.bind_hotkey()
+            if self.parts:
+                self.parts.tell('reloaded')
         if name in WORLD_EVENTS and not self.refresh_id:
             # at once (next main-loop turn): a burst of events (a workspace switch sends several) is one read
             self.refresh_id = GLib.idle_add(self._refresh_soon)
@@ -1170,6 +1174,8 @@ class Alice:
     def _control_call(self, _conn, _sender, _path, _iface, method, params, inv):
         if method == 'Toggle':
             self.hotkey_pressed()
+        elif method == 'Stop':                       # the stop key (parts/control.py): never through her page
+            self.do('stop')
         elif method == 'Do':
             self.do(params.unpack()[0])
         inv.return_value(GLib.Variant('(s)', (json.dumps(self.status(), default=Log.plain),)) if method == 'Status' else None)
@@ -1204,7 +1210,7 @@ class Alice:
             for w in words:
                 k, eq, v = w.partition('=')
                 options[k if eq else {'go_to': 'surface', 'set_mood': 'name', 'say': 'text', 'look': 'at', 'timer': 'minutes', 'alarm': 'at',
-                                      'cancel': 'what', 'preview_sound': 'path'}.get(what, 'clip')] = v if eq else w
+                                      'cancel': 'what', 'preview_sound': 'path', 'open_app': 'app', 'media': 'press', 'prank': 'which', 'minimize': 'to', 'bring': 'to', 'shove': 'to', 'workspace': 'number'}.get(what, 'clip')] = v if eq else w
         said = {k: senses.Private(v) if k in ('text', 'ja', 'project') else v for k, v in options.items()}        # (what she is to say may hold a title)
         self.log('evt', kind='do', what=what, **({'options': said} if said else {}))
         if what == 'settings':                   # 'settings', 'settings tab=models', 'settings close'
@@ -1786,7 +1792,14 @@ class Alice:
 def main():
     app = Gtk.Application(application_id='dev.alice.companion', flags=Gio.ApplicationFlags.NON_UNIQUE)
     app.connect('activate', lambda a: setattr(a, 'alice', Alice(a)))
+
+    def end():                                   # (stopped, or the laptop shuts down: what happened today is kept first)
+        try:
+            app.alice.quit()
+        finally:
+            app.quit()
+        return False
     for sig in (signal.SIGINT, signal.SIGTERM):
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: (app.quit(), False)[1])
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, end)
     app.run([])
     sys.exit(0)

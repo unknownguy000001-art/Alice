@@ -2,7 +2,7 @@
 
 Her page says a line (send('voice', {what: 'say', id, ja, how})); here it becomes sound and goes out through her own stream (sound.py: "Alice"
 in the mixer), and the page hears when each piece starts, with her lips for it: send('voice', what='start', id, n, last, seconds, lips), or
-'silent' when there will be no sound (the subtitle then comes at once). A ready-made line (every {en, ja, how} in app/defaults/*.json) is
+'silent' when there will be no sound (the subtitle then comes at once). A ready-made line (every {en, ja, aloud, how} in app/defaults/*.json) is
 played from a file made ahead of time; any other is made now by tools/voice/voice.py, a process of its own on the NVIDIA card. That one runs
 only while it is useful: it ends after QUIET_S without work, unless on mains with her mind on (then she may need it any moment)."""
 import glob, hashlib, json, os, sys, time
@@ -19,17 +19,18 @@ GAP_S = 0.15                 # between two lines, and between the sentences of o
 STREAM_S = 0.05              # from "play" to what you hear (her stream is open); STREAM_NEW_S: it has to be opened first
 STREAM_NEW_S = 0.2
 NEEDS_MB = 3000              # memory that must be free before the voice process starts
-VERSION = 1                  # another number: every ready-made line is made again
+VERSION = 2                  # another number: every ready-made line is made again
 
 
 def ready_made():
-    """every line of ours that she can say: {(ja, how)} from app/defaults/*.json"""
+    """Every line of ours that she can say, from app/defaults/*.json: {ja: (aloud, how)}. `aloud` is `ja` again with tags inside it, how each phrase
+    sounds; only this file and tools/voice/ ever see it, so no tag can reach a subtitle, her lips, her memory or her diary."""
     out = {}
 
     def walk(x):
         if isinstance(x, dict):
             if isinstance(x.get('ja'), str) and 'en' in x:
-                out[(x['ja'], x.get('how') or '')] = None
+                out[x['ja']] = (x.get('aloud') or x['ja'], x.get('how') or '')
             else:
                 for v in x.values():
                     walk(v)
@@ -42,12 +43,18 @@ def ready_made():
                 walk(json.load(f))
         except (OSError, ValueError):
             pass
-    return list(out)
+    return out
+
+
+def files(name):
+    """{ja: (aloud, how, the file of its sound)} for this voice (tools/voice/voices.py makes the same files, choosing from several takes)"""
+    folder = os.path.join(cfg.DATA_DIR, 'voice', name)
+    return {ja: (aloud, how, os.path.join(folder, hashlib.sha256(json.dumps([VERSION, aloud, how]).encode()).hexdigest()[:20] + '.wav')) for ja, (aloud, how) in ready_made().items()}
 
 
 def voices():
     """[(name, title)] of the voices designed here (tools/voice/voices.py), for the panel"""
-    names = [os.path.basename(p)[:-4] for p in sorted(glob.glob(os.path.join(HOME, 'voices', '*.wav')))]
+    names = [os.path.basename(p)[:-4] for p in sorted(glob.glob(os.path.join(HOME, 'voices', '*.wav'))) if '-' not in os.path.basename(p)]      # (NAME-more.wav: more moods of a voice)
     return [(n, n.capitalize()) for n in names] or [('ruby', 'Ruby (not installed)')]
 
 
@@ -65,7 +72,8 @@ class Part:
         self.proc = None; self.up = False; self.vram = self.loaded = 0
         self.queue, self.writing = [], False
         self.used = time.monotonic(); self.starts = []
-        self.lines = {}                           # (ja, how) -> its file, for the voice she has now
+        self.lines = {}                           # ja -> (aloud, how, its file), for the voice she has now
+        self.live = {}                            # ja -> the same with tags inside: the last few lines of her mind (aloud())
         self.making = None                        # the ready-made line in the works
         self.line = None                          # the line she says now or next: {id, at, own...}
         self.ends = self.free_at = 0.0            # when the sound that plays now ends; and with the pieces that wait for it
@@ -106,16 +114,24 @@ class Part:
         self.used = time.monotonic()
         self.line = {'id': id_, 'at': self.used}
         self.drop()                               # (what still waits for the last sound to end gives way to this one)
-        path = self.lines.get((ja, how))
-        if path and os.path.exists(path):
+        ready = self.lines.get(ja)
+        path = ready and ready[2]
+        if ready and os.path.exists(path):
             try:
                 with open(path + '.json') as f:
                     self.part(id_, 0, True, path, **json.load(f), own=False); return
             except (OSError, ValueError, TypeError):
                 pass
         os.makedirs(self.tmp, mode=0o700, exist_ok=True)      # (her own words: in memory only, gone after they are heard)
-        if not self.send({'say': id_, 'ja': ja, 'how': how, 'voice': self.name, 'dir': self.tmp}):
+        words, how = ready[:2] if ready else (self.live.get(ja) or ja, how)
+        if not self.send({'say': id_, 'ja': words, 'how': how, 'voice': self.name, 'dir': self.tmp}):
             self.host.send('voice', what='silent', id=id_, why='no voice')
+
+    def aloud(self, ja, tagged):
+        """her mind wrote this line with tags inside it: what to say when her page asks for `ja`"""
+        self.live.pop(ja, None); self.live[ja] = tagged
+        while len(self.live) > 12:
+            self.live.pop(next(iter(self.live)))
 
     def part(self, id_, n, last, path, seconds, lips, own=True):
         """one piece of sound is there: play it now, or when the one before it has ended"""
@@ -228,7 +244,7 @@ class Part:
                 self.host.send('voice', what='silent', id=m['say'], why='no voice')
         if 'made' in m:
             if 'error' in m:
-                self.lines = {k: p for k, p in self.lines.items() if p != m['made']}
+                self.lines = {k: v for k, v in self.lines.items() if v[2] != m['made']}
             self.making = None; self.next_line()
 
     def send(self, m):
@@ -256,22 +272,23 @@ class Part:
         name = os.path.basename(str(self.host.settings['voice']['name']))
         if name != getattr(self, 'name', None):
             self.name = name
-            self.folder = os.path.join(cfg.DATA_DIR, 'voice', name)
-            self.lines = {(ja, how): os.path.join(self.folder, hashlib.sha256(json.dumps([VERSION, ja, how]).encode()).hexdigest()[:20] + '.wav') for ja, how in ready_made()}
+            self.lines = files(name)
         if self.proc and not self.on():
             self.hush(); self.quit()
 
     def missing(self):
-        return [(k, p) for k, p in self.lines.items() if not os.path.exists(p)]
+        if os.environ.get('ALICE_UNIT', 'alice') != 'alice':
+            return []                              # (a test copy makes none ahead of time)
+        return [v for v in self.lines.values() if not os.path.exists(v[2])]
 
     def next_line(self):
         if self.making or not self.up or not self.host.on_ac or time.monotonic() - self.used < 3 and self.line:
             return
         todo = self.missing()
         if todo:
-            (ja, how), self.making = todo[0]
-            os.makedirs(self.folder, exist_ok=True)
-            self.send({'make': self.making, 'ja': ja, 'how': how, 'voice': self.name})
+            aloud, how, self.making = todo[0]
+            os.makedirs(os.path.dirname(self.making), exist_ok=True)
+            self.send({'make': self.making, 'ja': aloud, 'how': how, 'voice': self.name})
 
     def tick(self):
         """every 5 s: start the process when it is useful, let it go when it isn't"""

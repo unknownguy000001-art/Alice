@@ -249,12 +249,13 @@ message_language = "en"   # her subtitles: "en" or "ja" (she speaks Japanese)
 # Talking to her (Tray > Talk to her). Her character: app/defaults/personality.md, your own version of it goes to
 # ~/.config/alice/personality.md. Cloudflare's free amount is
 # never passed: she stops at 9,500 of its 10,000 neurons a day.
-provider = "off"      # who answers: "off", "fake" (a pretend mind on this computer, for trying it out) or "cloudflare"
-                      # (Workers AI, free plan: needs your keys; what is sent: docs/decisions.md)
+provider = "auto"     # who answers: "auto" = "cloudflare" as soon as your two keys are in ~/.config/alice/secrets.env, else "off";
+                      # "cloudflare" (Workers AI, free plan; what is sent: docs/decisions.md); "fake" (a pretend mind, for trying it out); "off"
 personality = ""      # which one: "" = your personality.md; "name" = ~/.config/alice/personality-name.md. Each has its own memory
                       # (~/.local/share/alice/). Easier: tools/mindalice personality name
-talk_first = 2        # how often an hour she may start talking, at most (0: never, up to 6): when you come back, when it is late, or a
-                      # thought. Not in fullscreen, quiet hours, private apps or a focus session. Each time is one request
+talk_first = 8        # how often an hour she may begin, together with her reactions to your screen (0: never, up to 12): when you come back,
+                      # when it is late, a thought, a wish when you ignore her for long; also the day's surprise. Not in fullscreen, quiet hours,
+                      # private apps or a focus session
 own_life = 0.5        # her own life: every few minutes her mind plans what she does next. 0 = off (she still moves by herself, without
                       # plans), 0.1 = calm (a plan every ~9 min), 1 = lively (every ~3 min). None while you are away
 
@@ -284,3 +285,4 @@ show = "auto"                 # auto (an empty workspace, or while she uses it) 
 
 [control]                     # parts/control: what she may do on the computer
 pranks = true                 # at most two a day, everything is put back
+stop_key = "SUPER + ESCAPE"   # stops everything at once: voice, music she started, pranks, walking; quiet for 5 minutes. Taken by something else: the next free one (the panel shows which). "" = none

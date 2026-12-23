@@ -81,7 +81,7 @@ Helpers, each its own process: the sound player (`python3 -m alice.sound NAME` f
 ## What the parts agree on (change it here first)
 
 - **A line she says** is `{ en, ja, how }`: the English subtitle, the Japanese she speaks, and how (English, for the voice: "teasing, smug",
-  "[soft giggle]"). `G.talk.say(line, now, { firm, own })` is the one way on the page (a plain string is a subtitle without a voice);
+  close). An optional `aloud` is `ja` with tags for her voice; only `parts/voice.py` reads it, it is never shown or kept (`docs/mind.md`). `G.talk.say(line, now, { firm, own })` is the one way on the page (a plain string is a subtitle without a voice);
   `act.do('say', { text, ja, how })` goes there. The host's side is `host.parts.get('voice')`. The subtitle appears when the sound starts,
   or after 2.5 s without one. `own: true`: not from a file of ours, so never in a log. Ready-made lines are files in `app/defaults/`; the
   voice makes them ahead of time, so they play at once.

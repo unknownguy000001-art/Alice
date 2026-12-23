@@ -35,6 +35,7 @@ export function loopFor(walking) {
       // the flying clip for the whole flight; floating while she hovers and on the last stretch down onto a
       // platform (the float settles into the landing clip). One switch each way, no flipping in between.
       const f = G.body.fly;
+      if (f?.upright) { G.flyFast = false; return 'idle'; }              // (parts/control.js: straight up and down, standing in the air)
       const landing = f?.moving && f.platform && f.L - f.s < G.H * 0.9;
       G.flyFast = G.anim.has('fly') && !!f?.moving && !landing;
       return G.flyFast ? 'fly' : 'float';
@@ -71,7 +72,7 @@ export function yawFor(state, walking) {
     }
     case 'air': return (G.body.jumping ? 0.6 : 0.35) * f;
     case 'held': return G.body.snap ? 0 : 0.25 * f;
-    case 'fly': return (G.flyFast ? 1.25 : 0.45) * f;
+    case 'fly': return G.body.fly?.upright ? 0 : (G.flyFast ? 1.25 : 0.45) * f;
     case 'hang': return G.body.hangSide ? 1.4 * f : Math.PI * (f < 0 ? -1 : 1);   // braced at a corner: side-on; else facing the window
   }
   if (G.anim.shotName === 'pull_up') return Math.PI * (f < 0 ? -1 : 1);
@@ -163,7 +164,7 @@ export function hangSwing(now, dt) {
 // Flying: lean into the flight: forward with speed, more when diving, less (or back) when climbing.
 // leanRoll eases toward it, so turns stay smooth.
 export function flightLean() {
-  if (G.body.state !== 'fly' || !G.body.fly?.moving) return 0;
+  if (G.body.state !== 'fly' || !G.body.fly?.moving || G.body.fly.upright) return 0;
   const sp = G.S.behavior.fly_speed || 160;
   const th = clampN((Math.abs(G.body.vx) * 0.22 + G.body.vy * 0.3) / sp, -0.3, 0.45);
   return -G.body.facing * th;
