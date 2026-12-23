@@ -196,10 +196,11 @@ export function startWants() {
   function go(what, options, why, by = 'her') { br.request(what, options, by, why); G.sched.wake(); }
 
   // --- you come back ---
-  function back(s) {
+  const free = () => !(G.hands.active || br.focus || G.press || G.hidden);
+  api.greets = (e) => !e.value && e.gone_s >= 600 && free();          // (else react.js does: a wave and a line)
+  function back(s, own = !minds()) {                  // own: the words are ready-made ones, not her mind's
     touched = now_(); away = null;
-    const m = s / 60, quiet = G.hands.active || br.focus || G.press; if (quiet || G.hidden) return;
-    const own = !minds();
+    const m = s / 60; if (!free()) return;
     if (m >= 300) { go('goodmorning', { n: how++ }, `you were gone for ${Math.round(m / 60)} hours`); return; }
     if (m < 10 && !br.asleep) { G.act.do('look', { at: 'you', seconds: 4 }, 'her'); G.act.set_mood('happy', { level: 0.5, seconds: 5 }, 'her'); return; }      // (a glance is enough)
     if (m < 10) return;
@@ -247,7 +248,7 @@ export function startWants() {
     if (m.what === 'login') login(m);
     if (m.back) back(m.back);
   });
-  on('sense', (m) => { const e = m.event; if (e.what === 'away') { if (e.value) away = Date.now(); else back(e.gone_s || 0); } });
+  on('sense', (m) => { const e = m.event; if (e.what === 'away') { if (e.value) away = Date.now(); else back(e.gone_s || 0, !e.mind); } });
   // small things while she just stands or sits there: a sigh when it has been quiet for long, her sleeve pulled straight. Never the same twice in a row
   const _p = new THREE.Vector3(), _l = new THREE.Vector3(), _r = new THREE.Vector3(); let small = now_() + 40000, lastSmall = '';
   function little() {

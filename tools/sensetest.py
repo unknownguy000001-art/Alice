@@ -459,10 +459,11 @@ class Test(hosttest.Host):
         e = wait_for(lambda: next((e for e in events(typ='error') if 'KeyError' in e.get('msg', '')), None), 4)
         self.check('an error with its title in it: logged without it', bool(e) and '(private)' in e['msg'], e and e['msg'])
 
-        n = len(events('react'))
+        t = now_t()
         self.do('test:reactfree'); self.do('test:back')
-        e = wait_for(lambda: next((e for e in events('react')[n:] if e['to'] == 'welcome_back'), None), 5)
-        self.check('you are back after 10 minutes: she waves', bool(e) and e.get('clip') is True and e.get('line') == 'welcome_back', e)
+        s = self.stat(lambda s: s.get('task') == 'welcome' and s.get('shot') == 'greet', 10, t)
+        said = [e.get('line') or 'her own' for e in events('say', since=t) if e.get('by') in ('her', 'sense')]
+        self.check('you are back after 10 minutes: she waves, one greeting', bool(s) and len(said) <= 1, said)
         t = now_t()
         with open(os.path.join(OUT, 'reactions.toml'), 'w') as f:
             f.write('[welcome_back]\noff = true\n[oops]\non = "rain"\n')

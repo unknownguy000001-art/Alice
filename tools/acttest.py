@@ -82,13 +82,12 @@ class ActTest(climbtest.Climb):
             self.check('go_to floor', bool(e))
             e = self.order('go_to right', lambda e: e.get('kind') == 'brain' and e.get('done') == 'go_to', 40)
             self.check('go_to right: at the right side', bool(e) and (self.state().get('hips') or [0])[0] > 1100, str(self.state().get('hips')))
-            # her own choices: wandering on, and impatient
+            # her own choices: wandering on; she takes her time between two things (js/wants.js, pause) and has a reason for each
             txt = open(lifetest.SETTINGS).read().replace('wander = false', 'wander = true')
-            txt = re.sub(r'(?m)^idle_min = \S+', 'idle_min = 1', re.sub(r'(?m)^idle_max = \S+', 'idle_max = 2', txt))
             t0 = now_t()
             open(lifetest.SETTINGS, 'w').write(txt)
-            own = wait_for(lambda: [e for e in events('brain', since=t0) if e.get('start') and e.get('by') == 'her'], 30)
-            self.check('her own choice comes the same way', bool(own), str(own and own[0].get('start')))
+            own = wait_for(lambda: [e for e in events('brain', since=t0) if e.get('start') and e.get('by') == 'her'], 75)
+            self.check('her own choice comes the same way, with its reason', bool(own) and bool(own[0].get('why')), str(own and (own[0].get('start'), own[0].get('why'))))
             errs = events(typ='error') + [e for e in events('brain') if e.get('error')]
             self.check('no errors', not errs, '; '.join(str(e.get('msg') or e.get('error'))[:200] for e in errs[:3]))
         finally:

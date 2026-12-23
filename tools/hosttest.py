@@ -26,7 +26,7 @@ from gi.repository import Gio, GLib  # noqa: E402
 
 OUT = os.path.join(ROOT, 'spike', 'results', 'hosttest')
 lifetest.OUT, lifetest.LOG, lifetest.SETTINGS = OUT, os.path.join(OUT, 'alice.jsonl'), os.path.join(OUT, 'settings.toml')
-WIN = (420, 400, 420, 220)
+WIN = (420, 280, 420, 220)                                 # (high enough to hang from: an edge she reaches from the floor is none)
 SPECIAL = 'alicetest'
 LATE = 0.25                      # s: more than this and dragging her, the tray or a window under her feels stuck
 

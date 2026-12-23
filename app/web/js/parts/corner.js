@@ -39,6 +39,14 @@ export function start(G) {
     own.x2 = G.world.w; rects();
   };
 
+  // In the gap between desk and bed she is behind the desk, but not behind the bed: at the desk only what stands left of the gap hides her.
+  let atDesk = 0;
+  function deskFirst(g) {
+    const p = g.attributes.position, gap = (F.DESK.x + F.DESK.w / 2 + F.BED.x1) / 2, L = [], R = [];
+    for (let i = 0; i < p.count; i += 3) ((p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3 < gap ? L : R).push(i, i + 1, i + 2);
+    g.setIndex([...L, ...R]); return L.length;
+  }
+
   // --- the pictures: made when they are first needed, again for another size ---
   // One picture a frame: all of them at once would hold her still for a second. `at once`: when nobody has seen her yet (wakeup from=bed).
   let steps = null, t0 = 0;
@@ -61,7 +69,7 @@ export function start(G) {
     for (const how of ['lie', 'sit', null]) { const t = F.blanket(how); three.push(yield* drawing(renderer, t, cb, st.ppm, dpr, opts())); t.free(); yield; }
     const p = new F.Pillow(), pil = picture(renderer, p, [-0.3, -0.28, 0.3, 0.32], st.ppm, dpr, opts()); p.free(); yield;
     while (!st.atOnce && [all, pil, ...three].some((e) => !e.naturalWidth)) yield;           // (their pictures are being unpacked)
-    if (solid) { room3.remove(solid); solid.geometry.dispose(); solid.material.dispose(); } solid = hides; room3.add(solid); room3.scale.setScalar(st.k);
+    if (solid) { room3.remove(solid); solid.geometry.dispose(); solid.material.dispose(); } solid = hides; atDesk = deskFirst(solid.geometry); room3.add(solid); room3.scale.setScalar(st.k);
     root.replaceChildren(); base = all; [cover, sat, made] = three; soft = pil; root.append(base);
     const local = (x, y) => [(x - F.BOX[0]) * st.ppm, (F.BOX[3] - y) * st.ppm];
     const put = (e, x, y) => { const [a, b] = local(x, y); e.style.left = a + 'px'; e.style.top = b + 'px'; };
@@ -143,6 +151,7 @@ export function start(G) {
   function moves(dt) {
     for (const [k, m] of Object.entries(st.moves)) { m.t += dt; if (m.t <= 0) continue; st[k] = m.from + (m.to - m.from) * EASE(Math.min(1, m.t / m.T)); if (m.t >= m.T) delete st.moves[k]; }
     if (G.body.platform === own.id) { own.y = G.world.h - st.up * st.ppm; G.body.y = own.y; }
+    solid?.geometry.setDrawRange(0, corner.using === 'desk' ? atDesk : Infinity);
     room3.visible = !!corner.using; room3.position.set(st.X / G.PPM, 0, st.deep * st.k);
   }
   // The blanket: lying under it (cover), sitting up under it (sat; st.sit 0..1: from the one to the other), pulled back to her feet (st.cover 0..1).
@@ -210,6 +219,7 @@ export function start(G) {
   function* sitUp(b, quick = false) {
     b.pose = 'sleep_up'; b.seat = 'corner'; layAt(0.6); corner.yaw = ALONG; go('up', BEDSIT[1], 1.5); go('deep', BEDSIT[0], 1.5); go('sit', 1, 1.3, 0.2); go('face', 1, 1.5, 0.3); shadow(F.PLACES.bed, F.TOP + 0.2, 0.75); yield quick ? 1300 : 2100;
   }
+  const BEHIND = 0.58;                                // how far in, at the desk; her feet are on the floor there at BEHIND * SLANT
   const SEAT = [0.30, 0.03];                          // sitting on the edge of the bed: how far in, how far up
 
   const corner = {
@@ -257,9 +267,9 @@ export function start(G) {
     // writes her diary: bent over it, her hand goes along the lines; now and then she looks up and thinks, or at you
     *desk(b) {
       if (!(yield* come(b, walkIn()))) return;
-      st.lamp = true; enter('desk'); go('deep', 0.58, 0.5); go('up', 0.27, 1.3, 0.1); yield 350;
+      st.lamp = true; enter('desk'); go('deep', BEHIND, 0.5); go('up', BEHIND * SLANT, 0.5); yield 500;
       yield* b.walkTo(px(F.DESK.x)); if (G.body.state !== 'ground') return;
-      yield 350; yield* sit(b, 0.58, 0.29); layAt(0.3, true);           // (deep: her skirt hangs down behind the desk, not out over its top)
+      yield 350; yield* sit(b, BEHIND, BEHIND * SLANT + 0.02); layAt(0.2, true);           // (no higher: her skirt would come up through the desk's top)
       if (!pen) { pen = F.pen(); pen.group.traverse((m) => { if (m.isMesh) m.material.uniforms.slant.value = 0; }); scene.add(pen.group); }
       const end = performance.now() + b.stay(45, 90); st.arms = { how: 'write', line: 0, at: 0, still: false }; pen.group.visible = true;
       while (performance.now() < end) {
@@ -304,9 +314,10 @@ export function start(G) {
       else if (sulked) { corner.yaw = null; yield 50; b.pose = 'corner_sit'; b.seat = 'corner'; layAt(EDGE, true); go('deep', SEAT[0], 1.4); go('up', SEAT[1], 1.4); shadow(F.PLACES.bed, F.TOP + 0.09, 0.62); yield 1700; }
       if (b.pose !== 'stand') {
         b.pose = 'stand'; b.seat = null; corner.lies = null; under.style.opacity = 0; go('flat', 1, 1.1, 0.9);
-        const d = an.has('corner_up') ? an.once('corner_up', { then: 'idle', fade: 0.3, fadeOut: 0.5 }) : 0; if (what !== 'desk') { go('deep', 0, 0.8, 0.5); go('up', 0, 0.8, 0.5); } else go('up', 0.27, 0.8, 0.4); if (d) yield shot('corner_up'); else yield 700;
+        if (what === 'desk') G.upper.lean({ x: -0.4 });                     // (her back straighter than in the clip, and up a little early: else her face goes into the book)
+        const d = an.has('corner_up') ? an.once('corner_up', { then: 'idle', fade: 0.3, fadeOut: 0.5 }) : 0; if (what !== 'desk') { go('deep', 0, 0.8, 0.5); go('up', 0, 0.8, 0.5); } else { go('up', BEHIND * SLANT + 0.15, 0.3); yield 550; go('up', BEHIND * SLANT, 0.7); } if (d) yield shot('corner_up'); else yield 700; G.upper.lean({});
       }
-      if (what === 'desk' && body.state === 'ground') { yield* b.walkTo(px(walkIn())); go('up', 0, 0.6); yield 650; }
+      if (what === 'desk' && body.state === 'ground') { yield* b.walkTo(px(walkIn())); go('deep', 0, 0.6); go('up', 0, 0.6); yield 650; }          // (out of the gap, toward you)
       yield { until: () => !st.moves.deep && !st.moves.up && !st.moves.flat, timeout: 1500 };
       corner.done(b);
     },

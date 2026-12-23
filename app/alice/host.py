@@ -491,7 +491,8 @@ class Alice:
     # --- what she notices (senses.py) ---
     def on_sense(self, e):
         """To her body, which decides whether she shows it (web/js/react.js). Without a title: she has no use for one there."""
-        self.send('sense', event={k: v for k, v in e.items() if k != 'title'}, quiet=self.senses.is_quiet())
+        mind = {'mind': True} if e.get('what') == 'away' and not e.get('value') and self.mind.first_words.greets(e) else {}       # (then the words are her mind's)
+        self.send('sense', event={**{k: v for k, v in e.items() if k != 'title'}, **mind}, quiet=self.senses.is_quiet())
         if self.page_ready:
             self.mind.life.noticed(e)
         if self.parts:
