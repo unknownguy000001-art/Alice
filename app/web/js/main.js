@@ -71,6 +71,7 @@ G.panel = new Panel({ send, settings: () => G.S, preview: () => applySettings(G.
 // what she notices (the host's senses), and what she shows of it (react.js)
 G.react = new React({ act: G.act, settings: () => G.S, log: (k, d) => send('evt', { kind: k, ...d }), asleep: () => G.brain.asleep,
   sound: (kind) => send('sound', { kind }), strength: () => G.focusing ? 'focus' : G.S.awareness.strength,
+  greets: (e) => !!G.brain.api.wants?.greets(e),
   busy: (urgent) => (G.paused || G.hidden ? 'hidden' : G.press !== null || G.body.state === 'held' ? 'held' : G.hands.active ? 'your hand' : G.panel.open ? 'the panel is open'
     : big.on ? 'big screen' : G.anim.shotName === 'intro' ? 'intro' : !G.av || (G.body.state !== 'ground' && G.body.state !== 'hang') ? 'on the move' : G.brain.asleep && !urgent ? 'asleep' : null),
   calm: () => G.body.state === 'ground' && G.brain.pose === 'stand' && (!G.brain.task || ['rest', 'stand', 'stroll', 'gesture', 'emote'].includes(G.brain.taskName)) });

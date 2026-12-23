@@ -24,7 +24,7 @@ when she sleeps, is in her corner or does what you asked for. Switching on while
 
 ## You come and go
 
-- Away: her diary, after 15 minutes her bed. Back after 1 to 10 minutes: a glance and a smile; from 10: a wave and a line; from an hour: she walks over to you first;
+- Away: her diary, after 15 minutes her bed. Back after 1 to 10 minutes: a glance and a smile; from 10: a wave and a line (one greeting: her mind's words if it may speak then, else one of ours); from an hour: she walks over to you first;
   from five: the morning. With `[mind] talk_first` on, the words are her mind's.
 - The first minute of a day: she starts and `day.json` in her data folder (only a time and a count) says you were last here five hours ago or more. Asleep in bed,
   wakes, tidies her hair, comes over, greets by the time of day; the count picks a different way each time.

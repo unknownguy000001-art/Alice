@@ -87,6 +87,10 @@ class First:
             return f'They ignored you for {minutes} minutes, so you were sulking. Now they talk to you at last: sulk one moment longer, then give in.'
         return f"You have been asking for {WANTS[self.want['kind']]} and they did not react until now." if self.want else ''
 
+    def greets(self, e):
+        """you are back: will she greet you with words of her own? (one greeting: then none of the ready-made ones)"""
+        return BACK_S <= e.get('gone_s', 0) < SLEPT and not self.why_not('back')
+
     def happened(self, e):
         now = time.monotonic()
         if e.get('what') == 'away':

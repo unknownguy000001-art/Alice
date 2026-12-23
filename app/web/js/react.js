@@ -45,6 +45,7 @@ export class React {
     if (!r) return no(hits[0], 'not again so soon');
     if (quiet && !r.urgent) return no(r, 'quiet hours');
     if (this.waiting?.r.urgent && !r.urgent) return no(r, 'an urgent one waits');
+    if (e.what === 'away' && this.c.greets?.(e)) e = { ...e, own: true };          // (you were gone for long: she comes over, waves and says it herself, wants.js)
     this.waiting = { e, r, until: now + r.keep * 1000 };
     const why = this.blocked(r, now);
     if (!why) return this.show(now);
@@ -168,11 +169,11 @@ export class React {
     if (r.mood) act.set_mood(r.mood, { level: r.mood_level ?? 0.8, seconds: r.mood_seconds ?? 4 }, 'sense');
     const at = r.look === 'window' ? e.at : r.look === 'notification' ? e.corner || 'top_right' : r.look;
     if (at) act.do('look', { at, seconds: r.look_seconds ?? 2.5 }, 'sense');
-    const clip = calm && r.clip;
+    const clip = calm && !e.own && r.clip;
     if (clip) act.do(clip[0], clip[1] ? { clip: clip[1] } : {}, 'sense');
     this.then = r.then && (calm || !r.clip) ? { clip: r.then, at: now + (r.then_after ?? 3) * 1000 } : null;
     if (r.sound) this.c.sound?.(r.sound);
-    const speaks = !!r.line && (r.urgent || (this.strength().lines && this.c.settings().interact.random_messages !== false));
+    const speaks = !!r.line && !e.own && !e.mind && (r.urgent || (this.strength().lines && this.c.settings().interact.random_messages !== false));
     if (speaks) act.do('say', { line: r.line }, 'sense');
     this.lately = [{ name: r.name, at: Date.now() }, ...this.lately].slice(0, 5);
     this.c.log('react', { to: r.name, clip: !!clip, line: speaks ? r.line : null, look: at ? r.look : null });
