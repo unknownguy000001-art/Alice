@@ -53,6 +53,9 @@ Rule: clips first, code second (`docs/conventions.md`). Clip files are never com
   and `guard`, last over every clip: hand out, elbow outward. Her forearms push skirt and sleeves aside (`springs.js`).
 - **Waving, her face stays free**: she waves with the hand you held (`handhold.js` `letGo`), and while an arm is up she doesn't turn toward
   the other side (`look.js` `besideFace`), or it would cross her face.
+  Any hand is led round the field from her brows to her chin (`shell.js` `face`, used by the arm guard in `upper.js`): a hand on her cheek
+  rests beside it. A clip that still covers her face is out (`animations.json`, `_comment`); its label may stay on a clean clip.
+- **Upright clips stand on their feet** (`motion.js` `UPRIGHT`): idles, waves, gestures, pokes, dances are placed with the lower foot on the ground.
 - **Contact shadows** (`shade.js`): soft spots under feet, legs, seat and back, on whatever she stands, sits or lies on; `DARK`, `FLAT`.
 - Menus: Tray → Do ▸ (Walk, Sit on an edge, Hang, Lean, Fly, Dance, Stand idle, React to a poke, Held, …) list the labelled
   clips; a picked clip stays (settings `[clips]`) until "automatic mix". Fly ▸ compares 8 fly clips.
