@@ -11,6 +11,7 @@
     "  mood: the moods this idle belongs to: six times as likely in one of them, rare otherwise.",
     "  Her face stays free: a clip that puts a hand over it is out. Its label may stay on a clean clip (weight 0: only when asked by name),",
     "  because reactions, days and screen moves call it: Calls out, Clap and jump, Small heart, Hands on her cheeks, Hands over her mouth.",
+    "  Floor sits: kneeling and between her heels; legs crossed high or knees up tear a short skirt open (weight 0: only when picked).",
     "  Standing idles are the calm base of her day: nothing that twirls, kicks, runs or waves belongs there (those are emotes, with a reason).",
     "One-shots (play once, then back to the loop): land, land_hard, poke, poke_annoyed, gesture, emote, greet,",
     "sit_gesture, sit_down, stand_up, floor_sit_down, floor_stand_up, crouch, pull_up.",
@@ -533,7 +534,8 @@
         "prefer": true,
         "optional": true,
         "place": "floor",
-        "label": "Floor 1 (Mate Engine)"
+        "label": "Floor 1 (Mate Engine)",
+        "weight": 0
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/PET_SIT_07.vrma",
@@ -547,31 +549,27 @@
         "prefer": true,
         "optional": true,
         "place": "floor",
-        "label": "Floor 5 (Mate Engine)"
+        "label": "Floor 5 (Mate Engine)",
+        "weight": 0
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/WINDOW_LAY_8.vrma",
         "prefer": true,
         "optional": true,
         "place": "floor",
-        "label": "Floor 3 (Mate Engine)"
+        "label": "Floor 3 (Mate Engine)",
+        "weight": 0
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/ME_02/WINDOW_LAY_9.vrma",
         "prefer": true,
         "optional": true,
         "place": "floor",
-        "label": "Floor 4 (Mate Engine)"
+        "label": "Floor 4 (Mate Engine)",
+        "weight": 0
       },
       {
         "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY_6.vrma",
-        "prefer": true,
-        "optional": true,
-        "place": "floor",
-        "weight": 0.3
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY_7.vrma",
         "prefer": true,
         "optional": true,
         "place": "floor",
@@ -582,21 +580,8 @@
         "prefer": true,
         "optional": true,
         "place": "floor",
-        "weight": 0.3
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_SITTING/sipposeC06.vrma",
-        "prefer": true,
-        "optional": true,
-        "place": "floor",
-        "weight": 0.3
-      },
-      {
-        "file": "assets/animations/mate-engine/PET_SITTING/BETA_PET_WINDOW_LAY_5.vrma",
-        "prefer": true,
-        "optional": true,
-        "place": "floor",
-        "weight": 0.3
+        "label": "Kneeling (Mate Engine)",
+        "weight": 2
       },
       {
         "file": "assets/animations/booth/daraten/duck_sit_idle.vrma",
