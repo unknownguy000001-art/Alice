@@ -14,7 +14,7 @@ from .. import settings as cfg
 
 FILE = os.path.join(cfg.DATA_DIR, 'moved.json')
 AWAY = 'special:alice'
-MOST_S = 10.0                    # so long a prank may keep a window from its place
+MOST_S = 9.6                     # so long a prank may keep a window from its place (js LONGEST is 9 s; with the check after it: under 10)
 HELD_S = 20.0                    # ... and so long she may hold it without moving it
 FRAME_MS = 14
 

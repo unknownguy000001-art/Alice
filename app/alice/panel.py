@@ -81,7 +81,7 @@ def voices():
 VOICE = [('voice.on', 'Her voice', 'She speaks Japanese, with English subtitles.', {}),
          ('voice.volume', 'How loud', '', {'min': 0, 'max': 1, 'step': 0.05})]
 WHICH = ('voice.name', 'Which voice', 'Hear all six: open ~/.local/share/alice/voices/index.html', {'choices': voices()})
-STOP = ('control.stop_key', 'Stop key', 'Ends everything at once: her voice, music she started, pranks, walking. Taken by something else: she uses the next free one (Advanced > Behaviour shows which).', {'kind': 'text', 'placeholder': 'SUPER + ESCAPE'})
+STOP = ('control.stop_key', 'Stop key', 'Ends all she does, at once.', {'kind': 'text', 'placeholder': 'SUPER + ESCAPE'})
 PRANKS = ('control.pranks', 'Pranks', 'Now and then. Everything is put back.', {})
 CORNER = ('corner.show', 'Her corner', 'Bed, desk, lamp and shelf.', {'choices': [('auto', 'When she needs it'), ('always', 'Always'), ('never', 'Never')]})
 

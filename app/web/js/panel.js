@@ -553,10 +553,10 @@ export class Panel {
     this.paintDid = (m) => {
       const days = (t) => (t.slice(0, 10) === new Date().toLocaleDateString('sv') ? t.slice(11, 16) : t.slice(5, 16));
       box.replaceChildren(
-        h('div', { class: 'now' }, h('span', {}, 'Stop key'), h('div', {}, h('b', {}, m.key || 'none')), h('small', {}, 'everything ends at once, 5 minutes of quiet')),
+        h('div', { class: 'now' }, h('span', {}, 'Works now'), h('div', {}, h('b', {}, m.key || 'no stop key'), h('small', {}, 'then 5 min quiet'))),
         ...m.apps.map((a) => h('div', { class: 'now', t: `app:${a.id}` }, h('span', {}, 'You like'), h('div', {}, h('b', {}, a.name), h('small', {}, a.hour === null ? '' : `usually around ${a.hour}:00`)),
           h('button', { class: 'btn', title: 'She forgets that you use it', onclick: () => ask(`forget ${a.id}`) }, 'Forget'))),
-        h('div', { class: 'lately' }, m.list.length ? m.list.map((x) => h('div', { class: 'past' }, h('small', {}, days(x.t)), h('span', {}, x.what), h('small', {}, x.why))) : h('small', {}, 'She has not done anything yet.')),
+        h('div', { class: 'lately' }, m.list.length ? m.list.map((x) => h('div', { class: 'past' }, h('small', {}, days(x.t)), h('span', { style: 'white-space: normal' }, x.what), h('small', {}, x.why))) : h('small', {}, 'She has not done anything yet.')),
         ...(m.list.length ? [h('div', {}, h('button', { class: 'btn', t: 'button:did-clear', onclick: () => ask('clear') }, 'Clear this list'))] : []));
     };
     this.rows.push({ any: true, update() {}, leave: () => { this.paintDid = null; } });

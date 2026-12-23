@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 const LINES = new URL('../../../defaults/pranks.json', import.meta.url);
 const PUSH = 80;                                     // px she pushes a window with her shoulder
-const LONGEST = 9000;                                // ms a window may be away from home (the host brings it back after 10 s)
+const LONGEST = 9000;                                // ms a window may be away from home (the host brings it back after 9.6 s)
 const PACE = { heavy: 0.75, carry: 1.75, chase: 1.9 };        // of her natural walk
 const CSS = `.toy { position: absolute; left: 0; top: 0; pointer-events: none; font: 600 11px system-ui, sans-serif; transform-origin: 50% 50%; opacity: 0; transition: opacity .18s; will-change: transform; }
 .toy.on { opacity: 1; }

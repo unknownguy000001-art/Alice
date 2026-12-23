@@ -27,12 +27,12 @@ app, or while Claude Code waits for you (`busy()`). `[control] pranks` switches 
 | `carry` | pushes a window off the screen, is innocent, drags it back | a window she can push out and back in 9 s |
 | `push` | 80 px with her shoulder, looks at it, back again | its side at her height |
 | `hide` | pulls it down like a blind; it comes up again "by itself" | it reaches down to her |
-| `close` | a toy close button at its corner: she holds it and counts down | |
+| `close` | a toy close button at its corner: she sits there or, without room above, walks under it and rises upright (`rise()`, `fly.upright`), holds it and counts down | |
 | `cursor` | runs after your cursor | |
 | `wifi` | a toy switch in her hand; nothing real | |
 
 **Everything comes back.** `windows.take()` writes how the window was into `~/.local/share/alice/moved.json` before anything moves. It goes home when she is done, poked, dragged or
-stopped, 10 s after its first move whatever her page does, when she quits, and at her next start after a crash. Then it is compared with what was written down (`window-back`,
+stopped, 9.6 s after its first move whatever her page does (page frozen, 2026-12-23: home within 10 s, twice), when she quits, and at her next start after a crash. Then it is compared with what was written down (`window-back`,
 `exact` in her log). She takes floating windows, and a tiled one that is alone on its workspace (it floats meanwhile, its animation off). Tiled beside others: left alone, it could come
 back on the other side.
 
