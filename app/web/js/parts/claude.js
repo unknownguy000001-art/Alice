@@ -6,7 +6,7 @@ import { screenBody, fingers, windowOf } from '../screen.js';
 
 const HOLD_MS = 8 * 60000, BACK_MS = 6 * 60000, STAY_MS = 100000;       // she waits like this for so long; then lives on, and comes back to look every so often, for so long
 // her waiting: what she does and for how many seconds. Seated she swings her legs by herself (legs.js)
-const ROUND = [['sit', 38], ['gesture', 0, 'Bored (Sachi, CC0)'], ['lie', 40], ['gesture', 0, 'Hand on her cheek (CC0)'], ['sit', 45], ['gesture', 0, 'Yawn (Mixamo)'], ['lie', 45], ['gesture', 0, 'Stretches her arms (Mixamo)'],
+const ROUND = [['sit', 15], ['gesture', 0, 'Bored (Sachi, CC0)'], ['sit', 24], ['gesture', 0, 'Yawn (Mixamo)'], ['lie', 40], ['gesture', 0, 'Hand on her cheek (CC0)'], ['sit', 45], ['gesture', 0, 'Yawn (Mixamo)'], ['lie', 45], ['gesture', 0, 'Stretches her arms (Mixamo)'],
   ['sit', 40], ['gesture', 0, 'Skirt (Sachi, CC0)']];
 
 export function start(G) {
@@ -56,11 +56,11 @@ export function start(G) {
   // small things in a long wait: a look at the terminal, a look at you, a sigh
   function bits(now) {
     if (now < bit) return;
-    bit = now + 7000 + Math.random() * 6000;
+    bit = now + 5000 + Math.random() * 4000;
     const r = Math.random();
     if (r < 0.4 && windowOf(job.at)) G.act.do('look', { at: job.at, seconds: 3 }, 'wait');
-    else if (r < 0.7) { G.act.do('look', { at: 'you', seconds: 3 }, 'wait'); R.face('pout', 3); }
-    else { sigh = now + 1700; R.face('bored', 5); G.act.do('look', { at: 'down', seconds: 1.8 }, 'wait'); }
+    else if (r < 0.7) { G.act.do('look', { at: 'you', seconds: 3 }, 'wait'); R.face('pout', 5); }
+    else { sigh = now + 1700; R.face('bored', 7); G.act.do('look', { at: 'down', seconds: 1.8 }, 'wait'); }
   }
 
   return {

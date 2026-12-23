@@ -14,7 +14,7 @@ WORKING, IDLE = re.compile(r'^\s*[◐◓◑◒⠁-⣿]\s'), re.compile(r'^\s*✳
 LOOK_S, CHECK_S = 3, 15          # looking at titles and herdr; looking whether there is a claude process at all
 TOLD_S = 8                       # so long after she was told, what the titles say is older news
 SHORT = 8                        # seconds: done that quickly is nothing to jump for
-WAIT_LINE = (210, 300)           # seconds until her first "still not done?", and from one to the next
+WAIT_LINE = (50, 240)            # seconds until her first "still not done?", and from one to the next
 START_LINE = 1500                # she says something at the start at most this often
 CALL_AGAIN = (45, 120)           # it needs you: she calls again after so long
 STATUS = {'working': 'working', 'idle': 'idle', 'done': 'idle', 'blocked': 'needs'}
@@ -155,7 +155,7 @@ class Part:
         self.at = at or self.window() or self.at
         if state == 'needs':
             self.key = key; self.tell('needs', 'claude_needs')
-        elif not j['mine'] or (self.key != key and self.now != 'idle' and state == 'idle'):
+        elif not j['mine'] or (self.key != key and self.now == 'working' and state == 'idle'):       # (it needed you, and that came from another sign: its end is the end)
             if self.key == key:
                 self.tell('idle')
         elif state == 'working':

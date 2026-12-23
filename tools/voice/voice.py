@@ -63,10 +63,14 @@ class Engine:
         model = model or ('mf' if glob.glob(W('mf', '.done-*')) else INT8)
         self.model = model
         import torch
+        if not hasattr(torch.jit, 'script'):               # (gone from PyTorch 2.16; the codec's package only wants it as a speed hint)
+            torch.jit.script = lambda f: f
         from irodori_tts.inference_runtime import InferenceRuntime, RuntimeKey
         self.torch = torch
         self.rt = InferenceRuntime.from_key(RuntimeKey(checkpoint=W(model, 'model.safetensors'), model_device='cuda', model_precision=precision,
                                                        codec_repo=W(codec, 'weights.pth'), codec_device='cuda'))
+        import gc
+        gc.collect(); torch.cuda.empty_cache(); torch.cuda.reset_peak_memory_stats()     # (loading takes 1.7 GB more than speaking: give it back)
 
     def vram(self):
         return round(self.torch.cuda.max_memory_reserved() / 2 ** 20)
