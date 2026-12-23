@@ -80,6 +80,7 @@ export function startSignals() {
 
   // --- alarms, timers, focus sessions (the host's timers.py keeps the time; here only what she does) ---
   on('timers', (m) => G.panel.setTimers?.(m));
+  on('did', (m) => G.panel.setDid(m));
   on('sound-actions', (m) => G.panel.setSound?.(m));
   on('sound-library', (m) => G.panel.setSoundLib?.(m));
   on('sound-said', (m) => G.panel.say(m.text, { bad: true }));

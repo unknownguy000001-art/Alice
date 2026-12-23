@@ -303,6 +303,7 @@ class Fake:
         (('walk', 'left'), '[stroll left, happy] ja: ちょっと歩くね。 | en: A few steps, then. | how: light'), (('floor', 'down'), '[go_to floor, neutral] ja: 降りるよ。 | en: Coming down. | how: plain'), (('bar',), '[go_to bar, happy] ja: 上まで行くよ！ | en: To the bar! | how: lively'),
         (('hand',), '[holdhand, happy] ja: はい、手。 | en: Here, take it. | how: soft'), (('sad',), '[none, sad] ja: そっか… | en: Oh... (sigh) | how: gentle'), (('juggle',), '[climb roof, happy] Look, I juggle!'), (('nowhere',), '[go_to nowhere, happy] ja: いってきます！ | en: Off I go! | how: lively'),
         (('i like ',), '[none, happy] ja: 私も！ | en: Me too! | how: happy\n[note: They like {rest}]'), (('remember', 'know about me'), '[none, happy] en: {memory}'),
+        (('open something',), '[open_app something, smug] ja: はいはい。 | en: Fine, fine. | how: teasing'), (('next song',), '[media next, happy] ja: はいはい。 | en: Fine, fine. | how: teasing'), (('prank',), '[prank carry, smug] ja: ふふ。 | en: Hehe. | how: smug'),       # (what she does on the computer: her body has the words)
     ]
 
     def __init__(self, sleep=lambda s: None):

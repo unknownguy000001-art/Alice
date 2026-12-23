@@ -136,6 +136,7 @@ class Senses:
         self.burst = None                     # the last notification event, while more may join it
         self.muted = None; self.volume = None # her own stream: muted ({on, how, since}), its volume in the mixer
         self.screen = Screen(self)            # what kind of thing you look at
+        self.stopped = lambda: False          # the stop key: quiet for a while (parts/control.py)
         self.configure(settings)
 
     # --- settings ---
@@ -399,7 +400,7 @@ class Senses:
     # --- the time ---
     def is_quiet(self):
         """Quiet hours: she notices, but does not react."""
-        return bool(self.S['quiet_hours']) and in_hours(time.localtime(self.clock()).tm_hour, *self.hours)
+        return self.stopped() or bool(self.S['quiet_hours']) and in_hours(time.localtime(self.clock()).tm_hour, *self.hours)
 
     def tick(self):
         """Every 15 s: the time of day, and how long you have been in the same app (without a break away from it)."""

@@ -284,3 +284,4 @@ show = "auto"                 # auto (an empty workspace, or while she uses it) 
 
 [control]                     # parts/control: what she may do on the computer
 pranks = true                 # at most two a day, everything is put back
+stop_key = "SUPER + ESCAPE"   # stops everything at once: voice, music she started, pranks, walking; quiet for 5 minutes. Taken by something else: the next free one (the panel shows which). "" = none

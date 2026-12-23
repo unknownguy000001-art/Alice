@@ -183,7 +183,7 @@ export class Brain {
   start(what, now, forced, options = {}, by = 'her') {
     const fn = this['do_' + what];
     if (!fn) { this.api.log('brain', { unknown: what }); return; }
-    const self = this, seated = ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated', 'pulling', 'holdhand'].includes(what) ||
+    const self = this, seated = fn.seated || ['sit', 'sleep', 'ledge', 'perch', 'lie', 'wall', 'land', 'stay_seated', 'pulling', 'holdhand'].includes(what) ||
       (what === 'climbdown' && this.api.body.state !== 'ground');
     const gen = (function* () {
       if (!seated && self.pose !== 'stand') yield* self.getUp();

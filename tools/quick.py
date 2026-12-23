@@ -384,6 +384,7 @@ def list_sounds():
 
 def list_routines():
     done = set(re.findall(r'\*do_(\w+)\(', page('brain.js').bare))
+    done |= {m for js in pages.values() for m in re.findall(r'\bbr\.do_(\w+) = ', js.bare)}        # (a part brings its own: js/parts/control.js)
     act = page('act.js')
     if not done:
         raise CantCheck('no *do_name() in brain.js')
