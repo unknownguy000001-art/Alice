@@ -32,6 +32,27 @@ SCOPES = ('soft', 'whisper', 'slow', 'fast', 'emphasis')
 SOUND = re.compile(r'pause|hesitation|inhal|exhal|breath\b|breath |sigh|gasp|giggle|chuckle|laugh(?!ing through)|hum\b|smack|yawn|sniff')      # (a sound, not a manner)
 
 
+# The same line, each voice in her own way: (a tag in it, what she does instead). Her words never change, only how they sound.
+WAYS = {
+    'pearl': (                                         # playful when she teases, fire when she is bossy, real laughs
+        (r'soft breathy (?:giggle|chuckle)', 'amused giggle'), (r'\[amused, (?:smiling|soft|breathy|quiet)\]', '[laughing]'),
+        (r'\[(?:calm, )?(?:playfully )?(?:commanding|scolding|stern|firm)(?:, (?:soft|quiet|calm|low|teasing|amused))?\]', '[firm, playful]'),
+        (r'\[(teasing|playful|coy|smug|proud|cheerful|playfully smug|pleased)(?:, (?:soft|quiet|breathy|low|calm|amused))?\]', r'[\1, mischievous]')),
+    'opal': (                                          # quicker, warmer, a smile in it, lighter pauses
+        (r'\[pause\]', '[brief pause]'), (r'\[long pause\]', '[pause]'), (r'\[(?:soft|faint|gentle|quiet) (?:breathy )?(?:sigh|exhale)\]', '[quick inhale]'),
+        (r'soft inhale', 'quick inhale'), (r'soft breathy (?:giggle|chuckle)', 'light breathy giggle'), (r'\[calm\b', '[warm'),
+        (r'\[(teasing|playful|coy|amused|gentle|warm|tender|sweet|fond|pleased|delighted|cheerful|proud|content)(?:, (?:soft|quiet|breathy|low|calm|hushed|amused))?\]', r'[\1, smiling]'),
+        (r', (?:quiet|breathy|low|hushed|calm)\]', ']'), (r'(?<=[\]>])……', ''), (r'……(?=.)', '、')),
+}
+PACE = {'opal': 0.94}                                  # (1: as long as the model thinks a line takes)
+
+
+def her_way(ja, voice):
+    for tag, instead in WAYS.get(voice, ()):
+        ja = re.sub(tag, instead, ja)
+    return ja
+
+
 def spoken(ja, how=''):
     """Her words as the model wants them. Tags inside them stay ("[gentle, relieved]おかえり。[soft inhale]今日もがんばったね。[pause]<soft>ほら、おいで。</soft>"):
     only what is broken is put right. Words without any get their manner in front: "[soft giggle] teasing, smug" -> "[soft giggle][teasing, smug]..." """
@@ -173,7 +194,8 @@ class Engine:
             more['ref_latents'] = self.known(voice)
         if not self.rt.is_meanflow:
             more.setdefault('num_steps', self.steps)
-        r = self.rt.synthesize(SamplingRequest(text=ja if raw else spoken(ja, how), **more))
+        more.setdefault('duration_scale', PACE.get(voice, 1.0))
+        r = self.rt.synthesize(SamplingRequest(text=ja if raw else her_way(spoken(ja, how), voice), **more))
         x = r.audio.detach().float().cpu(); self.length = x.shape[-1] / r.sample_rate
         if r.sample_rate != RATE:
             x = torchaudio.functional.resample(x, r.sample_rate, RATE)
@@ -181,19 +203,17 @@ class Engine:
 
 
 def tidy(x):
+    """no silence around it (every breath stays) and equally loud by one plain gain: no limiter, nothing in the sound itself is touched"""
     import numpy as np
     from lips import envelope
     e = envelope(x, RATE)
-    loud = np.flatnonzero(e > max(1e-4, np.percentile(e, 95) * 0.03))
+    loud = np.flatnonzero(e > max(5e-5, np.percentile(e, 95) * 0.006))
     if not len(loud):
         return x
-    n = RATE // 100
-    x = x[max(0, loud[0] * n - n * 3):(loud[-1] + 1) * n + n * 12].copy()
-    e = envelope(x, RATE); talk = e[e > np.percentile(e, 95) * 0.15]
-    x *= min(0.1 / float(np.sqrt(np.mean(talk ** 2))), 0.97 / float(np.abs(x).max() + 1e-9) * 1.4)     # (a few peaks may touch the soft limit)
-    x = np.where(np.abs(x) > 0.8, np.sign(x) * (0.8 + 0.18 * np.tanh((np.abs(x) - 0.8) / 0.18)), x)
-    f = min(len(x), n * 5)
-    x[-f:] *= np.linspace(1, 0, f) ** 2
+    n = RATE // 100; first, last = max(0, loud[0] * n - n * 4), min(len(x), (loud[-1] + 1) * n + n * 20)
+    x = x[first:last].copy(); talk = e[e > np.percentile(e, 95) * 0.15]
+    x *= min(0.1 / float(np.sqrt(np.mean(talk ** 2))), 0.98 / float(np.abs(x).max() + 1e-9))
+    x[:n] *= np.linspace(0, 1, n)[:len(x)]; x[-n * 4:] *= np.linspace(1, 0, n * 4)[-len(x):]
     return x.astype(np.float32)
 
 

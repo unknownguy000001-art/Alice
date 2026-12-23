@@ -264,7 +264,7 @@ own_life = 0.5        # her own life: every few minutes her mind plans what she 
 # With it she makes no pops and chimes.
 on = true             # she speaks
 volume = 0.8          # how loud (0..1), under the mixer's own volume for her
-name = "ruby"         # which voice; listen to all six: ~/.local/share/alice/voices/index.html
+name = "pearl"        # which voice: pearl, opal or rose
 
 [panel]
 # The settings panel itself (Tray > Settings, or right-click her).

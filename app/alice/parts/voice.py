@@ -52,10 +52,13 @@ def files(name):
     return {ja: (aloud, how, os.path.join(folder, hashlib.sha256(json.dumps([VERSION, aloud, how]).encode()).hexdigest()[:20] + '.wav')) for ja, (aloud, how) in ready_made().items()}
 
 
+NAMES = ('pearl', 'opal', 'rose')            # hers, all three designed here (tools/voice/voices.py)
+SAMPLE = 'ねえ、見とれてるでしょ。認めちゃえば？'     # what she says when you give her another voice
+
+
 def voices():
-    """[(name, title)] of the voices designed here (tools/voice/voices.py), for the panel"""
-    names = [os.path.basename(p)[:-4] for p in sorted(glob.glob(os.path.join(HOME, 'voices', '*.wav'))) if '-' not in os.path.basename(p)]      # (NAME-more.wav: more moods of a voice)
-    return [(n, n.capitalize()) for n in names] or [('ruby', 'Ruby (not installed)')]
+    """[(name, title)] for the panel"""
+    return [(n, n.capitalize()) for n in NAMES if os.path.exists(os.path.join(HOME, 'voices', n + '.wav'))] or [('pearl', 'Pearl (not installed)')]
 
 
 def free_mb():
@@ -244,7 +247,7 @@ class Part:
                 self.host.send('voice', what='silent', id=m['say'], why='no voice')
         if 'made' in m:
             if 'error' in m:
-                self.lines = {k: v for k, v in self.lines.items() if v[2] != m['made']}
+                self.lines = {k: v for k, v in self.lines.items() if v[2] != m['made']}; self.others = [(n, v) for n, v in self.others if v[2] != m['made']]
             self.making = None; self.next_line()
 
     def send(self, m):
@@ -269,10 +272,13 @@ class Part:
 
     # --- ready-made lines ahead of time, and when the process runs ---
     def settings(self):
-        name = os.path.basename(str(self.host.settings['voice']['name']))
-        if name != getattr(self, 'name', None):
+        name, was = os.path.basename(str(self.host.settings['voice']['name'])), getattr(self, 'name', None)
+        if name != was:
             self.name = name
             self.lines = files(name)
+            self.others = [(n, v) for n in NAMES if n != name for v in files(n).values()]
+            if was and self.on():
+                self.host.do('say', ja=SAMPLE, text="You're staring. You can admit it.")
         if self.proc and not self.on():
             self.hush(); self.quit()
 
@@ -284,11 +290,14 @@ class Part:
     def next_line(self):
         if self.making or not self.up or not self.host.on_ac or time.monotonic() - self.used < 3 and self.line:
             return
-        todo = self.missing()
+        todo = [(self.name, v) for v in self.missing()[:1]]
+        if not todo and os.environ.get('ALICE_UNIT', 'alice') == 'alice' and os.getloadavg()[0] < 2:      # (her other voices: when there is nothing else to do)
+            self.others = [(n, v) for n, v in self.others if not os.path.exists(v[2])]
+            todo = [(n, v) for n, v in self.others[:1] if os.path.exists(os.path.join(HOME, 'voices', n + '.wav'))]
         if todo:
-            aloud, how, self.making = todo[0]
+            name, (aloud, how, self.making) = todo[0]
             os.makedirs(os.path.dirname(self.making), exist_ok=True)
-            self.send({'make': self.making, 'ja': aloud, 'how': how, 'voice': self.name})
+            self.send({'make': self.making, 'ja': aloud, 'how': how, 'voice': name})
 
     def tick(self):
         """every 5 s: start the process when it is useful, let it go when it isn't"""
