@@ -5,8 +5,8 @@ walks, jumps, climbs and flies around the screen, sits on and rides your windows
 notices what is going on (the app you are in, your battery, notifications, being muted). You can drag, throw, poke and
 pat her. Clicks pass through everywhere except her body.
 
-Work in progress: body, movement and awareness work; chat with an LLM, voice, and computer control (behind permission
-tiers and a kill switch) come next.
+She speaks Japanese with English subtitles, reacts to what is on your screen, waits for Claude Code with you, remembers, and has a will of her own.
+
 
 ## How it is built
 
