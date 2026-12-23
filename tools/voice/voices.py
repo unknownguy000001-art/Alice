@@ -15,12 +15,12 @@ from voice import HERE, INT8, RATE, W, Engine, clip_of, save
 CHOSEN = 'ruby'
 # name: (what it is, for the page; the description; the take that was chosen)
 VOICES = {
-    'ruby': ('Warm and sure of herself, a smile in it', 'Young adult woman in her early twenties, mid pitch, warm, full resonance, clear and smooth texture with a slight velvety edge.', 0),
-    'jade': ('Lower, cool, a little husky', 'Adult woman in her early twenties, mid-low pitch, dark, warm resonance, slightly husky, smooth texture.', 0),
-    'amber': ('Bright and lively', 'Young adult woman in her early twenties, mid-high pitch, bright, clear resonance, crisp, smooth texture.', 0),
-    'pearl': ('Soft and airy', 'Young adult woman in her early twenties, mid pitch, light, airy resonance, soft, lightly breathy texture.', 0),
+    'ruby': ('Warm and sure of herself, a smile in it', 'Young adult woman in her early twenties, mid pitch, warm, full resonance, clear and smooth texture with a slight velvety edge.', 1),
+    'jade': ('Lower, cool, a little husky', 'Adult woman in her early twenties, mid-low pitch, dark, warm resonance, slightly husky, smooth texture.', 1),
+    'amber': ('Bright and lively', 'Young adult woman in her early twenties, mid-high pitch, bright, clear resonance, crisp, smooth texture.', 4),
+    'pearl': ('Soft and airy', 'Young adult woman in her early twenties, mid pitch, light, airy resonance, soft, lightly breathy texture.', 2),
     'onyx': ('Deep and calm, close by', 'Adult woman in her twenties, low pitch for a woman, rich chest resonance, calm, velvety, clean texture.', 0),
-    'coral': ('Natural, like the girl next door', 'Adult woman in her early twenties, mid pitch, natural, neutral resonance, clear texture with a faint rasp.', 0),
+    'coral': ('Natural, like the girl next door', 'Adult woman in her early twenties, mid pitch, natural, neutral resonance, clear texture with a faint rasp.', 1),
 }
 # the clip: who she is most of the time, long enough to know the voice by
 CLIP = ('[playful, teasing, confident]ねえ、いつまで画面ばっかり見てるの？[soft breathy chuckle]わたしのほうが、ずっと面白いのに。[warm, gentle]ほら、こっち向いて。……うん、よくできました。',
