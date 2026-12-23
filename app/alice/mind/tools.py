@@ -96,15 +96,54 @@ _FIELD = re.compile(r'(?:^|(?<=[|\n]))[ \t]*[-*"]*(ja|jp|japanese|en|eng|english
 LINES_MOST = 3                                # she is asked for one or two
 
 
+# How her voice does a phrase, written inside the Japanese (the user's choice, by ear, 2026-12-23). Said to the model in talk.py, life.py and parts/days.py
+VOICE = """ja carries tags for your voice, only these. One manner, at the start: [teasing, amused] [calm, playfully scolding] [pouting, breathy] [shy, hesitant] [gentle, breathy] [sulky, quiet] [sleepy, breathy] [flustered, breathy] [playful, soft]. One sound between two phrases, never two together: [soft inhale] [soft exhale] [soft breathy sigh] [soft breathy giggle] [soft breathy chuckle] [pause]. Around the last phrase, not every time: <soft>..</soft>, rarely <whisper>..</whisper>. None in en or how."""
+_ALOUD = re.compile(r"\[(?! *(?:none|note|move|face)\b) *[A-Za-z][A-Za-z ,'-]{1,50}\]|</?(?:soft|whisper|slow|fast|emphasis)>", re.I)
+_MARK = re.compile('[\ue000-\uf8ff]')           # (a tag's place while the rest is cleaned)
+_STUMP = re.compile(r"[\[<]/?[A-Za-z ,'-]*|(?:(?<![A-Za-z])[A-Za-z][A-Za-z ,'-]*)?[\]>]")        # (what is left of a broken one)
+
+
+def bare(text):
+    """a text for people: no tag of her voice, no bracket of a broken one"""
+    return re.sub(r'\s{2,}', ' ', re.sub(r'[\[\]<>]', '', _ALOUD.sub(' ', text.replace('<3', '♥')))).strip()
+
+
+def aloud(raw):
+    """Japanese with tags -> (without any, with the good ones or None)"""
+    tags = []
+
+    def mark(m):
+        tags.append(re.sub(r'\[ +', '[', m[0].lower())); return chr(0xe000 + len(tags) - 1)
+    text = spoken_part(_STUMP.sub('', _SQUARE.sub('', _ALOUD.sub(mark, _MARK.sub('', raw)[:2000]))))
+    text = re.sub(r'(?<=[^\x00-\x7f])\s+|\s+(?=[^\x00-\x7f])', '', text).strip()          # (no spaces in Japanese)
+    ja = _MARK.sub('', text).strip()
+    if not tags or not ja:
+        return ja, None
+    out, was, last = '', None, False                # was: the <tag> that is open; last: a [tag] stands right before
+    for c in text:
+        t = tags[ord(c) - 0xe000] if _MARK.match(c) else None
+        if t is None:
+            out += c; last = False
+        elif t[0] == '[':
+            out += '' if last else t; last = True
+        elif t[1] == '/':
+            if was == t[2:]:
+                out += t; was = None
+        elif not was:
+            out += t; was = t[1:]
+    return ja, out + (f'</{was}' if was else '')
+
+
 def line(ja='', en='', how=''):
-    """one line of hers, whatever the model mixed up or left out: {en, ja, how} (docs/architecture.md), or None if nothing is left"""
-    ja, en = spoken_part(ja), spoken_part(en)
+    """one line of hers, whatever the model mixed up or left out: {en, ja, how} (docs/architecture.md), or None if nothing is left. ja is plain, for
+    everything that is read or kept; if it came with tags for her voice, `aloud` is the same words with them (only parts/voice.py reads it)."""
+    (ja, tagged), en, how = aloud(ja), bare(spoken_part(en)), re.sub(r'[\[\]<>]', '', how)
     if ja and not is_ja(ja):                  # (English under the wrong name)
         ja, en = '', en or ja
     if en and is_ja(en) and not re.search(r'[A-Za-z]{2}', en):
         ja, en = ja or en, ''
     how = re.sub(r'\s+', ' ', how).strip(' |."')[:100]
-    return {'en': en[:SAY_MOST], 'ja': ja[:SAY_MOST // 2], 'how': how} if ja or en else None
+    return {'en': en[:SAY_MOST], 'ja': ja[:SAY_MOST // 2], 'how': how, **({'aloud': tagged} if tagged and ja and len(ja) <= SAY_MOST // 2 else {})} if ja or en else None
 
 
 def lines(text, last=True):
@@ -132,7 +171,7 @@ def read(spec, words, last=True):
     if got := from_text(words):
         said = lines(str(got.pop('say', '')))
         return got, said, []
-    notes = [n.strip() for n in _NOTE.findall(words)]
+    notes = [bare(n) for n in _NOTE.findall(words)]
     words = _NOTE.sub('\n', words)
     given = {}
     m = _TAG.match(words)

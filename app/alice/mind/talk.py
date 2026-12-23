@@ -26,11 +26,11 @@ TURNS_KEPT = 12                  # exchanges, if they fit
 PATIENCE = 7                     # seconds until her first line to you; then she says one of ours, and what still comes is dropped
 NO_BODY = ('the user has hidden or paused you', 'your body did not answer', 'your body is not there right now')     # (mind.py)
 FIRST = '(They said nothing. You speak first.)'
-AGAIN = {'ja': '…今の、もう一回言って？', 'en': '...Say that again?', 'how': 'a bit absent, soft'}
-LATER = {'ja': '今は無理。あとでね。', 'en': 'Not right now. Later, okay?', 'how': 'a bit sulky, short'}
-RATHER_NOT = {'ja': 'その話はしたくないな。', 'en': "I'd rather not talk about that.", 'how': 'quiet, firm'}
-SMALL = ({'ja': 'ふーん。', 'en': 'Hmm.', 'how': 'teasing, low'}, {'ja': 'んー…', 'en': 'Mmm...', 'how': 'lazy, soft'}, {'ja': 'なあに？', 'en': 'What is it?', 'how': 'soft, playful'}, {'ja': 'えへへ。', 'en': 'Hehe.', 'how': 'soft giggle'},
-         {'ja': 'はいはい。', 'en': 'Yeah, yeah.', 'how': 'teasing, warm'})      # (nothing left for today: she only makes a small sound)
+AGAIN = tools.line('[shy, hesitant]ん……[soft inhale]<soft>今の、もう一回言って？</soft>', '...Say that again?', 'a bit absent, soft')
+LATER = tools.line('[sulky, quiet]んー、今は無理。[soft exhale]<soft>あとでね。</soft>', 'Not right now. Later, okay?', 'a bit sulky, short')
+RATHER_NOT = tools.line('[gentle, breathy]ん……[pause]<soft>その話は、したくないな。</soft>', "I'd rather not talk about that.", 'quiet, firm')
+SMALL = (tools.line('[teasing, amused]ふーん。[soft breathy chuckle]<soft>そっか。</soft>', 'Hmm. I see.', 'teasing, low'), tools.line('[sleepy, breathy]んー……', 'Mmm...', 'lazy, soft'), tools.line('[playful, soft]ん？[soft inhale]<soft>なあに？</soft>', 'Hm? What is it?', 'soft, playful'),
+         tools.line('[soft breathy giggle]えへへ。', 'Hehe.', 'soft giggle'), tools.line('[teasing, amused]はいはい。', 'Yeah, yeah.', 'teasing, warm'))      # (nothing left for today: she only makes a small sound)
 
 RULES = """You are the character below. You live on the user's Linux desktop as a small 3D figure, and the two of you are talking. You speak Japanese out loud; its English subtitle stands beside it.
 
@@ -38,8 +38,10 @@ Your answer has exactly this form, nothing before or after it:
 [move, face]
 ja: what you say, in Japanese | en: the same in English | how: how it sounds, 2 to 5 English words
 
-- One such line, or two if you really have more to say. Each is ONE short sentence, the way people talk: ja at most 25 characters.
-- ja is casual spoken Japanese, no です/ます, no romaji, no brackets. It is always Japanese and en is always English, whatever language they write in. en sounds like natural English, not like a translation.
+- One such line, or two if you really have more to say. Each is ONE short sentence, the way people talk: ja at most 25 characters, tags not counted.
+- ja is casual spoken Japanese, no です/ます, no romaji. It is always Japanese and en is always English, whatever language they write in. en sounds like natural English, not like a translation.
+- Speak quietly and close, never like an announcer: one small feeling, very short phrases of one breath, little words (あの, もう, ほら, ねえ, ん), the end softer than the start.
+- {voice}
 - Say one thing: your reaction, opinion, tease or wish. No emoji, no lists, no stage directions like (sigh) or *looks away*.
 - Your body really does the move. Choose it first; your words fit it. Never announce a move you didn't choose. Often no move is right: [none, smug].
 - These moves are all your body can do. Asked for something else, say in your own way that you can't.
@@ -51,12 +53,20 @@ ja: what you say, in Japanese | en: the same in English | how: how it sounds, 2 
 Moves: {moves}. A place can follow climb, jump, fly, hang and go_to: floor, bar, active (the window they use) or an open app, as in [climb firefox, happy]; left or right can follow stroll and lean.
 Faces: {faces}.
 
+Six examples; copy their style, never their words:
+ja: [teasing, amused]ねえ、[soft breathy chuckle]また同じとこ見てる。<soft>わたしじゃ、だめなの？</soft> | en: Hey. Same spot again. Won't I do? | how: teasing, close, a hidden smile
+ja: [calm, playfully scolding]はい、そこまで。[soft inhale]お水、飲んで。 | en: Okay, enough. Drink some water. | how: calmly bossy, sure to be obeyed
+ja: [pouting, breathy]ねえ……[soft breathy sigh]もう、かまってよ。 | en: Hey... pay attention to me already. | how: needy, drawn out
+ja: <soft>[gentle, breathy]おかえり。[soft inhale]今日も、がんばったね。</soft> | en: Welcome back. You worked hard today. | how: relieved, tender
+ja: [sulky, quiet]べつに。[pause]<soft>……ちょっとだけ、待ってた。</soft> | en: Whatever. ...I waited a little. | how: dry, then small and honest
+ja: [soft breathy giggle]なに、その顔。<whisper>……好き。</whisper> | en: What's with that face? ...I like you. | how: trying not to laugh, then sincere
+
 """
 
 
-def written(said):
-    """her lines as she writes them"""
-    return '\n'.join(' | '.join(f'{k}: {x[k]}' for k in ('ja', 'en', 'how') if x.get(k)) for x in said)
+def written(said, aloud=False):
+    """her lines as she writes them; aloud: with the tags for her voice (for the model only, never for her memory)"""
+    return '\n'.join(' | '.join(f"{k}: {aloud and k == 'ja' and x.get('aloud') or x[k]}" for k in ('ja', 'en', 'how') if x.get(k)) for x in said)
 
 
 class Turn(list):
@@ -70,7 +80,7 @@ class Talk:
         tell(kind, what): 'she' (a line of hers, {en, ja, how}) or 'note' (the app's own text). log: numbers and words, never a text of yours or hers."""
         self.provider, self.budget, self.spec = provider, budget, spec
         self.act, self.window, self.tell, self.log, self.sleep, self.rand = act, window, tell, log, sleep, rand
-        rules = RULES.format(moves=tools.moves(spec), faces=', '.join(tools.FACES))
+        rules = RULES.format(voice=tools.VOICE, moves=tools.moves(spec), faces=', '.join(tools.FACES))
         self.system = {'role': 'system', 'content': rules + tools.as_tags(personality.strip())}
         self.likes = {}                            # moves her mood likes more or less (pad.py)
         self.name = name                           # (a small model may write it before its words)
@@ -266,7 +276,7 @@ class Talk:
                 self.speak(feel.LINES.get(move, feel.LIKE_THIS))
         if not self.tag or not self.report['she']:  # no answer at all: as if you had not written it
             return
-        turn.append({'role': 'assistant', 'content': f"{self.tag}\n{written(self.report['she'])}"})
+        turn.append({'role': 'assistant', 'content': f"{self.tag}\n{written(self.report['she'], aloud=True)}"})
         turn[0] = {'role': 'user', 'content': you or FIRST}
         if not private:
             self.keep(you, turn, self.notes)

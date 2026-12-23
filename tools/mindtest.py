@@ -124,7 +124,7 @@ def the_tag(sp):
     check('examples written as calls (older personality files) become tags', tools.as_tags('You: act(action="lean", mood="relaxed", say="Rain. You\'re wrong.")') == "You: [lean, relaxed] en: Rain. You're wrong.")
     L = lambda ja, en, how='': {'ja': ja, 'en': en, 'how': how}
     two = '[lean, smug]\nja: 遅い。 | en: Late. | how: teasing, low\nja: 座って。 | en: Sit. | how: [soft giggle]'
-    ways = {two: [L('遅い。', 'Late.', 'teasing, low'), L('座って。', 'Sit.', '[soft giggle]')], 'ja: ばか。\nen: Dummy.\nhow: soft': [L('ばか。', 'Dummy.', 'soft')], '**JA**: ばか | **EN**: Dummy: you': [L('ばか', 'Dummy: you')], '[none, shy] ばか。': [L('ばか。', '')],
+    ways = {two: [L('遅い。', 'Late.', 'teasing, low'), L('座って。', 'Sit.', 'soft giggle')], 'ja: ばか。\nen: Dummy.\nhow: soft': [L('ばか。', 'Dummy.', 'soft')], '**JA**: ばか | **EN**: Dummy: you': [L('ばか', 'Dummy: you')], '[none, shy] ばか。': [L('ばか。', '')],
             'en: Only this.': [L('', 'Only this.')], 'ja: Hello | how: soft': [L('', 'Hello', 'soft')], 'ja: （ため息）もう。 | en: (sigh) Geez.': [L('もう。', 'Geez.')], 'ja：はい。 | en： Yes. | how： calm': [L('はい。', 'Yes.', 'calm')], 'ja: | en: | how: x': []}
     bad = {w: R(w)[1] for w, g in ways.items() if R(w)[1] != g}
     check(f'Japanese, subtitle, how: {len(ways)} ways a model writes them, also with a part missing', not bad, bad)
@@ -137,6 +137,19 @@ def the_tag(sp):
            '(looks at you) (sigh)': '', 'I <3 you': 'I <3 you', 'Hm. [sit, hap': 'Hm.', '*giggles* Hi there *waves*': 'Hi there', '(laughing) No!': 'No!', '(whispers) Come here.': 'Come here.', 'So... (glances at the window) it rains.': 'So... it rains.'}
     bad = {w: tools.spoken_part(w) for w, g in say.items() if tools.spoken_part(w) != g}
     check(f'only what she says out loud is said: {len(say)} texts with (sigh), *looks away* and tags', not bad, bad)
+    good, raw = '[teasing, amused]ねえ、[soft breathy chuckle]また同じ。<soft>だめなの？</soft>', lambda ja: R(f'[none, smug]\nja: {ja} | en: [pause]Hey <soft>you.</soft> | how: <soft> low')[1]
+    broken = ('[teasing, amused]ねえ、[soft inhale また。', 'ねえ、soft inhale]また。', '<soft>ねえ、また。', 'ねえ、また。</soft>', 'ねえ、<soft また。', '[pause][soft inhale]ねえ、また。', '[note]ねえ、<whisper>また。</soft>', 'ねえ、（ため息）また。[soft inh', '<<soft>>ねえ、[[pause]]また。', 'ねえ、<b>また。</b><so')
+    x = raw(good)[0]
+    check('tags for her voice: the subtitle, the Japanese and how are plain, `aloud` has them', x == {'ja': 'ねえ、また同じ。だめなの？', 'en': 'Hey you.', 'how': x['how'], 'aloud': good} and '<' not in x['how'], x)
+    got = [raw(b) for b in broken]
+    check(f'{len(broken)} broken ones: the words stay, no bracket is left, `aloud` has the same words and only whole tags', all(g[0]['ja'] == 'ねえ、また。' and tools.aloud(g[0].get('aloud', ''))[0] in ('', 'ねえ、また。') and '][' not in g[0].get('aloud', '') for g in got), got)
+    from alice.mind import store
+    st, name = store.Store(os.path.join(TMP, 'data', 'memory-tags.db')), 'tags.json'
+    for b in (good, *broken):
+        r = Run(sp, Script(words(f'[none, smug]\nja: {b} | en: Hey [pause you. | how: [low\n[note: They like <soft>tea</soft>]')), name=name, store=st); r.talk.say('i like tea')
+    __import__('alice.mind.diary', fromlist=['x']).Diary.add_jokes(st, ['the <soft>burnt</soft> [pause]lasagna'], 'burnt lasagna')
+    texts = [t for c in st.chats() for t in c[2:]] + [f[1] for f in st.facts()] + [j[1] for j in st.jokes()]
+    check('... and none reaches her memory (talks, facts, jokes); the model gets its own tags back', len(texts) > 12 and not any(c in t for t in texts for c in '[]<>') and tools.aloud(good)[1] == good, texts[-3:])
     window = lambda n: 'org.example.Editor' if n == 'editor' else None
     o = lambda **kw: tools.orders(sp, kw, window)
     check('words, face and movement in one', o(mood='happy', action='climb', to='editor') == ([('set_mood', {'name': 'happy'}), ('climb', {'to': 'org.example.Editor'})], None))

@@ -288,8 +288,16 @@ class Mind:
                 return cls
         return None
 
+    def voiced(self, line):
+        """a line goes to her page: her voice gets the one with the tags in it (parts/voice.py), nobody else does. Main loop."""
+        voice = self.host.parts.get('voice') if getattr(self.host, 'parts', None) else None
+        if line.get('aloud') and hasattr(voice, 'aloud'):
+            voice.aloud(line['ja'], line['aloud'])
+
     def tell(self, who, text, **more):
         """text: a line of hers, {en, ja, how}, or a note of the app's own"""
+        if isinstance(text, dict):
+            self.voiced(text)
         said = {'text': text['en'], 'ja': text['ja'], 'how': text['how']} if isinstance(text, dict) else {'text': text}
         self.host.send('chat', said={'who': who, **said, **more}, view=self.view())
 

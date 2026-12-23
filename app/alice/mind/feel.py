@@ -4,6 +4,8 @@ moves fit how she feels now, whether you asked for something she can't do, wheth
 Here "how she feels" is what her body knows: energy, boredom, night, where she is. Her mood is in pad.py."""
 import random, re
 
+from . import tools
+
 # moves you can see, and how to speak of them. (rest, stand, look, wake are not a move when she may do what she likes)
 OFFER = {'dance': 'dance', 'fly': 'fly a round', 'climb': 'climb a window', 'jump': 'jump to another window', 'emote': 'do something cute', 'greet': 'wave', 'stroll': 'take a few steps',
          'sit': 'sit down', 'peek': 'hide and peek out', 'lean': 'lean on the side', 'hang': 'hang from an edge'}
@@ -13,13 +15,16 @@ FITS = {'sleepy': ('sit', 'lie', 'lean', 'dangle', 'sitfloor', 'sleep'),
 REAL = {'stroll', 'gesture', 'emote', 'greet', 'react', 'dance', 'sit', 'sitfloor', 'dangle', 'lie', 'lean', 'peek', 'sleep', 'holdhand', 'jump', 'climb', 'climbdown', 'hang', 'fly', 'visit', 'go_to'}
 SAFE = ('emote', 'gesture', 'dance', 'stroll', 'sit')          # possible nearly everywhere
 ALREADY = {'sit': {'sit', 'dangle', 'visit'}, 'sit_floor': {'sit', 'sitfloor'}, 'lie': {'lie'}, 'lean': {'lean'}, 'peek': {'peek'}}
-_l = lambda ja, en, how: {'ja': ja, 'en': en, 'how': how}
-LINES = {'dance': _l('じゃあ、踊っちゃお。', 'Then I feel like dancing.', 'playful'), 'emote': _l('こんなのどう？', 'How about this!', 'teasing'), 'gesture': _l('まずは、んーっと伸び。', 'Just a good stretch first.', 'lazy, content'),
-         'stroll': _l('ちょっと歩きたい気分。', 'I want to walk a little.', 'light'), 'fly': _l('飛んじゃうよ！', 'Up I go!', 'excited'), 'climb': _l('あの上に行きたい。', 'I want to be up there.', 'determined'), 'jump': _l('えいっ、あっちまで！', 'Hop, over there!', 'lively'),
-         'hang': _l('ちょっとぶら下がってるね。', "I'm going to hang around. Literally.", 'amused'), 'peek': _l('まだ見えてる？', 'Can you still see me?', 'whispering, playful'), 'lean': _l('ここに寄りかかってるね。', "I'll just lean here for a bit.", 'cool, relaxed'),
-         'sit': _l('ちょっと座るね。', "I'll sit down for a bit.", 'calm'), 'sitfloor': _l('ここに座っちゃお。', "I'll sit down here for a bit.", 'calm'), 'dangle': _l('足、ぶらぶらさせたいの。', 'I want to let my legs dangle.', 'dreamy'), 'lie': _l('ちょっとだけ、ごろん。', "I'm lying down for a moment.", 'lazy'),
-         'visit': _l('そっちの窓、行くからね。', "I'm coming over to your window.", 'teasing'), 'sleep': _l('眠い…ちょっとだけ寝る。', "I'm sleepy... just a little nap.", 'sleepy, soft')}          # (neutral: they are said with every personality)
-LIKE_THIS = _l('ん、こんな感じ。', 'Mm, like this.', 'casual')
+_l = tools.line
+LINES = {'dance': _l('[playful, soft]ん、じゃあ、[soft inhale]<soft>踊っちゃお。</soft>', 'Then I feel like dancing.', 'playful'), 'emote': _l('[teasing, amused]ねえ、[soft breathy giggle]こんなのどう？', 'How about this!', 'teasing'),
+         'gesture': _l('[sleepy, breathy]まずは、んーっと[soft exhale]<soft>伸び。</soft>', 'Just a good stretch first.', 'lazy, content'), 'stroll': _l('[playful, soft]んー、[soft inhale]ちょっと歩きたい気分。', 'I want to walk a little.', 'light'),
+         'fly': _l('[playful, soft]ほら、[soft inhale]飛んじゃうよ。', 'Up I go!', 'excited, close'), 'climb': _l('[playful, soft]ねえ、[soft inhale]<soft>あの上に行きたい。</soft>', 'I want to be up there.', 'determined, soft'),
+         'jump': _l('[playful, soft]えいっ、[soft inhale]あっちまで。', 'Hop, over there!', 'lively, close'), 'hang': _l('[teasing, amused]ちょっと、[soft breathy chuckle]<soft>ぶら下がってるね。</soft>', "I'm going to hang around. Literally.", 'amused'),
+         'peek': _l('[teasing, amused]ねえ、[soft breathy giggle]<whisper>まだ見えてる？</whisper>', 'Can you still see me?', 'whispering, playful'), 'lean': _l('[gentle, breathy]ん、[soft exhale]ここに寄りかかってるね。', "I'll just lean here for a bit.", 'cool, relaxed'),
+         'sit': _l('[gentle, breathy]ん、[soft exhale]<soft>ちょっと座るね。</soft>', "I'll sit down for a bit.", 'calm'), 'sitfloor': _l('[gentle, breathy]もう、[soft exhale]ここに座っちゃお。', "I'll sit down here for a bit.", 'calm'),
+         'dangle': _l('[gentle, breathy]足、[pause]<soft>ぶらぶらさせたいの。</soft>', 'I want to let my legs dangle.', 'dreamy'), 'lie': _l('[sleepy, breathy]ちょっとだけ、[soft exhale]<soft>ごろん。</soft>', "I'm lying down for a moment.", 'lazy'),
+         'visit': _l('[teasing, amused]ほら、[soft inhale]そっちの窓、行くからね。', "I'm coming over to your window.", 'teasing'), 'sleep': _l('[sleepy, breathy]眠い……[soft breathy sigh]<soft>ちょっとだけ寝る。</soft>', "I'm sleepy... just a little nap.", 'sleepy, soft')}          # (neutral: they are said with every personality)
+LIKE_THIS = _l('[playful, soft]ん、[soft inhale]<soft>こんな感じ。</soft>', 'Mm, like this.', 'casual')
 
 # "it's up to you", in the languages people are likely to use here. Wide on purpose: a wrong hit only means that she moves
 _FREE = re.compile('|'.join((

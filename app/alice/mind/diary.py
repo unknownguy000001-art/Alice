@@ -151,7 +151,7 @@ class Diary:
                 None if still_today else st.drop_meta('day:' + day)
             else:
                 got, why = (None, 'too old') if give_up else fill(self.mind, provider, RULES + tools.as_tags(character.text(who)), f'<day>{told(log, chats)}</day>\nWrite your diary.', FORM, 'diary')
-                entry = got and isinstance(got.get('entry'), str) and tools.spoken_part(got['entry'])
+                entry = got and isinstance(got.get('entry'), str) and tools.bare(tools.spoken_part(got['entry']))
                 if entry and len(entry) > 30 or give_up or why in ('used up', 'no-key'):
                     if entry:
                         self.add_jokes(st, got.get('jokes'), ' '.join(y + ' ' + s for y, s in chats))
@@ -174,6 +174,6 @@ class Diary:
     @staticmethod
     def add_jokes(st, jokes, said):
         """only one that shares a word with what you two said"""
-        for j in jokes[:2] if isinstance(jokes, list) else ():
+        for j in [tools.bare(j) for j in jokes[:2] if isinstance(j, str)] if isinstance(jokes, list) else ():
             if isinstance(j, str) and len(j.split()) <= 10 and memory.stems(j) & memory.stems(said):
                 st.add_joke(j)
