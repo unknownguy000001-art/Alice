@@ -48,7 +48,7 @@ export function startWants() {
     const bed = B.sleep && (can ? { do: 'bed', how: 'bed' } : { do: 'sleep', how: 'here' });
     if (away) {
       const gone = (Date.now() - away) / MIN;
-      want('alone', 1, 'you are away: she passes the time', [gone > 15 || e < 0.4 || night ? bed && { ...bed, options: { minutes: 90 } } : null, can && { do: 'desk', how: 'diary', options: { seconds: 80 } }]);
+      want('alone', 1, 'you are away: she passes the time', [gone > 15 || e < 0.4 || night ? bed && { ...bed, options: { minutes: 90 } } : null, can && { do: 'desk', how: 'diary', options: { seconds: 240 } }]);      // (one long sitting, not three short ones)
       return out;
     }
     want('cross', c?.sulky ? 0.95 : 0, 'she is cross with you', [can && { do: 'sulk', how: 'bed' }, win && { do: 'watch', how: 'away', options: { at: win, away: true } }]);
@@ -100,7 +100,7 @@ export function startWants() {
       const rests = now < calmUntil;
       for (const w of wants(now).sort((x, y) => y.much - x.much)) {
         if (w.much < 0.25 || (rests && w.much < 0.8)) continue;
-        const way = w.ways.map((x) => ({ ...x, key: `${w.name}:${x.how}` })).filter((x) => may(x) && (w.name === 'tired' || w.name === 'alone' || now - last(x.key) > HOUR) && !(BIG.has(x.do) && now - bigAt < 15 * MIN))
+        const way = w.ways.map((x) => ({ ...x, key: `${w.name}:${x.how}` })).filter((x) => may(x) && (x.do === 'bed' || x.do === 'sleep' || now - last(x.key) > HOUR) && !(BIG.has(x.do) && now - bigAt < 15 * MIN))
           .sort((x, y) => since(y.do) - since(x.do))[0];
         if (!way) continue;
         calmUntil = now + rand(2.5, 4.5) * MIN / Math.max(0.3, br.B.activity) * (br.night() ? 1.6 : 1);
@@ -116,6 +116,7 @@ export function startWants() {
       if (what === 'visit') return !at || at.id === b.platform || room === 'private' ? null : br.attention > 0.3 ? 'you have just changed to this window' : ABOUT[room] || 'you are using this window: she keeps you company';
       if (what === 'dance') return br.music ? 'music is playing' : null;
       if (what === 'gesture' || what === 'emote') return says ? 'it goes with what she says' : null;
+      if (['sitfloor', 'dangle', 'lean'].includes(what) && at && at.id === b.platform) return null;            // (she sits on your window: she doesn't climb down to sit there)
       if (['sit', 'sitfloor', 'dangle', 'lie', 'lean', 'stand'].includes(what)) return br.energy < 0.4 ? 'she is tired: she sits quietly' : ABOUT[room] || 'nothing is going on: she stays near you, quietly';
       return null;
     },
@@ -251,9 +252,10 @@ export function startWants() {
   function little() {
     const now = now_(), a = br.api.anim, up = G.upper;
     if (now < small || G.hidden || G.paused) return;
-    small = now + rand(35, 70) * 1000;
+    small = now + rand(80, 170) * 1000;
     if (b.state !== 'ground' || b.walkDir || !['stand', 'sit'].includes(br.pose) || a.shot || G.hands.active || G.corner?.using || br.asleep || G.press || G.react.arm || up.active || (br.task && !['rest', 'stand', 'sit', 'dangle', 'visit'].includes(br.taskName))) return;
-    lastSmall = lastSmall === 'sleeve' && br.boredom > 0.25 ? 'sigh' : 'sleeve';
+    if (lastSmall === 'sleeve' && br.boredom <= 0.25) return;            // (her sleeve is straight, and nothing to sigh about)
+    lastSmall = lastSmall === 'sleeve' ? 'sigh' : 'sleeve';
     if (lastSmall === 'sigh') { up.lean({ x: 0.13 }); G.act.set_mood('bored', { level: 0.35, seconds: 4 }, 'her'); setTimeout(() => up.lean({}), 1700); }
     else {
       const hips = G.av.vrm.humanoid.getNormalizedBoneNode('hips'); if (!hips) return;

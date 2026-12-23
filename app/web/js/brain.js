@@ -161,6 +161,7 @@ export class Brain {
         (ask.what === 'climbdown' && (body.state === 'hang' || body.state === 'climb')))) {
       const { what, options, by } = ask; this.requested = null; this.reason = ask.why; this.key = ask.key;
       if (what === 'wake') { if (this.asleep || (this.pose === 'sleep_bed' && this.taskName !== 'wakeup')) this.abort('woken'); return; }      // (also while she is just lying down)
+      if (by === 'sense' && this.task && this.taskName === what) return;            // (she is doing it already)
       if (this.task) this.abort('request');
       this.start(what, now, true, options, by);
     }

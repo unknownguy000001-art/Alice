@@ -8,7 +8,7 @@ import { send, on } from './bridge.js';
 
 const QUIET = new Set(['sit', 'sitfloor', 'dangle', 'lie', 'lean', 'stand', 'rest', 'visit', 'stay_seated', 'perch']);
 const SMALL = new Set(['look', 'rest', 'stand', 'wake', 'land', 'wall', 'ledge', 'pulling', 'perch', 'stay_seated', 'music']);
-const BIG = ['jump', 'climb', 'fly', 'visit', 'hang'];
+const BIG = ['jump', 'climb', 'fly', 'hang'];
 const KEPT = 8;
 
 // c: { act, talk, brain(), settings(), chat: { cannot, bodyNow, allowed }, focus(): a focus session or the strength Focus, log(kind, data) }
