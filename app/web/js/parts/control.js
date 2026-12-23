@@ -130,6 +130,8 @@ export function start(G) {
   const speed = (pace) => (body.walkNatural || body.walkSpeed || 100) * pace;
   const sideOK = (w) => w.y < body.world.h - G.H * 0.66 && w.y + w.h > body.world.h - G.H * 0.62;       // its side is where her hands are
   const beside = (d) => (G.world.monitors || []).some((m) => m.name !== G.world.monitor && (d > 0 ? m.x > 0 : m.x < 0));
+  // another window lies over its top right corner (G.world.windows: from the bottom to the top)
+  const covered = (w) => { const ws = G.world.windows, x = w.x + w.w - 18, y = w.y + 18; return ws.slice(ws.indexOf(w) + 1).some((o) => x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h); };
   const PLANS = {
     carry(w) {
       if (!sideOK(w)) return null;
@@ -143,13 +145,14 @@ export function start(G) {
     },
     hide: (w) => (w.y + w.h > body.world.h - G.H * 0.95 && w.y < body.world.h - G.H * 0.9 && w.w > G.H * 0.8 ? {} : null),
     close(w) {
-      if (w.x + w.w > W() + 2 || w.y < 0 || w.w < G.H) return null;
+      if (w.x + w.w > W() + 2 || w.y < 0 || w.w < G.H * 0.5 || covered(w)) return null;
       const p = [...body.plats.values()].find((q) => q.win === w.id && q.x2 >= w.x + w.w - 3 && q.x2 - q.x1 > G.H * 0.8);
       return { p: p && body.fits(p, 'sit') && w.x + w.w < W() - 4 ? p : null };
     },
     cursor: () => (G.cursor ? {} : null), wifi: () => ({}),
   };
   const LOOSE = new Set(['cursor', 'wifi']);          // without a window
+  const pool = (which, may) => (LOOSE.has(which) ? [null] : (which === 'close' ? may.seen : may.windows).map(win).filter((x) => x && x.fullscreen !== 2 && (which === 'close' || !x.fullscreen)));
 
   const DO = {
     // she pushes it out over the side of the screen, is very innocent, and drags it back
@@ -302,11 +305,11 @@ export function start(G) {
       if (!may.ok) { if (by === 'you' || by === 'mind') yield* refuse(may.no); return; }
       const all = [];
       for (const which of o.which ? [o.which] : Object.keys(PLANS)) {
-        for (const w of LOOSE.has(which) ? [null] : may.windows.map(win).filter((x) => x && !x.fullscreen)) { const plan = PLANS[which](w); if (plan) all.push({ which, w, plan }); }
+        for (const w of pool(which, may)) { const plan = PLANS[which](w); if (plan) all.push({ which, w, plan }); }
       }
       const fresh = all.filter((x) => !may.lately.includes(x.which)), can = fresh.length ? fresh : all;
       if (!can.length) { if (by !== 'idea') yield* refuse('window'); return; }
-      const kinds = [...new Set(can.map((x) => x.which))], kind = kinds[Math.floor(Math.random() * kinds.length)], one = can.filter((x) => x.which === kind)[0];
+      const kinds = [...new Set(can.map((x) => x.which))], kind = kinds[Math.floor(Math.random() * kinds.length)], these = can.filter((x) => x.which === kind), one = these.find((x) => x.w?.active) || these[Math.floor(Math.random() * these.length)];
       send('evt', { kind: 'prank', which: kind, by });
       if (one.w) J.at = [one.w.x, one.w.y];
       const ok = yield* told(ask('begins', { which: kind, by }));
@@ -352,7 +355,12 @@ export function start(G) {
       look('you', 2); yield 900;
     } finally { letGo(); }
   }, { seated: true });                                   // (also where she sits: no standing up first)
-  const target = (o) => { const p = br.surface(o.to || 'active'), a = p?.win || (G.world.windows || []).find((w) => w.id === o.to || (o.to && (w.cls || '').toLowerCase().includes(String(o.to).toLowerCase())))?.id; return a ? { at: a } : null; };
+  // the window you mean: the one you use (also a tiled one under the bar, where she cannot sit), the only one, or by its class
+  const target = (o) => {
+    const ws = G.world.windows || [], n = String(o.to || 'active').toLowerCase(), last = (l) => l.find((w) => w.active) || l[l.length - 1];
+    const w = n === 'active' || n === 'window' ? ws.find((x) => x.active) || (ws.length === 1 ? ws[0] : null) : last(ws.filter((x) => x.id === n || x.id === br.surface(o.to)?.win || (x.cls || '').toLowerCase().includes(n)));
+    return w ? { at: w.id } : null;
+  };
   br.do_open_app = order('open_app', (o) => ({ app: o.app || '' }), (_o, by) => (by === 'idea' ? 'habit' : 'open'));
   br.do_media = order('media', (o) => ({ press: o.press || 'play' }), (o) => o.press || 'play');
   br.do_tidy = order('tidy', () => ({}), () => 'tidy', true);

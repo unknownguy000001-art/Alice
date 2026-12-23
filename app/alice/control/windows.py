@@ -95,6 +95,10 @@ class Windows:
         here = self.here()
         return [c['address'] for c in here if self.may(c, here)]
 
+    def seen(self):
+        """those she may play beside without moving them (the close button): tiled ones beside others too"""
+        return [c['address'] for c in self.here() if not self.private(c) and c.get('fullscreen') != 2]
+
     # --- a prank ---
     @staticmethod
     def was(c, clients):
@@ -172,6 +176,8 @@ class Windows:
             calls += [f'window.resize({{ x = {ww}, y = {hh}, {win} }})', f'window.move({{ x = {x}, y = {y}, {win} }})']
         elif now.get('floating'):
             calls += [f'window.move({{ x = {x}, y = {y}, {win} }})', f'window.float({{ action = "disable", {win} }})']
+        if now['workspace']['name'] != w['ws'] and w['focused'] and not self.here() and ((self.h.monitor or {}).get('activeWorkspace') or {}).get('name') == w['ws']:
+            calls.append(f'focus({{ {win} }})')                # (the only window here: else your keys would go nowhere)
         there = {c['address'] for c in self.clients()}
         calls += [f'window.alter_zorder({{ mode = "top", window = "address:{a}" }})' for a in w['under'] if a in there]       # (what lay over it lies over it again)
         return self.do(*calls) if calls else True
@@ -205,8 +211,11 @@ class Windows:
 
     # --- what you asked for ---
     def keep(self, w):
-        if not any(k['a'] == w['a'] for k in self.kept):       # (how it was before the first of them)
+        old = next((k for k in self.kept if k['a'] == w['a']), None)
+        if not old:                                            # (how it was before the first of them)
             self.kept.append(w)
+        elif w.get('away'):                                    # (pushed or tidied before, now put away: it must come back when she quits)
+            old['away'] = True
         self.write()
 
     def minimize(self, address):
