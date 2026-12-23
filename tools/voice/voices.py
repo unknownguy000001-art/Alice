@@ -3,7 +3,7 @@
     .venv/bin/python voices.py design [NAME..]     tries TRIES takes of each voice's clip, keeps the best (needs setup.sh judge)
     .venv/bin/python voices.py clips               only the clips that are missing, with the takes chosen before (a fresh checkout: setup.sh)
     .venv/bin/python voices.py page                the same three lines by every voice, judged, on ~/.local/share/alice/voices/index.html
-    .venv/bin/python voices.py lines [NAME] [N]    every ready-made line that has no sound yet: N takes each at the best quality, the best one kept.
+    .venv/bin/python voices.py lines [NAME] [N] [MOST]  every ready-made line that has no sound yet: N takes each at the best quality, the best one kept.
                                                    (Without this she makes them herself while she is idle, one take each.) Stop it any time, it goes on where it was
 
 What a take is judged by, as far as a program can (needs setup.sh judge): what a speech-to-text hears in it against the text, how natural it
@@ -12,7 +12,7 @@ import json, os, re, subprocess, sys, time
 
 import numpy as np
 
-from voice import HERE, INT8, RATE, W, Engine, clip_of, plain, save, tidy, write
+from voice import HERE, INT8, RATE, W, Engine, clip_of, old_torch, plain, save, tidy, write
 
 CHOSEN = 'pearl'
 # name: (what it is, for the page; the description; the take that was chosen)
@@ -136,11 +136,11 @@ def clips():
             save(clip_of(n), take(eng, n, VOICES[n][2]))
 
 
-def lines(name=CHOSEN, takes=3):
+def lines(name=CHOSEN, takes=3, most=9999):
     """the ready-made lines, by this voice, chosen from several takes; app/alice/parts/voice.py knows them and where each belongs"""
     ask = "import json; from alice.parts import voice; print(json.dumps([v for v in voice.files(%r).values()]))" % name
     todo = json.loads(subprocess.run(['python3', '-c', ask], cwd=os.path.join(HERE, '..', '..', 'app'), capture_output=True, text=True, check=True).stdout)
-    todo = [t for t in todo if not os.path.exists(t[2])]
+    todo = [t for t in todo if not os.path.exists(t[2])][:int(most)]
     if not todo:
         print('nothing to make'); return
     takes, t0 = int(takes), time.monotonic(); os.makedirs(os.path.dirname(todo[0][2]), exist_ok=True)
@@ -173,6 +173,7 @@ def clear(codec, take):
 
 def _choose(name, takes):
     import torch, wave
+    old_torch()
     from irodori_tts.codec import DACVAECodec
     j = Judge().know(name); marks = []
     codec = DACVAECodec.load(repo_id=W('codec', 'weights.pth'), device='cuda', dtype=torch.bfloat16) if os.path.exists(W('codec', 'weights.pth')) else None
@@ -215,4 +216,4 @@ def page():
 
 
 if __name__ == '__main__':
-    {'design': lambda: design(sys.argv[2:]), 'clips': clips, 'page': page, 'lines': lambda: lines(*sys.argv[2:4]), '_takes': lambda: _takes(*sys.argv[2:4]), '_choose': lambda: _choose(*sys.argv[2:4])}[sys.argv[1]]()
+    {'design': lambda: design(sys.argv[2:]), 'clips': clips, 'page': page, 'lines': lambda: lines(*sys.argv[2:5]), '_takes': lambda: _takes(*sys.argv[2:4]), '_choose': lambda: _choose(*sys.argv[2:4])}[sys.argv[1]]()

@@ -114,6 +114,12 @@ def write(path, ja, x):
     save(path, x)
 
 
+def old_torch():
+    import torch
+    if not hasattr(torch.jit, 'script'):                   # (gone from PyTorch 2.16; the codec's package only wants it as a speed hint)
+        torch.jit.script = lambda f: f
+
+
 class Engine:
     """The full model (the faster MF one can't be guided and sounds flatter). 16 steps: a line starts within 2 s; 40 for lines made ahead of time (4 s a
     line). docs/voice.md: what each costs"""
@@ -121,8 +127,7 @@ class Engine:
         self.model = model = model or INT8
         self.steps = steps
         import torch
-        if not hasattr(torch.jit, 'script'):               # (gone from PyTorch 2.16; the codec's package only wants it as a speed hint)
-            torch.jit.script = lambda f: f
+        old_torch()
         from irodori_tts import inference_runtime
         from irodori_tts.inference_runtime import InferenceRuntime, RuntimeKey
         self.torch = torch

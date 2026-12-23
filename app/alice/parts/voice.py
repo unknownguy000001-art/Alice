@@ -54,7 +54,7 @@ def files(name):
 
 def voices():
     """[(name, title)] of the voices designed here (tools/voice/voices.py), for the panel"""
-    names = [os.path.basename(p)[:-4] for p in sorted(glob.glob(os.path.join(HOME, 'voices', '*.wav')))]
+    names = [os.path.basename(p)[:-4] for p in sorted(glob.glob(os.path.join(HOME, 'voices', '*.wav'))) if '-' not in os.path.basename(p)]      # (NAME-more.wav: more moods of a voice)
     return [(n, n.capitalize()) for n in names] or [('ruby', 'Ruby (not installed)')]
 
 
