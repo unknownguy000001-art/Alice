@@ -265,7 +265,7 @@ class Part:
         d = self.today()
         if own and (not self.pranks or d['pranks'] >= A_DAY or self.busy(RELAXED_S)):
             return say(False, no='busy')
-        say(windows=self.windows.free(), lately=d['which'][-3:], which=which)
+        say(windows=self.windows.free(), seen=self.windows.seen(), lately=d['which'][-3:], which=which)
 
     def do_begins(self, m, say):
         """a prank really begins"""
