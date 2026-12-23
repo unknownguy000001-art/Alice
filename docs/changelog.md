@@ -42,3 +42,4 @@ in the archived `PROGRESS.md` and phase reports (`docs/archive/`).
 - 2026-12-23 · `polish-feel` · Her voice runs: six designed voices and a page to compare them; `./alice do`.
 - 2026-12-23 · `mind` · The surprise card keeps clear of the chat box; yesterday's diary is there 2 s after a login and nothing of the day is lost at shutdown; her own lines carry tags for her voice.
 - 2026-12-23 · `body` · No hand over her face in waves, greetings and gestures; hair and skirt fall and land softly; she kneels on the floor with her skirt down; soft shadows where she touches things.
+- 2026-12-23 · `main` · Voice, mind, home and body together: three voices (Opal is hers), her corner and first minute, surprises and yesterday, small deeds and pranks, clean hands and skirt.
