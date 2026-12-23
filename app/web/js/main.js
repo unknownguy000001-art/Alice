@@ -26,6 +26,7 @@ import { moods, tired, mood, setMood, faceFor } from './face.js';
 import { startTouch, lastMouse, patStep, sparkle, sizeTarget, resizeStep, endPress, pointerLeft, drag, pinGrab, dragSwingStep, snapCheck } from './touch.js';
 import { startSignals, sayIt } from './signals.js';
 import { sitLegs, edgeSitWeight, WALKS, ACTIVE_SHOTS, loopFor, yawFor, drapeOn, springStep, pinClimb, hangSwing, flightLean } from './pose.js';
+import { shade } from './shade.js';
 import { startStats, stats, prevBone, cutStep, motionPx, hipTrail, boneBox } from './stats.js';
 import { parts, startParts } from './parts.js';
 import { checkGrip, stripStep, traceStep, checkHold } from './testhooks.js';
@@ -174,7 +175,7 @@ function frame(now) {
   G.upper.allowed = G.body.state === 'ground' && !G.brain.asleep && !big.on;
   G.upper.update(dt, G.av, G.anim);
   // no forearm or hand in her own body, whoever posed them (not where ledge.js or a seat has her hands)
-  G.upper.guard(dt, G.av, ['ground', 'held', 'air', 'fly'].includes(G.body.state) && !G.brain.seat && !G.body.snap && !G.brain.asleep && !['lean', 'peek'].includes(G.brain.pose));
+  G.upper.guard(dt, G.av, ['ground', 'held', 'air', 'fly'].includes(G.body.state) && !G.brain.asleep && G.brain.pose !== 'peek');
   G.ledge.handsIK();
   parts('after', dt, now);
   G.av.blush?.update(dt, now);
@@ -182,6 +183,7 @@ function frame(now) {
   G.av.drape.update(dt, lies);
   G.av.vrm.update(Math.min(dt, 1 / 30));
   springStep(dt, walking);
+  shade(dt, !big.on);
   G.av.root.updateMatrixWorld(true);
   if (!G.armBench?.how) G.armBench?.step(dt);
   if (G.ledge.wH > 0.99 && G.body.state === 'hang') checkGrip();

@@ -162,6 +162,7 @@ export class Springs {
     this.sort();
     // (long parts that nobody knows, wings for example, stand off her: not her outside)
     this.shell = new Shell(vrm, height, new Map(this.list.map((o) => [o.j.bone, o.kind === 'other' && o.total > 0.12 * height ? 'loose' : o.kind])));
+    this.shell.thigh = this.bodyParts[0]?.r ?? 0;
     this.build();
     this.tune();
     this.reset();

@@ -16,7 +16,7 @@ const UPPER = new Set(['spine', 'chest', 'upperChest']);
 
 export class Shell {
   constructor(vrm, height, kinds = new Map()) {
-    this.vrm = vrm; this.height = height; this.out = new THREE.Vector3(); this.part = null; this.standing = true;
+    this.vrm = vrm; this.height = height; this.out = new THREE.Vector3(); this.part = null; this.standing = true; this.thigh = 0; this.legs = [0, 1].map(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3() }));      // (thigh: how thick one is, from springs.js)
     const raw = (b) => vrm.humanoid.getRawBoneNode(b);
     const waist = raw('spine') || raw('hips'), chest = raw('chest') || raw('spine') || raw('hips'), hips = raw('hips');
     this.ok = !!(hips && waist); if (!this.ok) return;
@@ -96,6 +96,7 @@ export class Shell {
       _v.setFromMatrixPosition(a.matrixWorld).applyMatrix4(this.lower.to); _w.setFromMatrixPosition(b.matrixWorld).applyMatrix4(this.lower.to).sub(_v);
       if (-_w.y < 0.72 * _w.length()) this.standing = false;
     }
+    if (!this.standing) this.legs.forEach((l, i) => { l.a.setFromMatrixPosition((i ? u2 : u).matrixWorld); l.b.setFromMatrixPosition((i ? k2 : k).matrixWorld); });
   }
 
   // the radius at a height and direction of a part, between the fields
@@ -108,6 +109,11 @@ export class Shell {
   depth(q, r = 0, yields = 0) {
     if (!this.ok) return -1;
     let best = -1;
+    // sitting: her thighs, where they are now
+    if (!this.standing && this.thigh) for (const l of this.legs) {
+      _w.subVectors(l.b, l.a); const t = Math.max(0, Math.min(1, _v.subVectors(q, l.a).dot(_w) / (_w.lengthSq() || 1))); _v.addScaledVector(_w, -t); const d = _v.length(), deep = this.thigh - d + r;
+      if (d > 1e-4 && deep > best) { best = deep; this.part = this.lower; this.out.copy(_v).divideScalar(d); }
+    }
     for (const p of this.parts) {
       if (p === this.lower && !this.standing) continue;
       _w.copy(q).applyMatrix4(p.to);

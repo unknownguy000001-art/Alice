@@ -15,7 +15,7 @@ import { twoBone, poseFingers, ARM } from './ik.js';
 
 // (shares of her height) how thick a forearm and a hand are; how far they may go into cloth that swings (springs.js: they push it aside);
 // air between a hand that reaches and her; how fast a hand that reaches may move, heights a second
-const THICK = { arm: 0.013, hand: 0.009 }, GIVES = 0.014, AIR = 0.012, FASTEST = 1.5, BOW = 0.07, OUT = 2;        // OUT: how fast the guard moves a hand, heights a second
+const THICK = { arm: 0.013, hand: 0.009 }, GIVES = 0.014, AIR = 0.012, FASTEST = 1.5, BOW = 0.07, OUT = 2, SEATED = 0.035;        // OUT: how fast the guard moves a hand, heights a second
 
 const SIDES = ['left', 'right'];
 const _w = new THREE.Vector3(), _k = new THREE.Vector3(), _t = new THREE.Vector3(), _s = new THREE.Vector3(), _hint = new THREE.Vector3(),
@@ -190,6 +190,7 @@ export class UpperBody {
         if (i < 4 && _way.dot(_u) > -0.2) _u.addScaledVector(_way, Math.min(1.5, deep / (0.045 * H))).normalize();
         _need.addScaledVector(_u, deep * (at < 1 ? 0.6 : 1)); if (at < 1) _pole.addScaledVector(_u, Math.min(1.5, deep / (0.05 * H)) * (1.2 - at));
       }
+      if (!sh.standing) { _need.clampLength(0, SEATED * H); _pole.clampLength(0, 0.6); }                   // (hands in her lap belong there: only out of her skin, not out of her lap)
       // (in her own frame, on a spring: it comes and goes without a jump)
       _rq.invert(); _need.applyQuaternion(_rq); _pole.applyQuaternion(_rq); _rq.invert();
       // out quickly, back slowly; but what is left of an old push goes quickly, too, once it is what presses her hand into her
