@@ -138,7 +138,7 @@ export function start(G) {
       J.grip = null; G.upper.drop(); G.upper.lean({}); look('you', 3); face('teasing', 3); say(lines.pranks.carry?.during);
       yield clamp(LONGEST - (performance.now() - J.moved) - far / speed(PACE.carry) * 1000 - 900, 500, 1900);
       if (!J) return false;
-      J.brace = -d; J.grip = { edge, height: 0.52, lean: 0.3, one: true }; yield 450;
+      J.brace = -d; J.grip = { edge, height: 0.6, lean: 0.34, one: true }; yield 450;
       yield* haul(-d, home, PACE.carry);
       return true;
     },
@@ -158,7 +158,7 @@ export function start(G) {
       face('smug', 3); look('you', 1.6); yield 1700;
       if (!J) return false;
       say(lines.pranks.push?.after);
-      J.brace = -d; J.grip = { edge, height: 0.52, lean: 0.22, one: true }; yield 450;
+      J.brace = -d; J.grip = { edge, height: 0.6, lean: 0.3, one: true }; yield 450;
       yield* haul(-d, home, PACE.heavy * 1.3);
       return true;
     },
@@ -363,6 +363,7 @@ export function start(G) {
     const want = w ? n * w.pace * clamp(left / (G.H * 0.12), 0.25, 1) * (0.05 + 0.95 * turned) : 0.01;
     body.ledSpeed = w ? Math.max(1, (body.ledSpeed || 0) + (want - (body.ledSpeed || 0)) * Math.min(1, dt * 6)) : 0.01;
     body.walkTarget = null; body.walkDir = body.facing = dir;
+    if (G.anim.loopName !== 'walk') G.anim.play('walk', 0.25, { v: G.anim.list('walk')?.[0] });       // (her calm walk: never the jog)
     if (w || J.win) body.peek ||= { edge: dir < 0 ? 0 : G.world.w };
   }
   return {
