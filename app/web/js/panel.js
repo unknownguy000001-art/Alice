@@ -749,7 +749,7 @@ export class Panel {
     this.paintAware();
     const m = this.c.model(), p = this.c.power(), s = this.last, on = s && performance.now() - s.at < 2500;
     this.title.textContent = m.name || 'Alice';
-    this.sub.textContent = `${m.tris ? `${m.tris.toLocaleString('en')} triangles · ` : ''}${on ? `${s.fps} fps` : 'resting'}`;
+    this.sub.textContent = this.short ? '' : `${m.tris ? `${m.tris.toLocaleString('en')} triangles · ` : ''}${on ? `${s.fps} fps` : 'resting'}`;
     const L = this.c.settings().life, saver = !p.full;
     for (const l of this.livings) {
       l.n.textContent = on ? String(s.fps) : '0';
