@@ -13,7 +13,7 @@ What the code makes sure of, whatever the model answers (feel.py has the words f
 - words that announce a move ("Watch me!") without one: her body makes one;
 - you asked for something she can't do: words that announce it are not said;
 - only what she says out loud is said: no tags, no *looks away*, no (sigh);
-- nothing left for today: she still reacts, with her body and a small sound of ours, and says nothing about it."""
+- nothing left for today, or no internet: she still reacts, with her body and a small sound of ours, and says nothing about it."""
 import queue, random, re, threading, time
 
 from . import feel, providers, ready, store as memory, tools
@@ -268,6 +268,8 @@ class Talk:
                 self.wordless()
             elif not self.report['she'] and self.report['problem'] == 'timeout':
                 self.speak(ready.one('again') or AGAIN)    # (she was dreaming; not that a server is slow)
+            elif not self.report['she'] and not re.match(r'key|no-key|counter|http-4(?!29|08)', self.report['problem']):
+                self.wordless()                    # (no internet, or their server is ill: nothing you could do, so no error on the screen)
             elif not self.report['she']:
                 self.tell('note', str(e))
         if self.free and not self.moved and not newer():        # no answer, or only refused ones: her body still does something

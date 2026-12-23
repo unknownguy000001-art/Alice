@@ -143,15 +143,16 @@ export function start(G) {
     c.animate([{ transform: `translate(${from[0] - w / 2}px, ${from[1] - h / 2}px) scale(0.16) rotate(${-right * 9}deg)`, opacity: 0.6 }, { opacity: 1, offset: 0.35 }, { transform: `translate(${x}px, ${y}px) rotate(${job.tilt}deg)`, opacity: 1 }], { duration: 620, easing: 'cubic-bezier(.2,.9,.25,1.12)' });
     tell();
   }
-  // the chat box has opened, grown or been pulled onto it: it slides out of the way
+  // the chat box has opened, grown or been pulled onto it, or she has walked behind it and stands there: it slides out of the way
   function dodge(now) {
-    const j = job, chat = G.chat?.rect();
-    if (!chat || now < (j.dodged || 0) + 200 || now - j.opened < 650) return;
-    j.dodged = now;
-    const { x, y, width: w, height: h } = j.at, was = over(x, y, w, h, chat, 6);
-    if (!was) return;
+    const j = job, chat = G.chat?.rect(), b = G.body, H = G.H;
+    if (now < (j.dodged || 0) + 300 || now - j.opened < 650) return;
+    const still = b.state === 'ground' && Math.abs(b.x - (j.herX ?? b.x)) < 3; j.dodged = now; j.herX = b.x;
+    const { x, y, width: w, height: h } = j.at, her = { x: b.x - H * 0.2, y: b.y - H, width: H * 0.4, height: H };
+    const bad = (px, py) => (chat ? over(px, py, w, h, chat, 6) * 10 : 0) + (still ? over(px, py, w, h, her, 0) : 0), was = bad(x, y);
+    if (was < H * H * 0.03) return;                // (a hand behind its edge is fine)
     const to = spot(w, h);
-    if (over(to.x, to.y, w, h, chat, 6) >= was) return;
+    if (bad(to.x, to.y) > was * 0.5) return;
     const at = (p) => `translate(${p.x}px, ${p.y}px) rotate(${j.tilt}deg)`;
     j.card.style.transform = at(to); j.card.animate([{ transform: at({ x, y }) }, { transform: at(to) }], { duration: 260, easing: 'ease-out' });
     j.at = { ...j.at, x: to.x, y: to.y }; tell();
