@@ -30,8 +30,6 @@ def clip_of(voice):
 TAG = re.compile(r'\[([^\[\]]*)\]|<(/?)([^<>/]*)>')
 SCOPES = ('soft', 'whisper', 'slow', 'fast', 'emphasis')
 SOUND = re.compile(r'pause|hesitation|inhal|exhal|breath\b|breath |sigh|gasp|giggle|chuckle|laugh(?!ing through)|hum\b|smack|yawn|sniff')      # (a sound, not a manner)
-CLOSE = 'Quiet and close, as if talking to someone right beside her: natural, unhurried, small pitch movements, real breaths between short phrases, ending softer than it began.'
-LIVELY = 'Close to the microphone, natural and lively, real breaths between short phrases, never like an announcer.'
 
 
 def spoken(ja, how=''):
@@ -63,12 +61,6 @@ def spoken(ja, how=''):
 def plain(ja):
     """only the words"""
     return TAG.sub('', ja)
-
-
-def style(how):
-    """the whole line's manner, as the model's Style caption"""
-    how = re.sub(r'\[[^\[\]]*\]', '', how or '').strip(' ,.')
-    return (f'{how[0].upper()}{how[1:]}. ' if how else '') + (LIVELY if re.search(r'alarm|excit|loud|panic|startl|shock|cheer|delight', how) else CLOSE)
 
 
 def sentences(ja):
@@ -123,7 +115,7 @@ def old_torch():
 class Engine:
     """The full model (the faster MF one can't be guided and sounds flatter). 16 steps: a line starts within 2 s; 40 for lines made ahead of time (4 s a
     line). docs/voice.md: what each costs"""
-    def __init__(self, model=None, codec='codec-fast', precision='bf16', steps=16):
+    def __init__(self, model=None, codec='codec-fast', precision='bf16', steps=16, codec_precision='fp32'):
         self.model = model = model or INT8
         self.steps = steps
         import torch
@@ -139,7 +131,7 @@ class Engine:
             return c._replace(state={k: (t.dequantize() if hasattr(t, 'dequantize') and type(t) is not torch.Tensor else t).to(half) if t.is_floating_point() else t for k, t in c.state.items()})
         inference_runtime.load_checkpoint = unpacked if precision == 'bf16' else load
         self.rt = InferenceRuntime.from_key(RuntimeKey(checkpoint=W(model, 'model.safetensors'), model_device='cuda', model_precision=precision,
-                                                       codec_repo=W(codec, 'weights.pth'), codec_device='cuda'))
+                                                       codec_repo=W(codec, 'weights.pth'), codec_device='cuda', codec_precision=codec_precision))
         decode = self.rt._decode
 
         def remember(plan, latents):
@@ -159,21 +151,26 @@ class Engine:
             import numpy as np
             with wave.open(clip) as w:
                 x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-            self.torch.save(self.rt.codec.encode_waveform(self.torch.from_numpy(x)[None, None], RATE).float().cpu()[0], path)
+            pieces, s = [], RATE
+            while len(x) > 12 * s:                         # (a long clip at once needs more memory than the card has beside the model: cut at a pause)
+                quiet = [float(np.abs(x[i:i + s // 4]).mean()) for i in range(7 * s, 12 * s, s // 20)]
+                cut = 7 * s + int(np.argmin(quiet)) * (s // 20) + s // 8
+                pieces.append(x[:cut]); x = x[cut:]
+            z = [self.rt.codec.encode_waveform(self.torch.from_numpy(p.copy())[None, None], RATE).float().cpu()[0] for p in (*pieces, x)]
+            self.torch.save(self.torch.cat(z), path)
         return path
 
     def known(self, voice):
         """the voice's clip, and NAME-more.wav if it has one: more of her moods"""
         return [self.latent(c) for c in (clip_of(voice), clip_of(f'{voice}-more')) if os.path.exists(c)]
 
-    def make(self, ja, how='', voice=None, styled=True, raw=False, **more):
-        """-> the sound: mono, 48 kHz, no silence around it, always as loud as the last one. raw: the tags just as they are (to try things)"""
+    def make(self, ja, how='', voice=None, raw=False, **more):
+        """-> the sound: mono, 48 kHz, no silence around it, always as loud as the last one. raw: the tags just as they are (to try things).
+        Only her words with their tags and her clip, like the samples on the model's card: no Style caption (docs/voice.md)"""
         import numpy as np, torchaudio
         from irodori_tts.inference_runtime import SamplingRequest
         if voice and 'ref_latents' not in more:
             more['ref_latents'] = self.known(voice)
-        if styled:
-            more.setdefault('style_caption', style(how))
         if not self.rt.is_meanflow:
             more.setdefault('num_steps', self.steps)
         r = self.rt.synthesize(SamplingRequest(text=ja if raw else spoken(ja, how), **more))

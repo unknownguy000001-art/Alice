@@ -6,8 +6,8 @@
     .venv/bin/python voices.py lines [NAME] [N] [MOST]  every ready-made line that has no sound yet: N takes each at the best quality, the best one kept.
                                                    (Without this she makes them herself while she is idle, one take each.) Stop it any time, it goes on where it was
 
-What a take is judged by, as far as a program can (needs setup.sh judge): what a speech-to-text hears in it against the text, how natural it
-sounds (UTMOS22, 1..5), how much it is the same voice as her clip (WavLM, 0..1), the pitch, the hiss. Which one is nicest only ears can say: hence the page."""
+What a take is judged by, as far as a program can (needs setup.sh judge): what a speech-to-text hears in it against the text, how
+much it is the same voice as her clip (WavLM, 0..1), the pitch, the hiss. Which one is nicest only ears can say: hence the page."""
 import json, os, re, subprocess, sys, time
 
 import numpy as np
@@ -41,15 +41,12 @@ class Judge:
         self.torch = torch
         self.p = WhisperProcessor.from_pretrained(W('whisper'))
         self.m = WhisperForConditionalGeneration.from_pretrained(W('whisper'), dtype=torch.float16).to('cuda').eval()
-        self.mos = self.like = None
+        self.like = None
 
     def know(self, voice):
-        """also judge how natural a take is, and how much it is this voice"""
+        """also judge how much a take is this voice"""
         import wave
         from transformers import WavLMForXVector
-        sys.path.insert(0, os.path.join(HERE, 'src', 'SpeechMOS'))
-        from speechmos.utmos22.strong.model import UTMOS22Strong
-        self.mos = UTMOS22Strong(); self.mos.load_state_dict(self.torch.load(W('judge-mos', 'utmos22_strong.pt'), map_location='cpu', weights_only=True)); self.mos.eval().to('cuda')
         self.like = WavLMForXVector.from_pretrained(W('judge-voice')).eval().to('cuda')
         with wave.open(clip_of(voice)) as w:
             self.home = self.who(np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768)
@@ -65,12 +62,11 @@ class Judge:
             return self.torch.nn.functional.normalize(self.like(((y - y.mean()) / (y.std() + 1e-7))[None].to('cuda')).embeddings, dim=-1)[0].cpu()
 
     def quick(self, x, ja):
-        """{score, wrong, mos, same}: enough to choose between takes of one line, in a fraction of a second"""
+        """{score, wrong, same}: enough to choose between takes of one line, in a fraction of a second. No judge of "naturalness": the best one
+        there is (UTMOS22) calls the two samples the user loves the worst of all and picks the flattest take"""
         a, b = kana(plain(ja)), kana(self.hears(x)); wrong = distance(a, b) / max(1, len(a))
-        with self.torch.inference_mode():
-            mos = float(self.mos(self.at16(x)[None].to('cuda'), 16000)[0])
         same = float(self.who(x) @ self.home)
-        return {'score': mos + 6 * same - 4 * min(1, wrong), 'wrong': wrong, 'mos': mos, 'same': same}
+        return {'score': 6 * same - 4 * min(1, wrong), 'wrong': wrong, 'same': same}
 
     def hears(self, x):
         import torchaudio
@@ -117,7 +113,7 @@ def take(eng, name, seed):
 
 
 def design(names):
-    eng = Engine(INT8); j = Judge(); os.makedirs(os.path.join(HERE, 'voices'), exist_ok=True); os.makedirs(os.path.join(HERE, 'work'), exist_ok=True)
+    eng = Engine(codec='codec', steps=40); j = Judge(); os.makedirs(os.path.join(HERE, 'voices'), exist_ok=True); os.makedirs(os.path.join(HERE, 'work'), exist_ok=True)
     for name in names or VOICES:
         rows = []
         for s in range(TRIES):
@@ -131,7 +127,7 @@ def design(names):
 def clips():
     todo = [n for n in VOICES if not os.path.exists(clip_of(n))]
     if todo:
-        eng = Engine(INT8); os.makedirs(os.path.join(HERE, 'voices'), exist_ok=True)
+        eng = Engine(codec='codec', steps=40); os.makedirs(os.path.join(HERE, 'voices'), exist_ok=True)
         for n in todo:
             save(clip_of(n), take(eng, n, VOICES[n][2]))
 
@@ -188,7 +184,7 @@ def _choose(name, takes):
             os.unlink(f'{path}.take{s}'); os.unlink(f'{path}.take{s}.pt')
         if k['wrong'] > 0.25:
             print(f"   not well understood ({k['wrong']:.2f}): {plain(aloud)}", flush=True)
-    print('   on average', {a: round(float(np.mean([m[a] for m in marks])), 2) for a in ('wrong', 'mos', 'same')}, flush=True)
+    print('   on average', {a: round(float(np.mean([m[a] for m in marks])), 2) for a in ('wrong', 'same')}, flush=True)
 
 
 def page():

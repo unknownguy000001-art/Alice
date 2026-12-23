@@ -18,7 +18,7 @@ The user found it by ear on 2026-12-23: with one mood tag in front she sounds ro
 - vary it: not every line ends in `<soft>`, not every line has a giggle. Teasing and bossy, but quietly and close, not like an announcer.
 
 A line in `app/defaults/*.json`: `{ en, ja, aloud, how }`. `ja`: her words, plain. `aloud`: the same words with the tags. `how`: the whole line's
-manner in a few English words; it becomes the model's Style caption (`style()` in `tools/voice/voice.py` adds "quiet and close, ..."). Only
+manner in a few English words, used only where a line has no tags. Only
 `app/alice/parts/voice.py` and `tools/voice/` ever read `aloud`: a tag can't reach a subtitle, her lips' shapes, her memory or her diary. A line of her mind: `aloud()` there.
 
 ## The way of a line
@@ -49,11 +49,19 @@ On mains with her mind on: always (warm). Otherwise it starts with the first lin
 `tools/voice/lips.py`: the kana give the shapes and their order, the sound gives the time (its pauses are matched to the text's) and how far
 she opens. Sent once with the start: `[[t, 'aa', 0.8], ...]`, `''` closes. `parts/voice.js` turns that into `G.anim.lips` every frame.
 
-## The six voices
+## Her voices
 
-`tools/voice/voices.py`: each is designed once from a written description (never a real person or character) and kept as a clip; every line
-is then spoken after that clip. Pearl is the user's favourite. `NAME-more.wav` beside a clip is read too: more of the same voice in other moods.
+`tools/voice/voices.py`: each is a clip kept in `tools/voice/voices/`, and every line is spoken after it (reference audio). Never a real person or character.
 `voices.py page` makes the page to listen: `~/.local/share/alice/voices/index.html`, `[voice] name`.
+
+**What decides whether she sounds alive** (2026-12-23, 12 to 52 takes of the two samples on the model's card, against the originals):
+
+- **The clip.** The model copies its manner as well as its voice: a calmly designed clip (Pearl) makes the same shy line 5 semitones lower and shorter. With no
+  clip the tags choose a voice that fits them. So a new voice starts from such a take, continued in several moods (`continuation`) to 30 s.
+- **The codec, a little.** The fast one ends at 12 kHz: a giggle or whisper loses its air. A clip made with it is dull for ever, because the model copies the sound of
+  the recording too. Clips and ready-made lines: the clear codec.
+- **Not** the size of the model (FP32, half precision and the INT8 file come out alike: 0.91, 0.90, 0.91 of the original's voice), nor `tidy()`.
+- **No program to choose by "naturalness"**: UTMOS22 calls the two samples the user loves the worst of all (2.1 and 1.5; Pearl 3.0).
 
 ## The model, and what it costs (RTX 3050 Laptop, 5 s of sound, measured 2026-12-23)
 
@@ -63,7 +71,7 @@ is then spoken after that clip. Pearl is the user's favourite. `NAME-more.wav` b
 | full model, 40 steps, fast decoder | 4.5 s | 3.4 GB |
 | full model, 16 steps, fast decoder (what she says live) | 2.0 s, 1.6 s for a 3 s line | 3.4 GB |
 | the INT8 file run as it is | 16 s | 1.7 GB |
-| MF (4 steps, no Style caption) | 0.3-0.5 s | 3.3 GB |
+| MF (4 steps) | 0.3-0.5 s | 3.3 GB |
 
 The full model comes as the INT8 file (1.4 GB to download) and is turned back into half precision while it loads: only then PyTorch can replay its
 graphs on the card. `voices.py lines` makes every ready-made line, 3 takes each, and keeps the best; without it she makes them herself while idle.
