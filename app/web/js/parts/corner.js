@@ -249,7 +249,7 @@ export function start(G) {
       an.closeEyes(0.6); yield 900; an.closeEyes(1); yield 1000; an.closeEyes(0); G.act.set_mood('relaxed', { level: 0.5, seconds: 30 }, 'corner'); yield 2000;       // (there you are)
       yield* sitUp(b); G.act.set_mood('sleepy', { level: 0.5, seconds: 1.4 }, 'corner'); st.nod = performance.now(); yield 1700;
       G.act.set_mood('relaxed', { level: 0.7, seconds: 8 }, 'corner');
-      if (G.S.interact.random_messages !== false && D.wake?.length) G.act.do('say', line(D.wake), 'corner');
+      if (!o.quiet && G.S.interact.random_messages !== false && D.wake?.length) G.act.do('say', line(D.wake), 'corner');
       yield 3000; yield* legsDown(b); yield 500;
       if (an.has('up_stretch')) {
         const d = an.once('up_stretch', { fade: 0.7, fadeOut: 0.9 }); yield d * 120; st.yawn = performance.now(); an.closeEyes(1); yield d * 480; an.closeEyes(0); yield { until: () => an.shotName !== 'up_stretch', timeout: 6000 };

@@ -214,8 +214,8 @@ export function startWants() {
   // --- the first minute of your day: asleep in her bed, she wakes, sees you, tidies her hair and comes to say good morning. n: which of its ways ---
   br.do_goodmorning = function* (_f, o = {}) { try { yield* firstMinute.call(this, o); } finally { canvasShown(true); send('corner', { what: 'greeted' }); } };      // (then today's surprise: parts/days.py)
   function* firstMinute(o) {
-    const n = Math.floor(+o.n || 0), a = br.api.anim, waves = (a.list('greet') || []).filter((v) => v.real && v.weight > 0), tidy = ['Through her hair (Mate Engine)', 'Looks round (CC0)', 'Hand on her cheek (CC0)'].filter((l) => clip('gesture', l));
-    if (G.corner?.can()) yield* G.corner.wakeup(this, { from: 'bed' }); else if (clip('gesture', 'Yawn (Mixamo)')) yield* this.playOnce('gesture', { fade: 0.5, fadeOut: 0.7, match: 'Yawn (Mixamo)' });
+    const n = Math.floor(+o.n || 0), a = br.api.anim, waves = (a.list('greet') || []).filter((v) => v.real && v.weight > 0), tidy = ['Through her hair (Mate Engine)', 'Hand on her cheek (CC0)'].filter((l) => clip('gesture', l));
+    if (G.corner?.can()) yield* G.corner.wakeup(this, { from: 'bed', quiet: true }); else if (clip('gesture', 'Yawn (Mixamo)')) yield* this.playOnce('gesture', { fade: 0.5, fadeOut: 0.7, match: 'Yawn (Mixamo)' });
     this.taskName = 'goodmorning'; morning = null; upAt = now_(); canvasShown(true);
     if (b.state !== 'ground') return;
     if (tidy.length) { yield 500; yield* this.playOnce('gesture', { fade: 0.6, fadeOut: 0.8, match: tidy[n % tidy.length] }); }
