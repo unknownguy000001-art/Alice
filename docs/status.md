@@ -16,7 +16,7 @@ chosen by the user by ear: don't rebuild them (`docs/voice.md`). Films: `~/.loca
 | 1 | Login: wakes, greets by voice, surprise | done | `merge/login.mp4`: greets at 25 s, surprise at 55 s, both spoken (then as Pearl) |
 | 2 | An hour without repeats, freezes, random moves | open | no hour was run. On the real screen 22 minutes without a gap over 1.3 s |
 | 3 | Reacts to 10 real things in under 2 s | done | `films/react-real.mp4`: 11 real pages in a real Firefox; face after 1-1.5 s, words 2 s later until her lines are ready-made |
-| 4 | Waits for Claude Code | **broken** | `films/claude-real.mp4`: a real session worked 57 s and ended, she did nothing. Its titles are right (◐ ◑ ✳). `lab/real/diag.sh` reproduces it, never finished |
+| 4 | Waits for Claude Code | **broken** | `films/claude-real.mp4`: a real session worked 57 s and ended, she did nothing. The cause is known, see below |
 | 5 | Lips and mood | half | `films/mouth.mp4`: shapes, pauses and faces fit; needs a film with sound |
 | 6 | Remembers yesterday | done | `mind-3/yes.mp4`, before the merge |
 | 7 | App, music, prank, stop key | done | `keep/voice/control-2/final.mp4`, before the merge |
@@ -26,7 +26,10 @@ chosen by the user by ear: don't rebuild them (`docs/voice.md`). Films: `~/.loca
 
 ## What is broken or weak
 
-- Point 4 above. Live lines start 1.6-2.6 s late; no ready-made line exists for the three voices yet (she makes them herself while idle, or `voices.py lines opal`).
+- **Point 4, next to fix** (`parts/claude.py`): in a plain kitty window Claude Code 2.1.357 puts no sign before its title any more ("20-second sleep test"), and she
+  waits for that sign. Better: `~/.claude/sessions/PID.json` says `status` `busy` or `idle`. Read only that, every 2-3 s; the window is the one whose process is an
+  ancestor of PID; leave out sessions under herdr (its list covers them). Then update `docs/screen.md` and film it with `lab/real/claude.sh`.
+- Live lines start 1.6-2.6 s late (5-8 s for the first ones after a start); of about 480 ready-made lines 168 exist, for Opal (she makes them herself while idle, or `voices.py lines opal`).
 - `hosttest` and `sensetest` were not run in full after the merge.
 - In the hidden lab her picture can stall for minutes; never seen on the real screen. Rising from the desk her skirt lies on its edge for half a second.
 - Faces: bored and sleepy look alike at real size, worried and shocked too.
