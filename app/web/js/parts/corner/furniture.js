@@ -95,7 +95,7 @@ export function bed(T) {
   T.add(slab(catBoard(D + 0.02, 0.80, 0.13), 0.05, 0.014), C.wood, x2 + 0.05, 0.04, mz, { ry: Math.PI / 2 });           // headboard, seen from its side
   T.add(slab(catBoard(0.80, 0.86, 0.12), 0.045, 0.014), C.dark, x2 - 0.40, 0.04, back - 0.03);                         // and behind her head: dark, for her white hair
   T.add(slab(catBoard(0.68, 0.70, 0.08, 0.05), 0.03, 0.014), C.lav2, x2 - 0.40, 0.12, back + 0.0);
-  for (const [i, j] of [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1]]) T.add(ball(0.012, 12), C.lav, x2 - 0.40 + i * 0.2, 0.60 + j * 0.12, back + 0.03);
+  for (const [i, j] of [[-1, 0], [0, 0], [1, 0], [-0.5, 1], [0.5, 1]]) T.add(ball(0.012, 12), C.lav, x2 - 0.40 + i * 0.2, 0.60 + j * 0.12, back + 0.03, { cast: false });
   T.add(slab(catBoard(D + 0.02, 0.47, 0.0, 0.05), 0.04, 0.014), C.wood, x1 - 0.035, 0.04, mz, { ry: Math.PI / 2 });
   T.add(box(L, 0.17, D - 0.02, 0.02), C.wood, mx, 0.215, mz);
   for (const i of [-1, 0, 1]) { T.add(box(L / 3 - 0.05, 0.105, 0.02, 0.012), C.wood2, mx + i * (L / 3 - 0.012), 0.21, front - 0.005); T.add(ball(0.014), C.red, mx + i * (L / 3 - 0.012), 0.21, front + 0.012); }

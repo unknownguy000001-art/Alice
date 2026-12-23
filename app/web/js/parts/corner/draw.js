@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const SLANT = 0.3;
-const FINE = 3;                                   // drawn this many times bigger, then made small: smooth lines
+const FINEST = 3;                                 // drawn this many times bigger, then made small: smooth lines
 const SUN = new THREE.Vector3(0.45, 1, 0.75).normalize();
 
 const VERT = `
@@ -40,9 +40,9 @@ const FRAG_POST = `
       if (abs(q.z - k.z) > 0.002) edge += 1.0; else if (dot(q.xy - k.xy, q.xy - k.xy) > 0.35) inner += 1.0;
       if (q.w > near) { near = q.w; nc = texture2D(pic, vUv + o).rgb; } if (q.w > 0.5) a = max(a, 1.0); }
     // shade where something stands close in front or above
-    for (int i = 0; i < 40; i++) { float t = float(i) * 2.399963, r = sqrt((float(i) + 0.5) / 40.0) * 0.075 * metre; vec4 q = texture2D(ids, vUv + vec2(cos(t), sin(t)) * r * px);
+    for (int i = 0; i < 110; i++) { float t = float(i) * 2.399963, r = sqrt((float(i) + 0.5) / 110.0) * 0.075 * metre; vec4 q = texture2D(ids, vUv + vec2(cos(t), sin(t)) * r * px);
       float d = q.w - k.w; if (k.w > 0.5 && d > 0.012 && abs(q.z - k.z) > 0.002) occ += 1.0 - smoothstep(0.05, 0.35, d); }
-    vec3 o = c.rgb * mix(vec3(1.0), vec3(0.70, 0.62, 0.80), min(1.0, occ / 40.0 * 1.5));
+    vec3 o = c.rgb * mix(vec3(1.0), vec3(0.70, 0.62, 0.80), min(1.0, occ / 110.0 * 1.5));
     float e = smoothstep(0.5, 4.0, edge), e2 = smoothstep(1.0, 6.0, inner) * 0.45;
     vec3 ink = mix(vec3(0.16, 0.11, 0.21), nc * vec3(0.42, 0.33, 0.50), mix(0.45, 0.75, soft));
     o = mix(o, ink, max(e, e2) * mix(1.0, 0.8, soft));
@@ -50,7 +50,7 @@ const FRAG_POST = `
 
 const FRAG_SMALL = `
   precision highp float; varying vec2 vUv; uniform sampler2D pic; uniform vec2 px;
-  void main() { vec4 c = vec4(0.0); for (int i = 0; i < 9; i++) c += texture2D(pic, vUv + vec2(mod(float(i), 3.0) - 1.0, floor(float(i) / 3.0) - 1.0) * px); gl_FragColor = c / 9.0; }`;
+  void main() { vec4 c = vec4(0.0); for (int i = 0; i < 9; i++) c += texture2D(pic, vec2(vUv.x, 1.0 - vUv.y) + vec2(mod(float(i), 3.0) - 1.0, floor(float(i) / 3.0) - 1.0) * px); c /= 9.0; gl_FragColor = vec4(c.rgb / max(c.a, 0.004), c.a); }`;       // (upside down and with plain colours: as an image wants it)
 
 const _white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); _white.needsUpdate = true;
 const hex = (h) => { const n = parseInt(h.slice(1), 16); return new THREE.Vector3((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };       // (as written: her canvas gets these numbers as they are)
@@ -70,10 +70,10 @@ export function drawn(w, h, fn) {
 // Collects shapes; each its own line round it
 export class Thing {
   constructor() { this.group = new THREE.Group(); this.n = 0; }
-  add(geo, col, x = 0, y = 0, z = 0, { rx = 0, ry = 0, rz = 0, s = 1, ghost = false, same = false } = {}) {
+  add(geo, col, x = 0, y = 0, z = 0, { rx = 0, ry = 0, rz = 0, s = 1, ghost = false, same = false, cast = true } = {}) {
     const m = new THREE.Mesh(geo, paint(col)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); if (Array.isArray(s)) m.scale.set(...s); else m.scale.setScalar(s);
     if (!same) this.n++;
-    m.userData = { id: this.n, ghost }; this.group.add(m); return m;       // ghost: hides nothing of her (a rug, the shelf)
+    m.userData = { id: this.n, ghost, cast }; this.group.add(m); return m;       // ghost: hides nothing of her (a rug, the shelf)
   }
   // the unseen shapes for her own picture, already slanted
   solid() {
@@ -92,7 +92,7 @@ export class Thing {
 
 // thing -> canvas. box: [x1, y1, x2, y2] metres (as seen, slanted); ppm: px a metre; dpr; soft: 0 clear two tones .. 1 soft, like a painted picture
 export function picture(renderer, thing, box, ppm, dpr, { soft = 0, line = 1.0, cast = true } = {}) {
-  const [x1, y1, x2, y2] = box, w = Math.ceil((x2 - x1) * ppm), h = Math.ceil((y2 - y1) * ppm), W = Math.min(4096, Math.round(w * dpr * FINE)), H = Math.min(4096, Math.round(h * dpr * FINE));
+  const [x1, y1, x2, y2] = box, w = Math.ceil((x2 - x1) * ppm), h = Math.ceil((y2 - y1) * ppm), FINE = w * dpr > 1100 ? 2 : FINEST, W = Math.min(4096, Math.round(w * dpr * FINE)), H = Math.min(4096, Math.round(h * dpr * FINE));
   const scene = new THREE.Scene(); scene.add(thing.group); thing.group.updateMatrixWorld(true);
   const cam = new THREE.OrthographicCamera(x1, x1 + w / ppm, y1 + h / ppm, y1, 0.1, 40); cam.position.set(0, 0, 20); cam.updateMatrixWorld(true);
   const near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
@@ -107,7 +107,8 @@ export function picture(renderer, thing, box, ppm, dpr, { soft = 0, line = 1.0, 
     const sc = new THREE.OrthographicCamera(-r, r, r, -r, 0.1, r * 2 + 1); sc.position.copy(mid).addScaledVector(SUN, r + 0.5); sc.lookAt(mid); sc.updateMatrixWorld(true);
     S = new THREE.WebGLRenderTarget(2048, 2048, { ...near }); S.depthTexture = new THREE.DepthTexture(2048, 2048, THREE.UnsignedIntType);
     for (const m of mats) m.material.uniforms.slant.value = 0;
-    renderer.setRenderTarget(S); renderer.render(scene, sc);
+    for (const m of mats) m.visible = m.userData.cast;                // (a button's shadow is only a speck)
+    renderer.setRenderTarget(S); renderer.render(scene, sc); for (const m of mats) m.visible = true;
     const v = new THREE.Matrix4().multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse);
     for (const m of mats) { const u = m.material.uniforms; u.slant.value = SLANT; u.shadow.value = S.depthTexture; u.hasShadow.value = 1; u.sunView.value = v; }
   }
@@ -130,12 +131,9 @@ export function picture(renderer, thing, box, ppm, dpr, { soft = 0, line = 1.0, 
   scene.remove(thing.group);
   for (const t of [A, B, P, D]) t.dispose(); S?.depthTexture.dispose(); S?.dispose(); post.dispose(); small.dispose(); quad.geometry.dispose();
   const c = document.createElement('canvas'); c.width = cw; c.height = ch;
-  const img = new ImageData(cw, ch), d = img.data;
-  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-    const i = ((ch - 1 - y) * cw + x) * 4, o = (y * cw + x) * 4, al = px[i + 3]; if (!al) continue;
-    for (let k = 0; k < 3; k++) d[o + k] = Math.min(255, px[i + k] * 255 / al); d[o + 3] = al;
-  }
-  c.getContext('2d').putImageData(img, 0, 0);
-  // an image, not the canvas: a hidden canvas comes back empty here (the furniture was gone over windows)
-  const e = new Image(); e.src = c.toDataURL(); e.draggable = false; e.style.width = w + 'px'; e.style.height = h + 'px'; return e;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), cw, ch), 0, 0);
+  // an image, not the canvas: a hidden canvas comes back empty here (the furniture was gone over windows). Packed in its own time, not in hers.
+  const e = new Image(); e.draggable = false; e.style.width = w + 'px'; e.style.height = h + 'px';
+  c.toBlob((b) => { const u = URL.createObjectURL(b); e.onload = e.onerror = () => URL.revokeObjectURL(u); e.src = u; });
+  return e;
 }

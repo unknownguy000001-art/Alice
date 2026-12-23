@@ -44,6 +44,7 @@ export function start(G) {
   const sizeKey = () => `${G.PPM.toFixed(2)} ${devicePixelRatio} ${G.av.height}`;
   function make(atOnce = false) {
     if (sizeKey() !== st.made) { st.made = sizeKey(); steps = making(); t0 = performance.now(); st.worst = 0; }
+    st.atOnce = atOnce;
     while (steps) {
       const t = performance.now(); if (steps.next().done) { steps = null; send('evt', { kind: 'corner', made: Math.round(performance.now() - t0), worst: Math.round(st.worst) }); }
       st.worst = Math.max(st.worst, performance.now() - t); if (!atOnce) break;
@@ -58,6 +59,7 @@ export function start(G) {
     const cb = [F.COVER.x1 - 0.06, 0.12, F.COVER.x2 + 0.06, 1.1], three = [];
     for (const how of ['lie', 'sit', null]) { const t = F.blanket(how); three.push(picture(renderer, t, cb, st.ppm, dpr, opts())); t.free(); yield; }
     const p = new F.Pillow(), pil = picture(renderer, p, [-0.3, -0.28, 0.3, 0.32], st.ppm, dpr, opts()); p.free(); yield;
+    while (!st.atOnce && [all, pil, ...three].some((e) => !e.naturalWidth)) yield;           // (their pictures are being unpacked)
     if (solid) { room3.remove(solid); solid.geometry.dispose(); solid.material.dispose(); } solid = hides; room3.add(solid); room3.scale.setScalar(st.k);
     root.replaceChildren(); base = all; [cover, sat, made] = three; soft = pil; root.append(base);
     const local = (x, y) => [(x - F.BOX[0]) * st.ppm, (F.BOX[3] - y) * st.ppm];
@@ -145,7 +147,7 @@ export function start(G) {
   // The blanket: lying under it (cover), sitting up under it (sat; st.sit 0..1: from the one to the other), pulled back to her feet (st.cover 0..1).
   // What of her is under it is hidden by `wall`, which has its outline; at the desk by `front` (no toe comes through its wood).
   const N = 48, OX = F.COVER.x1 - 0.06 + 0.03 * (F.COVER.x2 - F.COVER.x1 + 0.12), OY = 1.1 - 0.8 * 0.98, tops = [];       // (OX, OY: where .corner-cover is pulled to)
-  for (let i = 0; i <= N; i++) { const x = F.COVER.x1 - 0.01 + (F.COVER.x2 + 0.02 - F.COVER.x1) * i / N; tops.push([x, F.coverTop('lie', x), F.coverTop('sit', x)]); }
+  for (let i = 0; i <= N; i++) { const x = F.COVER.x1 - 0.01 + (F.COVER.x2 + 0.02 - F.COVER.x1) * i / N; tops.push([x, F.coverTop('lie', x) + (x < F.COVER.x2 - 0.15 ? 0.09 : 0), F.coverTop('sit', x)]); }
   const unseen = (g) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })); m.renderOrder = -101; m.visible = false; m.frustumCulled = false; room3.add(m); return m; };
   const strip = new THREE.PlaneGeometry(1, 1, N, 1); wall = unseen(strip);
   const front = unseen(new THREE.PlaneGeometry(1, 1));
@@ -155,7 +157,7 @@ export function start(G) {
     cover.style.opacity = Math.min(1, c * 6) * (1 - s); sat.style.opacity = s > 0 ? Math.min(1, c * 6) : 0;
     cover.classList.toggle('asleep', !!G.brain.asleep && c === 1);
     for (const e of [cover, sat]) e.style.transform = `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
-    made.style.opacity = Math.min(1, st.flat * 6); made.style.transform = `scale(${(0.12 + 0.88 * st.flat).toFixed(4)}, 1)`;
+    made.style.opacity = Math.min(1, st.flat * 14); made.style.transform = `scale(${(0.12 + 0.88 * st.flat).toFixed(4)}, 1)`;
     front.visible = corner.using === 'desk' && st.deep > 0.4;
     if (front.visible) { const h = F.DESK.top + 0.075; front.position.set(F.DESK.x, h / 2 - 0.1, 1.2); front.scale.set(F.DESK.w - 0.02, h + 0.2, 1); }
     wall.visible = c > 0.02; if (!wall.visible) return;
@@ -188,17 +190,23 @@ export function start(G) {
     else { go('deep', deep, 0.7); go('up', up, 0.7); yield 900; }
   }
   const lay = (y) => { corner.lies = { get y() { return (G.world.h - G.body.y) / G.PPM + y * st.k; }, front: Infinity, mid: 0, face: false }; };
+  // what her skirt and hair lie on: the mattress, where it is on the screen (not moving with her). edge: over its front edge they hang down with her legs
+  const layAt = (y, edge = false) => {
+    const z = (n) => bone(n, _v)?.z ?? 0;
+    corner.lies = { y: y * st.k, mid: 0, face: false, get front() { if (!edge) return Infinity; const h = z('hips'); return h + (Math.max(z('leftLowerLeg'), z('rightLowerLeg')) - h) * 0.6; } };
+  };
+  const EDGE = F.TOP + 0.03;
   const BEDSIT = [0.62, F.TOP - 0.01], ALONG = -1.0;         // sitting in the bed, her legs along it
   // from its edge into it, under the blanket; and the other way (her legs go over its front edge, so for that moment she is in front of it)
   function* legsUp(b) {
-    b.pose = 'sleep_up'; b.seat = 'corner'; lay(0); corner.yaw = ALONG; st.deep = 0.05; go('up', BEDSIT[1], 1.4); go('deep', BEDSIT[0], 0.3, 1.1); st.sit = 1; go('flat', 0, 0.9); go('cover', 1, 1.2, 1.2); go('face', 1, 1.3, 0.3); shadow(F.PLACES.bed, F.TOP + 0.2, 0.75); yield 2500;
+    b.pose = 'sleep_up'; b.seat = 'corner'; layAt(0.6); corner.yaw = ALONG; st.deep = 0.05; go('up', BEDSIT[1], 1.4); go('deep', BEDSIT[0], 0.3, 1.1); st.sit = 1; go('flat', 0, 0.9); go('cover', 1, 1.2, 1.2); go('face', 1, 1.3, 0.3); shadow(F.PLACES.bed, F.TOP + 0.2, 0.75); yield 2500;
   }
   function* legsDown(b) {
     go('cover', 0, 1.1); yield 1000; st.deep = 0.05;
-    b.pose = 'corner_sit'; lay(F.TOP); corner.yaw = null; go('up', SEAT[1], 1.5); go('deep', SEAT[0], 0.3, 1.5); go('face', 0, 1.3); shadow(F.PLACES.bed, F.TOP + 0.09, 0.62); yield 1900;
+    b.pose = 'corner_sit'; layAt(EDGE, true); corner.yaw = null; go('up', SEAT[1], 1.5); go('deep', SEAT[0], 0.3, 1.5); go('face', 0, 1.3); shadow(F.PLACES.bed, F.TOP + 0.09, 0.62); yield 1900;
   }
   function* sitUp(b, quick = false) {
-    b.pose = 'sleep_up'; b.seat = 'corner'; lay(0); corner.yaw = ALONG; go('up', BEDSIT[1], 1.5); go('deep', BEDSIT[0], 1.5); go('sit', 1, 1.3, 0.2); go('face', 1, 1.5, 0.3); shadow(F.PLACES.bed, F.TOP + 0.2, 0.75); yield quick ? 1300 : 2100;
+    b.pose = 'sleep_up'; b.seat = 'corner'; layAt(0.6); corner.yaw = ALONG; go('up', BEDSIT[1], 1.5); go('deep', BEDSIT[0], 1.5); go('sit', 1, 1.3, 0.2); go('face', 1, 1.5, 0.3); shadow(F.PLACES.bed, F.TOP + 0.2, 0.75); yield quick ? 1300 : 2100;
   }
   const SEAT = [0.30, 0.03];                          // sitting on the edge of the bed: how far in, how far up
 
@@ -215,7 +223,7 @@ export function start(G) {
     *bed(b) {
       if (!(yield* come(b, F.PLACES.bed))) return;
       enter('bed'); shadow(F.PLACES.bed, F.TOP + 0.09, 0.62, 0); yield 250;
-      yield* sit(b, ...SEAT); under.style.opacity = 1; lay(F.TOP);
+      yield* sit(b, ...SEAT); under.style.opacity = 1; layAt(EDGE, true);
       G.act.set_mood('sleepy', { level: 0.8, seconds: 9 }, 'corner'); yield 1500 + Math.random() * 1200;
       yield* legsUp(b); yield 900 + Math.random() * 700;
       b.pose = 'sleep_bed'; go('deep', 0.46, 1.2); go('up', F.TOP + 0.46 * SLANT, 1.2); go('sit', 0, 1.3, 0.3); go('face', 0, 1.2); shadow(-0.75, F.TOP + 0.12, 1.3);
@@ -232,16 +240,17 @@ export function start(G) {
         if (o.from !== 'bed') { if (corner.using) yield* corner.out(b); return; }
         if (corner.using) reset(); body.place(px(F.PLACES.bed), G.world.h); body.state = 'ground'; body.platform = 'floor'; enter('bed'); seen(0); body.place(px(F.PLACES.bed), G.world.h); body.state = 'ground'; body.platform = own.id;
         st.deep = 0.46; st.up = F.TOP + 0.46 * SLANT; st.cover = 1; lay(0); an.endShot(0); an.play('sleep_bed', 0); an.eyes = 1; an.closeEyes(1); shadow(-0.75, F.TOP + 0.12, 1.3);
-        corner.yaw = ALONG; an.yaw = ALONG; an.yawV = 0; st.flat = 0; b.pose = 'sleep_bed'; b.seat = 'corner'; b.sleepPose = 'sleep_bed'; b.asleep = true; b.sleepUntil = Date.now() + 60000; yield 3000;
+        corner.yaw = ALONG; an.yaw = ALONG; an.yawV = 0; st.flat = 0; showCover(); b.pose = 'sleep_bed'; b.seat = 'corner'; b.sleepPose = 'sleep_bed'; b.asleep = true; b.sleepUntil = Date.now() + 60000; yield 3000;
       }
       b.taskName = 'wakeup'; b.asleep = false; b.sleepUntil = 0; b.sleepPose = null; st.lamp = true; an.closeEyes(1);
       G.act.set_mood('sleepy', { level: 0.9, seconds: 30 }, 'corner'); yield 700;
-      an.closeEyes(0.72); yield 900; an.closeEyes(1); yield 1000; an.closeEyes(0.35); yield 1900;                     // (there you are)
-      yield* sitUp(b); an.closeEyes(0.2); yield 1000;
+      an.closeEyes(0.6); yield 900; an.closeEyes(1); yield 1000; an.closeEyes(0); G.act.set_mood('relaxed', { level: 0.5, seconds: 30 }, 'corner'); yield 2000;       // (there you are)
+      yield* sitUp(b); G.act.set_mood('sleepy', { level: 0.5, seconds: 1.4 }, 'corner'); st.nod = performance.now(); yield 1700;
+      G.act.set_mood('relaxed', { level: 0.7, seconds: 8 }, 'corner');
       if (G.S.interact.random_messages !== false && D.wake?.length) G.act.do('say', line(D.wake), 'corner');
       yield 3000; yield* legsDown(b); yield 500;
       if (an.has('up_stretch')) {
-        const d = an.once('up_stretch', { fade: 0.7, fadeOut: 0.9 }); yield d * 180; st.yawn = performance.now(); an.closeEyes(1); yield d * 420; an.closeEyes(0); yield { until: () => an.shotName !== 'up_stretch', timeout: 6000 };
+        const d = an.once('up_stretch', { fade: 0.7, fadeOut: 0.9 }); yield d * 120; st.yawn = performance.now(); an.closeEyes(1); yield d * 480; an.closeEyes(0); yield { until: () => an.shotName !== 'up_stretch', timeout: 6000 };
       }
       st.yawn = 0; G.act.set_mood('happy', { level: 0.5, seconds: 7 }, 'corner'); yield 1300; yield* corner.out(b);
     },
@@ -250,7 +259,7 @@ export function start(G) {
       if (!(yield* come(b, walkIn()))) return;
       st.lamp = true; st.wrote = performance.now(); enter('desk'); go('deep', 0.58, 0.5); go('up', 0.27, 1.3, 0.1); yield 350;
       yield* b.walkTo(px(F.DESK.x)); if (G.body.state !== 'ground') return;
-      yield 350; yield* sit(b, 0.58, 0.29); lay(F.TOP);
+      yield 350; yield* sit(b, 0.58, 0.29); layAt(EDGE, true);
       if (!pen) { pen = F.pen(); pen.group.traverse((m) => { if (m.isMesh) m.material.uniforms.slant.value = 0; }); scene.add(pen.group); }
       const end = performance.now() + b.stay(45, 90); st.arms = { how: 'write', line: 0, at: 0, still: false }; pen.group.visible = true;
       while (performance.now() < end) {
@@ -262,7 +271,7 @@ export function start(G) {
     // on the bed, her back half to you, the pillow in her arms; every so often a glance: are you looking?
     *sulk(b) {
       if (!(yield* come(b, F.PLACES.bed))) return;
-      enter('bed'); G.act.set_mood('pout', { level: 0.95, seconds: 90 }, 'corner'); yield* sit(b, ...SEAT); lay(F.TOP); shadow(F.PLACES.bed, F.TOP + 0.13, 0.75); yield 500;
+      enter('bed'); G.act.set_mood('pout', { level: 0.95, seconds: 90 }, 'corner'); yield* sit(b, ...SEAT); layAt(EDGE, true); shadow(F.PLACES.bed, F.TOP + 0.13, 0.75); yield 500;
       if (!hugged) { hugged = new F.Pillow(); hugged.group.traverse((m) => { if (m.isMesh) m.material.uniforms.slant.value = 0; }); scene.add(hugged.group); }
       b.pose = 'sleep_sulk'; corner.yaw = -1.95; lay(0.0); go('deep', 0.44, 1.2); go('up', F.TOP + 0.44 * SLANT, 1.2); yield 900;
       st.hug = true; hugged.group.scale.setScalar(st.k); hugged.group.visible = true; soft.style.opacity = 0; st.arms = { how: 'hug' };
@@ -289,10 +298,10 @@ export function start(G) {
     *out(b) {
       const what = corner.using, body = G.body, an = G.anim; if (!what) return;
       const slept = b.sleepPose === 'sleep_bed' || b.pose === 'sleep_bed', sulked = b.pose === 'sleep_sulk';
-      free(); st.glance = st.yawn = 0; an.closeEyes(0); b.asleep = false; b.sleepUntil = 0; b.sleepPose = null;
+      free(); st.glance = st.yawn = st.nod = 0; an.closeEyes(0); b.asleep = false; b.sleepUntil = 0; b.sleepPose = null;
       if (slept) { yield* sitUp(b, true); yield* legsDown(b); }          // (called for something: no stretching)
       else if (b.pose === 'sleep_up') yield* legsDown(b);
-      else if (sulked) { corner.yaw = null; yield 50; b.pose = 'corner_sit'; b.seat = 'corner'; lay(F.TOP); go('deep', SEAT[0], 1.4); go('up', SEAT[1], 1.4); shadow(F.PLACES.bed, F.TOP + 0.09, 0.62); yield 1700; }
+      else if (sulked) { corner.yaw = null; yield 50; b.pose = 'corner_sit'; b.seat = 'corner'; layAt(EDGE, true); go('deep', SEAT[0], 1.4); go('up', SEAT[1], 1.4); shadow(F.PLACES.bed, F.TOP + 0.09, 0.62); yield 1700; }
       if (b.pose !== 'stand') {
         b.pose = 'stand'; b.seat = null; corner.lies = null; under.style.opacity = 0; go('flat', 1, 1.1, 0.9);
         const d = an.has('corner_up') ? an.once('corner_up', { then: 'idle', fade: 0.3, fadeOut: 0.5 }) : 0; if (what !== 'desk') { go('deep', 0, 0.8, 0.5); go('up', 0, 0.8, 0.5); } else go('up', 0.27, 0.8, 0.4); if (d) yield shot('corner_up'); else yield 700;
@@ -319,6 +328,7 @@ export function start(G) {
     const A = st.arms, k = st.k, up = G.upper; head += ((st.glance ? 1 : 0) - head) * Math.min(1, dt * 5);
     if (head > 0.01) { G.anim.add('neck', 0, 0.45 * head, 0); G.anim.add('head', 0, 0.75 * head, 0); }        // (over her shoulder)
     if (st.face > 0) { const f = st.face; G.anim.add('chest', 0, 0.15 * f, 0); G.anim.add('neck', 0.04 * f, 0.30 * f, 0); G.anim.add('head', 0.02 * f, 0.45 * f, 0.05 * f); }        // (sitting along the bed, she looks at you)
+    if (st.nod) { const t = (now - st.nod) / 1700; if (t >= 1) st.nod = 0; else G.anim.add('head', 0.30 * Math.sin(Math.PI * Math.min(1, t * 1.25)) ** 2, 0, 0); }        // (nods off once more)
     if (st.yawn && !G.anim.talking) { const t = (now - st.yawn) / 1900; G.anim.lips = t < 1 ? { aa: 0.85 * Math.sin(Math.PI * t) ** 0.7, oh: 0.3 * Math.sin(Math.PI * t) } : null; if (t >= 1) st.yawn = 0; }
     if (!A) return;
     if (A.how === 'write') {
@@ -358,6 +368,6 @@ export function start(G) {
       if (corner.using && G.body.state !== 'ground') corner.drop();
     },
     after(dt, now) { if (!corner.using) { head = 0; return; } arms(dt, now); held(); },
-    busy: () => Object.keys(st.moves).length > 0 || st.near !== null || !!steps || !!st.arms || head > 0.02 || !!st.yawn,
+    busy: () => Object.keys(st.moves).length > 0 || st.near !== null || !!steps || !!st.arms || head > 0.02 || !!st.yawn || !!st.nod,
   };
 }

@@ -64,9 +64,10 @@
   "up_stretch": [
    {
     "file": "assets/animations/mixamo/yawn.fbx",
-    "from": 4.5,
+    "from": 6.15,
     "to": 8.33,
-    "over": "corner_sit"
+    "over": "corner_sit",
+    "speed": 0.62
    }
   ]
  },
